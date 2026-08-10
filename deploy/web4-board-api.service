@@ -1,0 +1,13 @@
+[Unit]
+Description=Web4 Board API
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/web4_board
+EnvironmentFile=/etc/web4-board.env
+ExecStart=/opt/conda/envs/web4_vi/bin/uvicorn api.main:app --host 127.0.0.1 --port 8080 --workers 1
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

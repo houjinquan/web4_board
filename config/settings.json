@@ -1,0 +1,31 @@
+{
+  "percentile_years": 10,
+  "realized_vol_window": 20,
+  "vol_forward_fill_limit": 3,
+  "divergence": {
+    "down_no_panic_ret_5d": -0.03,
+    "down_no_panic_vol_pct_max": 60,
+    "down_no_panic_vol_change_abs_max": 1.0,
+    "flat_but_panic_ret_5d": -0.01,
+    "flat_but_panic_vol_pct_min": 80,
+    "flat_but_panic_vol_change_min": 2.0
+  },
+  "regime": {
+    "low_percentile": 30,
+    "high_percentile": 70
+  },
+  "asia_window": {"start": "08:00", "end": "17:00", "timezone": "Asia/Shanghai"},
+  "us_window": {"start": "21:30", "end": "05:00", "timezone": "Asia/Shanghai", "cross_midnight": true},
+  "asia_refresh_minutes": 5,
+  "us_refresh_minutes": 30,
+  "refresh_lock_path": "data/.refresh.lock",
+  "range_trading_days": {
+    "1M": 22,
+    "3M": 66,
+    "1Y": 252,
+    "3Y": 756,
+    "5Y": 1260
+  },
+  "default_range": "3M",
+  "backfill_years": 10
+}

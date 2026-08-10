@@ -1,0 +1,70 @@
+[
+  {
+    "id": "us_spx_vix",
+    "display_name": "标普500 / VIX",
+    "timezone": "America/New_York",
+    "job_group": "us",
+    "underlying": {"provider": "yahoo", "symbol": "^GSPC"},
+    "vol": {"provider": "yahoo", "symbol": "^VIX", "fallbacks": []}
+  },
+  {
+    "id": "us_ndx_vxn",
+    "display_name": "纳斯达克100 / VXN",
+    "timezone": "America/New_York",
+    "job_group": "us",
+    "underlying": {"provider": "yahoo", "symbol": "^NDX"},
+    "vol": {"provider": "yahoo", "symbol": "^VXN", "fallbacks": []}
+  },
+  {
+    "id": "jp_n225_jniv",
+    "display_name": "日经225 / JNIV",
+    "timezone": "Asia/Tokyo",
+    "job_group": "asia",
+    "underlying": {"provider": "yahoo", "symbol": "^N225"},
+    "vol": {
+      "provider": "yahoo",
+      "symbol": "^JNIV",
+      "fallbacks": [{"provider": "investing", "slug": "nikkei-volatility-index"}]
+    }
+  },
+  {
+    "id": "hk_hsi_vhsi",
+    "display_name": "恒生指数 / VHSI",
+    "timezone": "Asia/Hong_Kong",
+    "job_group": "asia",
+    "underlying": {"provider": "yahoo", "symbol": "^HSI"},
+    "vol": {
+      "provider": "yahoo",
+      "symbol": "^VHSI",
+      "fallbacks": [{"provider": "investing", "slug": "hsi-volatility"}]
+    }
+  },
+  {
+    "id": "hk_hscei_vhscei",
+    "display_name": "国企指数 / VHSCEI",
+    "timezone": "Asia/Hong_Kong",
+    "job_group": "asia",
+    "underlying": {"provider": "yahoo", "symbol": "^HSCE"},
+    "vol": {
+      "provider": "yahoo",
+      "symbol": "^VHSCEI",
+      "fallbacks": [{"provider": "investing", "slug": "hscei-volatility"}]
+    }
+  },
+  {
+    "id": "cn_50etf_qvix",
+    "display_name": "50ETF / 50ETF QVIX",
+    "timezone": "Asia/Shanghai",
+    "job_group": "asia",
+    "underlying": {"provider": "akshare", "symbol": "510050"},
+    "vol": {"provider": "akshare", "symbol": "index_option_50etf_qvix", "fallbacks": []}
+  },
+  {
+    "id": "cn_300etf_qvix",
+    "display_name": "300ETF / 300ETF QVIX",
+    "timezone": "Asia/Shanghai",
+    "job_group": "asia",
+    "underlying": {"provider": "akshare", "symbol": "510300"},
+    "vol": {"provider": "akshare", "symbol": "index_option_300etf_qvix", "fallbacks": []}
+  }
+]

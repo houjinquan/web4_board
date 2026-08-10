@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Web4 全球恐慌指数看板</title>
+  <link rel="stylesheet" href="/styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+</head>
+<body>
+  <header class="header">
+    <h1>Web4 全球恐慌指数</h1>
+    <p id="regime-text" class="regime">加载中…</p>
+    <p id="cache-time" class="muted"></p>
+  </header>
+
+  <section id="cards" class="cards"></section>
+
+  <section class="controls">
+    <label>
+      时间窗
+      <select id="range-select">
+        <option value="1M">1月</option>
+        <option value="3M" selected>3月</option>
+        <option value="1Y">1年</option>
+        <option value="3Y">3年</option>
+        <option value="5Y">5年</option>
+      </select>
+    </label>
+    <label>
+      指标
+      <select id="overlay-select">
+        <option value="">无</option>
+        <option value="divergence">背离</option>
+      </select>
+    </label>
+  </section>
+
+  <div id="chart-main" class="chart"></div>
+  <div id="chart-sub" class="chart sub"></div>
+
+  <footer class="footer">个人研究，不构成投资建议。</footer>
+  <script src="/app.js"></script>
+</body>
+</html>
