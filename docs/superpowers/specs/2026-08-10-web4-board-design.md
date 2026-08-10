@@ -1,7 +1,7 @@
 # Web4 Board — 全球恐慌指数看板设计
 
 **日期:** 2026-08-10（rev.2）  
-**状态:** 用户审阅中（grilling 已确认；本 rev 为展示与调度优化）  
+**状态:** 已确认（rev.2）；实现计划见 `docs/superpowers/plans/2026-08-10-web4-board.md`  
 **仓库路径:** `web4_project/web4_board`  
 **运行环境:** conda `web4_vi`（禁止使用其它环境跑本项目）
 
