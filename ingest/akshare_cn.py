@@ -1,11 +1,12 @@
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date
 
 import akshare as ak
 import pandas as pd
 
 from ingest.base import IngestResult
+from ingest.yahoo import fetch_yahoo_series
 
 
 def _normalize_ak_date(df: pd.DataFrame, date_col: str = "date") -> pd.DataFrame:
@@ -16,42 +17,75 @@ def _normalize_ak_date(df: pd.DataFrame, date_col: str = "date") -> pd.DataFrame
     return out
 
 
+def _fetch_etf_em(etf_symbol: str, start: str) -> pd.DataFrame:
+    return ak.fund_etf_hist_em(
+        symbol=etf_symbol,
+        period="daily",
+        start_date=start.replace("-", ""),
+        end_date=date.today().strftime("%Y%m%d"),
+        adjust="",
+    )
+
+
+def _fetch_etf_sina(etf_symbol: str) -> pd.DataFrame:
+    prefix = "sh" if etf_symbol.startswith("5") else "sz"
+    return ak.fund_etf_hist_sina(symbol=f"{prefix}{etf_symbol}")
+
+
+def _fetch_etf_yahoo(etf_symbol: str, start: str) -> pd.Series:
+    return fetch_yahoo_series(f"{etf_symbol}.SS", start)
+
+
+def fetch_etf_history(etf_symbol: str, start: str) -> tuple[pd.DataFrame, str]:
+    errors: list[str] = []
+    for name, fn in (
+        ("akshare_em", lambda: _fetch_etf_em(etf_symbol, start)),
+        ("akshare_sina", lambda: _fetch_etf_sina(etf_symbol)),
+        ("yahoo", lambda: _fetch_etf_yahoo(etf_symbol, start)),
+    ):
+        try:
+            raw = fn()
+            if isinstance(raw, pd.Series):
+                if raw.empty:
+                    continue
+                df = pd.DataFrame({"date": raw.index, "underlying_close": raw.values})
+                return df, name
+            etf = _normalize_ak_date(raw)
+            close_col = "close" if "close" in etf.columns else "收盘"
+            out = etf.rename(columns={close_col: "underlying_close"})[
+                ["date", "underlying_close"]
+            ]
+            out = out[out["date"] >= pd.to_datetime(start)]
+            if not out.empty:
+                return out, name
+        except Exception as exc:  # noqa: BLE001
+            errors.append(f"{name}: {exc}")
+    raise RuntimeError("; ".join(errors) or "no etf source")
+
+
 def fetch_cn_qvix_pair(
     etf_symbol: str,
     qvix_fn_name: str,
     start: str,
 ) -> IngestResult:
     try:
-        etf_raw = ak.fund_etf_hist_em(
-            symbol=etf_symbol,
-            period="daily",
-            start_date=start.replace("-", ""),
-            end_date=date.today().strftime("%Y%m%d"),
-            adjust="",
-        )
+        etf, etf_source = fetch_etf_history(etf_symbol, start)
         qvix_fn = getattr(ak, qvix_fn_name)
         qvix_raw = qvix_fn()
-
-        etf = _normalize_ak_date(etf_raw)
         qvix = _normalize_ak_date(qvix_raw)
-        close_col = "close" if "close" in etf.columns else "收盘"
         qvix_close = "close" if "close" in qvix.columns else "close"
         if qvix_close not in qvix.columns:
             for c in qvix.columns:
                 if c not in ("date", "日期"):
                     qvix_close = c
                     break
-
-        etf = etf.rename(columns={close_col: "underlying_close"})[
-            ["date", "underlying_close"]
-        ]
         qvix = qvix.rename(columns={qvix_close: "vol_close"})[["date", "vol_close"]]
         merged = pd.merge(etf, qvix, on="date", how="inner").sort_values("date")
-        merged["source"] = "akshare"
+        merged["source"] = f"akshare+{etf_source}"
         latest = {
             "underlying_close": float(merged["underlying_close"].iloc[-1]),
             "vol_close": float(merged["vol_close"].iloc[-1]),
         }
-        return IngestResult(merged, latest, "akshare", True)
+        return IngestResult(merged, latest, merged["source"].iloc[-1], True)
     except Exception as exc:  # noqa: BLE001
         return IngestResult(pd.DataFrame(), None, "akshare", False, str(exc))
