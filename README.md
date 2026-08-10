@@ -54,14 +54,16 @@ conda run -n web4_vi python -m storage.export_xlsx --market all
 
 ## 市场对
 
-| id | 标的 | Vol |
-|---|---|---|
-| us_spx_vix | SPX | VIX |
-| us_ndx_vxn | NDX | VXN |
-| jp_n225_jniv | 日经225 | JNIV |
-| hk_hsi_vhsi | HSI | VHSI |
-| hk_hscei_vhscei | HSCEI | VHSCEI |
-| cn_50etf_qvix | 510050 | 50ETF QVIX |
-| cn_300etf_qvix | 510300 | 300ETF QVIX |
+| id | 标的 | Vol | 主数据源 |
+|---|---|---|---|
+| us_spx_vix | SPX | VIX | Yahoo |
+| us_ndx_vxn | NDX | VXN | Yahoo |
+| jp_n225_jniv | 日经225 | JNIV | Yahoo 标的 + Investing API（Yahoo 无 JNIV） |
+| hk_hsi_vhsi | HSI | VHSI | Yahoo 标的 + Investing HK API |
+| hk_hscei_vhscei | HSCEI | VHSCEI | Yahoo 标的 + Investing HK API |
+| cn_50etf_qvix | 510050 | 50ETF QVIX | AKShare（ETF：东财→新浪→Yahoo） |
+| cn_300etf_qvix | 510300 | 300ETF QVIX | 同上 |
+
+亚洲波动率指数（JNIV/VHSI/VHSCEI）优先走 Investing historical API；失败时 Playwright 渲染页/下载 CSV 兜底。
 
 页脚：个人研究，不构成投资建议。

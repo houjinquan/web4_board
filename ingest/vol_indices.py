@@ -1,55 +1,23 @@
 from __future__ import annotations
 
 import re
-from datetime import date, timedelta
 
 import httpx
 import pandas as pd
 
 from ingest.base import IngestResult
+from ingest.investing_hk import fetch_investing_vol_series, parse_investing_rendered_table
 from ingest.yahoo import fetch_yahoo_series
 
 
 def parse_investing_table(html: str) -> pd.DataFrame:
-    """Parse Investing.com historical table rows embedded in HTML."""
-    rows = re.findall(
-        r"<td[^>]*>(\d{4}-\d{2}-\d{2})</td>\s*"
-        r"<td[^>]*>([\d.,]+)</td>\s*"
-        r"<td[^>]*>([\d.,]+)</td>\s*"
-        r"<td[^>]*>([\d.,]+)</td>\s*"
-        r"<td[^>]*>([\d.,]+)</td>",
-        html,
-        flags=re.IGNORECASE,
-    )
-    if not rows:
-        return pd.DataFrame(columns=["date", "vol_close"])
-    records = []
-    for dt, _open, high, low, close in rows:
-        val = close.replace(",", "")
-        records.append({"date": pd.to_datetime(dt), "vol_close": float(val)})
-    df = pd.DataFrame(records).drop_duplicates("date").sort_values("date")
-    return df.reset_index(drop=True)
+    """Backward-compatible wrapper used by tests."""
+    return parse_investing_rendered_table(html)
 
 
 def fetch_investing_vol(slug: str, start: str) -> IngestResult:
-    url = f"https://www.investing.com/indices/{slug}-historical-data"
-    headers = {"User-Agent": "Mozilla/5.0"}
-    try:
-        resp = httpx.get(url, headers=headers, timeout=30.0, follow_redirects=True)
-        resp.raise_for_status()
-        df = parse_investing_table(resp.text)
-        if df.empty:
-            return IngestResult(
-                pd.DataFrame(), None, f"investing:{slug}", False, "parse failed"
-            )
-        cutoff = pd.to_datetime(start)
-        df = df[df["date"] >= cutoff]
-        latest = {"vol_close": float(df["vol_close"].iloc[-1])}
-        return IngestResult(df, latest, f"investing:{slug}", True)
-    except Exception as exc:  # noqa: BLE001
-        return IngestResult(
-            pd.DataFrame(), None, f"investing:{slug}", False, str(exc)
-        )
+    """Prefer Investing API + Playwright chain (HK/WWW)."""
+    return fetch_investing_vol_series(slug, start)
 
 
 def fetch_vol_for_market(

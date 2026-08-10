@@ -1,0 +1,379 @@
+"""Fetch Asian vol indices from Investing.com (HK/WWW).
+
+Primary: Investing historical JSON API with page cookies.
+Fallback: Playwright renders historical page and parses table / downloads CSV.
+"""
+from __future__ import annotations
+
+import logging
+import re
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+import httpx
+import pandas as pd
+
+from ingest.base import IngestResult
+
+logger = logging.getLogger(__name__)
+
+# Verified instrument IDs (2026-08-10 probe)
+KNOWN_INSTRUMENTS: dict[str, dict[str, str]] = {
+    "hsi-volatility": {
+        "instrument_id": "49577",
+        "domain": "hk",
+        "page": "https://hk.investing.com/indices/hsi-volatility-historical-data",
+    },
+    "hscei-volatility": {
+        "instrument_id": "1210471",
+        "domain": "hk",
+        "page": "https://hk.investing.com/indices/hscei-volatility-historical-data",
+    },
+    "nikkei-volatility": {
+        "instrument_id": "28878",
+        "domain": "www",
+        "page": "https://www.investing.com/indices/nikkei-volatility-historical-data",
+    },
+    # alias used in earlier config
+    "nikkei-volatility-index": {
+        "instrument_id": "28878",
+        "domain": "www",
+        "page": "https://www.investing.com/indices/nikkei-volatility-historical-data",
+    },
+}
+
+UA = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+)
+
+
+def _headers(domain: str, referer: str) -> dict[str, str]:
+    return {
+        "User-Agent": UA,
+        "Accept": "application/json, text/plain, */*",
+        "Accept-Language": "zh-HK,zh;q=0.9,en;q=0.8",
+        "domain-id": domain,
+        "Referer": referer,
+        "Origin": (
+            f"https://{domain}.investing.com"
+            if domain != "www"
+            else "https://www.investing.com"
+        ),
+    }
+
+
+def _to_naive_date(value) -> pd.Timestamp | None:
+    if value is None:
+        return None
+    if isinstance(value, (int, float)):
+        # Investing rowDateRaw is unix seconds
+        unit = "s" if value < 1e12 else "ms"
+        dt = pd.to_datetime(value, unit=unit, utc=True)
+    else:
+        dt = pd.to_datetime(str(value), errors="coerce", utc=True)
+    if pd.isna(dt):
+        return None
+    if getattr(dt, "tzinfo", None) is not None or str(getattr(dt, "tz", None)) != "None":
+        try:
+            dt = dt.tz_convert(None)
+        except (TypeError, AttributeError):
+            dt = dt.tz_localize(None)
+    return pd.Timestamp(dt).normalize()
+
+
+def _parse_api_rows(rows: list[dict]) -> pd.DataFrame:
+    records = []
+    for row in rows:
+        raw_date = (
+            row.get("rowDateTimestamp")
+            or row.get("rowDateRaw")
+            or row.get("rowDate")
+            or row.get("date")
+        )
+        close = (
+            row.get("last_closeRaw")
+            or row.get("last_close")
+            or row.get("price")
+            or row.get("close")
+        )
+        if raw_date is None or close is None:
+            continue
+        dt = _to_naive_date(raw_date)
+        if dt is None:
+            continue
+        try:
+            close_f = float(str(close).replace(",", ""))
+        except ValueError:
+            continue
+        records.append({"date": dt, "vol_close": close_f})
+    if not records:
+        return pd.DataFrame(columns=["date", "vol_close"])
+    df = pd.DataFrame(records).drop_duplicates("date").sort_values("date")
+    return df.reset_index(drop=True)
+
+
+def extract_instrument_id(html: str) -> str | None:
+    pats = [
+        r'data-instrument-id="(\d+)"',
+        r'"instrument_id"\s*:\s*"?(\d+)"?',
+        r"instrumentId[\"']?\s*[:=]\s*[\"']?(\d+)",
+        r"/financialdata/historical/(\d+)",
+    ]
+    for pat in pats:
+        m = re.search(pat, html, flags=re.I)
+        if m:
+            return m.group(1)
+    return None
+
+
+def fetch_investing_api(
+    slug: str,
+    start: str,
+    end: str | None = None,
+    instrument_id: str | None = None,
+) -> IngestResult:
+    meta = KNOWN_INSTRUMENTS.get(slug)
+    if meta is None and not instrument_id:
+        return IngestResult(
+            pd.DataFrame(), None, f"investing:{slug}", False, "unknown slug"
+        )
+
+    domain = (meta or {}).get("domain", "www")
+    page = (meta or {}).get(
+        "page", f"https://www.investing.com/indices/{slug}-historical-data"
+    )
+    iid = instrument_id or (meta or {}).get("instrument_id", "")
+    end_d = end or date.today().isoformat()
+    source = f"investing_api:{slug}:{iid}"
+
+    try:
+        with httpx.Client(timeout=45.0, follow_redirects=True, headers={"User-Agent": UA}) as client:
+            # warm cookies
+            page_resp = client.get(page)
+            page_resp.raise_for_status()
+            if not iid:
+                iid = extract_instrument_id(page_resp.text) or ""
+            if not iid:
+                return IngestResult(
+                    pd.DataFrame(), None, source, False, "instrument_id not found"
+                )
+
+            # Chunk by ~1 year to reduce 403 risk and cover backfill
+            start_dt = pd.to_datetime(start)
+            end_dt = pd.to_datetime(end_d)
+            chunks: list[pd.DataFrame] = []
+            cursor = start_dt
+            while cursor <= end_dt:
+                chunk_end = min(cursor + pd.DateOffset(days=360), end_dt)
+                api_url = f"https://api.investing.com/api/financialdata/historical/{iid}"
+                # try configured domain then www
+                last_err = None
+                ok_chunk = False
+                for try_domain in dict.fromkeys([domain, "www", "hk"]):
+                    headers = _headers(try_domain, page)
+                    r = client.get(
+                        api_url,
+                        headers=headers,
+                        params={
+                            "start-date": cursor.date().isoformat(),
+                            "end-date": chunk_end.date().isoformat(),
+                            "time-frame": "Daily",
+                            "add-missing-rows": "false",
+                        },
+                    )
+                    if r.status_code == 403:
+                        last_err = "403"
+                        continue
+                    if r.status_code != 200:
+                        last_err = f"status {r.status_code}"
+                        continue
+                    payload = r.json()
+                    rows = payload.get("data") if isinstance(payload, dict) else None
+                    if not rows:
+                        last_err = "empty data"
+                        continue
+                    df = _parse_api_rows(rows)
+                    if df.empty:
+                        last_err = "parse empty"
+                        continue
+                    chunks.append(df)
+                    ok_chunk = True
+                    break
+                if not ok_chunk:
+                    logger.warning(
+                        "investing api chunk failed slug=%s id=%s range=%s..%s err=%s",
+                        slug,
+                        iid,
+                        cursor.date(),
+                        chunk_end.date(),
+                        last_err,
+                    )
+                cursor = chunk_end + pd.Timedelta(days=1)
+
+        if not chunks:
+            return IngestResult(
+                pd.DataFrame(), None, source, False, "api returned no rows"
+            )
+        out = (
+            pd.concat(chunks, ignore_index=True)
+            .drop_duplicates("date")
+            .sort_values("date")
+            .reset_index(drop=True)
+        )
+        out["date"] = pd.to_datetime(out["date"]).dt.tz_localize(None).dt.normalize()
+        cutoff = pd.to_datetime(start).tz_localize(None).normalize()
+        out = out[out["date"] >= cutoff]
+        if out.empty:
+            return IngestResult(pd.DataFrame(), None, source, False, "no rows after cutoff")
+        latest = {"vol_close": float(out["vol_close"].iloc[-1])}
+        return IngestResult(out, latest, source, True)
+    except Exception as exc:  # noqa: BLE001
+        return IngestResult(pd.DataFrame(), None, source, False, str(exc))
+
+
+def parse_investing_rendered_table(html: str) -> pd.DataFrame:
+    """Parse Chinese/English date formats from Investing historical table."""
+    # Chinese: 2026年08月10日
+    cn_rows = re.findall(
+        r"(\d{4})年(\d{1,2})月(\d{1,2})日</td>\s*"
+        r"<td[^>]*>\s*([\d.,]+)\s*</td>",
+        html,
+        flags=re.I,
+    )
+    records = []
+    for y, m, d, close in cn_rows:
+        records.append(
+            {
+                "date": pd.Timestamp(int(y), int(m), int(d)),
+                "vol_close": float(close.replace(",", "")),
+            }
+        )
+    # English ISO
+    iso_rows = re.findall(
+        r"<td[^>]*>(\d{4}-\d{2}-\d{2})</td>\s*<td[^>]*>\s*([\d.,]+)\s*</td>",
+        html,
+        flags=re.I,
+    )
+    for dt, close in iso_rows:
+        records.append(
+            {"date": pd.to_datetime(dt), "vol_close": float(close.replace(",", ""))}
+        )
+    if not records:
+        return pd.DataFrame(columns=["date", "vol_close"])
+    df = pd.DataFrame(records).drop_duplicates("date").sort_values("date")
+    return df.reset_index(drop=True)
+
+
+def parse_investing_csv(text: str) -> pd.DataFrame:
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    if len(lines) < 2:
+        return pd.DataFrame(columns=["date", "vol_close"])
+    # header usually Date,Price,Open,High,Low,Vol.,Change %
+    records = []
+    for ln in lines[1:]:
+        parts = [p.strip().strip('"') for p in ln.split(",")]
+        if len(parts) < 2:
+            continue
+        dt = pd.to_datetime(parts[0], errors="coerce")
+        if pd.isna(dt):
+            continue
+        try:
+            close = float(parts[1].replace(",", ""))
+        except ValueError:
+            continue
+        records.append({"date": pd.Timestamp(dt).normalize(), "vol_close": close})
+    if not records:
+        return pd.DataFrame(columns=["date", "vol_close"])
+    return (
+        pd.DataFrame(records)
+        .drop_duplicates("date")
+        .sort_values("date")
+        .reset_index(drop=True)
+    )
+
+
+def fetch_investing_playwright(slug: str, start: str) -> IngestResult:
+    meta = KNOWN_INSTRUMENTS.get(slug)
+    if meta is None:
+        return IngestResult(
+            pd.DataFrame(), None, f"investing_pw:{slug}", False, "unknown slug"
+        )
+    page_url = meta["page"]
+    source = f"investing_pw:{slug}"
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        return IngestResult(
+            pd.DataFrame(),
+            None,
+            source,
+            False,
+            "playwright not installed",
+        )
+
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            context = browser.new_context(
+                user_agent=UA,
+                locale="zh-HK",
+                accept_downloads=True,
+            )
+            page = context.new_page()
+            page.goto(page_url, wait_until="domcontentloaded", timeout=60000)
+            # wait for table-ish content
+            page.wait_for_timeout(3000)
+            html = page.content()
+            df = parse_investing_rendered_table(html)
+
+            # try download button if table sparse
+            if len(df) < 10:
+                download_btn = page.locator("text=下载").first
+                if download_btn.count() == 0:
+                    download_btn = page.locator("text=Download").first
+                if download_btn.count() > 0:
+                    try:
+                        with page.expect_download(timeout=15000) as dl_info:
+                            download_btn.click()
+                        download = dl_info.value
+                        tmp = Path(download.path() or "")
+                        if tmp.exists():
+                            text = tmp.read_text(encoding="utf-8", errors="ignore")
+                            csv_df = parse_investing_csv(text)
+                            if len(csv_df) > len(df):
+                                df = csv_df
+                    except Exception as exc:  # noqa: BLE001
+                        logger.warning("playwright download failed: %s", exc)
+
+            browser.close()
+
+        if df.empty:
+            return IngestResult(pd.DataFrame(), None, source, False, "empty table")
+        cutoff = pd.to_datetime(start)
+        df = df[df["date"] >= cutoff]
+        if df.empty:
+            return IngestResult(pd.DataFrame(), None, source, False, "no rows after cutoff")
+        latest = {"vol_close": float(df["vol_close"].iloc[-1])}
+        return IngestResult(df, latest, source, True)
+    except Exception as exc:  # noqa: BLE001
+        return IngestResult(pd.DataFrame(), None, source, False, str(exc))
+
+
+def fetch_investing_vol_series(slug: str, start: str) -> IngestResult:
+    """API first, then Playwright fallback."""
+    api = fetch_investing_api(slug, start)
+    if api.ok and len(api.bars) >= 20:
+        return api
+    logger.warning(
+        "investing api weak/fail for %s (%s); trying playwright",
+        slug,
+        api.error,
+    )
+    pw = fetch_investing_playwright(slug, start)
+    if pw.ok:
+        return pw
+    # return best effort: prefer whichever has more rows
+    if api.ok and (not pw.ok or len(api.bars) >= len(pw.bars)):
+        return api
+    return pw if pw.ok else api

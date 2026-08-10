@@ -24,7 +24,10 @@
     "vol": {
       "provider": "yahoo",
       "symbol": "^JNIV",
-      "fallbacks": [{"provider": "investing", "slug": "nikkei-volatility-index"}]
+      "fallbacks": [
+        {"provider": "investing", "slug": "nikkei-volatility"},
+        {"provider": "investing", "slug": "nikkei-volatility-index"}
+      ]
     }
   },
   {
