@@ -51,10 +51,31 @@ def fetch_etf_history(etf_symbol: str, start: str) -> tuple[pd.DataFrame, str]:
                 df = pd.DataFrame({"date": raw.index, "underlying_close": raw.values})
                 return df, name
             etf = _normalize_ak_date(raw)
-            close_col = "close" if "close" in etf.columns else "收盘"
-            out = etf.rename(columns={close_col: "underlying_close"})[
-                ["date", "underlying_close"]
-            ]
+            rename = {}
+            if "close" in etf.columns:
+                rename["close"] = "underlying_close"
+            elif "收盘" in etf.columns:
+                rename["收盘"] = "underlying_close"
+            if "open" in etf.columns:
+                rename["open"] = "underlying_open"
+            elif "开盘" in etf.columns:
+                rename["开盘"] = "underlying_open"
+            if "high" in etf.columns:
+                rename["high"] = "underlying_high"
+            elif "最高" in etf.columns:
+                rename["最高"] = "underlying_high"
+            if "low" in etf.columns:
+                rename["low"] = "underlying_low"
+            elif "最低" in etf.columns:
+                rename["最低"] = "underlying_low"
+            if "underlying_close" not in rename.values():
+                continue
+            out = etf.rename(columns=rename)
+            keep = ["date", "underlying_close"]
+            for col in ("underlying_open", "underlying_high", "underlying_low"):
+                if col in out.columns:
+                    keep.append(col)
+            out = out[keep]
             out = out[out["date"] >= pd.to_datetime(start)]
             if not out.empty:
                 return out, name

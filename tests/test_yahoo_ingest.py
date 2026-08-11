@@ -19,3 +19,23 @@ def test_fetch_yahoo_pair_merged(monkeypatch):
     assert result.ok
     assert len(result.bars) == 3
     assert result.latest["vol_close"] == 22.0
+
+
+def test_fetch_yahoo_pair_includes_ohlc(monkeypatch):
+    def fake_download(tickers, start, end, progress=False, auto_adjust=False):
+        idx = pd.date_range("2026-08-01", periods=2, freq="B")
+        return pd.DataFrame(
+            {
+                ("Open", tickers): [100.0, 101.0],
+                ("High", tickers): [101.0, 103.0],
+                ("Low", tickers): [99.0, 100.5],
+                ("Close", tickers): [100.5, 102.0],
+            },
+            index=idx,
+        )
+
+    monkeypatch.setattr("ingest.yahoo.yf.download", fake_download)
+    result = fetch_yahoo_pair("^GSPC", "^VIX", start="2026-08-01")
+    assert result.ok
+    assert result.bars.iloc[-1]["underlying_high"] == 103.0
+    assert result.bars.iloc[-1]["vol_low"] == 100.5
