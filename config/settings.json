@@ -22,10 +22,21 @@
   "range_trading_days": {
     "1M": 22,
     "3M": 66,
+    "6M": 126,
     "1Y": 252,
     "3Y": 756,
-    "5Y": 1260
+    "5Y": 1260,
+    "10Y": 2520
   },
   "default_range": "3M",
-  "backfill_years": 10
+  "backfill_years": 10,
+  "stats_windows": {
+    "10Y": {"years": 10},
+    "5Y": {"years": 5},
+    "3Y": {"years": 3},
+    "1Y": {"years": 1},
+    "6M": {"months": 6},
+    "3M": {"months": 3},
+    "1M": {"months": 1}
+  }
 }
