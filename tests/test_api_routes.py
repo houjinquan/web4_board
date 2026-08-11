@@ -43,3 +43,41 @@ def test_series_has_realized_vol(tmp_path, monkeypatch):
     body = r.json()
     assert "realized_vol_pct" in body
     assert "divergence_markers" in body
+
+
+def test_summary_has_job_group_and_regime(tmp_path, monkeypatch):
+    monkeypatch.setenv("WEB4_BOARD_USER", "u")
+    monkeypatch.setenv("WEB4_BOARD_PASSWORD", "p")
+    _seed(tmp_path)
+    client = TestClient(create_app(data_dir=tmp_path))
+    r = client.get("/api/summary", auth=("u", "p"))
+    body = r.json()
+    assert r.headers.get("cache-control") == "no-store"
+    assert "regime" in body
+    assert body["regime"]["code"] in {"no_data", "high_panic", "low_vol", "divergent"}
+    assert body["markets"][0]["job_group"] in {"us", "asia"}
+
+
+def test_series_6m_and_ohlc_fields(tmp_path, monkeypatch):
+    monkeypatch.setenv("WEB4_BOARD_USER", "u")
+    monkeypatch.setenv("WEB4_BOARD_PASSWORD", "p")
+    _seed(tmp_path)
+    client = TestClient(create_app(data_dir=tmp_path))
+    r = client.get("/api/markets/us_spx_vix/series?range=6M", auth=("u", "p"))
+    assert r.status_code == 200
+    body = r.json()
+    assert "source" in body
+    assert "as_of" in body
+    assert "underlying_ohlc" in body
+    assert "vol_ohlc_available" in body
+
+
+def test_detail_has_stats(tmp_path, monkeypatch):
+    monkeypatch.setenv("WEB4_BOARD_USER", "u")
+    monkeypatch.setenv("WEB4_BOARD_PASSWORD", "p")
+    _seed(tmp_path)
+    client = TestClient(create_app(data_dir=tmp_path))
+    r = client.get("/api/markets/us_spx_vix", auth=("u", "p"))
+    body = r.json()
+    assert "1M" in body["stats_by_window"]
+    assert "vol_zone" in body["market_regime"]

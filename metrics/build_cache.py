@@ -10,8 +10,10 @@ from config import MarketConfig, Settings, load_markets, load_settings
 from metrics.divergence import detect_divergence
 from metrics.percentile import expanding_percentile
 from metrics.realized_vol import realized_vol_annualized
-from metrics.regime import build_regime_summary
+from metrics.market_regime import classify_market_regime
+from metrics.regime import build_regime_payload
 from metrics.series import build_series_payload
+from metrics.window_stats import build_stats_by_window
 from storage.file_lock import write_json_atomic
 from storage.parquet_store import read_bars
 
@@ -49,6 +51,9 @@ def rebuild_market_cache(
             "vol_percentile": None,
             "percentile_window_years": 0.0,
             "underlying_return_window": None,
+            "underlying_return_1m": None,
+            "market_regime": {"vol_zone": "mid", "vol_5d": "flat"},
+            "stats_by_window": {},
             "divergence": {"code": "none", "message": ""},
             "series_by_range": {},
         }
@@ -76,11 +81,15 @@ def rebuild_market_cache(
 
     market = next(m for m in load_markets() if m.id == market_id)
     as_of = bars["date"].iloc[-1].strftime("%Y-%m-%d")
+    stats_by_window = build_stats_by_window(bars, vol_last, settings)
+    one_m = stats_by_window.get("1M") or {}
+    market_regime = classify_market_regime(vol_pct, vol_chg_5d, settings)
 
     return {
         "id": market_id,
         "display_name": market.display_name,
         "timezone": market.timezone,
+        "job_group": market.job_group,
         "stale": stale,
         "source": source or str(bars["source"].iloc[-1]),
         "as_of": as_of,
@@ -89,6 +98,9 @@ def rebuild_market_cache(
         "vol_percentile": vol_pct,
         "percentile_window_years": actual_years,
         "underlying_return_window": window_ret,
+        "underlying_return_1m": one_m.get("underlying_return"),
+        "market_regime": market_regime,
+        "stats_by_window": stats_by_window,
         "divergence": {"code": div_code, "message": div_msg},
         "series_by_range": series_by_range,
     }
@@ -112,14 +124,21 @@ def rebuild_summary(data_dir: Path, settings: Settings | None = None) -> dict:
                     "vol_percentile": card.get("vol_percentile"),
                     "as_of": card.get("as_of"),
                     "timezone": card.get("timezone"),
+                    "job_group": card.get("job_group", market.job_group),
                     "stale": card.get("stale", False),
                     "divergence": card.get("divergence"),
                 }
             )
     now_bj = datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d %H:%M:%S")
+    regime = build_regime_payload(cards, settings)
     return {
         "generated_at_bj": now_bj,
-        "regime_text": build_regime_summary(cards, settings),
+        "regime_text": regime["text"],
+        "regime": {
+            "code": regime["code"],
+            "extras": regime["extras"],
+            "params": regime["params"],
+        },
         "markets": cards,
     }
 

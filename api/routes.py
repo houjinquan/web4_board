@@ -80,6 +80,9 @@ def market_detail(
         vol_percentile=payload.get("vol_percentile"),
         percentile_window_years=payload.get("percentile_window_years"),
         underlying_return_window=payload.get("underlying_return_window"),
+        underlying_return_1m=payload.get("underlying_return_1m"),
+        market_regime=payload.get("market_regime"),
+        stats_by_window=payload.get("stats_by_window") or {},
         divergence=payload.get("divergence", {"code": "none", "message": ""}),
     )
 
@@ -110,4 +113,10 @@ def market_series(
         underlying_return_pct=series["underlying_return_pct"],
         realized_vol_pct=series["realized_vol_pct"],
         divergence_markers=markers,
+        source=payload.get("source", ""),
+        as_of=payload.get("as_of"),
+        underlying_ohlc=series.get("underlying_ohlc") or {},
+        vol_ohlc=series.get("vol_ohlc") or {},
+        underlying_ohlc_available=bool(series.get("underlying_ohlc_available")),
+        vol_ohlc_available=bool(series.get("vol_ohlc_available")),
     )

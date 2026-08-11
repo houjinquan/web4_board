@@ -23,6 +23,12 @@ def test_market_cache_has_required_keys(tmp_path):
         "divergence",
         "as_of",
         "stale",
+        "underlying_return_1m",
+        "market_regime",
+        "stats_by_window",
     ]:
         assert k in card
     assert card["divergence"]["code"] in {"down_no_panic", "flat_but_panic", "none"}
+    assert set(card["stats_by_window"]) == {"10Y", "5Y", "3Y", "1Y", "6M", "3M", "1M"}
+    assert set(card["series_by_range"]) >= {"1M", "3M", "6M", "1Y", "3Y", "5Y", "10Y"}
+    assert card["market_regime"]["vol_zone"] in {"low", "mid", "high"}
