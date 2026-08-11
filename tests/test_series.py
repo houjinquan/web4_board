@@ -16,3 +16,38 @@ def test_underlying_return_starts_at_zero():
     payload = build_series_payload(bars, "1M", load_settings())
     assert payload["underlying_return_pct"][0] == 0.0
     assert len(payload["realized_vol_pct"]) == len(payload["dates"])
+
+
+def test_series_ohlc_available_flag():
+    bars = pd.DataFrame(
+        {
+            "date": pd.date_range("2026-05-01", periods=10, freq="B"),
+            "underlying_open": [100] * 10,
+            "underlying_high": [102] * 10,
+            "underlying_low": [99] * 10,
+            "underlying_close": [101] * 10,
+            "vol_close": [20] * 10,
+            "source": ["t"] * 10,
+        }
+    )
+    payload = build_series_payload(bars, "1M", load_settings())
+    assert payload["underlying_ohlc_available"] is True
+    assert payload["vol_ohlc_available"] is False
+    assert payload["underlying_ohlc"]["close"][0] == 101.0
+    assert payload["vol_ohlc"]["open"][0] is None
+
+
+def test_series_accepts_6m_and_10y():
+    bars = pd.DataFrame(
+        {
+            "date": pd.date_range("2016-01-01", periods=2600, freq="B"),
+            "underlying_close": range(2600),
+            "vol_close": [15.0] * 2600,
+            "source": ["t"] * 2600,
+        }
+    )
+    s = load_settings()
+    p6 = build_series_payload(bars, "6M", s)
+    p10 = build_series_payload(bars, "10Y", s)
+    assert len(p6["dates"]) == s.range_trading_days["6M"]
+    assert len(p10["dates"]) == s.range_trading_days["10Y"]

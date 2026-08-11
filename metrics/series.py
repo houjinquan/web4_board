@@ -7,6 +7,39 @@ from metrics.divergence import detect_divergence
 from metrics.realized_vol import realized_vol_annualized
 
 
+def _tolist(series: pd.Series) -> list[float | None]:
+    return [None if pd.isna(v) else float(v) for v in series]
+
+
+def _ohlc_available(df: pd.DataFrame, prefix: str) -> bool:
+    cols = [f"{prefix}_open", f"{prefix}_high", f"{prefix}_low", f"{prefix}_close"]
+    if any(c not in df.columns for c in cols):
+        return False
+    return float(df[cols].notna().all(axis=1).mean()) >= 0.8
+
+
+def _ohlc_block(df: pd.DataFrame, prefix: str) -> dict:
+    n = len(df)
+    empty = [None] * n
+
+    def col(name: str) -> list[float | None]:
+        key = f"{prefix}_{name}"
+        if key not in df.columns:
+            return empty
+        return _tolist(df[key])
+
+    return {
+        "open": col("open"),
+        "high": col("high"),
+        "low": col("low"),
+        "close": col("close"),
+    }
+
+
+def _empty_ohlc() -> dict:
+    return {"open": [], "high": [], "low": [], "close": []}
+
+
 def _slice_by_range(bars: pd.DataFrame, range_code: str, settings: Settings) -> pd.DataFrame:
     days = settings.range_trading_days.get(range_code, 66)
     if len(bars) <= days:
@@ -25,6 +58,10 @@ def build_series_payload(
             "underlying_return_pct": [],
             "realized_vol_pct": [],
             "divergence_markers": [],
+            "underlying_ohlc": _empty_ohlc(),
+            "vol_ohlc": _empty_ohlc(),
+            "underlying_ohlc_available": False,
+            "vol_ohlc_available": False,
         }
 
     window = window.copy()
@@ -61,13 +98,14 @@ def build_series_payload(
                     }
                 )
 
-    def _tolist(series: pd.Series) -> list[float | None]:
-        return [None if pd.isna(v) else float(v) for v in series]
-
     return {
         "dates": [d.strftime("%Y-%m-%d") for d in window["date"]],
         "vol": _tolist(window["vol_close"]),
         "underlying_return_pct": _tolist(ret_pct),
         "realized_vol_pct": _tolist(rv.reset_index(drop=True)),
         "divergence_markers": markers,
+        "underlying_ohlc": _ohlc_block(window, "underlying"),
+        "vol_ohlc": _ohlc_block(window, "vol"),
+        "underlying_ohlc_available": _ohlc_available(window, "underlying"),
+        "vol_ohlc_available": _ohlc_available(window, "vol"),
     }
