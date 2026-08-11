@@ -1,7 +1,7 @@
 # Web4 Board — UI 首页与详情页对齐 ETF Monitor 设计
 
 **日期:** 2026-08-10（rev.2：2026-08-11）  
-**状态:** 已确认（rev.2 待用户复核后写实现计划）  
+**状态:** 已确认；实现计划见 `docs/superpowers/plans/2026-08-11-web4-board-ui-redesign.md`  
 **仓库路径:** `web4_project/web4_board`  
 **前置规格:** `docs/superpowers/specs/2026-08-10-web4-board-design.md`（调度、Basic、市场对不变；ingest 仅扩展 OHLC）  
 **参考:** [美股市场状态｜ETF Monitor](https://www.etfmonitor.cn/market-sentiment)

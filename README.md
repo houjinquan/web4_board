@@ -28,11 +28,30 @@ conda run -n web4_vi python -m jobs.us_refresh     # 美盘窗口内每 30 分�
 
 ```bash
 set WEB4_BOARD_USER=admin
-set WEB4_BOARD_PASSWORD=your-secret
+set WEB4_BOARD_PASSWORD=admin
 conda run -n web4_vi uvicorn api.main:app --host 127.0.0.1 --port 8080 --workers 1
 ```
 
+```bash
+cd c:\Users\13127\PycharmProjects\web4_project\web4_board
+conda activate web4_vi
+set WEB4_BOARD_USER=admin
+set WEB4_BOARD_PASSWORD=admin
+uvicorn api.main:app --host 127.0.0.1 --port 8080 --workers 1
+```
+
 浏览器访问 `http://127.0.0.1:8080`（Basic 认证）。
+
+- 首页：`#/`（美国 / 亚太分组入口）
+- 详情：`#/m/{id}`（仪表盘、分区间统计、主副图、两张日 K）
+- 语言：页头切换简体 / 繁體 / EN / 日本語 / 한국어（记在浏览器 localStorage）
+- 后端字段变更后重建 cache（不打外网，需已有 parquet）：
+
+```bash
+conda run -n web4_vi python -m scripts.rebuild_cache
+```
+
+补历史 OHLC 需再跑 `python -m jobs.backfill_all`。页脚免责声明随语言变化。
 
 ## 测试
 
