@@ -6,6 +6,22 @@ import pandas as pd
 
 
 REQUIRED_COLUMNS = ("date", "underlying_close", "vol_close", "source")
+OPTIONAL_OHLC = (
+    "underlying_open",
+    "underlying_high",
+    "underlying_low",
+    "vol_open",
+    "vol_high",
+    "vol_low",
+)
+
+
+def _ensure_ohlc(df: pd.DataFrame) -> pd.DataFrame:
+    out = df.copy()
+    for col in OPTIONAL_OHLC:
+        if col not in out.columns:
+            out[col] = pd.NA
+    return out
 
 
 def _parquet_path(data_dir: Path, market_id: str) -> Path:
@@ -29,11 +45,13 @@ def upsert_bars(market_id: str, df: pd.DataFrame, data_dir: Path) -> None:
         if col not in incoming.columns:
             raise ValueError(f"Missing column {col}")
     incoming["date"] = pd.to_datetime(incoming["date"]).dt.normalize()
+    incoming = _ensure_ohlc(incoming)
 
     existing = read_bars(market_id, data_dir)
     if existing.empty:
         merged = incoming
     else:
+        existing = _ensure_ohlc(existing)
         merged = pd.concat([existing, incoming], ignore_index=True)
         merged = merged.drop_duplicates(subset=["date"], keep="last")
     merged = merged.sort_values("date").reset_index(drop=True)
