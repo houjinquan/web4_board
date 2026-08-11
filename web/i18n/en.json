@@ -1,0 +1,81 @@
+{
+  "meta": { "title": "Web4 Global Fear Gauge" },
+  "nav": { "back": "Back to home" },
+  "home": {
+    "cacheGenerated": "Cache generated (Beijing time) {time}",
+    "groupUs": "U.S. markets",
+    "groupAsia": "Asia-Pacific markets",
+    "percentile": "10Y percentile",
+    "asOf": "As of"
+  },
+  "detail": {
+    "currentVol": "Current volatility",
+    "percentile10y": "10-year percentile",
+    "percentileHint": "A higher percentile means today's vol is more unusual.",
+    "change5d": "5-day change (pts)",
+    "change5dHint": "A rise means expected volatility is heating up.",
+    "return1m": "1-month return",
+    "return1mHint": "Underlying move over about the last month.",
+    "statsTitle": "Stats by window",
+    "colWindow": "Window",
+    "colPct": "Vol percentile",
+    "colMean": "Mean",
+    "colMin": "Min",
+    "colMax": "Max",
+    "colRet": "Underlying return",
+    "overlayLabel": "Overlay",
+    "overlayNone": "None",
+    "overlayDiv": "Divergence",
+    "chartMain": "Volatility vs underlying",
+    "chartMainHint": "Left axis: fear gauge. Right axis: underlying return from the start of the range.",
+    "chartRv": "Realized volatility",
+    "chartUnderlyingK": "Underlying daily candles",
+    "chartVolK": "Fear-gauge daily candles",
+    "legendVol": "Fear gauge",
+    "legendRet": "Underlying cumulative %",
+    "legendRv": "20-day realized vol %",
+    "footnote": "Source: {source} · Updated: {as_of}",
+    "ohlcFallback": "Only closes are available; shown as a line.",
+    "disclaimer": "Personal research only. Not investment advice.",
+    "errorMissing": "Market data is unavailable. Return home.",
+    "loading": "Loading…"
+  },
+  "range": {
+    "1M": "1M", "3M": "3M", "6M": "6M", "1Y": "1Y",
+    "3Y": "3Y", "5Y": "5Y", "10Y": "10Y"
+  },
+  "statsWindow": {
+    "10Y": "10Y", "5Y": "5Y", "3Y": "3Y", "1Y": "1Y",
+    "6M": "6M", "3M": "3M", "1M": "1M"
+  },
+  "markets": {
+    "us_spx_vix": "S&P 500 / VIX",
+    "us_ndx_vxn": "Nasdaq-100 / VXN",
+    "jp_n225_jniv": "Nikkei 225 / JNIV",
+    "hk_hsi_vhsi": "Hang Seng / VHSI",
+    "hk_hscei_vhscei": "HSCEI / VHSCEI",
+    "cn_50etf_qvix": "50ETF / 50ETF QVIX",
+    "cn_300etf_qvix": "300ETF / 300ETF QVIX"
+  },
+  "regime": {
+    "no_data": "No valid market data yet. Wait for the refresh job.",
+    "high_panic": "Global volatility is elevated; short-term fear is rising.",
+    "low_vol": "Global volatility is low; risk appetite looks steady.",
+    "divergent": "Volatility is mixed across markets.",
+    "cn_higher_than_us": "A-share QVIX percentiles sit well above U.S. VIX/VXN.",
+    "us_higher_than_cn": "U.S. vol percentiles sit above A-share QVIX."
+  },
+  "marketRegime": {
+    "vol_zone.low": "Current volatility is in a low zone.",
+    "vol_zone.mid": "Current volatility is near its historical mid-range.",
+    "vol_zone.high": "Current volatility is in a high zone.",
+    "vol_5d.up": "The fear gauge rose over the last 5 days.",
+    "vol_5d.down": "The fear gauge eased over the last 5 days.",
+    "vol_5d.flat": "The fear gauge barely moved over the last 5 days."
+  },
+  "divergence": {
+    "none": "",
+    "down_no_panic": "The underlying fell without a clear panic spike.",
+    "flat_but_panic": "The underlying was steady but the fear gauge is elevated."
+  }
+}

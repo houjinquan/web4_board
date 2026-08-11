@@ -1,0 +1,81 @@
+{
+  "meta": { "title": "Web4 全球恐慌指数" },
+  "nav": { "back": "返回首页" },
+  "home": {
+    "cacheGenerated": "缓存生成（北京时间）{time}",
+    "groupUs": "美国市场",
+    "groupAsia": "亚太市场",
+    "percentile": "近10年分位",
+    "asOf": "更新日期"
+  },
+  "detail": {
+    "currentVol": "当前波动率",
+    "percentile10y": "近10年分位",
+    "percentileHint": "分位越高，当前波动率越少见。",
+    "change5d": "5日变化（点）",
+    "change5dHint": "点数上升代表波动预期升温。",
+    "return1m": "近1月涨跌",
+    "return1mHint": "以近一个月标的涨跌幅观察走势。",
+    "statsTitle": "分区间统计",
+    "colWindow": "区间",
+    "colPct": "Vol 分位",
+    "colMean": "均值",
+    "colMin": "最低",
+    "colMax": "最高",
+    "colRet": "标的涨跌",
+    "overlayLabel": "指标",
+    "overlayNone": "无",
+    "overlayDiv": "背离",
+    "chartMain": "波动率与标的走势对比",
+    "chartMainHint": "左轴恐慌指数点位；右轴标的相对区间起点涨跌幅。",
+    "chartRv": "已实现波动率",
+    "chartUnderlyingK": "标的日K",
+    "chartVolK": "恐慌指数日K",
+    "legendVol": "恐慌指数",
+    "legendRet": "标的累计涨跌%",
+    "legendRv": "20日已实现波动率%",
+    "footnote": "数据来源：{source} · 更新日期：{as_of}",
+    "ohlcFallback": "该序列仅有收盘，已降级为折线",
+    "disclaimer": "个人研究，不构成投资建议。",
+    "errorMissing": "市场数据不可用，请返回首页。",
+    "loading": "加载中…"
+  },
+  "range": {
+    "1M": "1月", "3M": "3月", "6M": "6月", "1Y": "1年",
+    "3Y": "3年", "5Y": "5年", "10Y": "10年"
+  },
+  "statsWindow": {
+    "10Y": "10年", "5Y": "5年", "3Y": "3年", "1Y": "1年",
+    "6M": "6月", "3M": "3月", "1M": "1月"
+  },
+  "markets": {
+    "us_spx_vix": "标普500 / VIX",
+    "us_ndx_vxn": "纳斯达克100 / VXN",
+    "jp_n225_jniv": "日经225 / JNIV",
+    "hk_hsi_vhsi": "恒生指数 / VHSI",
+    "hk_hscei_vhscei": "国企指数 / VHSCEI",
+    "cn_50etf_qvix": "50ETF / 50ETF QVIX",
+    "cn_300etf_qvix": "300ETF / 300ETF QVIX"
+  },
+  "regime": {
+    "no_data": "暂无有效市场数据，请等待刷新任务完成。",
+    "high_panic": "全球波动率整体偏高，短期恐慌情绪升温。",
+    "low_vol": "全球波动率整体偏低，风险偏好相对平稳。",
+    "divergent": "全球波动率分化，各市场恐慌程度不一致。",
+    "cn_higher_than_us": "A股 QVIX 分位明显高于美股 VIX/VXN。",
+    "us_higher_than_cn": "美股波动率分位高于 A 股 QVIX。"
+  },
+  "marketRegime": {
+    "vol_zone.low": "当前波动率处于低位区间。",
+    "vol_zone.mid": "当前波动率处于历史中位附近。",
+    "vol_zone.high": "当前波动率处于高位区间。",
+    "vol_5d.up": "近5日恐慌指数上行。",
+    "vol_5d.down": "近5日恐慌指数回落。",
+    "vol_5d.flat": "近5日恐慌指数变化有限。"
+  },
+  "divergence": {
+    "none": "",
+    "down_no_panic": "标的下跌但恐慌指数未显著升温（下跌未显著恐慌）",
+    "flat_but_panic": "标的变化有限但恐慌指数偏高（无跌却恐慌）"
+  }
+}

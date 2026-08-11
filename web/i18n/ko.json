@@ -1,0 +1,81 @@
+{
+  "meta": { "title": "Web4 글로벌 공포 지수" },
+  "nav": { "back": "홈으로" },
+  "home": {
+    "cacheGenerated": "캐시 생성(베이징 시간) {time}",
+    "groupUs": "미국 시장",
+    "groupAsia": "아시아·태평양 시장",
+    "percentile": "최근 10년 분위",
+    "asOf": "업데이트"
+  },
+  "detail": {
+    "currentVol": "현재 변동성",
+    "percentile10y": "최근 10년 분위",
+    "percentileHint": "분위가 높을수록 현재 변동성이 드뭅니다.",
+    "change5d": "5일 변화(포인트)",
+    "change5dHint": "상승은 변동성 기대가 커짐을 뜻합니다.",
+    "return1m": "최근 1개월 수익률",
+    "return1mHint": "기초자산의 약 1개월 등락.",
+    "statsTitle": "구간별 통계",
+    "colWindow": "구간",
+    "colPct": "Vol 분위",
+    "colMean": "평균",
+    "colMin": "최저",
+    "colMax": "최고",
+    "colRet": "기초자산 수익률",
+    "overlayLabel": "지표",
+    "overlayNone": "없음",
+    "overlayDiv": "괴리",
+    "chartMain": "변동성과 기초자산",
+    "chartMainHint": "좌축은 공포 지수, 우축은 구간 시작 대비 기초자산 수익률.",
+    "chartRv": "실현 변동성",
+    "chartUnderlyingK": "기초자산 일봉",
+    "chartVolK": "공포 지수 일봉",
+    "legendVol": "공포 지수",
+    "legendRet": "기초자산 누적%",
+    "legendRv": "20일 실현 변동성%",
+    "footnote": "출처: {source} · 업데이트: {as_of}",
+    "ohlcFallback": "종가만 있어 선으로 표시합니다.",
+    "disclaimer": "개인 연구용이며 투자 자문이 아닙니다.",
+    "errorMissing": "시장 데이터를 사용할 수 없습니다. 홈으로 돌아가세요.",
+    "loading": "불러오는 중…"
+  },
+  "range": {
+    "1M": "1개월", "3M": "3개월", "6M": "6개월", "1Y": "1년",
+    "3Y": "3년", "5Y": "5년", "10Y": "10년"
+  },
+  "statsWindow": {
+    "10Y": "10년", "5Y": "5년", "3Y": "3년", "1Y": "1년",
+    "6M": "6개월", "3M": "3개월", "1M": "1개월"
+  },
+  "markets": {
+    "us_spx_vix": "S&P 500 / VIX",
+    "us_ndx_vxn": "나스닥100 / VXN",
+    "jp_n225_jniv": "닛케이225 / JNIV",
+    "hk_hsi_vhsi": "항셍 / VHSI",
+    "hk_hscei_vhscei": "H주 / VHSCEI",
+    "cn_50etf_qvix": "50ETF / 50ETF QVIX",
+    "cn_300etf_qvix": "300ETF / 300ETF QVIX"
+  },
+  "regime": {
+    "no_data": "유효한 시장 데이터가 없습니다. 새로고침 작업을 기다려 주세요.",
+    "high_panic": "글로벌 변동성이 높고 단기 공포가 커지고 있습니다.",
+    "low_vol": "글로벌 변동성이 낮고 위험 선호가 비교적 안정적입니다.",
+    "divergent": "시장별로 변동성 수준이 갈립니다.",
+    "cn_higher_than_us": "A주 QVIX 분위가 미국 VIX/VXN보다 뚜렷이 높습니다.",
+    "us_higher_than_cn": "미국 변동성 분위가 A주 QVIX보다 높습니다."
+  },
+  "marketRegime": {
+    "vol_zone.low": "현재 변동성은 낮은 구간에 있습니다.",
+    "vol_zone.mid": "현재 변동성은 역사적 중위 근처입니다.",
+    "vol_zone.high": "현재 변동성은 높은 구간에 있습니다.",
+    "vol_5d.up": "최근 5일 공포 지수가 올랐습니다.",
+    "vol_5d.down": "최근 5일 공포 지수가 내렸습니다.",
+    "vol_5d.flat": "최근 5일 공포 지수 변화는 제한적입니다."
+  },
+  "divergence": {
+    "none": "",
+    "down_no_panic": "기초자산은 하락했지만 공포 지수는 크게 오르지 않았습니다.",
+    "flat_but_panic": "기초자산 움직임은 작은데 공포 지수는 높습니다."
+  }
+}

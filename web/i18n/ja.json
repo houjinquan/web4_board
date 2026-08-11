@@ -1,0 +1,81 @@
+{
+  "meta": { "title": "Web4 世界恐怖指数" },
+  "nav": { "back": "ホームへ戻る" },
+  "home": {
+    "cacheGenerated": "キャッシュ生成（北京時間）{time}",
+    "groupUs": "米国市場",
+    "groupAsia": "アジア太平洋市場",
+    "percentile": "過去10年分位",
+    "asOf": "更新日"
+  },
+  "detail": {
+    "currentVol": "現在のボラティリティ",
+    "percentile10y": "過去10年分位",
+    "percentileHint": "分位が高いほど、現在の変動は珍しい。",
+    "change5d": "5日変化（ポイント）",
+    "change5dHint": "上昇は変動期待の高まりを示す。",
+    "return1m": "直近1カ月騰落",
+    "return1mHint": "原資産の約1カ月リターン。",
+    "statsTitle": "期間別統計",
+    "colWindow": "期間",
+    "colPct": "Vol分位",
+    "colMean": "平均",
+    "colMin": "安値",
+    "colMax": "高値",
+    "colRet": "原資産騰落",
+    "overlayLabel": "指標",
+    "overlayNone": "なし",
+    "overlayDiv": "ダイバージェンス",
+    "chartMain": "ボラティリティと原資産",
+    "chartMainHint": "左軸は恐怖指数、右軸は期間始点からの原資産騰落率。",
+    "chartRv": "実現ボラティリティ",
+    "chartUnderlyingK": "原資産日足",
+    "chartVolK": "恐怖指数日足",
+    "legendVol": "恐怖指数",
+    "legendRet": "原資産累積%",
+    "legendRv": "20日実現ボラ%",
+    "footnote": "出典：{source} · 更新日：{as_of}",
+    "ohlcFallback": "終値のみのため折れ線で表示",
+    "disclaimer": "個人研究用であり、投資助言ではありません。",
+    "errorMissing": "市場データがありません。ホームへ戻ってください。",
+    "loading": "読み込み中…"
+  },
+  "range": {
+    "1M": "1カ月", "3M": "3カ月", "6M": "6カ月", "1Y": "1年",
+    "3Y": "3年", "5Y": "5年", "10Y": "10年"
+  },
+  "statsWindow": {
+    "10Y": "10年", "5Y": "5年", "3Y": "3年", "1Y": "1年",
+    "6M": "6カ月", "3M": "3カ月", "1M": "1カ月"
+  },
+  "markets": {
+    "us_spx_vix": "S&P500 / VIX",
+    "us_ndx_vxn": "ナスダック100 / VXN",
+    "jp_n225_jniv": "日経225 / JNIV",
+    "hk_hsi_vhsi": "ハンセン指数 / VHSI",
+    "hk_hscei_vhscei": "H株指数 / VHSCEI",
+    "cn_50etf_qvix": "50ETF / 50ETF QVIX",
+    "cn_300etf_qvix": "300ETF / 300ETF QVIX"
+  },
+  "regime": {
+    "no_data": "有効な市場データがありません。更新処理をお待ちください。",
+    "high_panic": "世界のボラティリティは高く、短期的な恐怖が高まっています。",
+    "low_vol": "世界のボラティリティは低く、リスク選好は安定しています。",
+    "divergent": "市場ごとにボラティリティの水準が分かれています。",
+    "cn_higher_than_us": "A株QVIXの分位は米VIX/VXNより明確に高いです。",
+    "us_higher_than_cn": "米ボラティリティ分位はA株QVIXより高いです。"
+  },
+  "marketRegime": {
+    "vol_zone.low": "現在のボラティリティは低位圏です。",
+    "vol_zone.mid": "現在のボラティリティは歴史的な中位付近です。",
+    "vol_zone.high": "現在のボラティリティは高位圏です。",
+    "vol_5d.up": "直近5日で恐怖指数は上昇しました。",
+    "vol_5d.down": "直近5日で恐怖指数は低下しました。",
+    "vol_5d.flat": "直近5日で恐怖指数の変化は限定的です。"
+  },
+  "divergence": {
+    "none": "",
+    "down_no_panic": "原資産は下落したが、恐怖指数は大きく高まっていない。",
+    "flat_but_panic": "原資産の動きは小さいが、恐怖指数は高め。"
+  }
+}
