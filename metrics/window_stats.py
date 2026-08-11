@@ -16,10 +16,10 @@ def build_stats_by_window(
     for key, spec in settings.stats_windows.items():
         kwargs = {k: v for k, v in spec.items() if k in ("years", "months", "days")}
         cutoff = last_date - pd.DateOffset(**kwargs)
+        truncated = bool(df["date"].iloc[0] > cutoff)
         window = df[df["date"] >= cutoff]
         if window.empty:
             window = df
-        truncated = bool(window["date"].iloc[0] > cutoff)
         vol = window["vol_close"].astype(float)
         u0 = float(window["underlying_close"].iloc[0])
         u1 = float(window["underlying_close"].iloc[-1])
