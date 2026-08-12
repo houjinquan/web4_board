@@ -77,5 +77,13 @@
     "none": "",
     "down_no_panic": "The underlying fell without a clear panic spike.",
     "flat_but_panic": "The underlying was steady but the fear gauge is elevated."
+  },
+  "refresh": {
+    "all": "Refresh all",
+    "market": "Refresh",
+    "running": "Refreshing… ({done}/{total})",
+    "done": "Refresh complete",
+    "failed": "Refresh failed: {error}",
+    "busy": "Another refresh is in progress"
   }
 }

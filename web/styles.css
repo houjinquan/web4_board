@@ -17,7 +17,15 @@ body {
   font-family: "Segoe UI", "PingFang SC", "Noto Sans SC", sans-serif;
   background: var(--bg);
   color: var(--text);
-  padding: 1rem 1.25rem 2rem;
+}
+
+.page-shell {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 1rem 1.5rem 3rem;
+}
+@media (min-width: 768px) {
+  .page-shell { padding: 1.25rem 2rem 4rem; }
 }
 
 .header h1 { margin: 0; font-size: 1.45rem; }
@@ -27,27 +35,78 @@ body {
   align-items: center;
   gap: 1rem;
 }
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
 .regime { font-size: 1.02rem; line-height: 1.55; margin: 0.65rem 0 0.25rem; }
 .muted { color: var(--muted); font-size: 0.85rem; }
 
-.lang-switch { display: flex; gap: 0.35rem; flex-wrap: wrap; }
-.lang-switch button {
+#lang-select {
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
-  border-radius: 999px;
-  padding: 0.2rem 0.55rem;
-  cursor: pointer;
-  font-size: 0.8rem;
+  border-radius: 6px;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.85rem;
 }
-.lang-switch button.active {
-  background: var(--accent);
+
+.btn-refresh {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 6px;
+  padding: 0.25rem 0.55rem;
+  cursor: pointer;
+  font-size: 0.9rem;
+}
+.btn-refresh:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn-refresh.loading { animation: spin 0.8s linear infinite; }
+
+.refresh-banner {
+  color: var(--accent);
+  font-size: 0.85rem;
+  margin: 0.35rem 0 0;
+}
+
+.toast {
+  position: fixed;
+  bottom: 3rem;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--text);
   color: #fff;
-  border-color: var(--accent);
+  padding: 0.5rem 1rem;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  z-index: 20;
+}
+
+.disclaimer {
+  position: fixed;
+  bottom: 1rem;
+  right: 1.5rem;
+  font-size: 0.75rem;
+  color: var(--muted);
+  margin: 0;
+  z-index: 5;
+}
+@media (max-width: 640px) {
+  .disclaimer {
+    position: static;
+    text-align: right;
+    margin-top: 1.5rem;
+  }
 }
 
 .group { margin: 1.25rem 0; }
-.group h2 { font-size: 1rem; color: var(--muted); font-weight: 600; }
+.group h2 {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--text);
+  margin-bottom: 0.5rem;
+}
 
 .cards {
   display: grid;
@@ -55,27 +114,65 @@ body {
   gap: 0.75rem;
 }
 .card {
+  position: relative;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 10px;
   padding: 0.85rem;
-  cursor: pointer;
+}
+.card-link {
   text-decoration: none;
   color: inherit;
   display: block;
 }
+.card h3 {
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--muted);
+  margin: 0 0 0.35rem;
+  padding-right: 1.5rem;
+}
 .card .vol { font-size: 1.5rem; font-weight: 700; }
 .card .meta { color: var(--muted); font-size: 0.8rem; margin-top: 0.35rem; }
 .card.stale { opacity: 0.7; }
+.card-refresh {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 0.85rem;
+  padding: 0.15rem 0.35rem;
+  z-index: 1;
+}
+.card-refresh:hover { color: var(--accent); }
+.card-refresh:disabled { opacity: 0.4; cursor: not-allowed; }
 
-.hero {
-  display: flex;
+.detail-top {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 1.5rem;
-  align-items: center;
-  flex-wrap: wrap;
   margin: 1rem 0;
 }
-.hero .big { font-size: 3rem; font-weight: 700; line-height: 1; }
+.detail-top .big { font-size: 3rem; font-weight: 700; line-height: 1; }
+.hero-gauge {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  margin-top: 0.75rem;
+}
+.detail-top .kpis-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+  align-content: start;
+}
+@media (max-width: 640px) {
+  .detail-top { grid-template-columns: 1fr; }
+}
+
 .gauge {
   width: 96px;
   height: 96px;
@@ -83,6 +180,7 @@ body {
   display: grid;
   place-items: center;
   background: conic-gradient(var(--accent) calc(var(--p) * 1%), var(--border) 0);
+  flex-shrink: 0;
 }
 .gauge span {
   width: 70px;
@@ -95,12 +193,6 @@ body {
   font-size: 0.9rem;
 }
 
-.kpis {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 0.75rem;
-  margin: 1rem 0;
-}
 .kpi {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -112,6 +204,10 @@ body {
 .pos { color: var(--up); }
 .neg { color: var(--down); }
 
+.stats-wrap {
+  max-width: 720px;
+  margin: 1rem auto;
+}
 .stats { width: 100%; border-collapse: collapse; background: var(--surface); }
 .stats th, .stats td {
   border-bottom: 1px solid var(--border);
@@ -122,23 +218,36 @@ body {
 .stats th:first-child, .stats td:first-child { text-align: left; }
 
 .chart-wrap {
-  position: relative;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 10px;
   margin: 0.75rem 0;
 }
+.chart-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  padding: 0.5rem 0.5rem 0;
+}
+.chart-toolbar select,
+.chart-toolbar .toolbar-overlay {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: 6px;
+  font-size: 0.75rem;
+  padding: 0.15rem 0.35rem;
+  color: var(--muted);
+}
 .chart { width: 100%; height: 320px; }
-.chart.sub, .chart.kline { height: 240px; }
+.chart.combined { height: 420px; }
+.chart.kline { height: 240px; }
+
 .range-pills {
-  position: absolute;
-  top: 8px;
-  right: 8px;
   display: flex;
   gap: 0.25rem;
-  z-index: 2;
   overflow-x: auto;
-  max-width: calc(100% - 16px);
 }
 .range-pills button {
   border: 0;
@@ -151,6 +260,7 @@ body {
   white-space: nowrap;
 }
 .range-pills button.active { background: var(--text); color: #fff; }
+
 .footnote { color: var(--muted); font-size: 0.78rem; margin: 0.25rem 0 0.75rem; }
 .back {
   color: var(--accent);
@@ -160,14 +270,8 @@ body {
   padding: 0;
   font-size: 0.95rem;
 }
-.controls { margin: 0.5rem 0; color: var(--muted); font-size: 0.9rem; }
-.controls select {
-  margin-left: 0.35rem;
-  background: var(--surface);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 0.25rem 0.5rem;
-}
 .divergence-note { color: var(--accent); font-size: 0.85rem; margin: 0.5rem 0; }
-.footer { color: var(--muted); font-size: 0.8rem; margin-top: 1.25rem; }
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}

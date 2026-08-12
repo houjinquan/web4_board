@@ -77,5 +77,13 @@
     "none": "",
     "down_no_panic": "标的下跌但恐慌指数未显著升温（下跌未显著恐慌）",
     "flat_but_panic": "标的变化有限但恐慌指数偏高（无跌却恐慌）"
+  },
+  "refresh": {
+    "all": "刷新全部",
+    "market": "刷新",
+    "running": "正在刷新…（{done}/{total}）",
+    "done": "刷新完成",
+    "failed": "刷新失败：{error}",
+    "busy": "其他刷新任务进行中，请稍候"
   }
 }

@@ -20,6 +20,7 @@ let detailCache = null;
 let selectedRange = "3M";
 let overlay = "";
 let charts = [];
+let refreshPollTimer = null;
 
 function detectLang() {
   const stored = localStorage.getItem("web4_board_lang");
@@ -68,6 +69,97 @@ async function api(path) {
   return res.json();
 }
 
+async function postRefresh(scope, marketId) {
+  const body = scope === "all" ? { scope: "all" } : { scope: "market", market_id: marketId };
+  const res = await fetch("/api/refresh", {
+    method: "POST",
+    credentials: "include",
+    cache: "no-store",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  return res;
+}
+
+async function getRefreshStatus() {
+  return api("/api/refresh/status");
+}
+
+function setRefreshUiBusy(busy, text) {
+  document.querySelectorAll(".btn-refresh, .card-refresh").forEach((el) => {
+    el.disabled = busy;
+    el.classList.toggle("loading", busy && el.classList.contains("btn-refresh"));
+  });
+  const banner = document.getElementById("refresh-banner");
+  if (text) {
+    banner.hidden = false;
+    banner.textContent = text;
+  } else {
+    banner.hidden = true;
+    banner.textContent = "";
+  }
+}
+
+function showToast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.hidden = false;
+  setTimeout(() => { el.hidden = true; }, 2500);
+}
+
+async function pollRefreshUntilDone() {
+  const status = await getRefreshStatus();
+  if (status.state === "running") {
+    setRefreshUiBusy(true, t("refresh.running", {
+      done: status.progress?.done ?? 0,
+      total: status.progress?.total ?? 0,
+    }));
+  }
+  if (status.state === "done" || status.state === "failed") {
+    return status;
+  }
+  return new Promise((resolve) => {
+    refreshPollTimer = setTimeout(async () => {
+      resolve(await pollRefreshUntilDone());
+    }, 2000);
+  });
+}
+
+async function reloadAfterRefresh(scope, marketId) {
+  summaryCache = await api("/api/summary");
+  renderHeader();
+  const route = parseHash();
+  if (route.view === "home") {
+    renderHome();
+  } else if (route.view === "market" && route.id) {
+    if (scope === "all" || route.id === marketId) {
+      detailCache = await api(`/api/markets/${route.id}`);
+      renderMarketDetail();
+    }
+  }
+}
+
+async function startRefresh(scope, marketId) {
+  if (refreshPollTimer) clearTimeout(refreshPollTimer);
+  setRefreshUiBusy(true, t("refresh.running", { done: 0, total: scope === "all" ? 7 : 1 }));
+  const res = await postRefresh(scope, marketId);
+  if (res.status === 409) {
+    showToast(t("refresh.busy"));
+  } else if (!res.ok && res.status !== 202) {
+    setRefreshUiBusy(false, "");
+    showToast(t("refresh.failed", { error: res.status }));
+    return;
+  }
+  const final = await pollRefreshUntilDone();
+  setRefreshUiBusy(false, "");
+  if (final.state === "done") {
+    await reloadAfterRefresh(scope, marketId);
+    showToast(t("refresh.done"));
+  } else {
+    showToast(t("refresh.failed", { error: final.error || "unknown" }));
+  }
+}
+
 function parseHash() {
   const raw = (location.hash || "#/").replace(/^#/, "");
   const parts = raw.split("/").filter(Boolean);
@@ -105,20 +197,20 @@ function axisCommon() {
   };
 }
 
-function renderLangSwitch() {
-  const root = document.getElementById("lang-switch");
-  root.innerHTML = LANGS.map((item) => (
-    `<button type="button" data-lang="${item.id}" class="${item.id === lang ? "active" : ""}">${item.label}</button>`
+function renderLangSelect() {
+  const sel = document.getElementById("lang-select");
+  sel.innerHTML = LANGS.map((item) => (
+    `<option value="${item.id}"${item.id === lang ? " selected" : ""}>${item.label}</option>`
   )).join("");
-  root.querySelectorAll("button").forEach((btn) => {
-    btn.onclick = () => setLang(btn.dataset.lang);
-  });
+  sel.onchange = () => setLang(sel.value);
 }
 
 function renderHeader() {
   document.getElementById("site-title").textContent = t("meta.title");
   document.getElementById("disclaimer").textContent = t("detail.disclaimer");
-  renderLangSwitch();
+  renderLangSelect();
+  const refreshAllBtn = document.getElementById("refresh-all-btn");
+  refreshAllBtn.title = t("refresh.all");
   if (!summaryCache) {
     document.getElementById("regime-text").textContent = t("detail.loading");
     document.getElementById("cache-time").textContent = "";
@@ -142,12 +234,15 @@ function renderHome() {
   const us = markets.filter((m) => m.job_group === "us");
   const asia = markets.filter((m) => m.job_group !== "us");
   const card = (m) => `
-    <a class="card${m.stale ? " stale" : ""}" href="#/m/${m.id}">
-      <h3>${t(`markets.${m.id}`)}</h3>
-      <div class="vol">${fmtNum(m.vol_last)}</div>
-      <div class="meta">${t("home.percentile")} ${fmtNum(m.vol_percentile, 1)}%</div>
-      <div class="meta">${t("home.asOf")} ${m.as_of || "—"}</div>
-    </a>`;
+    <div class="card${m.stale ? " stale" : ""}">
+      <button type="button" class="card-refresh" data-market="${m.id}" title="${t("refresh.market")}">↻</button>
+      <a class="card-link" href="#/m/${m.id}">
+        <h3>${t(`markets.${m.id}`)}</h3>
+        <div class="vol">${fmtNum(m.vol_last)}</div>
+        <div class="meta">${t("home.percentile")} ${fmtNum(m.vol_percentile, 1)}%</div>
+        <div class="meta">${t("home.asOf")} ${m.as_of || "—"}</div>
+      </a>
+    </div>`;
   app.innerHTML = `
     <section class="group">
       <h2>${t("home.groupUs")}</h2>
@@ -157,6 +252,13 @@ function renderHome() {
       <h2>${t("home.groupAsia")}</h2>
       <div class="cards">${asia.map(card).join("")}</div>
     </section>`;
+  app.querySelectorAll(".card-refresh").forEach((btn) => {
+    btn.onclick = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      startRefresh("market", btn.dataset.market);
+    };
+  });
 }
 
 function renderStatsTable(stats) {
@@ -191,6 +293,28 @@ function rangePillsHtml() {
   )).join("")}</div>`;
 }
 
+function chartToolbarHtml({ range = false, overlay = true, refresh = false } = {}) {
+  const pills = range ? rangePillsHtml() : "";
+  const ov = overlay ? `<label class="toolbar-overlay">${t("detail.overlayLabel")}
+    <select class="overlay-select">
+      <option value="">${t("detail.overlayNone")}</option>
+      <option value="divergence">${t("detail.overlayDiv")}</option>
+    </select></label>` : "";
+  const ref = refresh ? `<button type="button" class="btn-refresh chart-refresh" title="${t("refresh.market")}">↻</button>` : "";
+  return `<div class="chart-toolbar">${pills}${ov}${ref}</div>`;
+}
+
+function bindOverlaySelects() {
+  document.querySelectorAll(".overlay-select").forEach((sel) => {
+    sel.value = overlay;
+    sel.onchange = () => {
+      overlay = sel.value;
+      document.querySelectorAll(".overlay-select").forEach((s) => { s.value = overlay; });
+      loadSeries();
+    };
+  });
+}
+
 function renderMarketDetail() {
   const app = document.getElementById("app");
   if (!detailCache) {
@@ -208,57 +332,55 @@ function renderMarketDetail() {
     <button class="back" id="back-home">${t("nav.back")}</button>
     <h2>${t(`markets.${d.id}`)}</h2>
     <p class="regime">${status}</p>
-    <div class="hero">
-      <div>
+    <div class="detail-top">
+      <div class="detail-a">
         <div class="big">${fmtNum(d.vol_last)}</div>
         <div class="muted">${t("detail.currentVol")}</div>
+        <div class="hero-gauge">
+          <div class="gauge" style="--p:${pct == null ? 0 : pct}"><span>${fmtNum(pct, 1)}%</span></div>
+          <div class="muted">${t("detail.percentile10y")}<br/>${t("detail.percentileHint")}</div>
+        </div>
       </div>
-      <div class="gauge" style="--p:${pct == null ? 0 : pct}"><span>${fmtNum(pct, 1)}%</span></div>
-      <div class="muted">${t("detail.percentile10y")}<br/>${t("detail.percentileHint")}</div>
-    </div>
-    <div class="kpis">
-      <div class="kpi">
-        <div class="label">${t("detail.change5d")}</div>
-        <div class="value ${signedClass(d.vol_change_5d)}">${d.vol_change_5d == null ? "—" : `${d.vol_change_5d >= 0 ? "+" : ""}${fmtNum(d.vol_change_5d)}`}</div>
-        <div class="muted">${t("detail.change5dHint")}</div>
-      </div>
-      <div class="kpi">
-        <div class="label">${t("detail.return1m")}</div>
-        <div class="value ${signedClass(d.underlying_return_1m)}">${fmtPct(d.underlying_return_1m)}</div>
-        <div class="muted">${t("detail.return1mHint")}</div>
+      <div class="detail-b kpis-row">
+        <div class="kpi">
+          <div class="label">${t("detail.change5d")}</div>
+          <div class="value ${signedClass(d.vol_change_5d)}">${d.vol_change_5d == null ? "—" : `${d.vol_change_5d >= 0 ? "+" : ""}${fmtNum(d.vol_change_5d)}`}</div>
+          <div class="muted">${t("detail.change5dHint")}</div>
+        </div>
+        <div class="kpi">
+          <div class="label">${t("detail.return1m")}</div>
+          <div class="value ${signedClass(d.underlying_return_1m)}">${fmtPct(d.underlying_return_1m)}</div>
+          <div class="muted">${t("detail.return1mHint")}</div>
+        </div>
       </div>
     </div>
-    ${renderStatsTable(d.stats_by_window)}
-    <div class="controls">
-      <label>${t("detail.overlayLabel")}
-        <select id="overlay-select">
-          <option value="">${t("detail.overlayNone")}</option>
-          <option value="divergence">${t("detail.overlayDiv")}</option>
-        </select>
-      </label>
-    </div>
-    <p id="divergence-note" class="divergence-note"></p>
+    <div class="stats-wrap">${renderStatsTable(d.stats_by_window)}</div>
     <h3>${t("detail.chartMain")}</h3>
     <p class="muted">${t("detail.chartMainHint")}</p>
-    <div class="chart-wrap">${rangePillsHtml()}<div id="chart-main" class="chart"></div></div>
+    <div class="chart-wrap">
+      ${chartToolbarHtml({ range: true, overlay: true, refresh: true })}
+      <div id="chart-main" class="chart combined"></div>
+    </div>
+    <p id="divergence-note" class="divergence-note"></p>
     <p class="footnote" id="fn-main"></p>
-    <h3>${t("detail.chartRv")}</h3>
-    <div class="chart-wrap"><div id="chart-sub" class="chart sub"></div></div>
-    <p class="footnote" id="fn-sub"></p>
     <h3>${t("detail.chartUnderlyingK")}</h3>
-    <div class="chart-wrap"><div id="chart-u" class="chart kline"></div></div>
+    <div class="chart-wrap">
+      ${chartToolbarHtml({ overlay: true })}
+      <div id="chart-u" class="chart kline"></div>
+    </div>
     <p class="footnote" id="fn-u"></p>
     <h3>${t("detail.chartVolK")}</h3>
-    <div class="chart-wrap"><div id="chart-v" class="chart kline"></div></div>
+    <div class="chart-wrap">
+      ${chartToolbarHtml({ overlay: true })}
+      <div id="chart-v" class="chart kline"></div>
+    </div>
     <p class="footnote" id="fn-v"></p>`;
 
   document.getElementById("back-home").onclick = () => { location.hash = "#/"; };
-  const sel = document.getElementById("overlay-select");
-  sel.value = overlay;
-  sel.onchange = () => {
-    overlay = sel.value;
-    loadSeries();
-  };
+  document.querySelector(".chart-refresh")?.addEventListener("click", () => {
+    startRefresh("market", d.id);
+  });
+  bindOverlaySelects();
   bindRangePills();
   loadSeries();
 }
@@ -336,40 +458,66 @@ async function loadSeries() {
   const s = await api(`/api/markets/${detailCache.id}/series?range=${selectedRange}${qs}`);
   disposeCharts();
   const main = ensureChart("chart-main");
-  const sub = ensureChart("chart-sub");
   const uChart = ensureChart("chart-u");
   const vChart = ensureChart("chart-v");
 
-  const divSeries = (s.divergence_markers || []).length
+  const divSeries = overlay === "divergence" && (s.divergence_markers || []).length
     ? [{
         name: t("detail.overlayDiv"),
         type: "scatter",
+        xAxisIndex: 0,
         yAxisIndex: 0,
         data: s.divergence_markers.map((m) => {
           const idx = s.dates.indexOf(m.date);
           return idx >= 0 ? [idx, s.vol[idx]] : null;
         }).filter(Boolean),
         symbolSize: 10,
-        itemStyle: { color: "#C46B3A" },
+        itemStyle: { color: ACCENT },
       }]
     : [];
 
   main?.setOption({
     backgroundColor: "transparent",
     tooltip: { trigger: "axis" },
-    legend: { data: [t("detail.legendVol"), t("detail.legendRet")], textStyle: { color: "#8A7F72" }, top: 0 },
-    grid: { top: 36, left: 48, right: 48, bottom: 28 },
-    xAxis: { type: "category", data: s.dates, ...axisCommon(), splitLine: { show: false } },
+    legend: {
+      data: [t("detail.legendVol"), t("detail.legendRet"), t("detail.legendRv")],
+      textStyle: { color: "#8A7F72" },
+      top: 0,
+    },
+    axisPointer: { link: [{ xAxisIndex: [0, 1] }] },
+    grid: [
+      { top: 36, left: 48, right: 48, height: "58%" },
+      { top: "72%", left: 48, right: 24, height: "22%" },
+    ],
+    xAxis: [
+      {
+        type: "category",
+        data: s.dates,
+        gridIndex: 0,
+        ...axisCommon(),
+        splitLine: { show: false },
+        axisLabel: { show: false },
+      },
+      {
+        type: "category",
+        data: s.dates,
+        gridIndex: 1,
+        ...axisCommon(),
+        splitLine: { show: false },
+      },
+    ],
     yAxis: [
-      { type: "value", name: "Vol", ...axisCommon() },
-      { type: "value", name: "%", ...axisCommon() },
+      { type: "value", name: "Vol", gridIndex: 0, ...axisCommon() },
+      { type: "value", name: "%", gridIndex: 0, ...axisCommon() },
+      { type: "value", name: "%", gridIndex: 1, ...axisCommon() },
     ],
     series: [
       {
         name: t("detail.legendVol"),
         type: "line",
-        data: s.vol,
+        xAxisIndex: 0,
         yAxisIndex: 0,
+        data: s.vol,
         showSymbol: false,
         lineStyle: { color: ACCENT, width: 2 },
         itemStyle: { color: ACCENT },
@@ -377,38 +525,31 @@ async function loadSeries() {
       {
         name: t("detail.legendRet"),
         type: "line",
-        data: s.underlying_return_pct,
+        xAxisIndex: 0,
         yAxisIndex: 1,
+        data: s.underlying_return_pct,
         showSymbol: false,
         lineStyle: { color: MUTED_LINE, width: 1.6 },
         itemStyle: { color: MUTED_LINE },
       },
       ...divSeries,
+      {
+        name: t("detail.legendRv"),
+        type: "line",
+        xAxisIndex: 1,
+        yAxisIndex: 2,
+        data: s.realized_vol_pct,
+        showSymbol: false,
+        lineStyle: { color: ACCENT, width: 1.6 },
+        areaStyle: { color: "rgba(196,107,58,0.12)" },
+      },
     ],
-  }, { notMerge: true });
-
-  sub?.setOption({
-    backgroundColor: "transparent",
-    tooltip: { trigger: "axis" },
-    legend: { data: [t("detail.legendRv")], textStyle: { color: "#8A7F72" } },
-    grid: { top: 28, left: 48, right: 24, bottom: 28 },
-    xAxis: { type: "category", data: s.dates, ...axisCommon(), splitLine: { show: false } },
-    yAxis: { type: "value", name: "%", ...axisCommon() },
-    series: [{
-      name: t("detail.legendRv"),
-      type: "line",
-      data: s.realized_vol_pct,
-      showSymbol: false,
-      lineStyle: { color: ACCENT, width: 1.6 },
-      areaStyle: { color: "rgba(196,107,58,0.12)" },
-    }],
   }, { notMerge: true });
 
   renderCandles(uChart, s.dates, s.underlying_ohlc, s.underlying_ohlc_available, t("detail.chartUnderlyingK"));
   renderCandles(vChart, s.dates, s.vol_ohlc, s.vol_ohlc_available, t("detail.chartVolK"));
 
   footnote("fn-main", s.source, s.as_of, false);
-  footnote("fn-sub", s.source, s.as_of, false);
   footnote("fn-u", s.source, s.as_of, !s.underlying_ohlc_available);
   footnote("fn-v", s.source, s.as_of, !s.vol_ohlc_available);
 
@@ -439,6 +580,8 @@ async function setLang(id) {
 async function init() {
   lang = detectLang();
   await loadI18n(lang);
+  document.getElementById("refresh-all-btn").title = t("refresh.all");
+  document.getElementById("refresh-all-btn").onclick = () => startRefresh("all");
   try {
     summaryCache = await api("/api/summary");
   } catch (err) {
@@ -446,6 +589,16 @@ async function init() {
     console.error(err);
     renderHeader();
     return;
+  }
+  const st = await getRefreshStatus();
+  if (st.state === "running") {
+    pollRefreshUntilDone().then(async (final) => {
+      setRefreshUiBusy(false, "");
+      if (final.state === "done") {
+        await reloadAfterRefresh(st.scope, st.market_id);
+        showToast(t("refresh.done"));
+      }
+    });
   }
   await routeTo();
 }

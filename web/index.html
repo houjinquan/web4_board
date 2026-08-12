@@ -8,16 +8,23 @@
   <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
 </head>
 <body>
-  <header class="header">
-    <div class="header-row">
-      <h1 id="site-title">Web4 Board</h1>
-      <div id="lang-switch" class="lang-switch"></div>
-    </div>
-    <p id="regime-text" class="regime"></p>
-    <p id="cache-time" class="muted"></p>
-  </header>
-  <main id="app"></main>
-  <footer class="footer" id="disclaimer"></footer>
+  <div class="page-shell">
+    <header class="header">
+      <div class="header-row">
+        <h1 id="site-title">Web4 Board</h1>
+        <div class="header-actions">
+          <select id="lang-select" aria-label="Language"></select>
+          <button type="button" id="refresh-all-btn" class="btn-refresh" title="Refresh all">↻</button>
+        </div>
+      </div>
+      <p id="regime-text" class="regime"></p>
+      <p id="cache-time" class="muted"></p>
+      <p id="refresh-banner" class="refresh-banner" hidden></p>
+    </header>
+    <main id="app"></main>
+    <p class="disclaimer" id="disclaimer"></p>
+  </div>
+  <div id="toast" class="toast" hidden></div>
   <script src="/app.js"></script>
 </body>
 </html>

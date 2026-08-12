@@ -77,5 +77,13 @@
     "none": "",
     "down_no_panic": "原資産は下落したが、恐怖指数は大きく高まっていない。",
     "flat_but_panic": "原資産の動きは小さいが、恐怖指数は高め。"
+  },
+  "refresh": {
+    "all": "すべて更新",
+    "market": "更新",
+    "running": "更新中…（{done}/{total}）",
+    "done": "更新完了",
+    "failed": "更新失敗：{error}",
+    "busy": "別の更新処理が実行中です"
   }
 }

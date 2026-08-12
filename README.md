@@ -86,3 +86,12 @@ conda run -n web4_vi python -m storage.export_xlsx --market all
 亚洲波动率指数（JNIV/VHSI/VHSCEI）优先走 Investing historical API；失败时 Playwright 渲染页/下载 CSV 兜底。
 
 页脚：个人研究，不构成投资建议。
+
+## 前端刷新
+
+浏览器内点击页头「刷新全部」、卡片 ↻ 或详情主图 ↻ 会调用 `POST /api/refresh`，后台从外部数据源抓取最新数据并重建 cache。进度通过 `GET /api/refresh/status` 轮询（约 2 秒一次）。与 cron 定时刷新共用文件锁，并发时返回 409。
+
+```json
+{ "scope": "all" }
+{ "scope": "market", "market_id": "us_spx_vix" }
+```
