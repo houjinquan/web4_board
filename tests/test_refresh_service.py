@@ -1,0 +1,54 @@
+from pathlib import Path
+
+import pandas as pd
+
+from api.refresh_service import (
+    idle_refresh_status,
+    read_refresh_status,
+    run_refresh_market,
+    write_refresh_status,
+)
+from metrics.build_cache import rebuild_market_cache, rebuild_summary, write_market_cache, write_summary_cache
+from storage.parquet_store import upsert_bars
+
+
+def _seed(tmp_path: Path) -> None:
+    df = pd.DataFrame(
+        {
+            "date": pd.date_range("2026-01-01", periods=30, freq="B"),
+            "underlying_close": [100 + i * 0.5 for i in range(30)],
+            "vol_close": [20 + i * 0.1 for i in range(30)],
+            "source": ["test"] * 30,
+        }
+    )
+    upsert_bars("us_spx_vix", df, tmp_path)
+    write_market_cache(tmp_path, rebuild_market_cache("us_spx_vix", tmp_path))
+    write_summary_cache(tmp_path, rebuild_summary(tmp_path))
+
+
+def test_idle_and_read_write_status(tmp_path):
+    assert read_refresh_status(tmp_path) == idle_refresh_status()
+    payload = idle_refresh_status()
+    payload["state"] = "running"
+    payload["progress"] = {"done": 1, "total": 7}
+    write_refresh_status(tmp_path, payload)
+    got = read_refresh_status(tmp_path)
+    assert got["state"] == "running"
+    assert got["progress"]["done"] == 1
+
+
+def test_run_refresh_market_updates_summary(tmp_path, monkeypatch):
+    _seed(tmp_path)
+    calls = []
+
+    def fake_refresh(market, data_dir, settings=None, mode="intraday"):
+        calls.append(market.id)
+        return True
+
+    monkeypatch.setattr("api.refresh_service.refresh_market", fake_refresh)
+    run_refresh_market("us_spx_vix", tmp_path)
+    assert calls == ["us_spx_vix"]
+    status = read_refresh_status(tmp_path)
+    assert status["state"] == "done"
+    assert status["scope"] == "market"
+    assert status["market_id"] == "us_spx_vix"
