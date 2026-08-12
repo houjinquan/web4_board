@@ -81,3 +81,45 @@ def test_detail_has_stats(tmp_path, monkeypatch):
     body = r.json()
     assert "1M" in body["stats_by_window"]
     assert "vol_zone" in body["market_regime"]
+
+
+def test_refresh_market_returns_202(tmp_path, monkeypatch):
+    monkeypatch.setenv("WEB4_BOARD_USER", "u")
+    monkeypatch.setenv("WEB4_BOARD_PASSWORD", "p")
+    _seed(tmp_path)
+
+    def fake_refresh(market, data_dir, settings=None, mode="intraday"):
+        return True
+
+    monkeypatch.setattr("api.refresh_service.refresh_market", fake_refresh)
+    client = TestClient(create_app(data_dir=tmp_path))
+    r = client.post(
+        "/api/refresh",
+        json={"scope": "market", "market_id": "us_spx_vix"},
+        auth=("u", "p"),
+    )
+    assert r.status_code == 202
+    assert r.json()["state"] == "running"
+
+
+def test_refresh_invalid_market_400(tmp_path, monkeypatch):
+    monkeypatch.setenv("WEB4_BOARD_USER", "u")
+    monkeypatch.setenv("WEB4_BOARD_PASSWORD", "p")
+    _seed(tmp_path)
+    client = TestClient(create_app(data_dir=tmp_path))
+    r = client.post(
+        "/api/refresh",
+        json={"scope": "market", "market_id": "nope"},
+        auth=("u", "p"),
+    )
+    assert r.status_code == 400
+
+
+def test_refresh_status_idle(tmp_path, monkeypatch):
+    monkeypatch.setenv("WEB4_BOARD_USER", "u")
+    monkeypatch.setenv("WEB4_BOARD_PASSWORD", "p")
+    _seed(tmp_path)
+    client = TestClient(create_app(data_dir=tmp_path))
+    r = client.get("/api/refresh/status", auth=("u", "p"))
+    assert r.status_code == 200
+    assert r.json()["state"] == "idle"

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -89,3 +89,24 @@ class SeriesResponse(BaseModel):
     vol_ohlc: OhlcBlock = Field(default_factory=OhlcBlock)
     underlying_ohlc_available: bool = False
     vol_ohlc_available: bool = False
+
+
+class RefreshProgressModel(BaseModel):
+    done: int = 0
+    total: int = 0
+
+
+class RefreshRequest(BaseModel):
+    scope: Literal["all", "market"]
+    market_id: str | None = None
+
+
+class RefreshStatusResponse(BaseModel):
+    state: str
+    scope: str | None = None
+    market_id: str | None = None
+    progress: RefreshProgressModel = Field(default_factory=RefreshProgressModel)
+    started_at_bj: str | None = None
+    finished_at_bj: str | None = None
+    error: str | None = None
+    failed_market: str | None = None

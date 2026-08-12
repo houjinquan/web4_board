@@ -1,18 +1,29 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 
 from api.auth import verify_basic
+from api.refresh_service import (
+    idle_refresh_status,
+    read_refresh_status,
+    run_refresh_all,
+    run_refresh_market,
+    write_refresh_status,
+)
 from api.schemas import (
     MarketDetailResponse,
-    MarketSummaryItem,
+    RefreshRequest,
+    RefreshStatusResponse,
     SeriesResponse,
     SummaryResponse,
 )
 from config import PROJECT_ROOT, load_markets, load_settings
+from storage.file_lock import RefreshLock
 
 router = APIRouter(prefix="/api", tags=["api"])
 
@@ -120,3 +131,92 @@ def market_series(
         underlying_ohlc_available=bool(series.get("underlying_ohlc_available")),
         vol_ohlc_available=bool(series.get("vol_ohlc_available")),
     )
+
+
+def _refresh_lock(request: Request) -> RefreshLock:
+    settings = load_settings()
+    lock_path = Path(settings.refresh_lock_path)
+    if not lock_path.is_absolute():
+        lock_path = PROJECT_ROOT / settings.refresh_lock_path
+    return RefreshLock(lock_path)
+
+
+def _run_refresh_job(
+    lock: RefreshLock,
+    data_dir: Path,
+    scope: str,
+    market_id: str | None,
+) -> None:
+    settings = load_settings()
+    try:
+        if scope == "all":
+            run_refresh_all(data_dir, settings)
+        else:
+            run_refresh_market(market_id or "", data_dir, settings)
+    except Exception as exc:
+        current = read_refresh_status(data_dir)
+        if current.get("state") == "running":
+            write_refresh_status(
+                data_dir,
+                {
+                    **current,
+                    "state": "failed",
+                    "error": str(exc),
+                    "finished_at_bj": datetime.now(ZoneInfo("Asia/Shanghai")).strftime(
+                        "%Y-%m-%d %H:%M:%S"
+                    ),
+                },
+            )
+    finally:
+        lock.release()
+
+
+@router.get("/refresh/status", response_model=RefreshStatusResponse)
+def refresh_status(
+    request: Request,
+    _user: str = Depends(verify_basic),
+) -> RefreshStatusResponse:
+    payload = read_refresh_status(_data_dir(request))
+    return RefreshStatusResponse(**payload)
+
+
+@router.post("/refresh", response_model=RefreshStatusResponse, status_code=202)
+def refresh_start(
+    body: RefreshRequest,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    _user: str = Depends(verify_basic),
+) -> RefreshStatusResponse:
+    if body.scope == "market":
+        if not body.market_id:
+            raise HTTPException(status_code=400, detail="market_id required")
+        known = {m.id for m in load_markets()}
+        if body.market_id not in known:
+            raise HTTPException(status_code=400, detail="Unknown market_id")
+
+    data_dir = _data_dir(request)
+    lock = _refresh_lock(request)
+    if not lock.acquire(timeout=0):
+        current = read_refresh_status(data_dir)
+        raise HTTPException(status_code=409, detail=current)
+
+    started = {
+        **idle_refresh_status(),
+        "state": "running",
+        "scope": body.scope,
+        "market_id": body.market_id,
+        "progress": {
+            "done": 0,
+            "total": len(load_markets()) if body.scope == "all" else 1,
+        },
+        "started_at_bj": datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d %H:%M:%S"),
+    }
+    write_refresh_status(data_dir, started)
+    background_tasks.add_task(
+        _run_refresh_job,
+        lock,
+        data_dir,
+        body.scope,
+        body.market_id,
+    )
+    return RefreshStatusResponse(**started)
