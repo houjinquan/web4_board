@@ -2,6 +2,7 @@ import pandas as pd
 
 from config import load_settings
 from metrics.build_cache import rebuild_market_cache
+from storage.margin_store import upsert_margin_ratio
 from storage.parquet_store import upsert_bars
 
 
@@ -32,3 +33,30 @@ def test_market_cache_has_required_keys(tmp_path):
     assert set(card["stats_by_window"]) == {"10Y", "5Y", "3Y", "1Y", "6M", "3M", "1M"}
     assert set(card["series_by_range"]) >= {"1M", "3M", "6M", "1Y", "3Y", "5Y", "10Y"}
     assert card["market_regime"]["vol_zone"] in {"low", "mid", "high"}
+
+
+def test_cn_market_cache_includes_margin_overlay(tmp_path):
+    df = pd.DataFrame(
+        {
+            "date": pd.date_range("2026-01-01", periods=30, freq="B"),
+            "underlying_close": [3.0 + i * 0.01 for i in range(30)],
+            "vol_close": [18 + i * 0.05 for i in range(30)],
+            "source": ["akshare"] * 30,
+        }
+    )
+    upsert_bars("cn_50etf_qvix", df, tmp_path)
+    upsert_margin_ratio(
+        pd.DataFrame(
+            {
+                "date": pd.date_range("2026-01-01", periods=30, freq="B"),
+                "ratio_pct": [8.0 + i * 0.1 for i in range(30)],
+                "source": ["ifund"] * 30,
+            }
+        ),
+        tmp_path,
+    )
+    card = rebuild_market_cache("cn_50etf_qvix", tmp_path, load_settings())
+    series = card["series_by_range"]["3M"]
+    assert series["margin_values"]
+    assert series["margin_excited_line"] == 10.0
+    assert series["margin_source"] == "ifund"

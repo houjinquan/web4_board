@@ -1,8 +1,10 @@
+"""API 请求/响应模型。"""
+
 from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class DivergenceModel(BaseModel):
@@ -52,6 +54,7 @@ class MarketSummaryItem(BaseModel):
 
 
 class SummaryResponse(BaseModel):
+    """GET /api/summary：首页 Regime + 市场卡片。"""
     generated_at_bj: str
     regime_text: str
     regime: RegimeModel | None = None
@@ -59,6 +62,7 @@ class SummaryResponse(BaseModel):
 
 
 class MarketDetailResponse(BaseModel):
+    """GET /api/markets/{id}：详情仪表盘，不含长序列。"""
     id: str
     display_name: str
     timezone: str
@@ -77,6 +81,7 @@ class MarketDetailResponse(BaseModel):
 
 
 class SeriesResponse(BaseModel):
+    """GET /api/markets/{id}/series：主图、K 线、融资 overlay。"""
     range: str
     dates: list[str]
     vol: list[float | None]
@@ -89,6 +94,10 @@ class SeriesResponse(BaseModel):
     vol_ohlc: OhlcBlock = Field(default_factory=OhlcBlock)
     underlying_ohlc_available: bool = False
     vol_ohlc_available: bool = False
+    margin_dates: list[str] = Field(default_factory=list)
+    margin_values: list[float | None] = Field(default_factory=list)
+    margin_source: str = ""
+    margin_excited_line: float = 10.0
 
 
 class RefreshProgressModel(BaseModel):
@@ -97,11 +106,13 @@ class RefreshProgressModel(BaseModel):
 
 
 class RefreshRequest(BaseModel):
+    """POST /api/refresh：all 或单个 market_id。"""
     scope: Literal["all", "market"]
     market_id: str | None = None
 
 
 class RefreshStatusResponse(BaseModel):
+    """刷新任务状态，前端轮询。"""
     state: str
     scope: str | None = None
     market_id: str | None = None
@@ -110,3 +121,74 @@ class RefreshStatusResponse(BaseModel):
     finished_at_bj: str | None = None
     error: str | None = None
     failed_market: str | None = None
+
+
+def _normalize_email(value: str) -> str:
+    """小写并做最简格式校验。"""
+    email = value.strip().lower()
+    if "@" not in email:
+        raise ValueError("invalid email")
+    local, _, domain = email.partition("@")
+    if not local or "." not in domain:
+        raise ValueError("invalid email")
+    return email
+
+
+class EmailPasswordIn(BaseModel):
+    email: str
+    password: str
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: str) -> str:
+        return _normalize_email(value)
+
+    @field_validator("password")
+    @classmethod
+    def password_min_length(cls, value: str) -> str:
+        if len(value) < 8:
+            raise ValueError("password must be at least 8 characters")
+        return value
+
+
+class ForgotRequest(BaseModel):
+    email: str
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: str) -> str:
+        return _normalize_email(value)
+
+
+class ResetPasswordIn(BaseModel):
+    email: str
+    token: str
+    password: str
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: str) -> str:
+        return _normalize_email(value)
+
+    @field_validator("password")
+    @classmethod
+    def password_min_length(cls, value: str) -> str:
+        if len(value) < 8:
+            raise ValueError("password must be at least 8 characters")
+        return value
+
+
+class UserPublic(BaseModel):
+    email: str
+    role: str
+    email_verified: bool
+
+
+class AuthTokenResponse(BaseModel):
+    token: str
+    user: UserPublic
+
+
+class ForgotResponse(BaseModel):
+    ok: bool = True
+    reset_token: str | None = None

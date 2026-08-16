@@ -1,3 +1,5 @@
+"""加载 markets.json / settings.json 为不可变 dataclass。"""
+
 from __future__ import annotations
 
 import json
@@ -11,6 +13,7 @@ CONFIG_DIR = Path(__file__).resolve().parent
 
 @dataclass(frozen=True)
 class SourceSpec:
+    """一条数据源：provider + 代码或 Investing slug。"""
     provider: str
     symbol: str = ""
     slug: str = ""
@@ -18,6 +21,7 @@ class SourceSpec:
 
 @dataclass(frozen=True)
 class MarketConfig:
+    """一对「标的 ↔ 波动率指数」及所属刷新分组（asia / us）。"""
     id: str
     display_name: str
     timezone: str
@@ -29,6 +33,7 @@ class MarketConfig:
 
 @dataclass(frozen=True)
 class DivergenceSettings:
+    """5 日收益 vs 波动率的背离阈值。"""
     down_no_panic_ret_5d: float
     down_no_panic_vol_pct_max: float
     down_no_panic_vol_change_abs_max: float
@@ -39,12 +44,14 @@ class DivergenceSettings:
 
 @dataclass(frozen=True)
 class RegimeSettings:
+    """全球/单市场高低分位切分点。"""
     low_percentile: float
     high_percentile: float
 
 
 @dataclass(frozen=True)
 class WindowSettings:
+    """亚盘/美盘交易窗口；美盘可跨午夜。"""
     start: str
     end: str
     timezone: str
@@ -53,6 +60,7 @@ class WindowSettings:
 
 @dataclass(frozen=True)
 class Settings:
+    """指标窗口、刷新锁路径、图表 range 对应交易日数等。"""
     percentile_years: int
     realized_vol_window: int
     vol_forward_fill_limit: int
@@ -78,6 +86,7 @@ def _parse_source(raw: dict[str, Any]) -> SourceSpec:
 
 
 def load_markets(config_dir: Path | None = None) -> list[MarketConfig]:
+    """读取 7 对市场配置。"""
     path = (config_dir or CONFIG_DIR) / "markets.json"
     raw_list = json.loads(path.read_text(encoding="utf-8"))
     markets: list[MarketConfig] = []
@@ -99,6 +108,7 @@ def load_markets(config_dir: Path | None = None) -> list[MarketConfig]:
 
 
 def get_market(market_id: str, config_dir: Path | None = None) -> MarketConfig:
+    """按 id 取市场；未知 id 抛 KeyError。"""
     for market in load_markets(config_dir):
         if market.id == market_id:
             return market
@@ -106,6 +116,7 @@ def get_market(market_id: str, config_dir: Path | None = None) -> MarketConfig:
 
 
 def load_settings(config_dir: Path | None = None) -> Settings:
+    """读取计算与调度参数。"""
     path = (config_dir or CONFIG_DIR) / "settings.json"
     raw = json.loads(path.read_text(encoding="utf-8"))
     div = raw["divergence"]

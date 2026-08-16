@@ -1,3 +1,5 @@
+"""FastAPI 入口：挂载鉴权/看板路由与静态前端。"""
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -5,21 +7,27 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
+from api.auth import bootstrap_auth
+from api.auth_routes import router as auth_router
 from api.routes import router
+from config import PROJECT_ROOT
 
 
 def create_app(data_dir: Path | None = None) -> FastAPI:
+    """创建应用。`data_dir` 可覆盖默认 `data/`（测试用临时目录）。"""
     app = FastAPI(title="Web4 Board", version="0.1.0")
-    if data_dir is not None:
-        app.state.data_dir = data_dir
+    app.state.data_dir = data_dir if data_dir is not None else PROJECT_ROOT / "data"
+    bootstrap_auth(Path(app.state.data_dir))
 
     @app.middleware("http")
     async def no_store_api(request, call_next):
+        """禁止浏览器缓存 /api，避免看板拿到过期 summary。"""
         response = await call_next(request)
         if request.url.path.startswith("/api/"):
             response.headers["Cache-Control"] = "no-store"
         return response
 
+    app.include_router(auth_router)
     app.include_router(router)
     web_dir = Path(__file__).resolve().parent.parent / "web"
     if web_dir.exists():

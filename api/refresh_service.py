@@ -1,3 +1,5 @@
+"""刷新编排：拉数或仅重建 cache，并写入 refresh_status.json。"""
+
 from __future__ import annotations
 
 import json
@@ -6,8 +8,10 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from config import Settings, load_markets, load_settings
-from ingest.orchestrator import refresh_market
-from metrics.build_cache import rebuild_summary, write_summary_cache
+from ingest.ifund import CN_MARKET_IDS
+from ingest.orchestrator import refresh_market, refresh_margin_overlay
+from metrics.build_cache import rebuild_market_cache, rebuild_summary, write_market_cache, write_summary_cache
+from scripts.sync_to_aliyun import maybe_auto_sync
 from storage.file_lock import write_json_atomic
 
 
@@ -20,6 +24,7 @@ def _status_path(data_dir: Path) -> Path:
 
 
 def idle_refresh_status() -> dict:
+    """空闲状态模板，刷新开始时在此基础上改 state。"""
     return {
         "state": "idle",
         "scope": None,
@@ -33,6 +38,7 @@ def idle_refresh_status() -> dict:
 
 
 def read_refresh_status(data_dir: Path) -> dict:
+    """读刷新进度；文件不存在视为 idle。"""
     path = _status_path(data_dir)
     if not path.exists():
         return idle_refresh_status()
@@ -40,10 +46,12 @@ def read_refresh_status(data_dir: Path) -> dict:
 
 
 def write_refresh_status(data_dir: Path, payload: dict) -> None:
+    """原子写入进度，避免前端读到半截 JSON。"""
     write_json_atomic(_status_path(data_dir), payload)
 
 
 def run_refresh_all(data_dir: Path, settings: Settings | None = None) -> None:
+    """本机：先刷融资 overlay，再逐市场 ingest，最后写 summary 并 scp。"""
     settings = settings or load_settings()
     markets = load_markets()
     total = len(markets)
@@ -58,6 +66,7 @@ def run_refresh_all(data_dir: Path, settings: Settings | None = None) -> None:
         },
     )
     done = 0
+    refresh_margin_overlay(data_dir, settings, mode="intraday")
     for market in markets:
         ok = refresh_market(market, data_dir, settings, mode="intraday")
         if not ok:
@@ -77,6 +86,7 @@ def run_refresh_all(data_dir: Path, settings: Settings | None = None) -> None:
         current["progress"] = {"done": done, "total": total}
         write_refresh_status(data_dir, current)
     write_summary_cache(data_dir, rebuild_summary(data_dir, settings))
+    maybe_auto_sync(data_dir)
     write_refresh_status(
         data_dir,
         {
@@ -88,6 +98,7 @@ def run_refresh_all(data_dir: Path, settings: Settings | None = None) -> None:
 
 
 def run_refresh_market(market_id: str, data_dir: Path, settings: Settings | None = None) -> None:
+    """本机刷新单个市场；A 股市场会顺带刷融资比。"""
     settings = settings or load_settings()
     market = next((m for m in load_markets() if m.id == market_id), None)
     if market is None:
@@ -103,6 +114,8 @@ def run_refresh_market(market_id: str, data_dir: Path, settings: Settings | None
             "started_at_bj": _now_bj(),
         },
     )
+    if market_id in CN_MARKET_IDS:
+        refresh_margin_overlay(data_dir, settings, mode="intraday")
     ok = refresh_market(market, data_dir, settings, mode="intraday")
     if not ok:
         write_refresh_status(
@@ -116,6 +129,78 @@ def run_refresh_market(market_id: str, data_dir: Path, settings: Settings | None
             },
         )
         raise RuntimeError(f"refresh failed for {market_id}")
+    write_refresh_status(
+        data_dir,
+        {
+            **read_refresh_status(data_dir),
+            "progress": {"done": 1, "total": 1},
+        },
+    )
+    write_summary_cache(data_dir, rebuild_summary(data_dir, settings))
+    maybe_auto_sync(data_dir)
+    write_refresh_status(
+        data_dir,
+        {
+            **read_refresh_status(data_dir),
+            "state": "done",
+            "finished_at_bj": _now_bj(),
+        },
+    )
+
+
+def run_rebuild_all(data_dir: Path, settings: Settings | None = None) -> None:
+    """阿里云路径：不打外网，按已有 parquet 重建全部 cache。"""
+    settings = settings or load_settings()
+    markets = load_markets()
+    total = len(markets)
+    write_refresh_status(
+        data_dir,
+        {
+            **idle_refresh_status(),
+            "state": "running",
+            "scope": "all",
+            "progress": {"done": 0, "total": total},
+            "started_at_bj": _now_bj(),
+        },
+    )
+    done = 0
+    for market in markets:
+        cache = rebuild_market_cache(market.id, data_dir, settings)
+        write_market_cache(data_dir, cache)
+        done += 1
+        current = read_refresh_status(data_dir)
+        current["progress"] = {"done": done, "total": total}
+        write_refresh_status(data_dir, current)
+    write_summary_cache(data_dir, rebuild_summary(data_dir, settings))
+    write_refresh_status(
+        data_dir,
+        {
+            **read_refresh_status(data_dir),
+            "state": "done",
+            "finished_at_bj": _now_bj(),
+        },
+    )
+
+
+def run_rebuild_market(market_id: str, data_dir: Path, settings: Settings | None = None) -> None:
+    """阿里云路径：只重建指定市场 cache，并刷新 summary。"""
+    settings = settings or load_settings()
+    market = next((m for m in load_markets() if m.id == market_id), None)
+    if market is None:
+        raise ValueError(f"unknown market_id: {market_id}")
+    write_refresh_status(
+        data_dir,
+        {
+            **idle_refresh_status(),
+            "state": "running",
+            "scope": "market",
+            "market_id": market_id,
+            "progress": {"done": 0, "total": 1},
+            "started_at_bj": _now_bj(),
+        },
+    )
+    cache = rebuild_market_cache(market.id, data_dir, settings)
+    write_market_cache(data_dir, cache)
     write_refresh_status(
         data_dir,
         {

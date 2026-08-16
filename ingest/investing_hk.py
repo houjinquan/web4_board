@@ -1,7 +1,7 @@
-"""Fetch Asian vol indices from Investing.com (HK/WWW).
+"""从 Investing.com（HK/WWW）拉取亚洲波动率指数。
 
-Primary: Investing historical JSON API with page cookies.
-Fallback: Playwright renders historical page and parses table / downloads CSV.
+主路径：带页面 cookie 调 historical JSON API。
+兜底：Playwright 渲染历史页，解析表格或下载 CSV。
 """
 from __future__ import annotations
 
@@ -114,6 +114,7 @@ def _parse_api_rows(rows: list[dict]) -> pd.DataFrame:
 
 
 def extract_instrument_id(html: str) -> str | None:
+    """从历史页 HTML 抽出 instrument_id，供 API 使用。"""
     pats = [
         r'data-instrument-id="(\d+)"',
         r'"instrument_id"\s*:\s*"?(\d+)"?',
@@ -133,6 +134,7 @@ def fetch_investing_api(
     end: str | None = None,
     instrument_id: str | None = None,
 ) -> IngestResult:
+    """按约 1 年分块拉历史，降低 403；多域名重试。"""
     meta = KNOWN_INSTRUMENTS.get(slug)
     if meta is None and not instrument_id:
         return IngestResult(
@@ -233,7 +235,7 @@ def fetch_investing_api(
 
 
 def parse_investing_rendered_table(html: str) -> pd.DataFrame:
-    """Parse Chinese/English date formats from Investing historical table."""
+    """解析中英日期格式的 Investing 历史表。"""
     # Chinese: 2026年08月10日
     cn_rows = re.findall(
         r"(\d{4})年(\d{1,2})月(\d{1,2})日</td>\s*"
@@ -266,6 +268,7 @@ def parse_investing_rendered_table(html: str) -> pd.DataFrame:
 
 
 def parse_investing_csv(text: str) -> pd.DataFrame:
+    """解析 Download CSV：Date,Price,..."""
     lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
     if len(lines) < 2:
         return pd.DataFrame(columns=["date", "vol_close"])
@@ -294,6 +297,7 @@ def parse_investing_csv(text: str) -> pd.DataFrame:
 
 
 def fetch_investing_playwright(slug: str, start: str) -> IngestResult:
+    """无头浏览器打开历史页；表格行太少则尝试点下载。"""
     meta = KNOWN_INSTRUMENTS.get(slug)
     if meta is None:
         return IngestResult(
@@ -361,7 +365,7 @@ def fetch_investing_playwright(slug: str, start: str) -> IngestResult:
 
 
 def fetch_investing_vol_series(slug: str, start: str) -> IngestResult:
-    """API first, then Playwright fallback."""
+    """先 API；行数不足再 Playwright；两者都弱则返回行数更多的一方。"""
     api = fetch_investing_api(slug, start)
     if api.ok and len(api.bars) >= 20:
         return api

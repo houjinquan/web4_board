@@ -31,6 +31,10 @@
     "chartRv": "Realized volatility",
     "chartUnderlyingK": "Underlying daily candles",
     "chartVolK": "Fear-gauge daily candles",
+    "chartMargin": "Margin buy / turnover",
+    "chartMarginHint": "Combined SSE+SZSE margin buy as a share of the two markets' turnover. Market-wide, not the ETF itself. Dashed line is the 10% excitement threshold.",
+    "legendMargin": "Margin-buy share %",
+    "legendExcited": "10% excitement",
     "legendVol": "Fear gauge",
     "legendRet": "Underlying cumulative %",
     "legendRv": "20-day realized vol %",
@@ -85,5 +89,22 @@
     "done": "Refresh complete",
     "failed": "Refresh failed: {error}",
     "busy": "Another refresh is in progress"
+  },
+  "auth": {
+    "login": "Log in",
+    "register": "Register",
+    "logout": "Log out",
+    "email": "Email",
+    "password": "Password",
+    "newPassword": "New password",
+    "token": "Reset token",
+    "submit": "Submit",
+    "forgot": "Forgot password",
+    "reset": "Reset password",
+    "needAdmin": "Admin login required",
+    "forgotNoMail": "If this email is registered, ask an admin to reset it (email delivery is not enabled).",
+    "resetOk": "Password updated. Please log in again.",
+    "resetTokenHint": "A reset token was returned (local debug only).",
+    "error": "Request failed. Please try again."
   }
 }

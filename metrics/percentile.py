@@ -1,3 +1,5 @@
+"""波动率历史分位（默认近 10 年样本）。"""
+
 from __future__ import annotations
 
 import numpy as np
@@ -7,7 +9,7 @@ import pandas as pd
 def expanding_percentile(
     series: pd.Series, value: float, years: int = 10
 ) -> tuple[float, float]:
-    """Return (percentile 0-100, actual_years of sample used)."""
+    """返回 (0–100 分位, 实际用到的样本年数)。样本不足 10 点则用全历史。"""
     s = series.dropna().astype(float)
     if s.empty:
         return 0.0, 0.0

@@ -31,6 +31,10 @@
     "chartRv": "実現ボラティリティ",
     "chartUnderlyingK": "原資産日足",
     "chartVolK": "恐怖指数日足",
+    "chartMargin": "信用買い / 売買代金",
+    "chartMarginHint": "上海+深圳の信用買い金額が両市場売買代金に占める比率。ETF自体ではなく市場全体。破線は10%の過熱ライン。",
+    "legendMargin": "信用買い比率%",
+    "legendExcited": "10%過熱線",
     "legendVol": "恐怖指数",
     "legendRet": "原資産累積%",
     "legendRv": "20日実現ボラ%",
@@ -85,5 +89,22 @@
     "done": "更新完了",
     "failed": "更新失敗：{error}",
     "busy": "別の更新処理が実行中です"
+  },
+  "auth": {
+    "login": "ログイン",
+    "register": "登録",
+    "logout": "ログアウト",
+    "email": "メール",
+    "password": "パスワード",
+    "newPassword": "新しいパスワード",
+    "token": "リセットトークン",
+    "submit": "送信",
+    "forgot": "パスワードを忘れた",
+    "reset": "パスワード再設定",
+    "needAdmin": "管理者ログインが必要です",
+    "forgotNoMail": "登録済みの場合は管理者に再設定を依頼してください（メール送信は未設定です）。",
+    "resetOk": "パスワードを更新しました。再度ログインしてください。",
+    "resetTokenHint": "リセットトークンを返しました（ローカル検証用）。",
+    "error": "リクエストに失敗しました。"
   }
 }

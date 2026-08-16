@@ -1,0 +1,70 @@
+from pathlib import Path
+
+from scripts.sync_to_aliyun import (
+    auto_sync_enabled,
+    code_signature,
+    iter_code_relpaths,
+    iter_sync_relpaths,
+    maybe_auto_sync,
+    sync_code_if_changed,
+)
+
+
+def test_sync_includes_cache_and_parquet_excludes_auth(tmp_path: Path):
+    cache = tmp_path / "cache"
+    parquet = tmp_path / "parquet"
+    cache.mkdir()
+    parquet.mkdir()
+    (cache / "summary.json").write_text("{}", encoding="utf-8")
+    (parquet / "us_spx_vix.parquet").write_bytes(b"pq")
+    (tmp_path / "auth.sqlite").write_bytes(b"db")
+    (cache / "skip.tmp").write_text("x", encoding="utf-8")
+    junk = cache / "__pycache__"
+    junk.mkdir()
+    (junk / "x.pyc").write_bytes(b"1")
+
+    rels = set(iter_sync_relpaths(tmp_path))
+    assert "cache/summary.json" in rels or "cache\\summary.json" in rels
+    assert any(p.replace("\\", "/").endswith("us_spx_vix.parquet") for p in rels)
+    assert not any("auth.sqlite" in p for p in rels)
+    assert not any(p.endswith(".tmp") for p in rels)
+    assert not any("__pycache__" in p for p in rels)
+
+
+def test_auto_sync_disabled_when_ingest_off(monkeypatch):
+    monkeypatch.setenv("WEB4_BOARD_REFRESH_INGEST", "0")
+    monkeypatch.setenv("WEB4_BOARD_AUTO_SYNC", "1")
+    assert auto_sync_enabled() is False
+
+
+def test_maybe_auto_sync_skips_without_calling_ssh(monkeypatch, tmp_path):
+    monkeypatch.setenv("WEB4_BOARD_AUTO_SYNC", "0")
+    calls = []
+    monkeypatch.setattr("scripts.sync_to_aliyun._run", lambda cmd: calls.append(cmd))
+    result = maybe_auto_sync(tmp_path)
+    assert result["skipped"] is True
+    assert calls == []
+
+
+def test_code_signature_changes_with_file(tmp_path: Path):
+    (tmp_path / "api").mkdir()
+    target = tmp_path / "api" / "main.py"
+    target.write_text("a = 1\n", encoding="utf-8")
+    first = code_signature(tmp_path)
+    target.write_text("a = 2\n", encoding="utf-8")
+    assert code_signature(tmp_path) != first
+    rels = iter_code_relpaths(tmp_path)
+    assert "api/main.py" in rels or "api\\main.py" in rels
+
+
+def test_sync_code_if_changed_skips_unchanged(monkeypatch, tmp_path: Path):
+    (tmp_path / "api").mkdir()
+    (tmp_path / "api" / "main.py").write_text("ok\n", encoding="utf-8")
+    calls = []
+    monkeypatch.setattr("scripts.sync_to_aliyun._run", lambda cmd: calls.append(cmd))
+    monkeypatch.setattr("scripts.sync_to_aliyun._upload_code", lambda *a, **k: calls.append("upload"))
+    assert sync_code_if_changed(tmp_path, "aliyun", "/opt/projects/web4_board") is True
+    assert "upload" in calls
+    calls.clear()
+    assert sync_code_if_changed(tmp_path, "aliyun", "/opt/projects/web4_board") is False
+    assert calls == []

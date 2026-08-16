@@ -1,3 +1,4 @@
+/** 看板前端：hash 路由、i18n、鉴权、刷新轮询、ECharts。 */
 const LANGS = [
   { id: "zh-CN", label: "简体" },
   { id: "zh-TW", label: "繁體" },
@@ -21,8 +22,12 @@ let selectedRange = "3M";
 let overlay = "";
 let charts = [];
 let refreshPollTimer = null;
+const TOKEN_KEY = "web4_board_token";
+let currentUser = null;
+let authMode = "login";
 
 function detectLang() {
+  /** 优先 localStorage，否则按浏览器语言。 */
   const stored = localStorage.getItem("web4_board_lang");
   if (stored && LANGS.some((l) => l.id === stored)) return stored;
   const nav = (navigator.language || "en").toLowerCase();
@@ -47,6 +52,7 @@ function lookup(obj, key) {
 }
 
 function t(key, params = {}) {
+  /** 取当前语言包文案，支持 {name} 插值。 */
   let text = lookup(i18n, key);
   if (text === undefined) text = key;
   return String(text).replace(/\{(\w+)\}/g, (_, name) => (
@@ -55,6 +61,7 @@ function t(key, params = {}) {
 }
 
 async function loadI18n(id) {
+  /** 加载 /i18n/{id}.json 并更新 document.lang。 */
   const res = await fetch(`/i18n/${id}.json`, { cache: "no-store" });
   if (!res.ok) throw new Error(`i18n ${id} ${res.status}`);
   i18n = await res.json();
@@ -63,19 +70,33 @@ async function loadI18n(id) {
   document.title = t("meta.title");
 }
 
+function authHeaders(extra = {}) {
+  /** 若已登录则附带 Bearer JWT。 */
+  const token = localStorage.getItem(TOKEN_KEY);
+  const headers = { ...extra };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  return headers;
+}
+
+function isAdmin() {
+  return currentUser && currentUser.role === "admin";
+}
+
 async function api(path) {
-  const res = await fetch(path, { credentials: "include", cache: "no-store" });
+  /** GET JSON；非 2xx 抛错。 */
+  const res = await fetch(path, { credentials: "include", cache: "no-store", headers: authHeaders() });
   if (!res.ok) throw new Error(`${path} -> ${res.status}`);
   return res.json();
 }
 
 async function postRefresh(scope, marketId) {
+  /** 管理员触发全部或单市场刷新。 */
   const body = scope === "all" ? { scope: "all" } : { scope: "market", market_id: marketId };
   const res = await fetch("/api/refresh", {
     method: "POST",
     credentials: "include",
     cache: "no-store",
-    headers: { "Content-Type": "application/json" },
+    headers: authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify(body),
   });
   return res;
@@ -108,6 +129,7 @@ function showToast(msg) {
 }
 
 async function pollRefreshUntilDone() {
+  /** 每 2 秒轮询 /api/refresh/status，直到 done/failed。 */
   const status = await getRefreshStatus();
   if (status.state === "running") {
     setRefreshUiBusy(true, t("refresh.running", {
@@ -140,9 +162,15 @@ async function reloadAfterRefresh(scope, marketId) {
 }
 
 async function startRefresh(scope, marketId) {
+  /** 点刷新：409 表示已有任务；完成后重拉 summary/详情。 */
   if (refreshPollTimer) clearTimeout(refreshPollTimer);
   setRefreshUiBusy(true, t("refresh.running", { done: 0, total: scope === "all" ? 7 : 1 }));
   const res = await postRefresh(scope, marketId);
+  if (res.status === 401 || res.status === 403) {
+    setRefreshUiBusy(false, "");
+    showToast(t("auth.needAdmin"));
+    return;
+  }
   if (res.status === 409) {
     showToast(t("refresh.busy"));
   } else if (!res.ok && res.status !== 202) {
@@ -161,6 +189,7 @@ async function startRefresh(scope, marketId) {
 }
 
 function parseHash() {
+  /** #/ 首页；#/m/{id} 市场详情。 */
   const raw = (location.hash || "#/").replace(/^#/, "");
   const parts = raw.split("/").filter(Boolean);
   if (parts[0] === "m" && parts[1]) return { view: "market", id: parts[1] };
@@ -205,12 +234,192 @@ function renderLangSelect() {
   sel.onchange = () => setLang(sel.value);
 }
 
+function renderAccount() {
+  const el = document.getElementById("auth-account");
+  if (!el) return;
+  if (!currentUser) {
+    el.innerHTML = `<button type="button" class="auth-btn" id="auth-open-login">${t("auth.login")}</button>`;
+    document.getElementById("auth-open-login").onclick = () => openAuthModal("login");
+    return;
+  }
+  el.innerHTML = `
+    <button type="button" class="auth-menu-btn" id="auth-user-btn">${currentUser.email}</button>
+    <div class="auth-dropdown" id="auth-menu" hidden>
+      <button type="button" id="auth-logout">${t("auth.logout")}</button>
+    </div>`;
+  const btn = document.getElementById("auth-user-btn");
+  const menu = document.getElementById("auth-menu");
+  btn.onclick = () => { menu.hidden = !menu.hidden; };
+  document.getElementById("auth-logout").onclick = () => {
+    localStorage.removeItem(TOKEN_KEY);
+    currentUser = null;
+    render();
+  };
+}
+
+function setAuthError(msg) {
+  const el = document.getElementById("auth-error");
+  if (!msg) {
+    el.hidden = true;
+    el.textContent = "";
+    return;
+  }
+  el.hidden = false;
+  el.textContent = msg;
+}
+
+function setAuthMsg(msg) {
+  const el = document.getElementById("auth-msg");
+  if (!msg) {
+    el.hidden = true;
+    el.textContent = "";
+    return;
+  }
+  el.hidden = false;
+  el.textContent = msg;
+}
+
+function openAuthModal(mode) {
+  /** 打开登录弹层；mode: login | register | forgot | reset。 */
+  authMode = mode;
+  const modal = document.getElementById("auth-modal");
+  modal.hidden = false;
+  setAuthError("");
+  setAuthMsg("");
+  const titleKey = {
+    login: "auth.login",
+    register: "auth.register",
+    forgot: "auth.forgot",
+    reset: "auth.reset",
+  }[mode];
+  document.getElementById("auth-title").textContent = t(titleKey);
+  document.getElementById("auth-email-label").textContent = t("auth.email");
+  document.getElementById("auth-password-label").textContent = mode === "reset"
+    ? t("auth.newPassword")
+    : t("auth.password");
+  document.getElementById("auth-token-label").textContent = t("auth.token");
+  document.getElementById("auth-submit").textContent = t("auth.submit");
+  document.getElementById("auth-to-register").textContent = t("auth.register");
+  document.getElementById("auth-to-login").textContent = t("auth.login");
+  document.getElementById("auth-to-forgot").textContent = t("auth.forgot");
+  document.getElementById("auth-to-register").hidden = mode === "register";
+  document.getElementById("auth-to-login").hidden = mode === "login";
+  document.getElementById("auth-to-forgot").hidden = mode === "forgot";
+  document.getElementById("auth-token-row").hidden = mode !== "reset";
+  document.getElementById("auth-password-row").hidden = mode === "forgot";
+  document.getElementById("auth-password").required = mode !== "forgot";
+  document.getElementById("auth-token").required = mode === "reset";
+  if (mode !== "reset") document.getElementById("auth-token").value = "";
+  if (mode !== "reset") document.getElementById("auth-password").value = "";
+}
+
+function closeAuthModal() {
+  document.getElementById("auth-modal").hidden = true;
+}
+
+async function submitAuth(event) {
+  /** 登录 / 注册 / 忘记密码 / 重置密码。 */
+  event.preventDefault();
+  setAuthError("");
+  setAuthMsg("");
+  const email = document.getElementById("auth-email").value.trim();
+  const password = document.getElementById("auth-password").value;
+  const token = document.getElementById("auth-token").value.trim();
+  try {
+    if (authMode === "forgot") {
+      const res = await fetch("/api/auth/forgot", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setAuthError(body.detail || t("auth.error"));
+        return;
+      }
+      if (body.reset_token) {
+        document.getElementById("auth-token").value = body.reset_token;
+        openAuthModal("reset");
+        setAuthMsg(t("auth.resetTokenHint"));
+      } else {
+        setAuthMsg(t("auth.forgotNoMail"));
+      }
+      return;
+    }
+    if (authMode === "reset") {
+      const res = await fetch("/api/auth/reset", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, token, password }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setAuthError(typeof body.detail === "string" ? body.detail : t("auth.error"));
+        return;
+      }
+      localStorage.removeItem(TOKEN_KEY);
+      currentUser = null;
+      openAuthModal("login");
+      setAuthMsg(t("auth.resetOk"));
+      return;
+    }
+    const path = authMode === "register" ? "/api/auth/register" : "/api/auth/login";
+    const res = await fetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const detail = body.detail;
+      setAuthError(typeof detail === "string" ? detail : t("auth.error"));
+      return;
+    }
+    localStorage.setItem(TOKEN_KEY, body.token);
+    currentUser = body.user;
+    closeAuthModal();
+    render();
+  } catch (err) {
+    setAuthError(t("auth.error"));
+  }
+}
+
+async function restoreSession() {
+  /** 用 localStorage 中的 JWT 调 /api/auth/me。 */
+  const token = localStorage.getItem(TOKEN_KEY);
+  if (!token) {
+    currentUser = null;
+    return;
+  }
+  const res = await fetch("/api/auth/me", { headers: authHeaders(), cache: "no-store" });
+  if (!res.ok) {
+    localStorage.removeItem(TOKEN_KEY);
+    currentUser = null;
+    return;
+  }
+  currentUser = await res.json();
+}
+
+function bindAuthModal() {
+  document.getElementById("auth-close").onclick = closeAuthModal;
+  document.getElementById("auth-to-register").onclick = () => openAuthModal("register");
+  document.getElementById("auth-to-login").onclick = () => openAuthModal("login");
+  document.getElementById("auth-to-forgot").onclick = () => openAuthModal("forgot");
+  document.getElementById("auth-form").onsubmit = submitAuth;
+  document.getElementById("auth-modal").addEventListener("click", (e) => {
+    if (e.target.id === "auth-modal") closeAuthModal();
+  });
+}
+
 function renderHeader() {
+  /** 页头：标题、Regime、缓存时间、管理员刷新按钮。 */
   document.getElementById("site-title").textContent = t("meta.title");
   document.getElementById("disclaimer").textContent = t("detail.disclaimer");
   renderLangSelect();
+  renderAccount();
   const refreshAllBtn = document.getElementById("refresh-all-btn");
   refreshAllBtn.title = t("refresh.all");
+  refreshAllBtn.hidden = !isAdmin();
   if (!summaryCache) {
     document.getElementById("regime-text").textContent = t("detail.loading");
     document.getElementById("cache-time").textContent = "";
@@ -229,13 +438,14 @@ function renderHeader() {
 }
 
 function renderHome() {
+  /** 美国 / 亚太两组市场卡片。 */
   const app = document.getElementById("app");
   const markets = summaryCache?.markets || [];
   const us = markets.filter((m) => m.job_group === "us");
   const asia = markets.filter((m) => m.job_group !== "us");
   const card = (m) => `
     <div class="card${m.stale ? " stale" : ""}">
-      <button type="button" class="card-refresh" data-market="${m.id}" title="${t("refresh.market")}">↻</button>
+      ${isAdmin() ? `<button type="button" class="card-refresh" data-market="${m.id}" title="${t("refresh.market")}">↻</button>` : ""}
       <a class="card-link" href="#/m/${m.id}">
         <h3>${t(`markets.${m.id}`)}</h3>
         <div class="vol">${fmtNum(m.vol_last)}</div>
@@ -300,7 +510,7 @@ function chartToolbarHtml({ range = false, overlay = true, refresh = false } = {
       <option value="">${t("detail.overlayNone")}</option>
       <option value="divergence">${t("detail.overlayDiv")}</option>
     </select></label>` : "";
-  const ref = refresh ? `<button type="button" class="btn-refresh chart-refresh" title="${t("refresh.market")}">↻</button>` : "";
+  const ref = refresh && isAdmin() ? `<button type="button" class="btn-refresh chart-refresh" title="${t("refresh.market")}">↻</button>` : "";
   return `<div class="chart-toolbar">${pills}${ov}${ref}</div>`;
 }
 
@@ -316,6 +526,7 @@ function bindOverlaySelects() {
 }
 
 function renderMarketDetail() {
+  /** 详情：KPI、分窗口表、主图/K 线容器；A 股多融资图。 */
   const app = document.getElementById("app");
   if (!detailCache) {
     app.innerHTML = `<button class="back" id="back-home">${t("nav.back")}</button>
@@ -374,7 +585,14 @@ function renderMarketDetail() {
       ${chartToolbarHtml({ overlay: true })}
       <div id="chart-v" class="chart kline"></div>
     </div>
-    <p class="footnote" id="fn-v"></p>`;
+    <p class="footnote" id="fn-v"></p>
+    ${["cn_50etf_qvix", "cn_300etf_qvix"].includes(d.id) ? `
+    <h3>${t("detail.chartMargin")}</h3>
+    <p class="muted">${t("detail.chartMarginHint")}</p>
+    <div class="chart-wrap">
+      <div id="chart-margin" class="chart"></div>
+    </div>
+    <p class="footnote" id="fn-margin"></p>` : ""}`;
 
   document.getElementById("back-home").onclick = () => { location.hash = "#/"; };
   document.querySelector(".chart-refresh")?.addEventListener("click", () => {
@@ -415,6 +633,7 @@ function ensureChart(domId) {
 }
 
 function renderCandles(chart, dates, ohlc, available, name) {
+  /** OHLC 覆盖率够则画 K 线，否则退化为收盘折线。 */
   if (!chart) return;
   if (available && ohlc) {
     const data = dates.map((_, i) => [
@@ -452,7 +671,47 @@ function renderCandles(chart, dates, ohlc, available, name) {
   }, { notMerge: true });
 }
 
+function renderMarginChart(s) {
+  /** A 股融资买入/成交额，虚线为兴奋阈值（默认 10%）。 */
+  const chart = ensureChart("chart-margin");
+  if (!chart) return;
+  const dates = s.margin_dates || [];
+  const values = s.margin_values || [];
+  const line = s.margin_excited_line == null ? 10 : s.margin_excited_line;
+  chart.setOption({
+    backgroundColor: "transparent",
+    tooltip: { trigger: "axis" },
+    legend: {
+      data: [t("detail.legendMargin"), t("detail.legendExcited")],
+      textStyle: { color: "#8A7F72" },
+      top: 0,
+    },
+    grid: { top: 36, left: 48, right: 24, bottom: 28 },
+    xAxis: { type: "category", data: dates, ...axisCommon(), splitLine: { show: false } },
+    yAxis: { type: "value", name: "%", scale: true, ...axisCommon() },
+    series: [
+      {
+        name: t("detail.legendMargin"),
+        type: "line",
+        data: values,
+        showSymbol: false,
+        lineStyle: { color: ACCENT, width: 2 },
+        itemStyle: { color: ACCENT },
+      },
+      {
+        name: t("detail.legendExcited"),
+        type: "line",
+        data: dates.map(() => line),
+        showSymbol: false,
+        lineStyle: { color: MUTED_LINE, width: 1.2, type: "dashed" },
+        itemStyle: { color: MUTED_LINE },
+      },
+    ],
+  }, { notMerge: true });
+}
+
 async function loadSeries() {
+  /** 拉当前 range 的序列并画主图、两张 K、融资 overlay。 */
   if (!detailCache) return;
   const qs = overlay ? `&overlays=${overlay}` : "";
   const s = await api(`/api/markets/${detailCache.id}/series?range=${selectedRange}${qs}`);
@@ -548,10 +807,14 @@ async function loadSeries() {
 
   renderCandles(uChart, s.dates, s.underlying_ohlc, s.underlying_ohlc_available, t("detail.chartUnderlyingK"));
   renderCandles(vChart, s.dates, s.vol_ohlc, s.vol_ohlc_available, t("detail.chartVolK"));
+  renderMarginChart(s);
 
   footnote("fn-main", s.source, s.as_of, false);
   footnote("fn-u", s.source, s.as_of, !s.underlying_ohlc_available);
   footnote("fn-v", s.source, s.as_of, !s.vol_ohlc_available);
+  if (document.getElementById("fn-margin")) {
+    footnote("fn-margin", s.margin_source || s.source, s.as_of, false);
+  }
 
   const note = document.getElementById("divergence-note");
   if (note) {
@@ -563,6 +826,7 @@ async function loadSeries() {
 }
 
 function render() {
+  /** 按 hash 画首页或详情（不重新请求）。 */
   disposeCharts();
   renderHeader();
   const route = parseHash();
@@ -578,8 +842,11 @@ async function setLang(id) {
 }
 
 async function init() {
+  /** 启动：语言、会话、summary；若刷新正在跑则继续轮询。 */
   lang = detectLang();
   await loadI18n(lang);
+  bindAuthModal();
+  await restoreSession();
   document.getElementById("refresh-all-btn").title = t("refresh.all");
   document.getElementById("refresh-all-btn").onclick = () => startRefresh("all");
   try {
@@ -604,6 +871,7 @@ async function init() {
 }
 
 async function routeTo() {
+  /** hash 变化时拉详情 cache 再 render。 */
   const route = parseHash();
   if (route.view === "market") {
     try {

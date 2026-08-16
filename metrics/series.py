@@ -1,3 +1,5 @@
+"""按交易日窗口切序列：波动率、累计收益、已实现波动、OHLC、背离点。"""
+
 from __future__ import annotations
 
 import pandas as pd
@@ -50,6 +52,7 @@ def _slice_by_range(bars: pd.DataFrame, range_code: str, settings: Settings) -> 
 def build_series_payload(
     bars: pd.DataFrame, range_code: str, settings: Settings
 ) -> dict:
+    """生成某一 range（如 3M）的前端图表数据。"""
     window = _slice_by_range(bars, range_code, settings)
     if window.empty:
         return {

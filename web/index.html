@@ -7,14 +7,15 @@
   <link rel="stylesheet" href="/styles.css" />
   <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
 </head>
-<body>
+<!-- 静态壳：页头、hash 路由主区域、登录弹层；逻辑在 app.js -->
   <div class="page-shell">
     <header class="header">
       <div class="header-row">
         <h1 id="site-title">Web4 Board</h1>
         <div class="header-actions">
+          <div id="auth-account" class="auth-account"></div>
           <select id="lang-select" aria-label="Language"></select>
-          <button type="button" id="refresh-all-btn" class="btn-refresh" title="Refresh all">↻</button>
+          <button type="button" id="refresh-all-btn" class="btn-refresh" title="Refresh all" hidden>↻</button>
         </div>
       </div>
       <p id="regime-text" class="regime"></p>
@@ -25,6 +26,34 @@
     <p class="disclaimer" id="disclaimer"></p>
   </div>
   <div id="toast" class="toast" hidden></div>
+  <div id="auth-modal" class="auth-modal" hidden>
+    <div class="auth-dialog" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+      <button type="button" id="auth-close" class="auth-close" aria-label="Close">×</button>
+      <h2 id="auth-title"></h2>
+      <p id="auth-msg" class="auth-msg" hidden></p>
+      <p id="auth-error" class="auth-error" hidden></p>
+      <form id="auth-form">
+        <label class="auth-field">
+          <span id="auth-email-label"></span>
+          <input id="auth-email" type="email" autocomplete="username" required />
+        </label>
+        <label id="auth-token-row" class="auth-field" hidden>
+          <span id="auth-token-label"></span>
+          <input id="auth-token" type="text" autocomplete="off" />
+        </label>
+        <label id="auth-password-row" class="auth-field">
+          <span id="auth-password-label"></span>
+          <input id="auth-password" type="password" autocomplete="current-password" />
+        </label>
+        <button type="submit" id="auth-submit" class="auth-submit"></button>
+      </form>
+      <p class="auth-links">
+        <button type="button" id="auth-to-register" class="auth-link"></button>
+        <button type="button" id="auth-to-login" class="auth-link"></button>
+        <button type="button" id="auth-to-forgot" class="auth-link"></button>
+      </p>
+    </div>
+  </div>
   <script src="/app.js"></script>
 </body>
 </html>

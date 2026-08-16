@@ -1,3 +1,5 @@
+"""跨进程刷新锁与原子写 JSON。"""
+
 from __future__ import annotations
 
 import json
@@ -9,13 +11,14 @@ from typing import Iterator
 
 
 class RefreshLock:
-    """Cross-process exclusive lock for refresh jobs."""
+    """用独占创建锁文件实现互斥，避免本机任务与网页刷新同时跑。"""
 
     def __init__(self, path: Path) -> None:
         self.path = path
         self._fd: int | None = None
 
     def acquire(self, timeout: float = 0) -> bool:
+        """timeout=0 表示立即失败（API 用来返回 409）。"""
         self.path.parent.mkdir(parents=True, exist_ok=True)
         deadline = time.time() + timeout
         while True:
@@ -29,6 +32,7 @@ class RefreshLock:
                 time.sleep(0.05)
 
     def release(self) -> None:
+        """关闭 fd 并删除锁文件。"""
         if self._fd is not None:
             os.close(self._fd)
             self._fd = None
@@ -47,6 +51,7 @@ class RefreshLock:
 
 
 def write_json_atomic(path: Path, payload: dict) -> None:
+    """先写 .tmp 再 replace，避免读到半截 cache。"""
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
     tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")

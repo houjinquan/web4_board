@@ -1,9 +1,12 @@
+"""全球恐慌 / 风险偏好 Regime：按有效市场的波动率分位计数。"""
+
 from __future__ import annotations
 
 from config import Settings
 
 
 def build_regime_payload(cards: list[dict], settings: Settings) -> dict:
+    """high_panic / low_vol / divergent，并比较 A 股 vs 美股平均分位。"""
     active = [c for c in cards if not c.get("stale", False)]
     extras: list[str] = []
     if not active:

@@ -1,3 +1,5 @@
+"""把 parquet 日线导出为 Excel。"""
+
 from __future__ import annotations
 
 import argparse
@@ -10,6 +12,7 @@ from storage.parquet_store import read_bars
 
 
 def export_market(market_id: str, data_dir: Path, out_dir: Path) -> Path:
+    """导出单个市场到 data/export/{id}.xlsx。"""
     df = read_bars(market_id, data_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     out_path = out_dir / f"{market_id}.xlsx"

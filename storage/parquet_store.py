@@ -1,3 +1,5 @@
+"""市场日线 parquet：date + 标的/波动率收盘（及可选 OHLC）。"""
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -29,6 +31,7 @@ def _parquet_path(data_dir: Path, market_id: str) -> Path:
 
 
 def read_bars(market_id: str, data_dir: Path) -> pd.DataFrame:
+    """读 data/parquet/{market_id}.parquet；不存在返回空表。"""
     path = _parquet_path(data_dir, market_id)
     if not path.exists():
         return pd.DataFrame(columns=list(REQUIRED_COLUMNS))
@@ -38,6 +41,7 @@ def read_bars(market_id: str, data_dir: Path) -> pd.DataFrame:
 
 
 def upsert_bars(market_id: str, df: pd.DataFrame, data_dir: Path) -> None:
+    """按 date 去重，后到的行覆盖同日旧行。"""
     if df.empty:
         return
     incoming = df.copy()

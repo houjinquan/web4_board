@@ -1,5 +1,3 @@
-import json
-
 import pandas as pd
 from fastapi.testclient import TestClient
 
@@ -23,34 +21,35 @@ def _seed(tmp_path):
     write_summary_cache(tmp_path, rebuild_summary(tmp_path))
 
 
-def test_summary_requires_auth(tmp_path, monkeypatch):
-    monkeypatch.setenv("WEB4_BOARD_USER", "u")
-    monkeypatch.setenv("WEB4_BOARD_PASSWORD", "p")
+def _admin_headers(client: TestClient, monkeypatch) -> dict[str, str]:
+    monkeypatch.setenv("WEB4_BOARD_ADMIN_EMAIL", "boss@example.com")
+    token = client.post(
+        "/api/auth/register",
+        json={"email": "boss@example.com", "password": "password1"},
+    ).json()["token"]
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_summary_public_without_auth(tmp_path):
     _seed(tmp_path)
-    app = create_app(data_dir=tmp_path)
-    client = TestClient(app)
-    assert client.get("/api/summary").status_code == 401
-    r = client.get("/api/summary", auth=("u", "p"))
+    client = TestClient(create_app(data_dir=tmp_path))
+    r = client.get("/api/summary")
     assert r.status_code == 200
 
 
-def test_series_has_realized_vol(tmp_path, monkeypatch):
-    monkeypatch.setenv("WEB4_BOARD_USER", "u")
-    monkeypatch.setenv("WEB4_BOARD_PASSWORD", "p")
+def test_series_has_realized_vol(tmp_path):
     _seed(tmp_path)
     client = TestClient(create_app(data_dir=tmp_path))
-    r = client.get("/api/markets/us_spx_vix/series?range=3M", auth=("u", "p"))
+    r = client.get("/api/markets/us_spx_vix/series?range=3M")
     body = r.json()
     assert "realized_vol_pct" in body
     assert "divergence_markers" in body
 
 
-def test_summary_has_job_group_and_regime(tmp_path, monkeypatch):
-    monkeypatch.setenv("WEB4_BOARD_USER", "u")
-    monkeypatch.setenv("WEB4_BOARD_PASSWORD", "p")
+def test_summary_has_job_group_and_regime(tmp_path):
     _seed(tmp_path)
     client = TestClient(create_app(data_dir=tmp_path))
-    r = client.get("/api/summary", auth=("u", "p"))
+    r = client.get("/api/summary")
     body = r.json()
     assert r.headers.get("cache-control") == "no-store"
     assert "regime" in body
@@ -58,12 +57,10 @@ def test_summary_has_job_group_and_regime(tmp_path, monkeypatch):
     assert body["markets"][0]["job_group"] in {"us", "asia"}
 
 
-def test_series_6m_and_ohlc_fields(tmp_path, monkeypatch):
-    monkeypatch.setenv("WEB4_BOARD_USER", "u")
-    monkeypatch.setenv("WEB4_BOARD_PASSWORD", "p")
+def test_series_6m_and_ohlc_fields(tmp_path):
     _seed(tmp_path)
     client = TestClient(create_app(data_dir=tmp_path))
-    r = client.get("/api/markets/us_spx_vix/series?range=6M", auth=("u", "p"))
+    r = client.get("/api/markets/us_spx_vix/series?range=6M")
     assert r.status_code == 200
     body = r.json()
     assert "source" in body
@@ -72,20 +69,16 @@ def test_series_6m_and_ohlc_fields(tmp_path, monkeypatch):
     assert "vol_ohlc_available" in body
 
 
-def test_detail_has_stats(tmp_path, monkeypatch):
-    monkeypatch.setenv("WEB4_BOARD_USER", "u")
-    monkeypatch.setenv("WEB4_BOARD_PASSWORD", "p")
+def test_detail_has_stats(tmp_path):
     _seed(tmp_path)
     client = TestClient(create_app(data_dir=tmp_path))
-    r = client.get("/api/markets/us_spx_vix", auth=("u", "p"))
+    r = client.get("/api/markets/us_spx_vix")
     body = r.json()
     assert "1M" in body["stats_by_window"]
     assert "vol_zone" in body["market_regime"]
 
 
 def test_refresh_market_returns_202(tmp_path, monkeypatch):
-    monkeypatch.setenv("WEB4_BOARD_USER", "u")
-    monkeypatch.setenv("WEB4_BOARD_PASSWORD", "p")
     _seed(tmp_path)
 
     def fake_refresh(market, data_dir, settings=None, mode="intraday"):
@@ -96,30 +89,26 @@ def test_refresh_market_returns_202(tmp_path, monkeypatch):
     r = client.post(
         "/api/refresh",
         json={"scope": "market", "market_id": "us_spx_vix"},
-        auth=("u", "p"),
+        headers=_admin_headers(client, monkeypatch),
     )
     assert r.status_code == 202
     assert r.json()["state"] == "running"
 
 
 def test_refresh_invalid_market_400(tmp_path, monkeypatch):
-    monkeypatch.setenv("WEB4_BOARD_USER", "u")
-    monkeypatch.setenv("WEB4_BOARD_PASSWORD", "p")
     _seed(tmp_path)
     client = TestClient(create_app(data_dir=tmp_path))
     r = client.post(
         "/api/refresh",
         json={"scope": "market", "market_id": "nope"},
-        auth=("u", "p"),
+        headers=_admin_headers(client, monkeypatch),
     )
     assert r.status_code == 400
 
 
-def test_refresh_status_idle(tmp_path, monkeypatch):
-    monkeypatch.setenv("WEB4_BOARD_USER", "u")
-    monkeypatch.setenv("WEB4_BOARD_PASSWORD", "p")
+def test_refresh_status_idle(tmp_path):
     _seed(tmp_path)
     client = TestClient(create_app(data_dir=tmp_path))
-    r = client.get("/api/refresh/status", auth=("u", "p"))
+    r = client.get("/api/refresh/status")
     assert r.status_code == 200
     assert r.json()["state"] == "idle"

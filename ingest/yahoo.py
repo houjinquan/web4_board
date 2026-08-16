@@ -1,3 +1,5 @@
+"""Yahoo Finance（yfinance）日线 OHLC。"""
+
 from __future__ import annotations
 
 from datetime import date, timedelta
@@ -50,12 +52,14 @@ def _normalize_yahoo_ohlc(raw: pd.DataFrame, symbol: str) -> pd.DataFrame:
 
 
 def fetch_yahoo_series(symbol: str, start: str, end: str | None = None) -> pd.Series:
+    """只取收盘价，按交易日对齐。"""
     end_dt = end or (date.today() + timedelta(days=1)).isoformat()
     raw = yf.download(symbol, start=start, end=end_dt, progress=False, auto_adjust=False)
     return _normalize_yahoo_df(raw, symbol)
 
 
 def fetch_yahoo_ohlc(symbol: str, start: str, end: str | None = None) -> pd.DataFrame:
+    """OHLC DataFrame，索引为归一化日期。"""
     end_dt = end or (date.today() + timedelta(days=1)).isoformat()
     raw = yf.download(symbol, start=start, end=end_dt, progress=False, auto_adjust=False)
     return _normalize_yahoo_ohlc(raw, symbol)
@@ -67,6 +71,7 @@ def fetch_yahoo_pair(
     start: str,
     end: str | None = None,
 ) -> IngestResult:
+    """标的与波动率指数按日期内连接。"""
     try:
         u = fetch_yahoo_ohlc(underlying_symbol, start, end)
         v = fetch_yahoo_ohlc(vol_symbol, start, end)

@@ -1,3 +1,5 @@
+"""亚洲波动率指数：Yahoo 优先，失败走 Investing 兜底链。"""
+
 from __future__ import annotations
 
 import re
@@ -11,12 +13,12 @@ from ingest.yahoo import fetch_yahoo_series
 
 
 def parse_investing_table(html: str) -> pd.DataFrame:
-    """Backward-compatible wrapper used by tests."""
+    """兼容旧测试：解析 Investing 历史表 HTML。"""
     return parse_investing_rendered_table(html)
 
 
 def fetch_investing_vol(slug: str, start: str) -> IngestResult:
-    """Prefer Investing API + Playwright chain (HK/WWW)."""
+    """Investing API + Playwright 链（港/日波动率）。"""
     return fetch_investing_vol_series(slug, start)
 
 
@@ -25,6 +27,7 @@ def fetch_vol_for_market(
     fallbacks: list,
     start: str,
 ) -> IngestResult:
+    """Yahoo 波动率失败时按 markets.json 的 fallbacks 逐个试 Investing。"""
     try:
         s = fetch_yahoo_series(vol_symbol, start)
         if not s.empty:
@@ -52,6 +55,7 @@ def merge_underlying_vol(
     source: str,
     forward_fill_limit: int = 3,
 ) -> pd.DataFrame:
+    """标的与波动率按日期外连接，vol 可有限向前填充以对齐交易日。"""
     u = underlying.copy()
     v = vol.copy()
     u["date"] = pd.to_datetime(u["date"]).dt.normalize()

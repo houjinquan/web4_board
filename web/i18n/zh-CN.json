@@ -31,6 +31,10 @@
     "chartRv": "已实现波动率",
     "chartUnderlyingK": "标的日K",
     "chartVolK": "恐慌指数日K",
+    "chartMargin": "融资买入额 / 成交额",
+    "chartMarginHint": "沪深合计融资买入额占两市成交额比重。全市场两融，非 ETF 自身。虚线为 10% 亢奋线。",
+    "legendMargin": "融资买入占比%",
+    "legendExcited": "10% 亢奋线",
     "legendVol": "恐慌指数",
     "legendRet": "标的累计涨跌%",
     "legendRv": "20日已实现波动率%",
@@ -85,5 +89,22 @@
     "done": "刷新完成",
     "failed": "刷新失败：{error}",
     "busy": "其他刷新任务进行中，请稍候"
+  },
+  "auth": {
+    "login": "登录",
+    "register": "注册",
+    "logout": "登出",
+    "email": "邮箱",
+    "password": "密码",
+    "newPassword": "新密码",
+    "token": "重置令牌",
+    "submit": "提交",
+    "forgot": "忘记密码",
+    "reset": "重置密码",
+    "needAdmin": "需要管理员登录",
+    "forgotNoMail": "若该邮箱已注册，请联系管理员重置（邮件通道未启用）。",
+    "resetOk": "密码已更新，请重新登录。",
+    "resetTokenHint": "已生成重置令牌（仅本地调试回传）。",
+    "error": "请求失败，请重试。"
   }
 }

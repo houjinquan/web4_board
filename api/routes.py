@@ -1,3 +1,5 @@
+"""看板只读 API 与管理员刷新入口。"""
+
 from __future__ import annotations
 
 import json
@@ -7,10 +9,12 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 
-from api.auth import verify_basic
+from api.auth import ingest_enabled, verify_admin
 from api.refresh_service import (
     idle_refresh_status,
     read_refresh_status,
+    run_rebuild_all,
+    run_rebuild_market,
     run_refresh_all,
     run_refresh_market,
     write_refresh_status,
@@ -29,6 +33,7 @@ router = APIRouter(prefix="/api", tags=["api"])
 
 
 def _data_dir(request: Request | None = None, override: Path | None = None) -> Path:
+    """解析数据根目录：测试覆盖 > app.state.data_dir > 项目 data/。"""
     if override is not None:
         return override
     if request is not None and hasattr(request.app.state, "data_dir"):
@@ -43,21 +48,21 @@ def _read_json(path: Path) -> dict:
 
 
 @router.get("/health")
-def health(_user: str = Depends(verify_basic)) -> dict:
+def health() -> dict:
+    """存活探测，部署脚本用 HTTP 200 确认服务起来。"""
     return {"status": "ok"}
 
 
 @router.get("/summary", response_model=SummaryResponse)
-def summary(
-    request: Request,
-    _user: str = Depends(verify_basic),
-) -> SummaryResponse:
+def summary(request: Request) -> SummaryResponse:
+    """首页：全球 Regime 文案 + 7 张市场卡片。"""
     payload = _read_json(_data_dir(request) / "cache" / "summary.json")
     return SummaryResponse(**payload)
 
 
 @router.get("/markets")
-def markets(_user: str = Depends(verify_basic)) -> list[dict]:
+def markets() -> list[dict]:
+    """市场元数据（id / 显示名 / 时区 / 亚美分组），不依赖 cache。"""
     return [
         {
             "id": m.id,
@@ -73,8 +78,8 @@ def markets(_user: str = Depends(verify_basic)) -> list[dict]:
 def market_detail(
     market_id: str,
     request: Request,
-    _user: str = Depends(verify_basic),
 ) -> MarketDetailResponse:
+    """详情页仪表盘：最新 vol、分位、分窗口统计、背离，不含长序列。"""
     path = _data_dir(request) / "cache" / "markets" / f"{market_id}.json"
     if not path.exists():
         raise HTTPException(status_code=404, detail="Unknown market or cache missing")
@@ -104,8 +109,8 @@ def market_series(
     request: Request,
     range: str = Query(default="3M", alias="range"),
     overlays: str = Query(default=""),
-    _user: str = Depends(verify_basic),
 ) -> SeriesResponse:
+    """主图/K 线序列。`overlays` 不含 divergence 时去掉背离标记点。"""
     settings = load_settings()
     if range not in settings.range_trading_days:
         raise HTTPException(status_code=400, detail="Invalid range")
@@ -130,6 +135,10 @@ def market_series(
         vol_ohlc=series.get("vol_ohlc") or {},
         underlying_ohlc_available=bool(series.get("underlying_ohlc_available")),
         vol_ohlc_available=bool(series.get("vol_ohlc_available")),
+        margin_dates=series.get("margin_dates") or [],
+        margin_values=series.get("margin_values") or [],
+        margin_source=series.get("margin_source") or "",
+        margin_excited_line=float(series.get("margin_excited_line") or 10.0),
     )
 
 
@@ -147,9 +156,15 @@ def _run_refresh_job(
     scope: str,
     market_id: str | None,
 ) -> None:
+    """后台任务：本机 ingest，阿里云只 rebuild。结束时必须释放锁。"""
     settings = load_settings()
     try:
-        if scope == "all":
+        if not ingest_enabled():
+            if scope == "all":
+                run_rebuild_all(data_dir, settings)
+            else:
+                run_rebuild_market(market_id or "", data_dir, settings)
+        elif scope == "all":
             run_refresh_all(data_dir, settings)
         else:
             run_refresh_market(market_id or "", data_dir, settings)
@@ -172,10 +187,8 @@ def _run_refresh_job(
 
 
 @router.get("/refresh/status", response_model=RefreshStatusResponse)
-def refresh_status(
-    request: Request,
-    _user: str = Depends(verify_basic),
-) -> RefreshStatusResponse:
+def refresh_status(request: Request) -> RefreshStatusResponse:
+    """前端轮询刷新进度（idle / running / done / failed）。"""
     payload = read_refresh_status(_data_dir(request))
     return RefreshStatusResponse(**payload)
 
@@ -185,8 +198,9 @@ def refresh_start(
     body: RefreshRequest,
     request: Request,
     background_tasks: BackgroundTasks,
-    _user: str = Depends(verify_basic),
+    _admin: dict = Depends(verify_admin),
 ) -> RefreshStatusResponse:
+    """管理员触发刷新。抢不到锁返回 409。"""
     if body.scope == "market":
         if not body.market_id:
             raise HTTPException(status_code=400, detail="market_id required")

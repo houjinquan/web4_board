@@ -1,3 +1,5 @@
+"""由 parquet 生成看板 JSON cache（不打外网）。"""
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -7,6 +9,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 
 from config import MarketConfig, Settings, load_markets, load_settings
+from ingest.ifund import CN_MARKET_IDS, MARGIN_EXCITED_LINE
 from metrics.divergence import detect_divergence
 from metrics.percentile import expanding_percentile
 from metrics.realized_vol import realized_vol_annualized
@@ -15,6 +18,7 @@ from metrics.regime import build_regime_payload
 from metrics.series import build_series_payload
 from metrics.window_stats import build_stats_by_window
 from storage.file_lock import write_json_atomic
+from storage.margin_store import read_margin_ratio
 from storage.parquet_store import read_bars
 
 
@@ -38,6 +42,7 @@ def rebuild_market_cache(
     stale: bool = False,
     source: str = "",
 ) -> dict:
+    """算分位、背离、分窗口统计、各 range 序列；A 股附加融资 overlay。"""
     settings = settings or load_settings()
     bars = read_bars(market_id, data_dir)
     if bars.empty:
@@ -74,6 +79,8 @@ def rebuild_market_cache(
         rc: build_series_payload(bars, rc, settings)
         for rc in settings.range_trading_days
     }
+    if market_id in CN_MARKET_IDS:
+        _attach_margin_overlay(series_by_range, data_dir, settings)
     window_ret = 0.0
     if series_by_range.get(default_range, {}).get("underlying_return_pct"):
         vals = series_by_range[default_range]["underlying_return_pct"]
@@ -107,6 +114,7 @@ def rebuild_market_cache(
 
 
 def rebuild_summary(data_dir: Path, settings: Settings | None = None) -> dict:
+    """汇总各市场卡片，生成全球 Regime 文案。"""
     settings = settings or load_settings()
     cards = []
     for market in load_markets():
@@ -144,8 +152,43 @@ def rebuild_summary(data_dir: Path, settings: Settings | None = None) -> dict:
 
 
 def write_market_cache(data_dir: Path, payload: dict) -> None:
+    """原子写入 data/cache/markets/{id}.json。"""
     write_json_atomic(data_dir / "cache" / "markets" / f"{payload['id']}.json", payload)
 
 
 def write_summary_cache(data_dir: Path, payload: dict) -> None:
+    """原子写入 data/cache/summary.json。"""
     write_json_atomic(data_dir / "cache" / "summary.json", payload)
+
+
+def _tolist_num(series: pd.Series) -> list[float | None]:
+    return [None if pd.isna(v) else float(v) for v in series]
+
+
+def _attach_margin_overlay(
+    series_by_range: dict[str, dict],
+    data_dir: Path,
+    settings: Settings,
+) -> None:
+    """把融资比序列裁到各图表 range，写入 series payload。"""
+    df = read_margin_ratio(data_dir)
+    empty = {
+        "margin_dates": [],
+        "margin_values": [],
+        "margin_source": "",
+        "margin_excited_line": MARGIN_EXCITED_LINE,
+    }
+    if df.empty:
+        for payload in series_by_range.values():
+            payload.update(empty)
+        return
+    df = df.copy()
+    df["date"] = pd.to_datetime(df["date"])
+    source = str(df["source"].iloc[-1])
+    for range_code, payload in series_by_range.items():
+        days = settings.range_trading_days.get(range_code, 66)
+        window = df.iloc[-days:] if len(df) > days else df
+        payload["margin_dates"] = [d.strftime("%Y-%m-%d") for d in window["date"]]
+        payload["margin_values"] = _tolist_num(window["ratio_pct"])
+        payload["margin_source"] = source
+        payload["margin_excited_line"] = MARGIN_EXCITED_LINE

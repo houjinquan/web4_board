@@ -1,3 +1,5 @@
+"""详情页分窗口统计表：分位、均/高/低、区间收益。"""
+
 from __future__ import annotations
 
 import pandas as pd
@@ -8,6 +10,7 @@ from config import Settings
 def build_stats_by_window(
     bars: pd.DataFrame, vol_last: float, settings: Settings
 ) -> dict[str, dict]:
+    """按 settings.stats_windows（10Y…1M）切样本；历史不够则 truncated=True。"""
     df = bars.copy()
     df["date"] = pd.to_datetime(df["date"])
     df = df.sort_values("date")

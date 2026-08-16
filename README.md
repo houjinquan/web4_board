@@ -2,6 +2,119 @@
 
 全球恐慌 / 风险偏好 Regime 看板（7 对指数 ↔ 波动率指数）。
 
+看板匿名可读。右上角可注册 / 登录（邮箱 + JWT）；仅管理员能触发刷新。
+
+## 项目架构
+
+本机负责拉行情、算指标、写 cache；阿里云只读 cache 对外提供 API 与静态页。刷新成功后，本机把数据和有改动的源码同步到服务器。
+
+```
+外网数据源（iFinD / Yahoo / AKShare / Investing）
+        │
+        ▼
+   ingest/  按市场对拉取标的 OHLC + 波动率指数
+        │
+        ▼
+   data/parquet/  日线落盘（按市场一份；A 股另存融资买入/成交额）
+        │
+        ▼
+   metrics/  分位、已实现波动、背离、Regime、分窗口统计
+        │
+        ▼
+   data/cache/  summary.json + markets/{id}.json（前端直接消费）
+        │
+        ├── FastAPI（api/）只读 cache，匿名 GET；管理员 POST /api/refresh
+        └── web/  静态页（hash 路由 + ECharts）
+                    │
+                    ▼  本机 ingest 成功后
+              scripts/sync_to_aliyun  →  阿里云 /opt/projects/web4_board
+```
+
+| 角色 | 职责 |
+|---|---|
+| 本机 Windows | `WEB4_BOARD_REFRESH_INGEST=1`（默认）。登录 iFinD，打 Yahoo / AKShare / Investing；定时 `asia_refresh` / `us_refresh`；成功后自动 scp |
+| 阿里云 VPS | `WEB4_BOARD_REFRESH_INGEST=0`。不装 iFinD、不打 Yahoo。API 只读 parquet 重建 cache，或直接读已同步的 cache |
+| 浏览器 | 匿名看首页 / 详情；注册登录后管理员可点「刷新」 |
+
+刷新有两种路径（由 `ingest_enabled()` 决定）：
+
+- **ingest 开**：`refresh_market` 拉外网 → upsert parquet → `rebuild_market_cache` → 写 cache → `maybe_auto_sync`
+- **ingest 关**：只按已有 parquet 跑 `rebuild_market_cache`，不同步外网、不 scp
+
+并发刷新用文件锁 `data/.refresh.lock`；进行中再请求返回 409。进度写在 `data/cache/refresh_status.json`。
+
+## 目录说明
+
+```
+web4_board/
+├── api/                 FastAPI 应用：只读 cache、鉴权、后台刷新
+│   ├── main.py          创建 app、挂静态 web/、API 禁缓存
+│   ├── routes.py        /api/health|summary|markets|refresh
+│   ├── refresh_service.py  刷新/重建 cache、写进度、触发同步
+│   ├── auth.py          JWT、bcrypt、管理员校验、ingest 开关
+│   ├── auth_routes.py   注册 / 登录 / 忘记密码
+│   ├── user_store.py    SQLite 用户与重置令牌（data/auth.sqlite）
+│   └── schemas.py       请求/响应 Pydantic 模型
+├── config/              市场对与阈值（改完需 rebuild_cache）
+│   ├── markets.json     7 对标的 ↔ 波动率指数及数据源
+│   ├── settings.json    分位窗口、背离阈值、亚/美盘时段
+│   └── __init__.py      加载为 dataclass
+├── ingest/              外网拉取（仅本机）
+│   ├── orchestrator.py  按市场选数据源、upsert parquet、重建 cache
+│   ├── ifund.py         同花顺 iFinD：SPX/VIX、沪深融资比
+│   ├── yahoo.py         yfinance OHLC
+│   ├── akshare_cn.py    A 股 ETF + QVIX（东财→新浪→Yahoo）
+│   ├── vol_indices.py   亚洲波动率：Yahoo 失败则 Investing
+│   ├── investing_hk.py  Investing historical API，Playwright 兜底
+│   ├── margin_ratio.py  融资买入/成交额：iFinD 优先，失败 AKShare
+│   └── base.py          IngestResult 统一返回结构
+├── metrics/             由 parquet 算出看板 JSON（不打外网）
+│   ├── build_cache.py   市场详情 + 首页 summary
+│   ├── series.py        各时间范围序列、OHLC、背离标记
+│   ├── percentile.py    滚动分位
+│   ├── realized_vol.py  年化已实现波动
+│   ├── divergence.py    下跌未恐慌 / 无跌却恐慌
+│   ├── regime.py        全球 Regime 文案
+│   ├── market_regime.py 单市场 vol 高低区 + 5 日方向
+│   └── window_stats.py  分窗口统计表
+├── storage/             落盘与导出
+│   ├── parquet_store.py 市场日线 parquet
+│   ├── margin_store.py  A 股融资比 parquet
+│   ├── file_lock.py     刷新互斥锁、原子写 JSON
+│   └── export_xlsx.py   导出 Excel
+├── jobs/                本机定时入口（任务计划调用）
+│   ├── backfill_all.py  首次/补历史；也提供分组刷新
+│   ├── asia_refresh.py  亚盘窗口内刷新
+│   ├── us_refresh.py    美盘窗口内刷新
+│   └── schedule.py      是否落在亚/美盘时段
+├── scripts/             运维脚本
+│   ├── sync_to_aliyun.py  scp cache/parquet；源码哈希变了才重启 API
+│   ├── rebuild_cache.py 不打外网，按 parquet 重建 cache
+│   └── set_password.py  应急改密（不发信）
+├── web/                 静态前端（FastAPI StaticFiles 挂载）
+│   ├── index.html       壳：页头、hash 路由容器、登录弹层
+│   ├── app.js           请求 API、ECharts、i18n、刷新轮询
+│   ├── styles.css
+│   └── i18n/            zh-CN / zh-TW / en / ja / ko
+├── data/                运行时数据（不同步 auth.sqlite）
+│   ├── parquet/         日线与融资比
+│   ├── cache/           看板 JSON + refresh_status.json
+│   └── auth.sqlite      用户库（仅本机/服务器各自一份）
+├── tests/               pytest
+├── deploy/              Nginx 示例
+└── docs/                设计稿与实现计划
+```
+
+关键函数入口：
+
+| 场景 | 入口 |
+|---|---|
+| 拉一个市场并写 cache | `ingest.orchestrator.refresh_market` |
+| 由 parquet 生成详情 JSON | `metrics.build_cache.rebuild_market_cache` |
+| 首页 Regime + 卡片 | `metrics.build_cache.rebuild_summary` |
+| 管理员点刷新 | `POST /api/refresh` → `api.refresh_service.run_refresh_*` / `run_rebuild_*` |
+| 本机同步到阿里云 | `scripts.sync_to_aliyun.maybe_auto_sync` |
+
 ## Setup
 
 ```bash
@@ -9,38 +122,63 @@ conda activate web4_vi
 pip install -r requirements.txt
 ```
 
+本机启动前设置：
+
+```bash
+set WEB4_BOARD_JWT_SECRET=xK9_mQ2vL8zP4aW7bY1cR3dT5eF6gH0jK1lM2nO3pQ4
+set WEB4_BOARD_ADMIN_EMAIL=13127891253@163.com
+set WEB4_IFUND_USER=wkjfwz025
+set WEB4_IFUND_PASSWORD=7TT5Ge5c
+```
+
+`WEB4_IFUND_USER` / `WEB4_IFUND_PASSWORD` 只在 **Windows 本机** 配置（任务计划 / 用户环境变量均可）。阿里云不要登录 iFinD，也不要安装 `iFinDPy`。
+
+`WEB4_BOARD_REFRESH_INGEST` 默认开启（本机打 iFinD / Yahoo / AKShare）。阿里云必须设为 `0`。
+本机 ingest 成功后会自动把 **数据（cache/parquet）和源码** scp 到阿里云；源码哈希没变则不重启 `web4-board-api`。若只想同步、不要自动 scp，设 `WEB4_BOARD_AUTO_SYNC=0`。
+
 ## 首次回填
 
-需要外网访问 Yahoo / AKShare 等数据源：
+需要外网访问 Yahoo / AKShare 等数据源（在本机跑，不要在阿里云打 Yahoo）：
 
 ```bash
 conda run -n web4_vi python -m jobs.backfill_all
 ```
 
-## 定时刷新
+## 定时刷新（本机）
 
 ```bash
-conda run -n web4_vi python -m jobs.asia_refresh   # 亚盘窗口内每 5 分钟 cron
-conda run -n web4_vi python -m jobs.us_refresh     # 美盘窗口内每 30 分钟 cron
+conda run -n web4_vi python -m jobs.asia_refresh   # 亚盘窗口内每 5 分钟
+conda run -n web4_vi python -m jobs.us_refresh     # 美盘窗口内每 30 分钟
+```
+
+刷新后会自动同步到服务器（数据 + 有改动的源码）。也可手动：
+
+```bash
+conda run -n web4_vi python -m scripts.sync_to_aliyun
+```
+
+应急改密（不发信）：
+
+```bash
+conda run -n web4_vi python -m scripts.set_password --email 13127891253@163.com --password '12345678'
 ```
 
 ## 本地 API
 
 ```bash
-set WEB4_BOARD_USER=admin
-set WEB4_BOARD_PASSWORD=admin
-conda run -n web4_vi uvicorn api.main:app --host 127.0.0.1 --port 8080 --workers 1
-```
-
-```bash
 cd c:\Users\13127\PycharmProjects\web4_project\web4_board
 conda activate web4_vi
-set WEB4_BOARD_USER=admin
-set WEB4_BOARD_PASSWORD=admin
+set WEB4_BOARD_JWT_SECRET=xK9_mQ2vL8zP4aW7bY1cR3dT5eF6gH0jK1lM2nO3pQ4
+set WEB4_BOARD_ADMIN_EMAIL=13127891253@163.com
+set WEB4_IFUND_USER=wkjfwz025
+set WEB4_IFUND_PASSWORD=7TT5Ge5c
+
 uvicorn api.main:app --host 127.0.0.1 --port 8080 --workers 1
 ```
 
-浏览器访问 `http://127.0.0.1:8080`（Basic 认证）。
+浏览器访问 `http://127.0.0.1:8080`（无需登录即可看看板）。用 `WEB4_BOARD_ADMIN_EMAIL` 注册后，右上角可见刷新按钮。
+
+本地调试忘记密码可设 `WEB4_BOARD_EXPOSE_RESET_TOKEN=1`，弹层会带回重置令牌。
 
 - 首页：`#/`（美国 / 亚太分组入口）
 - 详情：`#/m/{id}`（仪表盘、分区间统计、主副图、两张日 K）
@@ -67,29 +205,58 @@ conda run -n web4_vi python -m storage.export_xlsx --market all
 
 ## VPS 部署（2C2G）
 
-- `uvicorn` **1 worker**
-- 参考 `deploy/` 下 systemd timer 与 Nginx 示例
-- Basic 凭据放 `/etc/web4-board.env`，勿提交 git
+- 代码目录：`/opt/projects/web4_board`
+- Python：`/opt/projects/web4_board/.venv`
+- API：`systemctl` 服务 `web4-board-api`（uvicorn **1 worker**，`127.0.0.1:8080`）
+- `/etc/web4-board.env`：`WEB4_BOARD_JWT_SECRET`、`WEB4_BOARD_ADMIN_EMAIL`、`WEB4_BOARD_REFRESH_INGEST=0`
+- **停掉** `web4-board-asia.timer` / `web4-board-us.timer`（Yahoo 会限流阿里云 IP）
+- SSH 主机别名：`aliyun`（本机 `~/.ssh/config`）
+- 参考 `deploy/` 下 Nginx 示例（无 HTTP Basic）
+
+### 日常发布：本机刷新后自动同步
+
+本机 `asia_refresh` / `us_refresh`、回填、以及网页「刷新」在 ingest 开启时，成功后会调用 `python -m scripts.sync_to_aliyun` 等价逻辑：推送 `data/cache` 与 `data/parquet`，若源码有变更再 scp `api config ingest jobs metrics storage scripts web requirements.txt README.md` 并 `systemctl restart web4-board-api`。不同步 `auth.sqlite`。
+
+仍可手动：
+
+```powershell
+cd c:\Users\13127\PycharmProjects\web4_project\web4_board
+conda run -n web4_vi python -m scripts.sync_to_aliyun
+```
+
+默认 SSH 主机 `aliyun`、远程根目录 `/opt/projects/web4_board`。需要覆盖时：
+
+```powershell
+conda run -n web4_vi python -m scripts.sync_to_aliyun --host aliyun --remote-root /opt/projects/web4_board
+```
 
 ## 市场对
 
 | id | 标的 | Vol | 主数据源 |
 |---|---|---|---|
-| us_spx_vix | SPX | VIX | Yahoo |
+| us_spx_vix | SPX | VIX | **iFinD 优先**，失败 Yahoo |
 | us_ndx_vxn | NDX | VXN | Yahoo |
 | jp_n225_jniv | 日经225 | JNIV | Yahoo 标的 + Investing API（Yahoo 无 JNIV） |
 | hk_hsi_vhsi | HSI | VHSI | Yahoo 标的 + Investing HK API |
 | hk_hscei_vhscei | HSCEI | VHSCEI | Yahoo 标的 + Investing HK API |
-| cn_50etf_qvix | 510050 | 50ETF QVIX | AKShare（ETF：东财→新浪→Yahoo） |
+| cn_50etf_qvix | 510050 | 50ETF QVIX | AKShare（ETF：东财→新浪→Yahoo）；详情页附加沪深融资买入/成交额（iFinD 优先，失败 AKShare） |
 | cn_300etf_qvix | 510300 | 300ETF QVIX | 同上 |
 
-亚洲波动率指数（JNIV/VHSI/VHSCEI）优先走 Investing historical API；失败时 Playwright 渲染页/下载 CSV 兜底。
+亚洲波动率指数（JNIV/VHSI/VHSCEI）优先走 Investing historical API；失败时 Playwright 渲染页/下载 CSV 兜底。`us_spx_vix` 的 iFinD 只在本机登录。
+
+`requirements.txt` 有新增依赖时，自动 scp 之后仍需在服务器：
+
+```powershell
+ssh aliyun "cd /opt/projects/web4_board && .venv/bin/pip install -r requirements.txt && systemctl restart web4-board-api"
+```
+
+确认：`ssh aliyun "systemctl is-active web4-board-api; curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/health"` 应为 `active` 和 `200`。
 
 页脚：个人研究，不构成投资建议。
 
 ## 前端刷新
 
-浏览器内点击页头「刷新全部」、卡片 ↻ 或详情主图 ↻ 会调用 `POST /api/refresh`，后台从外部数据源抓取最新数据并重建 cache。进度通过 `GET /api/refresh/status` 轮询（约 2 秒一次）。与 cron 定时刷新共用文件锁，并发时返回 409。
+管理员登录后，页头「刷新全部」、卡片 ↻ 或详情主图 ↻ 会调用 `POST /api/refresh`。本机默认打外网 ingest；服务器 `WEB4_BOARD_REFRESH_INGEST=0` 时只按 parquet 重建 cache。进度通过 `GET /api/refresh/status` 轮询。并发时返回 409。
 
 ```json
 { "scope": "all" }

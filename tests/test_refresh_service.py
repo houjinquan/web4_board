@@ -52,3 +52,18 @@ def test_run_refresh_market_updates_summary(tmp_path, monkeypatch):
     assert status["state"] == "done"
     assert status["scope"] == "market"
     assert status["market_id"] == "us_spx_vix"
+
+
+def test_run_rebuild_market_skips_ingest(tmp_path, monkeypatch):
+    from api.refresh_service import run_rebuild_market
+
+    _seed(tmp_path)
+    calls = []
+    monkeypatch.setattr(
+        "api.refresh_service.refresh_market",
+        lambda *a, **k: calls.append("ingest") or True,
+    )
+    run_rebuild_market("us_spx_vix", tmp_path)
+    assert calls == []
+    status = read_refresh_status(tmp_path)
+    assert status["state"] == "done"

@@ -1,3 +1,5 @@
+"""A 股 ETF 与 QVIX：东财 → 新浪 → Yahoo，再与 AKShare QVIX 对齐。"""
+
 from __future__ import annotations
 
 from datetime import date
@@ -37,6 +39,7 @@ def _fetch_etf_yahoo(etf_symbol: str, start: str) -> pd.Series:
 
 
 def fetch_etf_history(etf_symbol: str, start: str) -> tuple[pd.DataFrame, str]:
+    """返回 ETF 日线及实际用到的数据源名。"""
     errors: list[str] = []
     for name, fn in (
         ("akshare_em", lambda: _fetch_etf_em(etf_symbol, start)),
@@ -89,6 +92,7 @@ def fetch_cn_qvix_pair(
     qvix_fn_name: str,
     start: str,
 ) -> IngestResult:
+    """ETF 收盘 + AKShare QVIX 函数（如 index_option_50etf_qvix）。"""
     try:
         etf, etf_source = fetch_etf_history(etf_symbol, start)
         qvix_fn = getattr(ak, qvix_fn_name)

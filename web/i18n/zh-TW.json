@@ -31,6 +31,10 @@
     "chartRv": "已實現波動率",
     "chartUnderlyingK": "標的日K",
     "chartVolK": "恐慌指數日K",
+    "chartMargin": "融資買入額 / 成交額",
+    "chartMarginHint": "滬深合計融資買入額占兩市成交額比重。全市場兩融，非 ETF 自身。虛線為 10% 亢奮線。",
+    "legendMargin": "融資買入占比%",
+    "legendExcited": "10% 亢奮線",
     "legendVol": "恐慌指數",
     "legendRet": "標的累計漲跌%",
     "legendRv": "20日已實現波動率%",
@@ -85,5 +89,22 @@
     "done": "刷新完成",
     "failed": "刷新失敗：{error}",
     "busy": "其他刷新任務進行中，請稍候"
+  },
+  "auth": {
+    "login": "登入",
+    "register": "註冊",
+    "logout": "登出",
+    "email": "電子郵件",
+    "password": "密碼",
+    "newPassword": "新密碼",
+    "token": "重設令牌",
+    "submit": "提交",
+    "forgot": "忘記密碼",
+    "reset": "重設密碼",
+    "needAdmin": "需要管理員登入",
+    "forgotNoMail": "若該信箱已註冊，請聯繫管理員重設（郵件通道未啟用）。",
+    "resetOk": "密碼已更新，請重新登入。",
+    "resetTokenHint": "已產生重設令牌（僅本機除錯回傳）。",
+    "error": "請求失敗，請重試。"
   }
 }

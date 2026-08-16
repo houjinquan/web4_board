@@ -1,1 +1,1 @@
-"""Scheduled refresh jobs."""
+"""定时刷新任务。"""
