@@ -15,28 +15,28 @@
     "change5d": "5-day change (pts)",
     "change5dHint": "A rise means expected volatility is heating up.",
     "return1m": "1-month return",
-    "return1mHint": "Underlying move over about the last month.",
+    "return1mHint": "{underlying} move over about the last month.",
     "statsTitle": "Stats by window",
     "colWindow": "Window",
     "colPct": "Vol percentile",
     "colMean": "Mean",
     "colMin": "Min",
     "colMax": "Max",
-    "colRet": "Underlying return",
+    "colRet": "{underlying} return",
     "overlayLabel": "Overlay",
     "overlayNone": "None",
     "overlayDiv": "Divergence",
-    "chartMain": "Volatility vs underlying",
-    "chartMainHint": "Left axis: fear gauge. Right axis: underlying return from the start of the range.",
+    "chartMain": "{underlying} and {vol} change",
+    "chartMainHint": "Left axis: {vol} level. Right axis: {underlying} return from the start of the range.",
     "chartRv": "Realized volatility",
-    "chartUnderlyingK": "Underlying daily candles",
-    "chartVolK": "Fear-gauge daily candles",
+    "chartUnderlyingK": "{underlying}",
+    "chartVolK": "{vol}",
     "chartMargin": "Margin buy / turnover",
     "chartMarginHint": "Combined SSE+SZSE margin buy as a share of the two markets' turnover. Market-wide, not the ETF itself. Dashed line is the 10% excitement threshold.",
     "legendMargin": "Margin-buy share %",
     "legendExcited": "10% excitement",
-    "legendVol": "Fear gauge",
-    "legendRet": "Underlying cumulative %",
+    "legendVol": "{vol}",
+    "legendRet": "{underlying} cumulative %",
     "legendRv": "20-day realized vol %",
     "footnote": "Source: {source} · Updated: {as_of}",
     "ohlcFallback": "Only closes are available; shown as a line.",
@@ -61,6 +61,15 @@
     "cn_50etf_qvix": "50ETF / 50ETF QVIX",
     "cn_300etf_qvix": "300ETF / 300ETF QVIX"
   },
+  "marketNames": {
+    "us_spx_vix": { "underlying": "S&P 500", "vol": "VIX" },
+    "us_ndx_vxn": { "underlying": "Nasdaq-100", "vol": "VXN" },
+    "jp_n225_jniv": { "underlying": "Nikkei 225", "vol": "JNIV" },
+    "hk_hsi_vhsi": { "underlying": "Hang Seng", "vol": "VHSI" },
+    "hk_hscei_vhscei": { "underlying": "HSCEI", "vol": "VHSCEI" },
+    "cn_50etf_qvix": { "underlying": "50ETF", "vol": "50ETF QVIX" },
+    "cn_300etf_qvix": { "underlying": "300ETF", "vol": "300ETF QVIX" }
+  },
   "regime": {
     "no_data": "No valid market data yet. Wait for the refresh job.",
     "high_panic": "Global volatility is elevated; short-term fear is rising.",
@@ -73,14 +82,14 @@
     "vol_zone.low": "Current volatility is in a low zone.",
     "vol_zone.mid": "Current volatility is near its historical mid-range.",
     "vol_zone.high": "Current volatility is in a high zone.",
-    "vol_5d.up": "The fear gauge rose over the last 5 days.",
-    "vol_5d.down": "The fear gauge eased over the last 5 days.",
-    "vol_5d.flat": "The fear gauge barely moved over the last 5 days."
+    "vol_5d.up": "{vol} rose over the last 5 days.",
+    "vol_5d.down": "{vol} eased over the last 5 days.",
+    "vol_5d.flat": "{vol} barely moved over the last 5 days."
   },
   "divergence": {
     "none": "",
-    "down_no_panic": "The underlying fell without a clear panic spike.",
-    "flat_but_panic": "The underlying was steady but the fear gauge is elevated."
+    "down_no_panic": "{underlying} fell without a clear {vol} spike.",
+    "flat_but_panic": "{underlying} was steady but {vol} is elevated."
   },
   "refresh": {
     "all": "Refresh all",
@@ -88,6 +97,7 @@
     "running": "Refreshing… ({done}/{total})",
     "done": "Refresh complete",
     "failed": "Refresh failed: {error}",
+    "timeout": "Refresh timed out. Please try again later.",
     "busy": "Another refresh is in progress"
   },
   "auth": {

@@ -50,6 +50,16 @@ def write_refresh_status(data_dir: Path, payload: dict) -> None:
     write_json_atomic(_status_path(data_dir), payload)
 
 
+def reconcile_refresh_status(data_dir: Path, *, lock_held: bool) -> dict:
+    """running 但锁已释放：视为空闲并写回，避免前端无限转圈。"""
+    payload = read_refresh_status(data_dir)
+    if payload.get("state") == "running" and not lock_held:
+        idle = idle_refresh_status()
+        write_refresh_status(data_dir, idle)
+        return idle
+    return payload
+
+
 def run_refresh_all(data_dir: Path, settings: Settings | None = None) -> None:
     """本机：先刷融资 overlay，再逐市场 ingest，最后写 summary 并 scp。"""
     settings = settings or load_settings()

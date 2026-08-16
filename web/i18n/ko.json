@@ -15,28 +15,28 @@
     "change5d": "5일 변화(포인트)",
     "change5dHint": "상승은 변동성 기대가 커짐을 뜻합니다.",
     "return1m": "최근 1개월 수익률",
-    "return1mHint": "기초자산의 약 1개월 등락.",
+    "return1mHint": "{underlying}의 약 1개월 등락.",
     "statsTitle": "구간별 통계",
     "colWindow": "구간",
     "colPct": "Vol 분위",
     "colMean": "평균",
     "colMin": "최저",
     "colMax": "최고",
-    "colRet": "기초자산 수익률",
+    "colRet": "{underlying} 수익률",
     "overlayLabel": "지표",
     "overlayNone": "없음",
     "overlayDiv": "괴리",
-    "chartMain": "변동성과 기초자산",
-    "chartMainHint": "좌축은 공포 지수, 우축은 구간 시작 대비 기초자산 수익률.",
+    "chartMain": "{underlying}와 {vol} 변화율",
+    "chartMainHint": "좌축은 {vol}, 우축은 구간 시작 대비 {underlying} 수익률.",
     "chartRv": "실현 변동성",
-    "chartUnderlyingK": "기초자산 일봉",
-    "chartVolK": "공포 지수 일봉",
+    "chartUnderlyingK": "{underlying}",
+    "chartVolK": "{vol}",
     "chartMargin": "신용매수 / 거래대금",
     "chartMarginHint": "상하이+선전 신용매수대금이 두 시장 거래대금에서 차지하는 비중. ETF 자체가 아닌 시장 전체. 점선은 10% 과열선.",
     "legendMargin": "신용매수 비중%",
     "legendExcited": "10% 과열선",
-    "legendVol": "공포 지수",
-    "legendRet": "기초자산 누적%",
+    "legendVol": "{vol}",
+    "legendRet": "{underlying} 누적%",
     "legendRv": "20일 실현 변동성%",
     "footnote": "출처: {source} · 업데이트: {as_of}",
     "ohlcFallback": "종가만 있어 선으로 표시합니다.",
@@ -61,6 +61,15 @@
     "cn_50etf_qvix": "50ETF / 50ETF QVIX",
     "cn_300etf_qvix": "300ETF / 300ETF QVIX"
   },
+  "marketNames": {
+    "us_spx_vix": { "underlying": "S&P 500", "vol": "VIX" },
+    "us_ndx_vxn": { "underlying": "나스닥100", "vol": "VXN" },
+    "jp_n225_jniv": { "underlying": "닛케이225", "vol": "JNIV" },
+    "hk_hsi_vhsi": { "underlying": "항셍", "vol": "VHSI" },
+    "hk_hscei_vhscei": { "underlying": "H주", "vol": "VHSCEI" },
+    "cn_50etf_qvix": { "underlying": "50ETF", "vol": "50ETF QVIX" },
+    "cn_300etf_qvix": { "underlying": "300ETF", "vol": "300ETF QVIX" }
+  },
   "regime": {
     "no_data": "유효한 시장 데이터가 없습니다. 새로고침 작업을 기다려 주세요.",
     "high_panic": "글로벌 변동성이 높고 단기 공포가 커지고 있습니다.",
@@ -73,14 +82,14 @@
     "vol_zone.low": "현재 변동성은 낮은 구간에 있습니다.",
     "vol_zone.mid": "현재 변동성은 역사적 중위 근처입니다.",
     "vol_zone.high": "현재 변동성은 높은 구간에 있습니다.",
-    "vol_5d.up": "최근 5일 공포 지수가 올랐습니다.",
-    "vol_5d.down": "최근 5일 공포 지수가 내렸습니다.",
-    "vol_5d.flat": "최근 5일 공포 지수 변화는 제한적입니다."
+    "vol_5d.up": "최근 5일 {vol}가 올랐습니다.",
+    "vol_5d.down": "최근 5일 {vol}가 내렸습니다.",
+    "vol_5d.flat": "최근 5일 {vol} 변화는 제한적입니다."
   },
   "divergence": {
     "none": "",
-    "down_no_panic": "기초자산은 하락했지만 공포 지수는 크게 오르지 않았습니다.",
-    "flat_but_panic": "기초자산 움직임은 작은데 공포 지수는 높습니다."
+    "down_no_panic": "{underlying}는 하락했지만 {vol}는 크게 오르지 않았습니다.",
+    "flat_but_panic": "{underlying} 움직임은 작은데 {vol}는 높습니다."
   },
   "refresh": {
     "all": "전체 새로고침",
@@ -88,6 +97,7 @@
     "running": "새로고침 중… ({done}/{total})",
     "done": "새로고침 완료",
     "failed": "새로고침 실패: {error}",
+    "timeout": "새로고침이 시간 초과되었습니다. 나중에 다시 시도해 주세요.",
     "busy": "다른 새로고침 작업이 진행 중입니다"
   },
   "auth": {

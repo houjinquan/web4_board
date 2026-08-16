@@ -15,28 +15,28 @@
     "change5d": "5日変化（ポイント）",
     "change5dHint": "上昇は変動期待の高まりを示す。",
     "return1m": "直近1カ月騰落",
-    "return1mHint": "原資産の約1カ月リターン。",
+    "return1mHint": "{underlying}の約1カ月リターン。",
     "statsTitle": "期間別統計",
     "colWindow": "期間",
     "colPct": "Vol分位",
     "colMean": "平均",
     "colMin": "安値",
     "colMax": "高値",
-    "colRet": "原資産騰落",
+    "colRet": "{underlying}騰落",
     "overlayLabel": "指標",
     "overlayNone": "なし",
     "overlayDiv": "ダイバージェンス",
-    "chartMain": "ボラティリティと原資産",
-    "chartMainHint": "左軸は恐怖指数、右軸は期間始点からの原資産騰落率。",
+    "chartMain": "{underlying}と{vol}の変化率",
+    "chartMainHint": "左軸は{vol}、右軸は期間始点からの{underlying}騰落率。",
     "chartRv": "実現ボラティリティ",
-    "chartUnderlyingK": "原資産日足",
-    "chartVolK": "恐怖指数日足",
+    "chartUnderlyingK": "{underlying}",
+    "chartVolK": "{vol}",
     "chartMargin": "信用買い / 売買代金",
     "chartMarginHint": "上海+深圳の信用買い金額が両市場売買代金に占める比率。ETF自体ではなく市場全体。破線は10%の過熱ライン。",
     "legendMargin": "信用買い比率%",
     "legendExcited": "10%過熱線",
-    "legendVol": "恐怖指数",
-    "legendRet": "原資産累積%",
+    "legendVol": "{vol}",
+    "legendRet": "{underlying}累積%",
     "legendRv": "20日実現ボラ%",
     "footnote": "出典：{source} · 更新日：{as_of}",
     "ohlcFallback": "終値のみのため折れ線で表示",
@@ -61,6 +61,15 @@
     "cn_50etf_qvix": "50ETF / 50ETF QVIX",
     "cn_300etf_qvix": "300ETF / 300ETF QVIX"
   },
+  "marketNames": {
+    "us_spx_vix": { "underlying": "S&P500", "vol": "VIX" },
+    "us_ndx_vxn": { "underlying": "ナスダック100", "vol": "VXN" },
+    "jp_n225_jniv": { "underlying": "日経225", "vol": "JNIV" },
+    "hk_hsi_vhsi": { "underlying": "ハンセン指数", "vol": "VHSI" },
+    "hk_hscei_vhscei": { "underlying": "H株指数", "vol": "VHSCEI" },
+    "cn_50etf_qvix": { "underlying": "50ETF", "vol": "50ETF QVIX" },
+    "cn_300etf_qvix": { "underlying": "300ETF", "vol": "300ETF QVIX" }
+  },
   "regime": {
     "no_data": "有効な市場データがありません。更新処理をお待ちください。",
     "high_panic": "世界のボラティリティは高く、短期的な恐怖が高まっています。",
@@ -73,14 +82,14 @@
     "vol_zone.low": "現在のボラティリティは低位圏です。",
     "vol_zone.mid": "現在のボラティリティは歴史的な中位付近です。",
     "vol_zone.high": "現在のボラティリティは高位圏です。",
-    "vol_5d.up": "直近5日で恐怖指数は上昇しました。",
-    "vol_5d.down": "直近5日で恐怖指数は低下しました。",
-    "vol_5d.flat": "直近5日で恐怖指数の変化は限定的です。"
+    "vol_5d.up": "直近5日で{vol}は上昇しました。",
+    "vol_5d.down": "直近5日で{vol}は低下しました。",
+    "vol_5d.flat": "直近5日で{vol}の変化は限定的です。"
   },
   "divergence": {
     "none": "",
-    "down_no_panic": "原資産は下落したが、恐怖指数は大きく高まっていない。",
-    "flat_but_panic": "原資産の動きは小さいが、恐怖指数は高め。"
+    "down_no_panic": "{underlying}は下落したが、{vol}は大きく高まっていない。",
+    "flat_but_panic": "{underlying}の動きは小さいが、{vol}は高め。"
   },
   "refresh": {
     "all": "すべて更新",
@@ -88,6 +97,7 @@
     "running": "更新中…（{done}/{total}）",
     "done": "更新完了",
     "failed": "更新失敗：{error}",
+    "timeout": "更新がタイムアウトしました。しばらくしてから再試行してください。",
     "busy": "別の更新処理が実行中です"
   },
   "auth": {

@@ -15,28 +15,28 @@
     "change5d": "5日變化（點）",
     "change5dHint": "點數上升代表波動預期升溫。",
     "return1m": "近1月漲跌",
-    "return1mHint": "以近一個月標的漲跌幅觀察走勢。",
+    "return1mHint": "以近一個月{underlying}漲跌幅觀察走勢。",
     "statsTitle": "分區間統計",
     "colWindow": "區間",
     "colPct": "Vol 分位",
     "colMean": "均值",
     "colMin": "最低",
     "colMax": "最高",
-    "colRet": "標的漲跌",
+    "colRet": "{underlying}漲跌",
     "overlayLabel": "指標",
     "overlayNone": "無",
     "overlayDiv": "背離",
-    "chartMain": "波動率與標的走勢對比",
-    "chartMainHint": "左軸恐慌指數點位；右軸標的相對區間起點漲跌幅。",
+    "chartMain": "{underlying}和{vol}變化率",
+    "chartMainHint": "左軸{vol}點位；右軸{underlying}相對區間起點漲跌幅。",
     "chartRv": "已實現波動率",
-    "chartUnderlyingK": "標的日K",
-    "chartVolK": "恐慌指數日K",
+    "chartUnderlyingK": "{underlying}",
+    "chartVolK": "{vol}",
     "chartMargin": "融資買入額 / 成交額",
     "chartMarginHint": "滬深合計融資買入額占兩市成交額比重。全市場兩融，非 ETF 自身。虛線為 10% 亢奮線。",
     "legendMargin": "融資買入占比%",
     "legendExcited": "10% 亢奮線",
-    "legendVol": "恐慌指數",
-    "legendRet": "標的累計漲跌%",
+    "legendVol": "{vol}",
+    "legendRet": "{underlying}累計漲跌%",
     "legendRv": "20日已實現波動率%",
     "footnote": "資料來源：{source} · 更新日期：{as_of}",
     "ohlcFallback": "該序列僅有收盤，已降級為折線",
@@ -61,6 +61,15 @@
     "cn_50etf_qvix": "50ETF / 50ETF QVIX",
     "cn_300etf_qvix": "300ETF / 300ETF QVIX"
   },
+  "marketNames": {
+    "us_spx_vix": { "underlying": "標普500", "vol": "VIX" },
+    "us_ndx_vxn": { "underlying": "納斯達克100", "vol": "VXN" },
+    "jp_n225_jniv": { "underlying": "日經225", "vol": "JNIV" },
+    "hk_hsi_vhsi": { "underlying": "恆生指數", "vol": "VHSI" },
+    "hk_hscei_vhscei": { "underlying": "國企指數", "vol": "VHSCEI" },
+    "cn_50etf_qvix": { "underlying": "50ETF", "vol": "50ETF QVIX" },
+    "cn_300etf_qvix": { "underlying": "300ETF", "vol": "300ETF QVIX" }
+  },
   "regime": {
     "no_data": "暫無有效市場資料，請等待刷新任務完成。",
     "high_panic": "全球波動率整體偏高，短期恐慌情緒升溫。",
@@ -73,14 +82,14 @@
     "vol_zone.low": "當前波動率處於低位區間。",
     "vol_zone.mid": "當前波動率處於歷史中位附近。",
     "vol_zone.high": "當前波動率處於高位區間。",
-    "vol_5d.up": "近5日恐慌指數上行。",
-    "vol_5d.down": "近5日恐慌指數回落。",
-    "vol_5d.flat": "近5日恐慌指數變化有限。"
+    "vol_5d.up": "近5日{vol}上行。",
+    "vol_5d.down": "近5日{vol}回落。",
+    "vol_5d.flat": "近5日{vol}變化有限。"
   },
   "divergence": {
     "none": "",
-    "down_no_panic": "標的下跌但恐慌指數未顯著升溫（下跌未顯著恐慌）",
-    "flat_but_panic": "標的變化有限但恐慌指數偏高（無跌卻恐慌）"
+    "down_no_panic": "{underlying}下跌但{vol}未顯著升溫（下跌未顯著恐慌）",
+    "flat_but_panic": "{underlying}變化有限但{vol}偏高（無跌卻恐慌）"
   },
   "refresh": {
     "all": "刷新全部",
@@ -88,6 +97,7 @@
     "running": "正在刷新…（{done}/{total}）",
     "done": "刷新完成",
     "failed": "刷新失敗：{error}",
+    "timeout": "刷新超時，請稍後重試",
     "busy": "其他刷新任務進行中，請稍候"
   },
   "auth": {

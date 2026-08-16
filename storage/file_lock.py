@@ -31,6 +31,10 @@ class RefreshLock:
                     return False
                 time.sleep(0.05)
 
+    def is_held(self) -> bool:
+        """锁文件存在则视为占用（含崩溃残留）。"""
+        return self.path.exists()
+
     def release(self) -> None:
         """关闭 fd 并删除锁文件。"""
         if self._fd is not None:

@@ -7,7 +7,8 @@ const LANGS = [
   { id: "ko", label: "한국어" },
 ];
 const RANGES = ["1M", "3M", "6M", "1Y", "3Y", "5Y", "10Y"];
-const STAT_WINDOWS = ["10Y", "5Y", "3Y", "1Y", "6M", "3M", "1M"];
+const STAT_WINDOWS = ["1M", "3M", "6M", "1Y", "3Y", "5Y", "10Y"];
+const REFRESH_STALE_MS = 60 * 60 * 1000;
 const GRID = "#EFEAE2";
 const ACCENT = "#C46B3A";
 const MUTED_LINE = "#A89F92";
@@ -22,6 +23,7 @@ let selectedRange = "3M";
 let overlay = "";
 let charts = [];
 let refreshPollTimer = null;
+let refreshPollStartedAt = null;
 const TOKEN_KEY = "web4_board_token";
 let currentUser = null;
 let authMode = "login";
@@ -58,6 +60,21 @@ function t(key, params = {}) {
   return String(text).replace(/\{(\w+)\}/g, (_, name) => (
     params[name] !== undefined && params[name] !== null ? String(params[name]) : ""
   ));
+}
+
+function marketPair(id) {
+  /** 当前市场的标的名 / 波动率名。 */
+  return {
+    underlying: t(`marketNames.${id}.underlying`),
+    vol: t(`marketNames.${id}.vol`),
+  };
+}
+
+function tm(key, extra = {}) {
+  /** 带上当前详情页标的/波动率名的 t()。 */
+  const id = detailCache && detailCache.id;
+  const pair = id ? marketPair(id) : {};
+  return t(key, { ...pair, ...extra });
 }
 
 async function loadI18n(id) {
@@ -128,23 +145,50 @@ function showToast(msg) {
   setTimeout(() => { el.hidden = true; }, 2500);
 }
 
-async function pollRefreshUntilDone() {
-  /** 每 2 秒轮询 /api/refresh/status，直到 done/failed。 */
-  const status = await getRefreshStatus();
-  if (status.state === "running") {
-    setRefreshUiBusy(true, t("refresh.running", {
-      done: status.progress?.done ?? 0,
-      total: status.progress?.total ?? 0,
+function parseBjMs(value) {
+  if (!value) return null;
+  const ms = Date.parse(String(value).replace(" ", "T") + "+08:00");
+  return Number.isNaN(ms) ? null : ms;
+}
+
+function isRefreshTimedOut(status) {
+  const start = parseBjMs(status && status.started_at_bj) ?? refreshPollStartedAt;
+  if (start == null) return false;
+  return Date.now() - start >= REFRESH_STALE_MS;
+}
+
+function toastRefreshFinal(final) {
+  if (final.state === "failed") {
+    showToast(final.error === "timeout" ? t("refresh.timeout") : t("refresh.failed", {
+      error: final.error || "unknown",
     }));
   }
-  if (status.state === "done" || status.state === "failed") {
-    return status;
+}
+
+async function pollRefreshUntilDone() {
+  /** 每 2 秒轮询 /api/refresh/status，直到 done/failed/idle，或超时/出错。 */
+  try {
+    const status = await getRefreshStatus();
+    if (status.state === "running" && isRefreshTimedOut(status)) {
+      return { ...status, state: "failed", error: "timeout" };
+    }
+    if (status.state === "running") {
+      setRefreshUiBusy(true, t("refresh.running", {
+        done: status.progress?.done ?? 0,
+        total: status.progress?.total ?? 0,
+      }));
+    }
+    if (status.state === "done" || status.state === "failed" || status.state === "idle") {
+      return status;
+    }
+    return new Promise((resolve) => {
+      refreshPollTimer = setTimeout(async () => {
+        resolve(await pollRefreshUntilDone());
+      }, 2000);
+    });
+  } catch (err) {
+    return { state: "failed", error: err && err.message ? err.message : String(err) };
   }
-  return new Promise((resolve) => {
-    refreshPollTimer = setTimeout(async () => {
-      resolve(await pollRefreshUntilDone());
-    }, 2000);
-  });
 }
 
 async function reloadAfterRefresh(scope, marketId) {
@@ -164,10 +208,12 @@ async function reloadAfterRefresh(scope, marketId) {
 async function startRefresh(scope, marketId) {
   /** 点刷新：409 表示已有任务；完成后重拉 summary/详情。 */
   if (refreshPollTimer) clearTimeout(refreshPollTimer);
+  refreshPollStartedAt = Date.now();
   setRefreshUiBusy(true, t("refresh.running", { done: 0, total: scope === "all" ? 7 : 1 }));
   const res = await postRefresh(scope, marketId);
   if (res.status === 401 || res.status === 403) {
     setRefreshUiBusy(false, "");
+    refreshPollStartedAt = null;
     showToast(t("auth.needAdmin"));
     return;
   }
@@ -175,16 +221,18 @@ async function startRefresh(scope, marketId) {
     showToast(t("refresh.busy"));
   } else if (!res.ok && res.status !== 202) {
     setRefreshUiBusy(false, "");
+    refreshPollStartedAt = null;
     showToast(t("refresh.failed", { error: res.status }));
     return;
   }
   const final = await pollRefreshUntilDone();
   setRefreshUiBusy(false, "");
+  refreshPollStartedAt = null;
   if (final.state === "done") {
     await reloadAfterRefresh(scope, marketId);
     showToast(t("refresh.done"));
-  } else {
-    showToast(t("refresh.failed", { error: final.error || "unknown" }));
+  } else if (final.state === "failed") {
+    toastRefreshFinal(final);
   }
 }
 
@@ -491,7 +539,7 @@ function renderStatsTable(stats) {
         <th>${t("detail.colMean")}</th>
         <th>${t("detail.colMin")}</th>
         <th>${t("detail.colMax")}</th>
-        <th>${t("detail.colRet")}</th>
+        <th>${tm("detail.colRet")}</th>
       </tr></thead>
       <tbody>${rows}</tbody>
     </table>`;
@@ -538,7 +586,7 @@ function renderMarketDetail() {
   const pct = d.vol_percentile;
   const zone = d.market_regime?.vol_zone || "mid";
   const vol5d = d.market_regime?.vol_5d || "flat";
-  const status = `${t(`marketRegime.vol_zone.${zone}`)} ${t(`marketRegime.vol_5d.${vol5d}`)}`;
+  const status = `${t(`marketRegime.vol_zone.${zone}`)} ${tm(`marketRegime.vol_5d.${vol5d}`)}`;
   app.innerHTML = `
     <button class="back" id="back-home">${t("nav.back")}</button>
     <h2>${t(`markets.${d.id}`)}</h2>
@@ -561,26 +609,26 @@ function renderMarketDetail() {
         <div class="kpi">
           <div class="label">${t("detail.return1m")}</div>
           <div class="value ${signedClass(d.underlying_return_1m)}">${fmtPct(d.underlying_return_1m)}</div>
-          <div class="muted">${t("detail.return1mHint")}</div>
+          <div class="muted">${tm("detail.return1mHint")}</div>
         </div>
       </div>
     </div>
     <div class="stats-wrap">${renderStatsTable(d.stats_by_window)}</div>
-    <h3>${t("detail.chartMain")}</h3>
-    <p class="muted">${t("detail.chartMainHint")}</p>
+    <h3>${tm("detail.chartMain")}</h3>
+    <p class="muted">${tm("detail.chartMainHint")}</p>
     <div class="chart-wrap">
       ${chartToolbarHtml({ range: true, overlay: true, refresh: true })}
       <div id="chart-main" class="chart combined"></div>
     </div>
     <p id="divergence-note" class="divergence-note"></p>
     <p class="footnote" id="fn-main"></p>
-    <h3>${t("detail.chartUnderlyingK")}</h3>
+    <h3>${tm("detail.chartUnderlyingK")}</h3>
     <div class="chart-wrap">
       ${chartToolbarHtml({ overlay: true })}
       <div id="chart-u" class="chart kline"></div>
     </div>
     <p class="footnote" id="fn-u"></p>
-    <h3>${t("detail.chartVolK")}</h3>
+    <h3>${tm("detail.chartVolK")}</h3>
     <div class="chart-wrap">
       ${chartToolbarHtml({ overlay: true })}
       <div id="chart-v" class="chart kline"></div>
@@ -710,6 +758,14 @@ function renderMarginChart(s) {
   }, { notMerge: true });
 }
 
+function paddedExtent(values, lo = 0.9, hi = 1.1) {
+  const nums = (values || [])
+    .filter((v) => v != null && Number.isFinite(Number(v)))
+    .map(Number);
+  if (!nums.length) return {};
+  return { min: Math.min(...nums) * lo, max: Math.max(...nums) * hi };
+}
+
 async function loadSeries() {
   /** 拉当前 range 的序列并画主图、两张 K、融资 overlay。 */
   if (!detailCache) return;
@@ -739,7 +795,7 @@ async function loadSeries() {
     backgroundColor: "transparent",
     tooltip: { trigger: "axis" },
     legend: {
-      data: [t("detail.legendVol"), t("detail.legendRet"), t("detail.legendRv")],
+      data: [tm("detail.legendVol"), tm("detail.legendRet"), t("detail.legendRv")],
       textStyle: { color: "#8A7F72" },
       top: 0,
     },
@@ -768,11 +824,11 @@ async function loadSeries() {
     yAxis: [
       { type: "value", name: "Vol", gridIndex: 0, ...axisCommon() },
       { type: "value", name: "%", gridIndex: 0, ...axisCommon() },
-      { type: "value", name: "%", gridIndex: 1, ...axisCommon() },
+      { type: "value", name: "%", gridIndex: 1, ...axisCommon(), ...paddedExtent(s.realized_vol_pct) },
     ],
     series: [
       {
-        name: t("detail.legendVol"),
+        name: tm("detail.legendVol"),
         type: "line",
         xAxisIndex: 0,
         yAxisIndex: 0,
@@ -782,7 +838,7 @@ async function loadSeries() {
         itemStyle: { color: ACCENT },
       },
       {
-        name: t("detail.legendRet"),
+        name: tm("detail.legendRet"),
         type: "line",
         xAxisIndex: 0,
         yAxisIndex: 1,
@@ -805,8 +861,8 @@ async function loadSeries() {
     ],
   }, { notMerge: true });
 
-  renderCandles(uChart, s.dates, s.underlying_ohlc, s.underlying_ohlc_available, t("detail.chartUnderlyingK"));
-  renderCandles(vChart, s.dates, s.vol_ohlc, s.vol_ohlc_available, t("detail.chartVolK"));
+  renderCandles(uChart, s.dates, s.underlying_ohlc, s.underlying_ohlc_available, tm("detail.chartUnderlyingK"));
+  renderCandles(vChart, s.dates, s.vol_ohlc, s.vol_ohlc_available, tm("detail.chartVolK"));
   renderMarginChart(s);
 
   footnote("fn-main", s.source, s.as_of, false);
@@ -819,7 +875,7 @@ async function loadSeries() {
   const note = document.getElementById("divergence-note");
   if (note) {
     const code = overlay === "divergence" ? (detailCache.divergence?.code || "none") : "none";
-    const msg = code !== "none" ? t(`divergence.${code}`) : "";
+    const msg = code !== "none" ? tm(`divergence.${code}`) : "";
     note.textContent = msg;
     note.style.display = msg ? "block" : "none";
   }
@@ -859,12 +915,19 @@ async function init() {
   }
   const st = await getRefreshStatus();
   if (st.state === "running") {
+    refreshPollStartedAt = parseBjMs(st.started_at_bj) || Date.now();
     pollRefreshUntilDone().then(async (final) => {
       setRefreshUiBusy(false, "");
+      refreshPollStartedAt = null;
       if (final.state === "done") {
         await reloadAfterRefresh(st.scope, st.market_id);
         showToast(t("refresh.done"));
+      } else if (final.state === "failed") {
+        toastRefreshFinal(final);
       }
+    }).catch(() => {
+      setRefreshUiBusy(false, "");
+      refreshPollStartedAt = null;
     });
   }
   await routeTo();

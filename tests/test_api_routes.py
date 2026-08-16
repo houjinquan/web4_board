@@ -2,6 +2,7 @@ import pandas as pd
 from fastapi.testclient import TestClient
 
 from api.main import create_app
+from api.refresh_service import idle_refresh_status, write_refresh_status
 from metrics.build_cache import rebuild_market_cache, rebuild_summary, write_market_cache, write_summary_cache
 from storage.parquet_store import upsert_bars
 
@@ -108,6 +109,22 @@ def test_refresh_invalid_market_400(tmp_path, monkeypatch):
 
 def test_refresh_status_idle(tmp_path):
     _seed(tmp_path)
+    client = TestClient(create_app(data_dir=tmp_path))
+    r = client.get("/api/refresh/status")
+    assert r.status_code == 200
+    assert r.json()["state"] == "idle"
+
+
+def test_refresh_status_heals_stale_running(tmp_path):
+    _seed(tmp_path)
+    write_refresh_status(
+        tmp_path,
+        {
+            **idle_refresh_status(),
+            "state": "running",
+            "started_at_bj": "2026-01-01 00:00:00",
+        },
+    )
     client = TestClient(create_app(data_dir=tmp_path))
     r = client.get("/api/refresh/status")
     assert r.status_code == 200

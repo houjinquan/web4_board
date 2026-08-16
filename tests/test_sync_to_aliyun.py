@@ -16,6 +16,7 @@ def test_sync_includes_cache_and_parquet_excludes_auth(tmp_path: Path):
     cache.mkdir()
     parquet.mkdir()
     (cache / "summary.json").write_text("{}", encoding="utf-8")
+    (cache / "refresh_status.json").write_text('{"state":"running"}', encoding="utf-8")
     (parquet / "us_spx_vix.parquet").write_bytes(b"pq")
     (tmp_path / "auth.sqlite").write_bytes(b"db")
     (cache / "skip.tmp").write_text("x", encoding="utf-8")
@@ -27,6 +28,7 @@ def test_sync_includes_cache_and_parquet_excludes_auth(tmp_path: Path):
     assert "cache/summary.json" in rels or "cache\\summary.json" in rels
     assert any(p.replace("\\", "/").endswith("us_spx_vix.parquet") for p in rels)
     assert not any("auth.sqlite" in p for p in rels)
+    assert not any(p.replace("\\", "/").endswith("cache/refresh_status.json") for p in rels)
     assert not any(p.endswith(".tmp") for p in rels)
     assert not any("__pycache__" in p for p in rels)
 

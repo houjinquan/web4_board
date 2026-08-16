@@ -15,6 +15,17 @@ def _flatten(obj, prefix=""):
     return items
 
 
+MARKET_IDS = [
+    "us_spx_vix",
+    "us_ndx_vxn",
+    "jp_n225_jniv",
+    "hk_hsi_vhsi",
+    "hk_hscei_vhscei",
+    "cn_50etf_qvix",
+    "cn_300etf_qvix",
+]
+
+
 def test_i18n_files_share_keys():
     packs = {
         lang: json.loads((I18N / f"{lang}.json").read_text(encoding="utf-8"))
@@ -25,3 +36,33 @@ def test_i18n_files_share_keys():
     assert "regime.low_vol" in base
     for lang in LANGS[1:]:
         assert set(_flatten(packs[lang])) == base, lang
+
+
+def test_i18n_chart_templates_use_pair_names():
+    zh = json.loads((I18N / "zh-CN.json").read_text(encoding="utf-8"))
+    assert zh["marketNames"]["us_spx_vix"]["underlying"] == "标普500"
+    assert zh["marketNames"]["us_spx_vix"]["vol"] == "VIX"
+    for key in (
+        "chartMain",
+        "chartMainHint",
+        "legendVol",
+        "legendRet",
+        "colRet",
+        "return1mHint",
+        "chartUnderlyingK",
+        "chartVolK",
+    ):
+        text = zh["detail"][key]
+        assert "{underlying}" in text or "{vol}" in text, key
+    assert "{underlying}" in zh["divergence"]["down_no_panic"]
+    assert "{vol}" in zh["marketRegime"]["vol_5d.up"]
+    for market_id in MARKET_IDS:
+        names = zh["marketNames"][market_id]
+        assert names["underlying"]
+        assert names["vol"]
+
+
+def test_app_js_stats_windows_short_to_long():
+    app_js = Path(__file__).resolve().parents[1] / "web" / "app.js"
+    text = app_js.read_text(encoding="utf-8")
+    assert 'const STAT_WINDOWS = ["1M", "3M", "6M", "1Y", "3Y", "5Y", "10Y"]' in text

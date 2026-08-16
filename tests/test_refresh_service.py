@@ -5,6 +5,7 @@ import pandas as pd
 from api.refresh_service import (
     idle_refresh_status,
     read_refresh_status,
+    reconcile_refresh_status,
     run_refresh_market,
     write_refresh_status,
 )
@@ -24,6 +25,24 @@ def _seed(tmp_path: Path) -> None:
     upsert_bars("us_spx_vix", df, tmp_path)
     write_market_cache(tmp_path, rebuild_market_cache("us_spx_vix", tmp_path))
     write_summary_cache(tmp_path, rebuild_summary(tmp_path))
+
+
+def test_reconcile_heals_running_when_lock_free(tmp_path):
+    payload = idle_refresh_status()
+    payload["state"] = "running"
+    payload["started_at_bj"] = "2026-01-01 00:00:00"
+    write_refresh_status(tmp_path, payload)
+    got = reconcile_refresh_status(tmp_path, lock_held=False)
+    assert got["state"] == "idle"
+    assert read_refresh_status(tmp_path)["state"] == "idle"
+
+
+def test_reconcile_keeps_running_when_lock_held(tmp_path):
+    payload = idle_refresh_status()
+    payload["state"] = "running"
+    write_refresh_status(tmp_path, payload)
+    got = reconcile_refresh_status(tmp_path, lock_held=True)
+    assert got["state"] == "running"
 
 
 def test_idle_and_read_write_status(tmp_path):

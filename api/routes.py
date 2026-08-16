@@ -13,6 +13,7 @@ from api.auth import ingest_enabled, verify_admin
 from api.refresh_service import (
     idle_refresh_status,
     read_refresh_status,
+    reconcile_refresh_status,
     run_rebuild_all,
     run_rebuild_market,
     run_refresh_all,
@@ -143,11 +144,8 @@ def market_series(
 
 
 def _refresh_lock(request: Request) -> RefreshLock:
-    settings = load_settings()
-    lock_path = Path(settings.refresh_lock_path)
-    if not lock_path.is_absolute():
-        lock_path = PROJECT_ROOT / settings.refresh_lock_path
-    return RefreshLock(lock_path)
+    """与 data_dir 同机：`data/.refresh.lock`。测试用临时目录时互不干扰。"""
+    return RefreshLock(_data_dir(request) / ".refresh.lock")
 
 
 def _run_refresh_job(
@@ -188,8 +186,10 @@ def _run_refresh_job(
 
 @router.get("/refresh/status", response_model=RefreshStatusResponse)
 def refresh_status(request: Request) -> RefreshStatusResponse:
-    """前端轮询刷新进度（idle / running / done / failed）。"""
-    payload = read_refresh_status(_data_dir(request))
+    """前端轮询刷新进度（idle / running / done / failed）。无锁的 running 会收成 idle。"""
+    data_dir = _data_dir(request)
+    lock = _refresh_lock(request)
+    payload = reconcile_refresh_status(data_dir, lock_held=lock.is_held())
     return RefreshStatusResponse(**payload)
 
 
