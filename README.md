@@ -125,6 +125,9 @@ pip install -r requirements.txt
 本机启动前设置：
 
 ```bash
+cd c:\Users\13127\PycharmProjects\web4_project\web4_board
+conda activate web4_vi
+
 set WEB4_BOARD_JWT_SECRET=xK9_mQ2vL8zP4aW7bY1cR3dT5eF6gH0jK1lM2nO3pQ4
 set WEB4_BOARD_ADMIN_EMAIL=13127891253@163.com
 set WEB4_IFUND_USER=wkjfwz025
