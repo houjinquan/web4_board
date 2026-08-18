@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-from datetime import date, timedelta
 from pathlib import Path
 
 import pandas as pd
@@ -16,24 +15,39 @@ from ingest.margin_ratio import fetch_margin_ratio
 from ingest.vol_indices import fetch_vol_for_market, merge_underlying_vol
 from ingest.yahoo import fetch_yahoo_pair, fetch_yahoo_series
 from metrics.build_cache import rebuild_market_cache, write_market_cache
-from storage.margin_store import upsert_margin_ratio
-from storage.parquet_store import read_bars, upsert_bars
+from storage.margin_store import last_margin_date, upsert_margin_ratio
+from storage.parquet_store import incremental_start, read_bars, upsert_bars
 
 logger = logging.getLogger(__name__)
 
 
-def _start_date(settings: Settings, mode: str) -> str:
-    """backfill 拉多年；intraday 只拉近 30 天再与存量合并。"""
-    if mode == "backfill":
-        return (date.today() - timedelta(days=365 * settings.backfill_years)).isoformat()
-    return (date.today() - timedelta(days=30)).isoformat()
+def _fetch_start(
+    settings: Settings,
+    mode: str,
+    data_dir: Path | None,
+    market_id: str | None = None,
+    last: pd.Timestamp | None = None,
+) -> str:
+    """intraday：按 parquet 最晚日期 + overlap 增量；backfill 或空表：全量。"""
+    force_full = mode == "backfill"
+    ids = (market_id,) if data_dir is not None and market_id else ()
+    return incremental_start(
+        data_dir or Path("."),
+        *ids,
+        force_full=force_full,
+        last=last,
+        settings=settings,
+    )
 
 
 def fetch_market_bars(
-    market: MarketConfig, settings: Settings, mode: str = "intraday"
+    market: MarketConfig,
+    settings: Settings,
+    mode: str = "intraday",
+    data_dir: Path | None = None,
 ) -> IngestResult:
     """按 provider 拉取一对序列。us_spx_vix 优先 iFinD，失败再 Yahoo。"""
-    start = _start_date(settings, mode)
+    start = _fetch_start(settings, mode, data_dir, market.id)
     u = market.underlying
     v = market.vol
 
@@ -86,7 +100,7 @@ def refresh_market(
     """拉取 → upsert parquet → 写市场 cache。失败且有旧数据则标 stale。"""
     settings = settings or load_settings()
     existing = read_bars(market.id, data_dir)
-    result = fetch_market_bars(market, settings, mode=mode)
+    result = fetch_market_bars(market, settings, mode=mode, data_dir=data_dir)
     if not result.ok or result.bars.empty:
         logger.warning("refresh failed for %s: %s", market.id, result.error)
         if not existing.empty:
@@ -100,28 +114,7 @@ def refresh_market(
             write_market_cache(data_dir, cache)
         return False
 
-    if mode == "intraday" and not existing.empty:
-        new_dates = set(pd.to_datetime(result.bars["date"]).dt.normalize())
-        last_existing = pd.to_datetime(existing["date"].max())
-        incoming = result.bars.copy()
-        incoming["date"] = pd.to_datetime(incoming["date"]).dt.normalize()
-        to_append = incoming[incoming["date"] > last_existing]
-        if to_append.empty:
-            # intraday latest only
-            cache = rebuild_market_cache(
-                market.id,
-                data_dir,
-                settings,
-                latest=result.latest,
-                stale=False,
-                source=result.source,
-            )
-            write_market_cache(data_dir, cache)
-            return True
-        upsert_bars(market.id, to_append, data_dir)
-    else:
-        upsert_bars(market.id, result.bars, data_dir)
-
+    upsert_bars(market.id, result.bars, data_dir)
     cache = rebuild_market_cache(
         market.id,
         data_dir,
@@ -141,7 +134,12 @@ def refresh_margin_overlay(
 ) -> bool:
     """刷新沪深融资买入/成交额 overlay（A 股详情页）。"""
     settings = settings or load_settings()
-    start = _start_date(settings, mode)
+    start = _fetch_start(
+        settings,
+        mode,
+        data_dir,
+        last=last_margin_date(data_dir),
+    )
     df = fetch_margin_ratio(start)
     if df.empty:
         logger.warning("margin overlay fetch empty")

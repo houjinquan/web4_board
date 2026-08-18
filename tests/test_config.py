@@ -30,3 +30,9 @@ def test_stats_windows_and_extended_ranges():
     assert list(s.stats_windows) == ["10Y", "5Y", "3Y", "1Y", "6M", "3M", "1M"]
     assert s.stats_windows["10Y"] == {"years": 10}
     assert s.stats_windows["6M"] == {"months": 6}
+
+
+def test_ingest_overlap_days_in_settings():
+    s = load_settings()
+    assert s.ingest_overlap_days == 5
+    assert s.backfill_years == 10

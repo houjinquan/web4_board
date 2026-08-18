@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from datetime import date, timedelta
 from pathlib import Path
 
 import pandas as pd
+
+from config import Settings, load_settings
 
 
 REQUIRED_COLUMNS = ("date", "underlying_close", "vol_close", "source")
@@ -28,6 +31,36 @@ def _ensure_ohlc(df: pd.DataFrame) -> pd.DataFrame:
 
 def _parquet_path(data_dir: Path, market_id: str) -> Path:
     return data_dir / "parquet" / f"{market_id}.parquet"
+
+
+def last_bar_date(market_id: str, data_dir: Path) -> pd.Timestamp | None:
+    """parquet 最晚交易日；空表返回 None。"""
+    df = read_bars(market_id, data_dir)
+    if df.empty or "date" not in df.columns:
+        return None
+    last = df["date"].max()
+    return None if pd.isna(last) else pd.Timestamp(last).normalize()
+
+
+def incremental_start(
+    data_dir: Path,
+    *market_ids: str,
+    force_full: bool = False,
+    last: pd.Timestamp | None = None,
+    settings: Settings | None = None,
+) -> str:
+    """已有 parquet 时只拉最近 overlap 窗口；空表或 force_full 才全量 backfill。"""
+    settings = settings or load_settings()
+    end = date.today()
+    full_start = end - timedelta(days=365 * settings.backfill_years)
+    if force_full:
+        return full_start.isoformat()
+    dates = [d for d in [last, *[last_bar_date(mid, data_dir) for mid in market_ids]] if d is not None]
+    if not dates:
+        return full_start.isoformat()
+    overlap = max(int(settings.ingest_overlap_days), 0)
+    inc_start = (max(dates).date() - timedelta(days=overlap))
+    return max(inc_start, full_start).isoformat()
 
 
 def read_bars(market_id: str, data_dir: Path) -> pd.DataFrame:

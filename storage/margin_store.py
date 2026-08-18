@@ -14,6 +14,15 @@ def _path(data_dir: Path) -> Path:
     return data_dir / "parquet" / MARGIN_FILENAME
 
 
+def last_margin_date(data_dir: Path) -> pd.Timestamp | None:
+    """融资比 parquet 最晚日期；空表返回 None。"""
+    df = read_margin_ratio(data_dir)
+    if df.empty or "date" not in df.columns:
+        return None
+    last = df["date"].max()
+    return None if pd.isna(last) else pd.Timestamp(last).normalize()
+
+
 def read_margin_ratio(data_dir: Path) -> pd.DataFrame:
     """读 cn_margin_buy_to_turnover.parquet。"""
     path = _path(data_dir)

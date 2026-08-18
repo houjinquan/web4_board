@@ -74,6 +74,7 @@ class Settings:
     range_trading_days: dict[str, int]
     default_range: str
     backfill_years: int
+    ingest_overlap_days: int
     stats_windows: dict[str, dict[str, int]]
 
 
@@ -157,5 +158,6 @@ def load_settings(config_dir: Path | None = None) -> Settings:
         range_trading_days=raw["range_trading_days"],
         default_range=raw["default_range"],
         backfill_years=raw["backfill_years"],
+        ingest_overlap_days=int(raw.get("ingest_overlap_days", 5)),
         stats_windows=raw["stats_windows"],
     )
