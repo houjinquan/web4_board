@@ -9,11 +9,7 @@ const LANGS = [
 const RANGES = ["1M", "3M", "6M", "1Y", "3Y", "5Y", "10Y"];
 const STAT_WINDOWS = ["1M", "3M", "6M", "1Y", "3Y", "5Y", "10Y"];
 const REFRESH_STALE_MS = 60 * 60 * 1000;
-const GRID = "#EFEAE2";
-const ACCENT = "#C46B3A";
-const MUTED_LINE = "#A89F92";
-const UP = "#2F6B3A";
-const DOWN = "#A33B2B";
+const THEME_KEY = "web4_board_theme";
 
 let i18n = {};
 let lang = "zh-CN";
@@ -85,6 +81,8 @@ async function loadI18n(id) {
   lang = id;
   document.documentElement.lang = id;
   document.title = t("meta.title");
+  const skip = document.getElementById("skip-link");
+  if (skip) skip.textContent = t("nav.skip");
 }
 
 function authHeaders(extra = {}) {
@@ -266,12 +264,68 @@ function disposeCharts() {
   charts = [];
 }
 
-function axisCommon() {
+function chartTheme() {
+  const cs = getComputedStyle(document.documentElement);
+  const v = (name) => cs.getPropertyValue(name).trim();
   return {
-    axisLine: { lineStyle: { color: MUTED_LINE } },
-    axisLabel: { color: "#8A7F72" },
-    splitLine: { lineStyle: { color: GRID, width: 1 } },
+    grid: v("--grid"),
+    accent: v("--accent"),
+    muted: v("--muted"),
+    mutedLine: v("--chart-muted"),
+    up: v("--up"),
+    down: v("--down"),
+    accentSoft: v("--accent-soft"),
+    text: v("--text"),
+    surface: v("--surface"),
+    border: v("--border"),
   };
+}
+
+function tooltipCommon(th) {
+  return {
+    trigger: "axis",
+    backgroundColor: th.surface,
+    borderColor: th.border,
+    textStyle: { color: th.text },
+  };
+}
+
+function axisCommon() {
+  const th = chartTheme();
+  return {
+    axisLine: { lineStyle: { color: th.mutedLine } },
+    axisLabel: { color: th.muted },
+    splitLine: { lineStyle: { color: th.grid, width: 1 } },
+  };
+}
+
+function currentTheme() {
+  const stored = localStorage.getItem(THEME_KEY);
+  if (stored === "light" || stored === "dark") return stored;
+  return document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+}
+
+function applyTheme(theme) {
+  const next = theme === "dark" ? "dark" : "light";
+  document.documentElement.setAttribute("data-theme", next);
+  localStorage.setItem(THEME_KEY, next);
+}
+
+function renderThemeToggle() {
+  const el = document.getElementById("theme-toggle");
+  if (!el) return;
+  const theme = currentTheme();
+  el.setAttribute("aria-label", t("theme.label"));
+  el.innerHTML = `
+    <button type="button" data-theme-opt="light" class="${theme === "light" ? "active" : ""}">${t("theme.light")}</button>
+    <button type="button" data-theme-opt="dark" class="${theme === "dark" ? "active" : ""}">${t("theme.dark")}</button>`;
+  el.querySelectorAll("button").forEach((btn) => {
+    btn.onclick = () => {
+      applyTheme(btn.dataset.themeOpt);
+      renderThemeToggle();
+      if (parseHash().view === "market" && detailCache) loadSeries();
+    };
+  });
 }
 
 function renderLangSelect() {
@@ -465,6 +519,7 @@ function renderHeader() {
   document.getElementById("disclaimer").textContent = t("detail.disclaimer");
   renderLangSelect();
   renderAccount();
+  renderThemeToggle();
   const refreshAllBtn = document.getElementById("refresh-all-btn");
   refreshAllBtn.title = t("refresh.all");
   refreshAllBtn.hidden = !isAdmin();
@@ -491,16 +546,20 @@ function renderHome() {
   const markets = summaryCache?.markets || [];
   const us = markets.filter((m) => m.job_group === "us");
   const asia = markets.filter((m) => m.job_group !== "us");
-  const card = (m) => `
+  const card = (m) => {
+    const pct = m.vol_percentile == null ? 0 : Math.max(0, Math.min(100, Number(m.vol_percentile)));
+    return `
     <div class="card${m.stale ? " stale" : ""}">
       ${isAdmin() ? `<button type="button" class="card-refresh" data-market="${m.id}" title="${t("refresh.market")}">↻</button>` : ""}
       <a class="card-link" href="#/m/${m.id}">
         <h3>${t(`markets.${m.id}`)}</h3>
         <div class="vol">${fmtNum(m.vol_last)}</div>
+        <div class="pct-track" aria-hidden="true"><span style="width:${pct}%"></span></div>
         <div class="meta">${t("home.percentile")} ${fmtNum(m.vol_percentile, 1)}%</div>
         <div class="meta">${t("home.asOf")} ${m.as_of || "—"}</div>
       </a>
     </div>`;
+  };
   app.innerHTML = `
     <section class="group">
       <h2>${t("home.groupUs")}</h2>
@@ -588,9 +647,11 @@ function renderMarketDetail() {
   const vol5d = d.market_regime?.vol_5d || "flat";
   const status = `${t(`marketRegime.vol_zone.${zone}`)} ${tm(`marketRegime.vol_5d.${vol5d}`)}`;
   app.innerHTML = `
-    <button class="back" id="back-home">${t("nav.back")}</button>
-    <h2>${t(`markets.${d.id}`)}</h2>
-    <p class="regime">${status}</p>
+    <div class="detail-head">
+      <button class="back" id="back-home">${t("nav.back")}</button>
+      <h2>${t(`markets.${d.id}`)}</h2>
+      <p class="regime">${status}</p>
+    </div>
     <div class="detail-top">
       <div class="detail-a">
         <div class="big">${fmtNum(d.vol_last)}</div>
@@ -614,6 +675,7 @@ function renderMarketDetail() {
       </div>
     </div>
     <div class="stats-wrap">${renderStatsTable(d.stats_by_window)}</div>
+    <section class="chart-section">
     <h3>${tm("detail.chartMain")}</h3>
     <p class="muted">${tm("detail.chartMainHint")}</p>
     <div class="chart-wrap">
@@ -640,7 +702,8 @@ function renderMarketDetail() {
     <div class="chart-wrap">
       <div id="chart-margin" class="chart"></div>
     </div>
-    <p class="footnote" id="fn-margin"></p>` : ""}`;
+    <p class="footnote" id="fn-margin"></p>` : ""}
+    </section>`;
 
   document.getElementById("back-home").onclick = () => { location.hash = "#/"; };
   document.querySelector(".chart-refresh")?.addEventListener("click", () => {
@@ -683,13 +746,14 @@ function ensureChart(domId) {
 function renderCandles(chart, dates, ohlc, available, name) {
   /** OHLC 覆盖率够则画 K 线，否则退化为收盘折线。 */
   if (!chart) return;
+  const th = chartTheme();
   if (available && ohlc) {
     const data = dates.map((_, i) => [
       ohlc.open?.[i], ohlc.close?.[i], ohlc.low?.[i], ohlc.high?.[i],
     ]);
     chart.setOption({
       backgroundColor: "transparent",
-      tooltip: { trigger: "axis" },
+      tooltip: tooltipCommon(th),
       grid: { top: 24, left: 48, right: 24, bottom: 28 },
       xAxis: { type: "category", data: dates, ...axisCommon(), splitLine: { show: false } },
       yAxis: { type: "value", scale: true, ...axisCommon() },
@@ -697,14 +761,14 @@ function renderCandles(chart, dates, ohlc, available, name) {
         name,
         type: "candlestick",
         data,
-        itemStyle: { color: UP, color0: DOWN, borderColor: UP, borderColor0: DOWN },
+        itemStyle: { color: th.up, color0: th.down, borderColor: th.up, borderColor0: th.down },
       }],
     }, { notMerge: true });
     return;
   }
   chart.setOption({
     backgroundColor: "transparent",
-    tooltip: { trigger: "axis" },
+    tooltip: tooltipCommon(th),
     grid: { top: 24, left: 48, right: 24, bottom: 28 },
     xAxis: { type: "category", data: dates, ...axisCommon(), splitLine: { show: false } },
     yAxis: { type: "value", scale: true, ...axisCommon() },
@@ -713,8 +777,8 @@ function renderCandles(chart, dates, ohlc, available, name) {
       type: "line",
       data: ohlc?.close || [],
       showSymbol: false,
-      lineStyle: { color: ACCENT, width: 1.8 },
-      itemStyle: { color: ACCENT },
+      lineStyle: { color: th.accent, width: 1.8 },
+      itemStyle: { color: th.accent },
     }],
   }, { notMerge: true });
 }
@@ -726,12 +790,13 @@ function renderMarginChart(s) {
   const dates = s.margin_dates || [];
   const values = s.margin_values || [];
   const line = s.margin_excited_line == null ? 10 : s.margin_excited_line;
+  const th = chartTheme();
   chart.setOption({
     backgroundColor: "transparent",
-    tooltip: { trigger: "axis" },
+    tooltip: tooltipCommon(th),
     legend: {
       data: [t("detail.legendMargin"), t("detail.legendExcited")],
-      textStyle: { color: "#8A7F72" },
+      textStyle: { color: th.muted },
       top: 0,
     },
     grid: { top: 36, left: 48, right: 24, bottom: 28 },
@@ -743,16 +808,16 @@ function renderMarginChart(s) {
         type: "line",
         data: values,
         showSymbol: false,
-        lineStyle: { color: ACCENT, width: 2 },
-        itemStyle: { color: ACCENT },
+        lineStyle: { color: th.accent, width: 2 },
+        itemStyle: { color: th.accent },
       },
       {
         name: t("detail.legendExcited"),
         type: "line",
         data: dates.map(() => line),
         showSymbol: false,
-        lineStyle: { color: MUTED_LINE, width: 1.2, type: "dashed" },
-        itemStyle: { color: MUTED_LINE },
+        lineStyle: { color: th.mutedLine, width: 1.2, type: "dashed" },
+        itemStyle: { color: th.mutedLine },
       },
     ],
   }, { notMerge: true });
@@ -776,6 +841,7 @@ async function loadSeries() {
   const uChart = ensureChart("chart-u");
   const vChart = ensureChart("chart-v");
 
+  const th = chartTheme();
   const divSeries = overlay === "divergence" && (s.divergence_markers || []).length
     ? [{
         name: t("detail.overlayDiv"),
@@ -787,16 +853,16 @@ async function loadSeries() {
           return idx >= 0 ? [idx, s.vol[idx]] : null;
         }).filter(Boolean),
         symbolSize: 10,
-        itemStyle: { color: ACCENT },
+        itemStyle: { color: th.accent },
       }]
     : [];
 
   main?.setOption({
     backgroundColor: "transparent",
-    tooltip: { trigger: "axis" },
+    tooltip: tooltipCommon(th),
     legend: {
       data: [tm("detail.legendVol"), tm("detail.legendRet"), t("detail.legendRv")],
-      textStyle: { color: "#8A7F72" },
+      textStyle: { color: th.muted },
       top: 0,
     },
     axisPointer: { link: [{ xAxisIndex: [0, 1] }] },
@@ -834,8 +900,8 @@ async function loadSeries() {
         yAxisIndex: 0,
         data: s.vol,
         showSymbol: false,
-        lineStyle: { color: ACCENT, width: 2 },
-        itemStyle: { color: ACCENT },
+        lineStyle: { color: th.accent, width: 2 },
+        itemStyle: { color: th.accent },
       },
       {
         name: tm("detail.legendRet"),
@@ -844,8 +910,8 @@ async function loadSeries() {
         yAxisIndex: 1,
         data: s.underlying_return_pct,
         showSymbol: false,
-        lineStyle: { color: MUTED_LINE, width: 1.6 },
-        itemStyle: { color: MUTED_LINE },
+        lineStyle: { color: th.mutedLine, width: 1.6 },
+        itemStyle: { color: th.mutedLine },
       },
       ...divSeries,
       {
@@ -855,8 +921,8 @@ async function loadSeries() {
         yAxisIndex: 2,
         data: s.realized_vol_pct,
         showSymbol: false,
-        lineStyle: { color: ACCENT, width: 1.6 },
-        areaStyle: { color: "rgba(196,107,58,0.12)" },
+        lineStyle: { color: th.accent, width: 1.6 },
+        areaStyle: { color: th.accentSoft },
       },
     ],
   }, { notMerge: true });
@@ -905,6 +971,16 @@ async function init() {
   await restoreSession();
   document.getElementById("refresh-all-btn").title = t("refresh.all");
   document.getElementById("refresh-all-btn").onclick = () => startRefresh("all");
+  renderHeader();
+  document.getElementById("app").innerHTML = `
+    <section class="group">
+      <h2>${t("home.groupUs")}</h2>
+      <div class="cards">${"<div class='skeleton-card'></div>".repeat(2)}</div>
+    </section>
+    <section class="group">
+      <h2>${t("home.groupAsia")}</h2>
+      <div class="cards">${"<div class='skeleton-card'></div>".repeat(5)}</div>
+    </section>`;
   try {
     summaryCache = await api("/api/summary");
   } catch (err) {

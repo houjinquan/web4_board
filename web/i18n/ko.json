@@ -1,6 +1,7 @@
 {
   "meta": { "title": "Web4 글로벌 공포 지수" },
-  "nav": { "back": "홈으로" },
+  "nav": { "back": "홈으로", "skip": "본문으로" },
+  "theme": { "label": "모양", "light": "라이트", "dark": "다크" },
   "home": {
     "cacheGenerated": "캐시 생성(베이징 시간) {time}",
     "groupUs": "미국 시장",

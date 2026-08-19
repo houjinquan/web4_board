@@ -1,6 +1,7 @@
 {
   "meta": { "title": "Web4 全球恐慌指数" },
-  "nav": { "back": "返回首页" },
+  "nav": { "back": "返回首页", "skip": "跳到内容" },
+  "theme": { "label": "外观", "light": "浅色", "dark": "深色" },
   "home": {
     "cacheGenerated": "缓存生成（北京时间）{time}",
     "groupUs": "美国市场",

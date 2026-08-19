@@ -3,23 +3,38 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Global equity volatility and risk-appetite regime board." />
   <title>Web4 Board</title>
+  <script>
+    (function () {
+      var key = "web4_board_theme";
+      var stored = localStorage.getItem(key);
+      var theme = stored === "light" || stored === "dark"
+        ? stored
+        : (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      document.documentElement.setAttribute("data-theme", theme);
+    })();
+  </script>
   <link rel="stylesheet" href="/styles.css" />
   <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
 </head>
-<!-- 静态壳：页头、hash 路由主区域、登录弹层；逻辑在 app.js -->
+<body>
+  <a class="skip-link" href="#app" id="skip-link">Skip to content</a>
   <div class="page-shell">
     <header class="header">
-      <div class="header-row">
+      <div class="topbar">
         <h1 id="site-title">Web4 Board</h1>
         <div class="header-actions">
           <div id="auth-account" class="auth-account"></div>
           <select id="lang-select" aria-label="Language"></select>
+          <div id="theme-toggle" class="theme-toggle" role="group"></div>
           <button type="button" id="refresh-all-btn" class="btn-refresh" title="Refresh all" hidden>↻</button>
         </div>
       </div>
-      <p id="regime-text" class="regime"></p>
-      <p id="cache-time" class="muted"></p>
+      <div class="regime-bar">
+        <p id="regime-text" class="regime"></p>
+        <p id="cache-time" class="muted cache-time"></p>
+      </div>
       <p id="refresh-banner" class="refresh-banner" hidden></p>
     </header>
     <main id="app"></main>

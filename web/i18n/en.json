@@ -1,6 +1,7 @@
 {
   "meta": { "title": "Web4 Global Fear Gauge" },
-  "nav": { "back": "Back to home" },
+  "nav": { "back": "Back to home", "skip": "Skip to content" },
+  "theme": { "label": "Appearance", "light": "Light", "dark": "Dark" },
   "home": {
     "cacheGenerated": "Cache generated (Beijing time) {time}",
     "groupUs": "U.S. markets",

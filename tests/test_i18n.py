@@ -34,6 +34,9 @@ def test_i18n_files_share_keys():
     base = set(_flatten(packs["zh-CN"]))
     assert "markets.us_spx_vix" in base
     assert "regime.low_vol" in base
+    assert "theme.light" in base
+    assert "theme.dark" in base
+    assert "nav.skip" in base
     for lang in LANGS[1:]:
         assert set(_flatten(packs[lang])) == base, lang
 

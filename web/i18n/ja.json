@@ -1,6 +1,7 @@
 {
   "meta": { "title": "Web4 世界恐怖指数" },
-  "nav": { "back": "ホームへ戻る" },
+  "nav": { "back": "ホームへ戻る", "skip": "本文へ" },
+  "theme": { "label": "外観", "light": "ライト", "dark": "ダーク" },
   "home": {
     "cacheGenerated": "キャッシュ生成（北京時間）{time}",
     "groupUs": "米国市場",
