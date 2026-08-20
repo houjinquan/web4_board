@@ -15,14 +15,21 @@ let i18n = {};
 let lang = "zh-CN";
 let summaryCache = null;
 let detailCache = null;
+let macroSummaryCache = null;
+let macroDetailCache = null;
 let selectedRange = "3M";
+let macroSelectedRange = "3M";
 let overlay = "";
 let charts = [];
 let refreshPollTimer = null;
 let refreshPollStartedAt = null;
+let macroRefreshPollTimer = null;
+let macroRefreshPollStartedAt = null;
 const TOKEN_KEY = "web4_board_token";
 let currentUser = null;
 let authMode = "login";
+const MACRO_TABS = ["rates", "inflation", "labor", "growth"];
+const RANGE_MONTHS = { "1M": 1, "3M": 3, "6M": 6, "1Y": 12, "3Y": 36, "5Y": 60, "10Y": 120 };
 
 function detectLang() {
   /** 优先 localStorage，否则按浏览器语言。 */
@@ -136,6 +143,82 @@ function setRefreshUiBusy(busy, text) {
   }
 }
 
+async function postMacroRefresh() {
+  return fetch("/api/macro/refresh", {
+    method: "POST",
+    credentials: "include",
+    cache: "no-store",
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: "{}",
+  });
+}
+
+async function getMacroRefreshStatus() {
+  return api("/api/macro/refresh/status");
+}
+
+async function pollMacroRefreshUntilDone() {
+  try {
+    const status = await getMacroRefreshStatus();
+    const start = parseBjMs(status && status.started_at_bj) ?? macroRefreshPollStartedAt;
+    if (status.state === "running" && start != null && Date.now() - start >= REFRESH_STALE_MS) {
+      return { ...status, state: "failed", error: "timeout" };
+    }
+    if (status.state === "running") {
+      setRefreshUiBusy(true, t("refresh.running", {
+        done: status.progress?.done ?? 0,
+        total: status.progress?.total ?? 0,
+      }));
+    }
+    if (status.state === "done" || status.state === "failed" || status.state === "idle") {
+      return status;
+    }
+    return new Promise((resolve) => {
+      macroRefreshPollTimer = setTimeout(async () => {
+        resolve(await pollMacroRefreshUntilDone());
+      }, 2000);
+    });
+  } catch (err) {
+    return { state: "failed", error: err && err.message ? err.message : String(err) };
+  }
+}
+
+async function startMacroRefresh() {
+  if (macroRefreshPollTimer) clearTimeout(macroRefreshPollTimer);
+  macroRefreshPollStartedAt = Date.now();
+  setRefreshUiBusy(true, t("refresh.running", { done: 0, total: 1 }));
+  const res = await postMacroRefresh();
+  if (res.status === 401 || res.status === 403) {
+    setRefreshUiBusy(false, "");
+    macroRefreshPollStartedAt = null;
+    showToast(t("auth.needAdmin"));
+    return;
+  }
+  if (res.status === 409) {
+    showToast(t("refresh.busy"));
+  } else if (!res.ok && res.status !== 202) {
+    setRefreshUiBusy(false, "");
+    macroRefreshPollStartedAt = null;
+    showToast(t("refresh.failed", { error: res.status }));
+    return;
+  }
+  const final = await pollMacroRefreshUntilDone();
+  setRefreshUiBusy(false, "");
+  macroRefreshPollStartedAt = null;
+  if (final.state === "done") {
+    try {
+      macroSummaryCache = await api("/api/macro/summary");
+    } catch (err) {
+      console.error(err);
+    }
+    macroDetailCache = null;
+    await routeTo();
+    showToast(t("refresh.done"));
+  } else if (final.state === "failed") {
+    toastRefreshFinal(final);
+  }
+}
+
 function showToast(msg) {
   const el = document.getElementById("toast");
   el.textContent = msg;
@@ -235,11 +318,34 @@ async function startRefresh(scope, marketId) {
 }
 
 function parseHash() {
-  /** #/ 首页；#/m/{id} 市场详情。 */
+  /** #/ 波动率首页；#/m/{id} 市场详情；#/macro/{tab}；#/macro/i/{id}。 */
   const raw = (location.hash || "#/").replace(/^#/, "");
   const parts = raw.split("/").filter(Boolean);
   if (parts[0] === "m" && parts[1]) return { view: "market", id: parts[1] };
+  if (parts[0] === "macro" && parts[1] === "i" && parts[2]) {
+    return { view: "macro-detail", id: parts[2] };
+  }
+  if (parts[0] === "macro" && parts[1] && MACRO_TABS.includes(parts[1])) {
+    return { view: "macro", tab: parts[1] };
+  }
   return { view: "home" };
+}
+
+function renderTabs(route) {
+  const nav = document.getElementById("board-tabs");
+  if (!nav) return;
+  const items = [
+    { id: "risk", href: "#/", active: route.view === "home" || route.view === "market" },
+    ...MACRO_TABS.map((tab) => ({
+      id: tab,
+      href: `#/macro/${tab}`,
+      active: (route.view === "macro" && route.tab === tab)
+        || (route.view === "macro-detail" && macroDetailCache && macroDetailCache.tab === tab),
+    })),
+  ];
+  nav.innerHTML = items.map((item) => (
+    `<a class="board-tab${item.active ? " active" : ""}" href="${item.href}">${t(`tabs.${item.id}`)}</a>`
+  )).join("");
 }
 
 function fmtNum(v, digits = 2) {
@@ -555,9 +661,15 @@ function renderHeader() {
   renderLangSelect();
   renderAccount();
   renderThemeToggle();
+  const route = parseHash();
+  renderTabs(route);
   const refreshAllBtn = document.getElementById("refresh-all-btn");
   refreshAllBtn.title = t("refresh.all");
   refreshAllBtn.hidden = !isAdmin();
+  const refreshMacroBtn = document.getElementById("refresh-macro-btn");
+  refreshMacroBtn.title = t("refresh.macro");
+  const onMacro = route.view === "macro" || route.view === "macro-detail";
+  refreshMacroBtn.hidden = !isAdmin() || !onMacro;
   if (!summaryCache) {
     document.getElementById("regime-text").textContent = t("detail.loading");
     document.getElementById("cache-time").textContent = "";
@@ -570,9 +682,13 @@ function renderHeader() {
   document.getElementById("regime-text").textContent = code
     ? [t(`regime.${code}`), ...extras].join(" ")
     : (summaryCache.regime_text || "");
-  document.getElementById("cache-time").textContent = t("home.cacheGenerated", {
+  let cacheText = t("home.cacheGenerated", {
     time: summaryCache.generated_at_bj || "—",
   });
+  if (onMacro && macroSummaryCache?.generated_at_bj) {
+    cacheText += " · " + t("macro.cacheGenerated", { time: macroSummaryCache.generated_at_bj });
+  }
+  document.getElementById("cache-time").textContent = cacheText;
 }
 
 function renderHome() {
@@ -985,12 +1101,148 @@ async function loadSeries() {
 }
 
 function render() {
-  /** 按 hash 画首页或详情（不重新请求）。 */
+  /** 按 hash 画首页、宏观表/详情或市场详情（不重新请求）。 */
   disposeCharts();
   renderHeader();
   const route = parseHash();
   if (route.view === "market") renderMarketDetail();
+  else if (route.view === "macro") renderMacroTable(route.tab);
+  else if (route.view === "macro-detail") renderMacroDetail();
   else renderHome();
+}
+
+function fmtMacroNum(v, unit) {
+  if (v == null || Number.isNaN(Number(v))) return "—";
+  const n = Number(v);
+  if (unit === "thousands") return n.toFixed(0);
+  if (unit === "index") return n.toFixed(1);
+  return n.toFixed(2);
+}
+
+function sliceMacroByRange(dates, values, rangeKey) {
+  const months = RANGE_MONTHS[rangeKey] || 3;
+  if (!dates.length) return { dates: [], values: [] };
+  const end = new Date(dates[dates.length - 1] + "T00:00:00");
+  const start = new Date(end);
+  start.setMonth(start.getMonth() - months);
+  const outD = [];
+  const outV = [];
+  for (let i = 0; i < dates.length; i += 1) {
+    const d = new Date(dates[i] + "T00:00:00");
+    if (d >= start) {
+      outD.push(dates[i]);
+      outV.push(values[i]);
+    }
+  }
+  return { dates: outD, values: outV };
+}
+
+function renderMacroTable(tab) {
+  const app = document.getElementById("app");
+  if (!macroSummaryCache) {
+    app.innerHTML = `<p class="muted">${t("macro.empty")}</p>`;
+    return;
+  }
+  const group = (macroSummaryCache.groups || []).find((g) => g.id === tab);
+  const rows = (group && group.indicators) || [];
+  if (!rows.length) {
+    app.innerHTML = `<p class="muted">${t("macro.empty")}</p>`;
+    return;
+  }
+  const body = rows.map((row) => {
+    const name = t(`macro.indicators.${row.id}`);
+    const latest = row.missing ? "—" : fmtMacroNum(row.latest, row.unit);
+    const prev = row.missing ? "—" : fmtMacroNum(row.previous, row.unit);
+    return `<tr class="macro-row" data-id="${row.id}">
+      <td>${name}</td>
+      <td class="num">${latest}</td>
+      <td class="num">${prev}</td>
+      <td>${row.as_of || "—"}</td>
+    </tr>`;
+  }).join("");
+  app.innerHTML = `
+    <section class="macro-panel">
+      <h2>${t(`tabs.${tab}`)}</h2>
+      <table class="macro-table stats">
+        <thead><tr>
+          <th>${t("macro.colName")}</th>
+          <th>${t("macro.colLatest")}</th>
+          <th>${t("macro.colPrevious")}</th>
+          <th>${t("macro.colAsOf")}</th>
+        </tr></thead>
+        <tbody>${body}</tbody>
+      </table>
+    </section>`;
+  app.querySelectorAll(".macro-row").forEach((tr) => {
+    tr.onclick = () => { location.hash = `#/macro/i/${tr.dataset.id}`; };
+  });
+}
+
+function renderMacroDetail() {
+  const app = document.getElementById("app");
+  if (!macroDetailCache) {
+    app.innerHTML = `<p class="muted">${t("macro.missing")}</p>
+      <p><a href="#/macro/rates">${t("macro.back")}</a></p>`;
+    return;
+  }
+  const d = macroDetailCache;
+  const tab = d.tab || "rates";
+  const name = t(`macro.indicators.${d.id}`);
+  const latest = d.missing ? "—" : fmtMacroNum(d.latest, d.unit);
+  const prev = d.missing ? "—" : fmtMacroNum(d.previous, d.unit);
+  const rangeBtns = RANGES.map((r) => (
+    `<button type="button" class="range-btn${r === macroSelectedRange ? " active" : ""}" data-range="${r}">${t(`range.${r}`)}</button>`
+  )).join("");
+  app.innerHTML = `
+    <section class="macro-detail">
+      <p><a href="#/macro/${tab}">← ${t("macro.back")}</a></p>
+      <h2>${name}</h2>
+      <div class="macro-kpis">
+        <div><div class="muted">${t("macro.colLatest")}</div><div class="vol">${latest}</div></div>
+        <div><div class="muted">${t("macro.colPrevious")}</div><div class="num">${prev}</div></div>
+        <div><div class="muted">${t("macro.colAsOf")}</div><div>${d.as_of || "—"}</div></div>
+      </div>
+      <div class="range-bar">${rangeBtns}</div>
+      <div id="macro-chart" class="chart" style="height:360px"></div>
+      <p class="muted footnote">${t("detail.footnote", { source: d.source || "—", as_of: d.as_of || "—" })}</p>
+    </section>`;
+  app.querySelectorAll(".range-btn").forEach((btn) => {
+    btn.onclick = () => {
+      macroSelectedRange = btn.dataset.range;
+      renderMacroDetail();
+    };
+  });
+  if (d.missing || !d.dates || !d.dates.length) {
+    document.getElementById("macro-chart").textContent = t("macro.missing");
+    return;
+  }
+  const sliced = sliceMacroByRange(d.dates, d.values, macroSelectedRange);
+  const chart = echarts.init(document.getElementById("macro-chart"));
+  charts.push(chart);
+  const theme = document.documentElement.getAttribute("data-theme") === "dark";
+  chart.setOption({
+    backgroundColor: "transparent",
+    grid: { left: 48, right: 24, top: 24, bottom: 40 },
+    tooltip: { trigger: "axis" },
+    xAxis: {
+      type: "category",
+      data: sliced.dates,
+      axisLabel: { color: theme ? "#9aa4b2" : "#5b6573" },
+    },
+    yAxis: {
+      type: "value",
+      scale: true,
+      axisLabel: { color: theme ? "#9aa4b2" : "#5b6573" },
+      splitLine: { lineStyle: { color: theme ? "#2a3340" : "#e8edf2" } },
+    },
+    series: [{
+      type: "line",
+      data: sliced.values,
+      showSymbol: sliced.values.length < 40,
+      lineStyle: { width: 2, color: "#1d4ed8" },
+      itemStyle: { color: "#1d4ed8" },
+    }],
+  });
 }
 
 async function setLang(id) {
@@ -1008,6 +1260,8 @@ async function init() {
   await restoreSession();
   document.getElementById("refresh-all-btn").title = t("refresh.all");
   document.getElementById("refresh-all-btn").onclick = () => startRefresh("all");
+  document.getElementById("refresh-macro-btn").title = t("refresh.macro");
+  document.getElementById("refresh-macro-btn").onclick = () => startMacroRefresh();
   renderHeader();
   document.getElementById("app").innerHTML = `
     <section class="group">
@@ -1058,8 +1312,38 @@ async function routeTo() {
       console.error(err);
       detailCache = null;
     }
+  } else if (route.view === "macro") {
+    detailCache = null;
+    macroDetailCache = null;
+    if (!macroSummaryCache) {
+      try {
+        macroSummaryCache = await api("/api/macro/summary");
+      } catch (err) {
+        console.error(err);
+        macroSummaryCache = null;
+      }
+    }
+  } else if (route.view === "macro-detail") {
+    detailCache = null;
+    if (!macroSummaryCache) {
+      try {
+        macroSummaryCache = await api("/api/macro/summary");
+      } catch (err) {
+        console.error(err);
+        macroSummaryCache = null;
+      }
+    }
+    try {
+      if (!macroDetailCache || macroDetailCache.id !== route.id) {
+        macroDetailCache = await api(`/api/macro/indicators/${route.id}`);
+      }
+    } catch (err) {
+      console.error(err);
+      macroDetailCache = null;
+    }
   } else {
     detailCache = null;
+    macroDetailCache = null;
   }
   render();
 }

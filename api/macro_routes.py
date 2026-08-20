@@ -1,0 +1,112 @@
+"""宏观只读 API 与管理员刷新。"""
+
+from __future__ import annotations
+
+import json
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
+
+from api.auth import ingest_enabled, verify_admin
+from api.macro_refresh_service import (
+    idle_macro_refresh_status,
+    read_macro_refresh_status,
+    reconcile_macro_refresh_status,
+    run_macro_rebuild,
+    run_macro_refresh,
+    write_macro_refresh_status,
+)
+from api.schemas import MacroIndicatorDetailResponse, MacroSummaryResponse, RefreshStatusResponse
+from config import PROJECT_ROOT
+from storage.file_lock import RefreshLock
+
+router = APIRouter(prefix="/api/macro", tags=["macro"])
+
+
+def _data_dir(request: Request) -> Path:
+    if hasattr(request.app.state, "data_dir"):
+        return Path(request.app.state.data_dir)
+    return PROJECT_ROOT / "data"
+
+
+def _read_json(path: Path) -> dict:
+    if not path.exists():
+        raise HTTPException(status_code=503, detail="Macro cache not ready")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _macro_lock(request: Request) -> RefreshLock:
+    return RefreshLock(_data_dir(request) / ".macro_refresh.lock")
+
+
+def _run_macro_job(lock: RefreshLock, data_dir: Path) -> None:
+    try:
+        if ingest_enabled():
+            run_macro_refresh(data_dir)
+        else:
+            run_macro_rebuild(data_dir)
+    except Exception as exc:
+        current = read_macro_refresh_status(data_dir)
+        if current.get("state") == "running":
+            write_macro_refresh_status(
+                data_dir,
+                {
+                    **current,
+                    "state": "failed",
+                    "error": str(exc),
+                    "finished_at_bj": datetime.now(ZoneInfo("Asia/Shanghai")).strftime(
+                        "%Y-%m-%d %H:%M:%S"
+                    ),
+                },
+            )
+    finally:
+        lock.release()
+
+
+@router.get("/summary", response_model=MacroSummaryResponse)
+def macro_summary(request: Request) -> MacroSummaryResponse:
+    payload = _read_json(_data_dir(request) / "cache" / "macro" / "summary.json")
+    return MacroSummaryResponse(**payload)
+
+
+@router.get("/indicators/{indicator_id}", response_model=MacroIndicatorDetailResponse)
+def macro_indicator(indicator_id: str, request: Request) -> MacroIndicatorDetailResponse:
+    path = _data_dir(request) / "cache" / "macro" / "indicators" / f"{indicator_id}.json"
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="Unknown indicator or cache missing")
+    payload = _read_json(path)
+    return MacroIndicatorDetailResponse(**payload)
+
+
+@router.get("/refresh/status", response_model=RefreshStatusResponse)
+def macro_refresh_status(request: Request) -> RefreshStatusResponse:
+    data_dir = _data_dir(request)
+    lock = _macro_lock(request)
+    payload = reconcile_macro_refresh_status(data_dir, lock_held=lock.is_held())
+    return RefreshStatusResponse(**payload)
+
+
+@router.post("/refresh", response_model=RefreshStatusResponse, status_code=202)
+def macro_refresh_start(
+    request: Request,
+    background_tasks: BackgroundTasks,
+    _admin: dict = Depends(verify_admin),
+) -> RefreshStatusResponse:
+    data_dir = _data_dir(request)
+    lock = _macro_lock(request)
+    if not lock.acquire(timeout=0):
+        current = read_macro_refresh_status(data_dir)
+        raise HTTPException(status_code=409, detail=current)
+
+    started = {
+        **idle_macro_refresh_status(),
+        "state": "running",
+        "scope": "macro",
+        "progress": {"done": 0, "total": 1},
+        "started_at_bj": datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d %H:%M:%S"),
+    }
+    write_macro_refresh_status(data_dir, started)
+    background_tasks.add_task(_run_macro_job, lock, data_dir)
+    return RefreshStatusResponse(**started)

@@ -1,7 +1,16 @@
 {
-  "meta": { "title": "Web4 全球恐慌指数" },
-  "nav": { "back": "返回首页", "skip": "跳到内容" },
-  "theme": { "label": "外观", "light": "浅色", "dark": "深色" },
+  "meta": {
+    "title": "Web4 全球恐慌指数"
+  },
+  "nav": {
+    "back": "返回首页",
+    "skip": "跳到内容"
+  },
+  "theme": {
+    "label": "外观",
+    "light": "浅色",
+    "dark": "深色"
+  },
   "home": {
     "cacheGenerated": "缓存生成（北京时间）{time}",
     "groupUs": "美国市场",
@@ -46,12 +55,22 @@
     "loading": "加载中…"
   },
   "range": {
-    "1M": "1月", "3M": "3月", "6M": "6月", "1Y": "1年",
-    "3Y": "3年", "5Y": "5年", "10Y": "10年"
+    "1M": "1月",
+    "3M": "3月",
+    "6M": "6月",
+    "1Y": "1年",
+    "3Y": "3年",
+    "5Y": "5年",
+    "10Y": "10年"
   },
   "statsWindow": {
-    "10Y": "10年", "5Y": "5年", "3Y": "3年", "1Y": "1年",
-    "6M": "6月", "3M": "3月", "1M": "1月"
+    "10Y": "10年",
+    "5Y": "5年",
+    "3Y": "3年",
+    "1Y": "1年",
+    "6M": "6月",
+    "3M": "3月",
+    "1M": "1月"
   },
   "markets": {
     "us_spx_vix": "标普500 / VIX",
@@ -63,13 +82,34 @@
     "cn_300etf_qvix": "300ETF / 300ETF QVIX"
   },
   "marketNames": {
-    "us_spx_vix": { "underlying": "标普500", "vol": "VIX" },
-    "us_ndx_vxn": { "underlying": "纳斯达克100", "vol": "VXN" },
-    "jp_n225_jniv": { "underlying": "日经225", "vol": "JNIV" },
-    "hk_hsi_vhsi": { "underlying": "恒生指数", "vol": "VHSI" },
-    "hk_hscei_vhscei": { "underlying": "国企指数", "vol": "VHSCEI" },
-    "cn_50etf_qvix": { "underlying": "50ETF", "vol": "50ETF QVIX" },
-    "cn_300etf_qvix": { "underlying": "300ETF", "vol": "300ETF QVIX" }
+    "us_spx_vix": {
+      "underlying": "标普500",
+      "vol": "VIX"
+    },
+    "us_ndx_vxn": {
+      "underlying": "纳斯达克100",
+      "vol": "VXN"
+    },
+    "jp_n225_jniv": {
+      "underlying": "日经225",
+      "vol": "JNIV"
+    },
+    "hk_hsi_vhsi": {
+      "underlying": "恒生指数",
+      "vol": "VHSI"
+    },
+    "hk_hscei_vhscei": {
+      "underlying": "国企指数",
+      "vol": "VHSCEI"
+    },
+    "cn_50etf_qvix": {
+      "underlying": "50ETF",
+      "vol": "50ETF QVIX"
+    },
+    "cn_300etf_qvix": {
+      "underlying": "300ETF",
+      "vol": "300ETF QVIX"
+    }
   },
   "regime": {
     "no_data": "暂无有效市场数据，请等待刷新任务完成。",
@@ -99,7 +139,8 @@
     "done": "刷新完成",
     "failed": "刷新失败：{error}",
     "timeout": "刷新超时，请稍后重试",
-    "busy": "其他刷新任务进行中，请稍候"
+    "busy": "其他刷新任务进行中，请稍候",
+    "macro": "刷新宏观"
   },
   "auth": {
     "login": "登录",
@@ -117,5 +158,45 @@
     "resetOk": "密码已更新，请重新登录。",
     "resetTokenHint": "已生成重置令牌（仅本地调试回传）。",
     "error": "请求失败，请重试。"
+  },
+  "tabs": {
+    "risk": "情绪与风险偏好",
+    "rates": "利率与流动性",
+    "inflation": "通胀",
+    "labor": "就业",
+    "growth": "增长"
+  },
+  "macro": {
+    "colName": "指标",
+    "colLatest": "最新值",
+    "colPrevious": "前值",
+    "colAsOf": "数据期",
+    "empty": "尚无宏观数据",
+    "missing": "资料不可用",
+    "back": "返回",
+    "cacheGenerated": "宏观缓存（北京时间）{time}",
+    "loading": "加载中…",
+    "indicators": {
+      "us_10y": "10年期美债收益率",
+      "us_10y2y": "10Y-2Y利差",
+      "us_10y3m": "10Y-3M利差",
+      "us_tips_10y": "10年期TIPS实际收益率",
+      "cpi_yoy": "CPI同比",
+      "cpi_mom": "CPI环比",
+      "cpi_core_yoy": "核心CPI同比",
+      "cpi_core_mom": "核心CPI环比",
+      "pce_yoy": "PCE同比",
+      "pce_mom": "PCE环比",
+      "pce_core_yoy": "核心PCE同比",
+      "pce_core_mom": "核心PCE环比",
+      "ppi_yoy": "PPI同比",
+      "ppi_mom": "PPI环比",
+      "nfp_change": "非农就业变动",
+      "unemployment": "失业率",
+      "claims": "初请失业金人数",
+      "retail_mom": "零售销售月率",
+      "ism_mfg": "ISM制造业PMI",
+      "ism_services": "ISM服务业PMI"
+    }
   }
 }

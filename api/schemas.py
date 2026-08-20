@@ -123,6 +123,41 @@ class RefreshStatusResponse(BaseModel):
     failed_market: str | None = None
 
 
+class MacroIndicatorRow(BaseModel):
+    id: str
+    unit: str
+    frequency: str
+    latest: float | None = None
+    previous: float | None = None
+    as_of: str | None = None
+    source: str | None = None
+    missing: bool = False
+
+
+class MacroGroup(BaseModel):
+    id: str
+    indicators: list[MacroIndicatorRow] = Field(default_factory=list)
+
+
+class MacroSummaryResponse(BaseModel):
+    generated_at_bj: str
+    groups: list[MacroGroup] = Field(default_factory=list)
+
+
+class MacroIndicatorDetailResponse(BaseModel):
+    id: str
+    unit: str
+    frequency: str
+    latest: float | None = None
+    previous: float | None = None
+    as_of: str | None = None
+    source: str | None = None
+    missing: bool = False
+    tab: str = ""
+    dates: list[str] = Field(default_factory=list)
+    values: list[float | None] = Field(default_factory=list)
+
+
 def _normalize_email(value: str) -> str:
     """小写并做最简格式校验。"""
     email = value.strip().lower()

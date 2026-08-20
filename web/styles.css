@@ -208,6 +208,60 @@ body::before {
 }
 .cache-time { margin: 0; }
 
+.board-tabs {
+  display: flex;
+  gap: 0.35rem;
+  margin-top: 0.85rem;
+  overflow-x: auto;
+  padding-bottom: 0.15rem;
+  -webkit-overflow-scrolling: touch;
+}
+.board-tab {
+  flex: 0 0 auto;
+  padding: 0.45rem 0.85rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  color: var(--muted);
+  text-decoration: none;
+  font-size: 0.9rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.board-tab:hover {
+  color: var(--text);
+  background: var(--accent-soft);
+}
+.board-tab.active {
+  color: var(--control-active-text);
+  background: var(--control-active-bg);
+  border-color: var(--border);
+  box-shadow: var(--shadow);
+}
+.btn-macro-refresh { font-size: 0.8rem; }
+.macro-panel h2 { margin: 0 0 0.85rem; font-size: 1.15rem; }
+.macro-table tbody tr {
+  cursor: pointer;
+}
+.macro-table tbody tr:hover {
+  background: var(--accent-soft);
+}
+.macro-table .num {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.macro-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  margin: 1rem 0 1.25rem;
+}
+.macro-detail .vol {
+  font-size: 1.85rem;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
 .muted { color: var(--muted); font-size: 0.85rem; }
 
 #lang-select,

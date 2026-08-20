@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 
 from api.auth import bootstrap_auth
 from api.auth_routes import router as auth_router
+from api.macro_routes import router as macro_router
 from api.routes import router
 from config import PROJECT_ROOT
 
@@ -29,6 +30,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
 
     app.include_router(auth_router)
     app.include_router(router)
+    app.include_router(macro_router)
     web_dir = Path(__file__).resolve().parent.parent / "web"
     if web_dir.exists():
         app.mount("/", StaticFiles(directory=str(web_dir), html=True), name="web")

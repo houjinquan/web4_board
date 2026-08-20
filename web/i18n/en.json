@@ -1,7 +1,16 @@
 {
-  "meta": { "title": "Web4 Global Fear Gauge" },
-  "nav": { "back": "Back to home", "skip": "Skip to content" },
-  "theme": { "label": "Appearance", "light": "Light", "dark": "Dark" },
+  "meta": {
+    "title": "Web4 Global Fear Gauge"
+  },
+  "nav": {
+    "back": "Back to home",
+    "skip": "Skip to content"
+  },
+  "theme": {
+    "label": "Appearance",
+    "light": "Light",
+    "dark": "Dark"
+  },
   "home": {
     "cacheGenerated": "Cache generated (Beijing time) {time}",
     "groupUs": "U.S. markets",
@@ -46,12 +55,22 @@
     "loading": "Loading…"
   },
   "range": {
-    "1M": "1M", "3M": "3M", "6M": "6M", "1Y": "1Y",
-    "3Y": "3Y", "5Y": "5Y", "10Y": "10Y"
+    "1M": "1M",
+    "3M": "3M",
+    "6M": "6M",
+    "1Y": "1Y",
+    "3Y": "3Y",
+    "5Y": "5Y",
+    "10Y": "10Y"
   },
   "statsWindow": {
-    "10Y": "10Y", "5Y": "5Y", "3Y": "3Y", "1Y": "1Y",
-    "6M": "6M", "3M": "3M", "1M": "1M"
+    "10Y": "10Y",
+    "5Y": "5Y",
+    "3Y": "3Y",
+    "1Y": "1Y",
+    "6M": "6M",
+    "3M": "3M",
+    "1M": "1M"
   },
   "markets": {
     "us_spx_vix": "S&P 500 / VIX",
@@ -63,13 +82,34 @@
     "cn_300etf_qvix": "300ETF / 300ETF QVIX"
   },
   "marketNames": {
-    "us_spx_vix": { "underlying": "S&P 500", "vol": "VIX" },
-    "us_ndx_vxn": { "underlying": "Nasdaq-100", "vol": "VXN" },
-    "jp_n225_jniv": { "underlying": "Nikkei 225", "vol": "JNIV" },
-    "hk_hsi_vhsi": { "underlying": "Hang Seng", "vol": "VHSI" },
-    "hk_hscei_vhscei": { "underlying": "HSCEI", "vol": "VHSCEI" },
-    "cn_50etf_qvix": { "underlying": "50ETF", "vol": "50ETF QVIX" },
-    "cn_300etf_qvix": { "underlying": "300ETF", "vol": "300ETF QVIX" }
+    "us_spx_vix": {
+      "underlying": "S&P 500",
+      "vol": "VIX"
+    },
+    "us_ndx_vxn": {
+      "underlying": "Nasdaq-100",
+      "vol": "VXN"
+    },
+    "jp_n225_jniv": {
+      "underlying": "Nikkei 225",
+      "vol": "JNIV"
+    },
+    "hk_hsi_vhsi": {
+      "underlying": "Hang Seng",
+      "vol": "VHSI"
+    },
+    "hk_hscei_vhscei": {
+      "underlying": "HSCEI",
+      "vol": "VHSCEI"
+    },
+    "cn_50etf_qvix": {
+      "underlying": "50ETF",
+      "vol": "50ETF QVIX"
+    },
+    "cn_300etf_qvix": {
+      "underlying": "300ETF",
+      "vol": "300ETF QVIX"
+    }
   },
   "regime": {
     "no_data": "No valid market data yet. Wait for the refresh job.",
@@ -99,7 +139,8 @@
     "done": "Refresh complete",
     "failed": "Refresh failed: {error}",
     "timeout": "Refresh timed out. Please try again later.",
-    "busy": "Another refresh is in progress"
+    "busy": "Another refresh is in progress",
+    "macro": "Refresh macro"
   },
   "auth": {
     "login": "Log in",
@@ -117,5 +158,45 @@
     "resetOk": "Password updated. Please log in again.",
     "resetTokenHint": "A reset token was returned (local debug only).",
     "error": "Request failed. Please try again."
+  },
+  "tabs": {
+    "risk": "Sentiment & risk",
+    "rates": "Rates & liquidity",
+    "inflation": "Inflation",
+    "labor": "Labor",
+    "growth": "Growth"
+  },
+  "macro": {
+    "colName": "Indicator",
+    "colLatest": "Latest",
+    "colPrevious": "Previous",
+    "colAsOf": "As of",
+    "empty": "No macro data yet",
+    "missing": "Data unavailable",
+    "back": "Back",
+    "cacheGenerated": "Macro cache (Beijing) {time}",
+    "loading": "Loading…",
+    "indicators": {
+      "us_10y": "10Y Treasury yield",
+      "us_10y2y": "10Y-2Y spread",
+      "us_10y3m": "10Y-3M spread",
+      "us_tips_10y": "10Y TIPS real yield",
+      "cpi_yoy": "CPI YoY",
+      "cpi_mom": "CPI MoM",
+      "cpi_core_yoy": "Core CPI YoY",
+      "cpi_core_mom": "Core CPI MoM",
+      "pce_yoy": "PCE YoY",
+      "pce_mom": "PCE MoM",
+      "pce_core_yoy": "Core PCE YoY",
+      "pce_core_mom": "Core PCE MoM",
+      "ppi_yoy": "PPI YoY",
+      "ppi_mom": "PPI MoM",
+      "nfp_change": "Nonfarm payrolls change",
+      "unemployment": "Unemployment rate",
+      "claims": "Initial jobless claims",
+      "retail_mom": "Retail sales MoM",
+      "ism_mfg": "ISM Manufacturing PMI",
+      "ism_services": "ISM Services PMI"
+    }
   }
 }

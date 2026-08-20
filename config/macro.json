@@ -1,0 +1,309 @@
+{
+  "raw_series": [
+    {
+      "id": "dgs10",
+      "frequency": "daily",
+      "fallbacks": [
+        {"provider": "fred", "symbol": "DGS10"},
+        {"provider": "treasury", "symbol": "DGS10"},
+        {"provider": "yahoo", "symbol": "^TNX"}
+      ]
+    },
+    {
+      "id": "dgs2",
+      "frequency": "daily",
+      "fallbacks": [
+        {"provider": "fred", "symbol": "DGS2"},
+        {"provider": "treasury", "symbol": "DGS2"}
+      ]
+    },
+    {
+      "id": "dgs3mo",
+      "frequency": "daily",
+      "fallbacks": [
+        {"provider": "fred", "symbol": "DGS3MO"},
+        {"provider": "treasury", "symbol": "DGS3MO"}
+      ]
+    },
+    {
+      "id": "dfii10",
+      "frequency": "daily",
+      "fallbacks": [
+        {"provider": "fred", "symbol": "DFII10"},
+        {"provider": "treasury", "symbol": "DFII10"}
+      ]
+    },
+    {
+      "id": "t10y2y",
+      "frequency": "daily",
+      "fallbacks": [{"provider": "fred", "symbol": "T10Y2Y"}]
+    },
+    {
+      "id": "t10y3m",
+      "frequency": "daily",
+      "fallbacks": [{"provider": "fred", "symbol": "T10Y3M"}]
+    },
+    {
+      "id": "cpiaucns",
+      "frequency": "monthly",
+      "fallbacks": [
+        {"provider": "fred", "symbol": "CPIAUCNS"},
+        {"provider": "bls", "symbol": "CUUR0000SA0"}
+      ]
+    },
+    {
+      "id": "cpiaucsl",
+      "frequency": "monthly",
+      "fallbacks": [
+        {"provider": "fred", "symbol": "CPIAUCSL"},
+        {"provider": "bls", "symbol": "CUSR0000SA0"}
+      ]
+    },
+    {
+      "id": "cpilfens",
+      "frequency": "monthly",
+      "fallbacks": [
+        {"provider": "fred", "symbol": "CPILFENS"},
+        {"provider": "bls", "symbol": "CUUR0000SA0L1E"}
+      ]
+    },
+    {
+      "id": "cpilfesl",
+      "frequency": "monthly",
+      "fallbacks": [
+        {"provider": "fred", "symbol": "CPILFESL"},
+        {"provider": "bls", "symbol": "CUSR0000SA0L1E"}
+      ]
+    },
+    {
+      "id": "pcepi",
+      "frequency": "monthly",
+      "fallbacks": [
+        {"provider": "fred", "symbol": "PCEPI"},
+        {"provider": "bea", "symbol": "PCEPI"}
+      ]
+    },
+    {
+      "id": "pcepilfe",
+      "frequency": "monthly",
+      "fallbacks": [
+        {"provider": "fred", "symbol": "PCEPILFE"},
+        {"provider": "bea", "symbol": "PCEPILFE"}
+      ]
+    },
+    {
+      "id": "ppifis",
+      "frequency": "monthly",
+      "fallbacks": [
+        {"provider": "fred", "symbol": "PPIFIS"},
+        {"provider": "fred", "symbol": "PPIACO"},
+        {"provider": "bls", "symbol": "WPUFD4"}
+      ]
+    },
+    {
+      "id": "payems",
+      "frequency": "monthly",
+      "fallbacks": [
+        {"provider": "fred", "symbol": "PAYEMS"},
+        {"provider": "bls", "symbol": "CES0000000001"}
+      ]
+    },
+    {
+      "id": "unrate",
+      "frequency": "monthly",
+      "fallbacks": [
+        {"provider": "fred", "symbol": "UNRATE"},
+        {"provider": "bls", "symbol": "LNS14000000"}
+      ]
+    },
+    {
+      "id": "icsa",
+      "frequency": "weekly",
+      "fallbacks": [{"provider": "fred", "symbol": "ICSA"}]
+    },
+    {
+      "id": "rsafs",
+      "frequency": "monthly",
+      "fallbacks": [
+        {"provider": "fred", "symbol": "RSAFS"},
+        {"provider": "census", "symbol": "RSAFS"}
+      ]
+    },
+    {
+      "id": "ism_mfg",
+      "frequency": "monthly",
+      "fallbacks": []
+    },
+    {
+      "id": "ism_services",
+      "frequency": "monthly",
+      "fallbacks": []
+    }
+  ],
+  "indicators": [
+    {
+      "id": "us_10y",
+      "tab": "rates",
+      "unit": "percent",
+      "frequency": "daily",
+      "transform": "level",
+      "raw": "dgs10"
+    },
+    {
+      "id": "us_10y2y",
+      "tab": "rates",
+      "unit": "pp",
+      "frequency": "daily",
+      "transform": "level",
+      "raw": "t10y2y",
+      "compute_fallback": ["dgs10", "dgs2"]
+    },
+    {
+      "id": "us_10y3m",
+      "tab": "rates",
+      "unit": "pp",
+      "frequency": "daily",
+      "transform": "level",
+      "raw": "t10y3m",
+      "compute_fallback": ["dgs10", "dgs3mo"]
+    },
+    {
+      "id": "us_tips_10y",
+      "tab": "rates",
+      "unit": "percent",
+      "frequency": "daily",
+      "transform": "level",
+      "raw": "dfii10"
+    },
+    {
+      "id": "cpi_yoy",
+      "tab": "inflation",
+      "unit": "percent",
+      "frequency": "monthly",
+      "transform": "yoy",
+      "raw": "cpiaucns"
+    },
+    {
+      "id": "cpi_mom",
+      "tab": "inflation",
+      "unit": "percent",
+      "frequency": "monthly",
+      "transform": "mom",
+      "raw": "cpiaucsl"
+    },
+    {
+      "id": "cpi_core_yoy",
+      "tab": "inflation",
+      "unit": "percent",
+      "frequency": "monthly",
+      "transform": "yoy",
+      "raw": "cpilfens"
+    },
+    {
+      "id": "cpi_core_mom",
+      "tab": "inflation",
+      "unit": "percent",
+      "frequency": "monthly",
+      "transform": "mom",
+      "raw": "cpilfesl"
+    },
+    {
+      "id": "pce_yoy",
+      "tab": "inflation",
+      "unit": "percent",
+      "frequency": "monthly",
+      "transform": "yoy",
+      "raw": "pcepi"
+    },
+    {
+      "id": "pce_mom",
+      "tab": "inflation",
+      "unit": "percent",
+      "frequency": "monthly",
+      "transform": "mom",
+      "raw": "pcepi"
+    },
+    {
+      "id": "pce_core_yoy",
+      "tab": "inflation",
+      "unit": "percent",
+      "frequency": "monthly",
+      "transform": "yoy",
+      "raw": "pcepilfe"
+    },
+    {
+      "id": "pce_core_mom",
+      "tab": "inflation",
+      "unit": "percent",
+      "frequency": "monthly",
+      "transform": "mom",
+      "raw": "pcepilfe"
+    },
+    {
+      "id": "ppi_yoy",
+      "tab": "inflation",
+      "unit": "percent",
+      "frequency": "monthly",
+      "transform": "yoy",
+      "raw": "ppifis"
+    },
+    {
+      "id": "ppi_mom",
+      "tab": "inflation",
+      "unit": "percent",
+      "frequency": "monthly",
+      "transform": "mom",
+      "raw": "ppifis"
+    },
+    {
+      "id": "nfp_change",
+      "tab": "labor",
+      "unit": "thousands",
+      "frequency": "monthly",
+      "transform": "diff",
+      "raw": "payems"
+    },
+    {
+      "id": "unemployment",
+      "tab": "labor",
+      "unit": "percent",
+      "frequency": "monthly",
+      "transform": "level",
+      "raw": "unrate"
+    },
+    {
+      "id": "claims",
+      "tab": "labor",
+      "unit": "thousands",
+      "frequency": "weekly",
+      "transform": "level",
+      "raw": "icsa"
+    },
+    {
+      "id": "retail_mom",
+      "tab": "growth",
+      "unit": "percent",
+      "frequency": "monthly",
+      "transform": "mom",
+      "raw": "rsafs"
+    },
+    {
+      "id": "ism_mfg",
+      "tab": "growth",
+      "unit": "index",
+      "frequency": "monthly",
+      "transform": "level",
+      "raw": "ism_mfg",
+      "hide_if_empty": true
+    },
+    {
+      "id": "ism_services",
+      "tab": "growth",
+      "unit": "index",
+      "frequency": "monthly",
+      "transform": "level",
+      "raw": "ism_services",
+      "hide_if_empty": true
+    }
+  ]
+}

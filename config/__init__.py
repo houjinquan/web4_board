@@ -78,6 +78,41 @@ class Settings:
     stats_windows: dict[str, dict[str, int]]
 
 
+@dataclass(frozen=True)
+class MacroSourceSpec:
+    """宏观序列一条 fallback：provider + symbol。"""
+    provider: str
+    symbol: str = ""
+
+
+@dataclass(frozen=True)
+class MacroRawSeries:
+    """一条原始宏观时间序列及其 fallback 链。"""
+    id: str
+    frequency: str
+    fallbacks: tuple[MacroSourceSpec, ...] = ()
+
+
+@dataclass(frozen=True)
+class MacroIndicator:
+    """看板展示指标：指向 raw 序列 + transform。"""
+    id: str
+    tab: str
+    unit: str
+    frequency: str
+    transform: str
+    raw: str
+    hide_if_empty: bool = False
+    compute_fallback: tuple[str, str] | None = None
+
+
+@dataclass(frozen=True)
+class MacroConfig:
+    """宏观 raw 序列与展示指标全集。"""
+    raw_series: tuple[MacroRawSeries, ...]
+    indicators: tuple[MacroIndicator, ...]
+
+
 def _parse_source(raw: dict[str, Any]) -> SourceSpec:
     return SourceSpec(
         provider=raw["provider"],
@@ -161,3 +196,50 @@ def load_settings(config_dir: Path | None = None) -> Settings:
         ingest_overlap_days=int(raw.get("ingest_overlap_days", 5)),
         stats_windows=raw["stats_windows"],
     )
+
+
+def _parse_macro_source(raw: dict[str, Any]) -> MacroSourceSpec:
+    return MacroSourceSpec(provider=raw["provider"], symbol=raw.get("symbol", ""))
+
+
+def load_macro(config_dir: Path | None = None) -> MacroConfig:
+    """读取宏观 raw 序列与展示指标配置。"""
+    path = (config_dir or CONFIG_DIR) / "macro.json"
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    raw_series = tuple(
+        MacroRawSeries(
+            id=item["id"],
+            frequency=item["frequency"],
+            fallbacks=tuple(_parse_macro_source(fb) for fb in item.get("fallbacks", [])),
+        )
+        for item in raw["raw_series"]
+    )
+    indicators: list[MacroIndicator] = []
+    for item in raw["indicators"]:
+        fb = item.get("compute_fallback")
+        compute_fallback: tuple[str, str] | None = None
+        if fb is not None:
+            if len(fb) != 2:
+                raise ValueError(f"compute_fallback must have 2 items: {item['id']}")
+            compute_fallback = (str(fb[0]), str(fb[1]))
+        indicators.append(
+            MacroIndicator(
+                id=item["id"],
+                tab=item["tab"],
+                unit=item["unit"],
+                frequency=item["frequency"],
+                transform=item["transform"],
+                raw=item["raw"],
+                hide_if_empty=bool(item.get("hide_if_empty", False)),
+                compute_fallback=compute_fallback,
+            )
+        )
+    return MacroConfig(raw_series=raw_series, indicators=tuple(indicators))
+
+
+def get_macro_indicator(indicator_id: str, config_dir: Path | None = None) -> MacroIndicator:
+    """按 id 取宏观指标；未知 id 抛 KeyError。"""
+    for indicator in load_macro(config_dir).indicators:
+        if indicator.id == indicator_id:
+            return indicator
+    raise KeyError(f"Unknown macro indicator id: {indicator_id}")

@@ -40,7 +40,7 @@ def iter_sync_relpaths(data_dir: Path) -> list[str]:
                 continue
             if path.name == "auth.sqlite" or path.suffix == ".sqlite":
                 continue
-            if path.name == "refresh_status.json":
+            if path.name in {"refresh_status.json", "macro_refresh_status.json"}:
                 continue
             rels.append(path.relative_to(data_dir).as_posix())
     return sorted(rels)

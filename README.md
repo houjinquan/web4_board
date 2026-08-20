@@ -1,6 +1,6 @@
 # Web4 Board
 
-全球恐慌 / 风险偏好 Regime 看板（7 对指数 ↔ 波动率指数）。
+全球恐慌 / 风险偏好 Regime 看板（7 对指数 ↔ 波动率指数），外加四个宏观观察 tab（利率 / 通胀 / 就业 / 增长）。默认落地页仍是波动率。
 
 看板匿名可读。右上角可注册 / 登录（邮箱 + JWT）；仅管理员能触发刷新。
 
@@ -42,6 +42,23 @@
 - **ingest 关**：只按已有 parquet 跑 `rebuild_market_cache`，不同步外网、不 scp
 
 并发刷新用文件锁 `data/.refresh.lock`；进行中再请求返回 409。进度写在 `data/cache/refresh_status.json`。
+
+## 宏观观察 tab
+
+五个顶栏 tab：情绪与风险偏好（默认）/ 利率与流动性 / 通胀 / 就业 / 增长。宏观表列最新值、前值、数据期；点行进轻量折线。ISM PMI 无干净官方源时不显示该行。
+
+数据主源 FRED，兜底财政部 CSV / BLS / BEA / Yahoo（仅 10Y）。本机：
+
+```bash
+set WEB4_FRED_API_KEY=你的FRED密钥
+conda run -n web4_vi python -m jobs.macro_refresh
+```
+
+可选：`WEB4_BLS_API_KEY`、`WEB4_BEA_API_KEY`、`WEB4_CENSUS_API_KEY`。
+
+宏观刷新与行情刷新隔离：锁 `data/.macro_refresh.lock`，进度 `data/cache/macro_refresh_status.json`，API `POST /api/macro/refresh`。右上角「刷新全部」只刷 7 对波动率；宏观 tab 另有「刷新宏观」。
+
+设计见 `docs/superpowers/specs/2026-08-20-web4-board-macro-tabs-design.md`。
 
 ## 目录说明
 
