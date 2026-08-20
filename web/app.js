@@ -267,17 +267,27 @@ function disposeCharts() {
 function chartTheme() {
   const cs = getComputedStyle(document.documentElement);
   const v = (name) => cs.getPropertyValue(name).trim();
+  const isLight = currentTheme() === "light";
   return {
-    grid: v("--grid"),
+    grid: v("--chart-grid") || v("--grid"),
     accent: v("--accent"),
+    linePrimary: v("--chart-line-primary") || v("--accent"),
+    lineSecondary: v("--chart-line-secondary") || v("--chart-muted"),
+    lineTertiary: v("--chart-line-tertiary") || v("--accent"),
     muted: v("--muted"),
-    mutedLine: v("--chart-muted"),
+    mutedLine: v("--chart-line-muted") || v("--chart-muted"),
     up: v("--up"),
     down: v("--down"),
     accentSoft: v("--accent-soft"),
     text: v("--text"),
     surface: v("--surface"),
+    chartBg: v("--chart-bg") || v("--surface"),
     border: v("--border"),
+    axis: v("--chart-axis") || v("--muted"),
+    crosshair: v("--chart-crosshair"),
+    lineWidthPrimary: isLight ? 2.5 : 2,
+    lineWidthSecondary: isLight ? 2 : 1.6,
+    lineWidthTertiary: isLight ? 2 : 1.6,
   };
 }
 
@@ -286,17 +296,42 @@ function tooltipCommon(th) {
     trigger: "axis",
     backgroundColor: th.surface,
     borderColor: th.border,
-    textStyle: { color: th.text },
+    borderWidth: 1,
+    padding: [8, 12],
+    textStyle: { color: th.text, fontSize: 12 },
+    axisPointer: {
+      type: "cross",
+      crossStyle: { color: th.crosshair, width: 1 },
+      lineStyle: { color: th.crosshair, width: 1, type: "dashed" },
+    },
   };
 }
 
 function axisCommon() {
   const th = chartTheme();
   return {
-    axisLine: { lineStyle: { color: th.mutedLine } },
-    axisLabel: { color: th.muted },
-    splitLine: { lineStyle: { color: th.grid, width: 1 } },
+    axisLine: { lineStyle: { color: th.grid, width: 1 } },
+    axisTick: { lineStyle: { color: th.grid } },
+    axisLabel: { color: th.axis, fontSize: 11 },
+    splitLine: { lineStyle: { color: th.grid, width: 1, type: "solid" } },
+    nameTextStyle: { color: th.axis, fontSize: 11 },
   };
+}
+
+function legendCommon(th, data) {
+  return {
+    data,
+    textStyle: { color: th.axis, fontSize: 12 },
+    itemWidth: 18,
+    itemHeight: 10,
+    itemGap: 16,
+    top: 4,
+    icon: "roundRect",
+  };
+}
+
+function chartGrid() {
+  return { top: 40, left: 52, right: 52, bottom: 32 };
 }
 
 function currentTheme() {
@@ -752,9 +787,9 @@ function renderCandles(chart, dates, ohlc, available, name) {
       ohlc.open?.[i], ohlc.close?.[i], ohlc.low?.[i], ohlc.high?.[i],
     ]);
     chart.setOption({
-      backgroundColor: "transparent",
+      backgroundColor: th.chartBg,
       tooltip: tooltipCommon(th),
-      grid: { top: 24, left: 48, right: 24, bottom: 28 },
+      grid: chartGrid(),
       xAxis: { type: "category", data: dates, ...axisCommon(), splitLine: { show: false } },
       yAxis: { type: "value", scale: true, ...axisCommon() },
       series: [{
@@ -767,9 +802,9 @@ function renderCandles(chart, dates, ohlc, available, name) {
     return;
   }
   chart.setOption({
-    backgroundColor: "transparent",
+    backgroundColor: th.chartBg,
     tooltip: tooltipCommon(th),
-    grid: { top: 24, left: 48, right: 24, bottom: 28 },
+    grid: chartGrid(),
     xAxis: { type: "category", data: dates, ...axisCommon(), splitLine: { show: false } },
     yAxis: { type: "value", scale: true, ...axisCommon() },
     series: [{
@@ -777,8 +812,8 @@ function renderCandles(chart, dates, ohlc, available, name) {
       type: "line",
       data: ohlc?.close || [],
       showSymbol: false,
-      lineStyle: { color: th.accent, width: 1.8 },
-      itemStyle: { color: th.accent },
+      lineStyle: { color: th.linePrimary, width: th.lineWidthPrimary },
+      itemStyle: { color: th.linePrimary },
     }],
   }, { notMerge: true });
 }
@@ -792,14 +827,10 @@ function renderMarginChart(s) {
   const line = s.margin_excited_line == null ? 10 : s.margin_excited_line;
   const th = chartTheme();
   chart.setOption({
-    backgroundColor: "transparent",
+    backgroundColor: th.chartBg,
     tooltip: tooltipCommon(th),
-    legend: {
-      data: [t("detail.legendMargin"), t("detail.legendExcited")],
-      textStyle: { color: th.muted },
-      top: 0,
-    },
-    grid: { top: 36, left: 48, right: 24, bottom: 28 },
+    legend: legendCommon(th, [t("detail.legendMargin"), t("detail.legendExcited")]),
+    grid: { ...chartGrid(), top: 44 },
     xAxis: { type: "category", data: dates, ...axisCommon(), splitLine: { show: false } },
     yAxis: { type: "value", name: "%", scale: true, ...axisCommon() },
     series: [
@@ -808,16 +839,16 @@ function renderMarginChart(s) {
         type: "line",
         data: values,
         showSymbol: false,
-        lineStyle: { color: th.accent, width: 2 },
-        itemStyle: { color: th.accent },
+        lineStyle: { color: th.linePrimary, width: th.lineWidthPrimary },
+        itemStyle: { color: th.linePrimary },
       },
       {
         name: t("detail.legendExcited"),
         type: "line",
         data: dates.map(() => line),
         showSymbol: false,
-        lineStyle: { color: th.mutedLine, width: 1.2, type: "dashed" },
-        itemStyle: { color: th.mutedLine },
+        lineStyle: { color: th.lineSecondary, width: th.lineWidthSecondary, type: "dashed" },
+        itemStyle: { color: th.lineSecondary },
       },
     ],
   }, { notMerge: true });
@@ -842,6 +873,9 @@ async function loadSeries() {
   const vChart = ensureChart("chart-v");
 
   const th = chartTheme();
+  const legendVol = tm("detail.legendVol");
+  const legendRet = tm("detail.legendRet");
+  const legendRv = t("detail.legendRv");
   const divSeries = overlay === "divergence" && (s.divergence_markers || []).length
     ? [{
         name: t("detail.overlayDiv"),
@@ -852,23 +886,22 @@ async function loadSeries() {
           const idx = s.dates.indexOf(m.date);
           return idx >= 0 ? [idx, s.vol[idx]] : null;
         }).filter(Boolean),
-        symbolSize: 10,
-        itemStyle: { color: th.accent },
+        symbolSize: 11,
+        itemStyle: { color: th.lineSecondary, borderColor: th.chartBg, borderWidth: 1 },
       }]
     : [];
 
   main?.setOption({
-    backgroundColor: "transparent",
+    backgroundColor: th.chartBg,
     tooltip: tooltipCommon(th),
-    legend: {
-      data: [tm("detail.legendVol"), tm("detail.legendRet"), t("detail.legendRv")],
-      textStyle: { color: th.muted },
-      top: 0,
+    legend: legendCommon(th, [legendVol, legendRet, legendRv]),
+    axisPointer: {
+      link: [{ xAxisIndex: [0, 1] }],
+      label: { backgroundColor: th.axis },
     },
-    axisPointer: { link: [{ xAxisIndex: [0, 1] }] },
     grid: [
-      { top: 36, left: 48, right: 48, height: "58%" },
-      { top: "72%", left: 48, right: 24, height: "22%" },
+      { top: 44, left: 52, right: 52, height: "56%" },
+      { top: "73%", left: 52, right: 52, height: "20%" },
     ],
     xAxis: [
       {
@@ -894,35 +927,39 @@ async function loadSeries() {
     ],
     series: [
       {
-        name: tm("detail.legendVol"),
+        name: legendVol,
         type: "line",
         xAxisIndex: 0,
         yAxisIndex: 0,
         data: s.vol,
         showSymbol: false,
-        lineStyle: { color: th.accent, width: 2 },
-        itemStyle: { color: th.accent },
+        lineStyle: { color: th.linePrimary, width: th.lineWidthPrimary },
+        itemStyle: { color: th.linePrimary },
+        z: 3,
       },
       {
-        name: tm("detail.legendRet"),
+        name: legendRet,
         type: "line",
         xAxisIndex: 0,
         yAxisIndex: 1,
         data: s.underlying_return_pct,
         showSymbol: false,
-        lineStyle: { color: th.mutedLine, width: 1.6 },
-        itemStyle: { color: th.mutedLine },
+        lineStyle: { color: th.lineSecondary, width: th.lineWidthSecondary },
+        itemStyle: { color: th.lineSecondary },
+        z: 2,
       },
       ...divSeries,
       {
-        name: t("detail.legendRv"),
+        name: legendRv,
         type: "line",
         xAxisIndex: 1,
         yAxisIndex: 2,
         data: s.realized_vol_pct,
         showSymbol: false,
-        lineStyle: { color: th.accent, width: 1.6 },
+        lineStyle: { color: th.lineTertiary, width: th.lineWidthTertiary },
+        itemStyle: { color: th.lineTertiary },
         areaStyle: { color: th.accentSoft },
+        z: 1,
       },
     ],
   }, { notMerge: true });
