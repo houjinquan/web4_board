@@ -154,6 +154,8 @@
   "ui": {
     "collapseChart": "Collapse chart",
     "expandChart": "Expand chart",
+    "collapseSummary": "Collapse summary",
+    "expandSummary": "Expand summary",
     "chartSummary": "Chart overview",
     "selectRow": "Click a row to view the series",
     "selectMarket": "Select a market tab above to view charts"
@@ -213,6 +215,7 @@
       "nfp_change": "Nonfarm payrolls change",
       "unemployment": "Unemployment rate",
       "claims": "Initial jobless claims",
+      "gdp_yoy": "US real GDP YoY",
       "retail_mom": "Retail sales MoM",
       "ism_mfg": "ISM Manufacturing PMI",
       "ism_services": "ISM Services PMI",
@@ -254,10 +257,13 @@
       "nfp": "NFP",
       "unemployment": "Unemployment",
       "claims": "Claims",
+      "gdp": "Real GDP YoY",
       "retail": "Retail",
       "ism_mfg": "ISM mfg",
       "ism_services": "ISM services"
     },
+    "overviewThousands": "Thousands",
+    "overviewPercent": "Unemployment %",
     "units": {
       "percent": "%",
       "pp": "pp",

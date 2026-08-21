@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from datetime import date, timedelta
 from pathlib import Path
 
 import pandas as pd
+
+from config import Settings, load_settings
 
 REQUIRED_COLUMNS = ("date", "value", "source")
 
@@ -21,6 +24,50 @@ def read_macro_series(series_id: str, data_dir: Path) -> pd.DataFrame:
     df = pd.read_parquet(path)
     df["date"] = pd.to_datetime(df["date"]).dt.normalize()
     return df.sort_values("date").reset_index(drop=True)
+
+
+def last_macro_date(series_id: str, data_dir: Path) -> pd.Timestamp | None:
+    """parquet 最晚观测日；空表返回 None。"""
+    df = read_macro_series(series_id, data_dir)
+    if df.empty or "date" not in df.columns:
+        return None
+    last = df["date"].max()
+    return None if pd.isna(last) else pd.Timestamp(last).normalize()
+
+
+def macro_overlap_days(frequency: str, settings: Settings | None = None) -> int:
+    """频次感知 overlap（天）。unknown → monthly(93)。"""
+    settings = settings or load_settings()
+    freq = (frequency or "monthly").strip().lower()
+    if freq == "daily":
+        return max(int(settings.ingest_overlap_days), 0)
+    if freq == "weekly":
+        return 28
+    if freq == "quarterly":
+        return 400
+    return 93
+
+
+def macro_incremental_start(
+    series_id: str,
+    data_dir: Path,
+    *,
+    frequency: str,
+    force_full: bool = False,
+    settings: Settings | None = None,
+) -> str:
+    """已有 parquet 时 last_date - overlap；空表或 force_full 用 backfill_years 地板。"""
+    settings = settings or load_settings()
+    end = date.today()
+    full_start = end - timedelta(days=365 * settings.backfill_years)
+    if force_full:
+        return full_start.isoformat()
+    last = last_macro_date(series_id, data_dir)
+    if last is None:
+        return full_start.isoformat()
+    overlap = macro_overlap_days(frequency, settings)
+    inc_start = last.date() - timedelta(days=overlap)
+    return max(inc_start, full_start).isoformat()
 
 
 def upsert_macro_series(series_id: str, df: pd.DataFrame, data_dir: Path) -> None:

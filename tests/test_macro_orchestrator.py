@@ -1,17 +1,20 @@
 import pandas as pd
 
+from config import load_macro
 from ingest import macro_orchestrator as orch
+from storage.macro_store import read_macro_series, upsert_macro_series
 
 
 def test_orchestrator_fallback_and_cache(tmp_path, monkeypatch):
+    """空本地：FRED 空表仍可 fallback 到 treasury（全量语义）。"""
     calls = []
 
     def fake_fred(symbol, start, client=None):
-        calls.append(("fred", symbol))
+        calls.append(("fred", symbol, start))
         return pd.DataFrame()
 
     def fake_treasury(symbol, years, real=False, client=None):
-        calls.append(("treasury", symbol))
+        calls.append(("treasury", symbol, tuple(years)))
         return pd.DataFrame({
             "date": pd.to_datetime(["2026-01-02"]),
             "value": [4.2],
@@ -25,11 +28,120 @@ def test_orchestrator_fallback_and_cache(tmp_path, monkeypatch):
     monkeypatch.setattr(orch, "fetch_census_retail", lambda *a, **k: pd.DataFrame())
     monkeypatch.setattr(orch, "fetch_yahoo_tnx", lambda *a, **k: pd.DataFrame())
     monkeypatch.setenv("WEB4_FRED_API_KEY", "x")
-    monkeypatch.setattr("api.auth.ingest_enabled", lambda: True)
     monkeypatch.setattr("ingest.macro_orchestrator.ingest_enabled", lambda: True)
-    monkeypatch.setattr("scripts.sync_to_aliyun.maybe_auto_sync", lambda *a, **k: None)
     monkeypatch.setattr("ingest.macro_orchestrator.maybe_auto_sync", lambda *a, **k: None)
-    orch.refresh_all_macro(tmp_path, ingest=True)
-    assert ("fred", "DGS10") in calls
-    assert ("treasury", "DGS10") in calls
+    orch.refresh_all_macro(tmp_path, ingest=True, force_full=False)
+    assert any(c[0] == "fred" and c[1] == "DGS10" for c in calls)
+    assert any(c[0] == "treasury" and c[1] == "DGS10" for c in calls)
     assert (tmp_path / "cache" / "macro" / "summary.json").exists()
+
+
+def test_incremental_empty_fred_does_not_fallback(tmp_path, monkeypatch):
+    upsert_macro_series(
+        "dgs10",
+        pd.DataFrame({
+            "date": pd.to_datetime(["2026-01-02"]),
+            "value": [4.0],
+            "source": ["fred"],
+        }),
+        tmp_path,
+    )
+    calls = []
+
+    def fake_fred(symbol, start, client=None):
+        calls.append(("fred", symbol, start))
+        return pd.DataFrame()
+
+    def fake_treasury(symbol, years, real=False, client=None):
+        calls.append(("treasury", symbol, tuple(years)))
+        return pd.DataFrame({
+            "date": pd.to_datetime(["2026-01-03"]),
+            "value": [9.9],
+            "source": ["treasury"],
+        })
+
+    monkeypatch.setattr(orch, "fetch_fred_series", fake_fred)
+    monkeypatch.setattr(orch, "fetch_treasury_tenor", fake_treasury)
+    monkeypatch.setattr(orch, "fetch_bls_series", lambda *a, **k: pd.DataFrame())
+    monkeypatch.setattr(orch, "fetch_bea_pce", lambda *a, **k: pd.DataFrame())
+    monkeypatch.setattr(orch, "fetch_census_retail", lambda *a, **k: pd.DataFrame())
+    monkeypatch.setattr(orch, "fetch_yahoo_tnx", lambda *a, **k: pd.DataFrame())
+    monkeypatch.setattr("ingest.macro_orchestrator.ingest_enabled", lambda: True)
+    monkeypatch.setattr("ingest.macro_orchestrator.maybe_auto_sync", lambda *a, **k: None)
+
+    series = next(s for s in load_macro().raw_series if s.id == "dgs10")
+    orch.fetch_one_raw(
+        series,
+        "2025-12-01",
+        tmp_path,
+        years_back=10,
+        allow_empty_fallback=False,
+    )
+    assert any(c[0] == "fred" for c in calls)
+    assert not any(c[0] == "treasury" for c in calls)
+    out = read_macro_series("dgs10", tmp_path)
+    assert float(out.iloc[-1]["value"]) == 4.0
+
+
+def test_incremental_fred_error_falls_back(tmp_path, monkeypatch):
+    upsert_macro_series(
+        "dgs10",
+        pd.DataFrame({
+            "date": pd.to_datetime(["2026-01-02"]),
+            "value": [4.0],
+            "source": ["fred"],
+        }),
+        tmp_path,
+    )
+    calls = []
+
+    def fake_fred(symbol, start, client=None):
+        calls.append("fred")
+        raise RuntimeError("boom")
+
+    def fake_treasury(symbol, years, real=False, client=None):
+        calls.append("treasury")
+        return pd.DataFrame({
+            "date": pd.to_datetime(["2026-01-03"]),
+            "value": [4.5],
+            "source": ["treasury"],
+        })
+
+    monkeypatch.setattr(orch, "fetch_fred_series", fake_fred)
+    monkeypatch.setattr(orch, "fetch_treasury_tenor", fake_treasury)
+    series = next(s for s in load_macro().raw_series if s.id == "dgs10")
+    orch.fetch_one_raw(
+        series,
+        "2025-12-01",
+        tmp_path,
+        allow_empty_fallback=False,
+    )
+    assert calls == ["fred", "treasury"]
+    out = read_macro_series("dgs10", tmp_path)
+    assert float(out.iloc[-1]["value"]) == 4.5
+
+
+def test_bls_years_follow_start(monkeypatch):
+    seen = {}
+
+    def fake_bls(series_id, start_year, end_year, client=None):
+        seen["args"] = (series_id, start_year, end_year)
+        return pd.DataFrame()
+
+    monkeypatch.setattr(orch, "fetch_bls_series", fake_bls)
+    orch.fetch_one_provider("bls", "CUSR0000SA0", "2024-11-15", years_back=10)
+    assert seen["args"][1] == 2024
+    assert seen["args"][2] >= 2024
+
+
+def test_treasury_years_follow_start(monkeypatch):
+    seen = {}
+
+    def fake_treasury(symbol, years, real=False, client=None):
+        seen["years"] = list(years)
+        return pd.DataFrame()
+
+    monkeypatch.setattr(orch, "fetch_treasury_tenor", fake_treasury)
+    orch.fetch_one_provider("treasury", "DGS10", "2025-06-01", years_back=10)
+    assert seen["years"][0] == 2025
+    assert seen["years"][-1] >= 2025

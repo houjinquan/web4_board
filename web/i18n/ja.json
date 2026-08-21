@@ -154,6 +154,8 @@
   "ui": {
     "collapseChart": "チャートを折りたたむ",
     "expandChart": "チャートを展開",
+    "collapseSummary": "概要を折りたたむ",
+    "expandSummary": "概要を展開",
     "chartSummary": "チャート概観",
     "selectRow": "行をクリックして推移を表示",
     "selectMarket": "上の市場タブを選ぶとチャートを表示します"
@@ -213,6 +215,7 @@
       "nfp_change": "非農業部門雇用者数変化",
       "unemployment": "失業率",
       "claims": "新規失業保険申請件数",
+      "gdp_yoy": "米国実質GDP前年比",
       "retail_mom": "小売売上高前月比",
       "ism_mfg": "ISM製造業PMI",
       "ism_services": "ISM非製造業PMI",
@@ -254,10 +257,13 @@
       "nfp": "非農業",
       "unemployment": "失業率",
       "claims": "新規失業保険",
+      "gdp": "実質GDP前年比",
       "retail": "小売",
       "ism_mfg": "ISM製造",
       "ism_services": "ISMサービス"
     },
+    "overviewThousands": "千人",
+    "overviewPercent": "失業率",
     "units": {
       "percent": "%",
       "pp": "pp",

@@ -52,3 +52,29 @@ def test_families_rates_and_inflation():
     assert resolve_macro_family_id("nfp_change") == "labor"
     dgs1 = next(r for r in cfg.raw_series if r.id == "dgs1")
     assert dgs1.fallbacks[0].symbol == "DGS1"
+
+
+def test_polish_claims_gdp_ui_hidden():
+    cfg = load_macro()
+    assert get_macro_indicator("claims").transform == "level_thousands"
+    gdp = get_macro_indicator("gdp_yoy")
+    assert gdp.raw == "gdpc1"
+    assert gdp.frequency == "quarterly"
+    assert gdp.transform == "yoy"
+    assert gdp.tab == "growth"
+    raw_ids = {r.id for r in cfg.raw_series}
+    assert "gdpc1" in raw_ids
+    gdpc1 = next(r for r in cfg.raw_series if r.id == "gdpc1")
+    assert gdpc1.frequency == "quarterly"
+    assert gdpc1.fallbacks[0].symbol == "GDPC1"
+    growth = get_macro_family("growth")
+    assert growth.primary == "gdp_yoy"
+    assert [c.series_id for c in growth.charts] == [
+        "gdp_yoy",
+        "retail_mom",
+        "ism_mfg",
+        "ism_services",
+    ]
+    hidden = get_macro_family("us_10y1y")
+    assert hidden.ui_hidden is True
+    assert get_macro_family("us_yields").ui_hidden is False

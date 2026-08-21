@@ -153,6 +153,7 @@ class MacroFamilyRow(BaseModel):
     source: str | None = None
     missing: bool = False
     show_subtabs: bool = True
+    ui_hidden: bool = False
     charts: list[MacroChartMeta] = Field(default_factory=list)
 
 
@@ -205,6 +206,7 @@ class MacroFamilyDetailResponse(BaseModel):
     source: str | None = None
     missing: bool = False
     show_subtabs: bool = True
+    ui_hidden: bool = False
     charts: list[MacroFamilyChartDetail] = Field(default_factory=list)
 
 

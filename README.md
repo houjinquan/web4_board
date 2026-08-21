@@ -45,9 +45,9 @@
 
 ## 宏观观察 tab
 
-五个顶栏 tab：情绪与风险偏好（默认）/ 利率与流动性 / 通胀 / 就业 / 增长。利率与通胀按 **family** 子 tab 展示多图；就业与增长无子 tab，一次画齐。`GET /api/macro/families/{id}` 一次返回族内序列。旧 `#/macro/i/...` 重定向到所属 tab。情绪页总览分位可切 **5Y/10Y**（默认 5Y）；市场 chip 分位仍固定 10Y。宏观图默认窗口 3Y，波动率主图默认 6M。
+五个顶栏 tab：情绪与风险偏好（默认）/ 利率与流动性 / 通胀 / 就业 / 增长。利率与通胀按 **family** 子 tab 展示多图；就业与增长无子 tab，一次画齐。`GET /api/macro/families/{id}` 一次返回族内序列。旧 `#/macro/i/...` 重定向到所属 tab。情绪页总览分位可切 **5Y/10Y**（默认 5Y）。宏观图默认窗口 3Y，波动率主图默认 6M。摘要区可整块折叠；子 tab 仅显示名称。增长含美国实际 GDP 同比；初请失业金以千人入库；族可设 `ui_hidden`（如 10Y−1Y）仅前端隐藏。
 
-数据主源 FRED，兜底财政部 CSV / BLS / BEA / Yahoo（仅 10Y）。宏观刷新与行情刷新隔离：锁 `data/.macro_refresh.lock`，进度 `data/cache/macro_refresh_status.json`，API `POST /api/macro/refresh`。右上角「刷新全部」只刷 7 对波动率；宏观 tab 另有「刷新宏观」。新增 10Y−1Y 利差需本机 refresh 拉取 `DGS1`。
+数据主源 FRED，兜底财政部 CSV / BLS / BEA / Yahoo（仅 10Y）。宏观刷新与行情刷新隔离：锁 `data/.macro_refresh.lock`，进度 `data/cache/macro_refresh_status.json`，API `POST /api/macro/refresh`。右上角「刷新全部」只刷 7 对波动率；宏观 tab 另有「刷新宏观」。宏观 raw **默认增量拉取**（按系列 `last_date` + 日/周/月/季不同 overlap）；HTTP「刷新宏观」始终增量。本机全量：`python -m jobs.macro_refresh --force-full`。新增 10Y−1Y 利差需本机 refresh 拉取 `DGS1`。
 
 ### 设置 `WEB4_FRED_API_KEY`（本机）
 
@@ -82,7 +82,7 @@ conda run -n web4_vi python -m jobs.macro_refresh
 
 未设置该变量时，利率仍可走财政部 CSV / Yahoo 兜底；通胀、就业、PCE 等多数序列会缺数。可选补充：`WEB4_BLS_API_KEY`、`WEB4_BEA_API_KEY`、`WEB4_CENSUS_API_KEY`。
 
-设计见 `docs/superpowers/specs/2026-08-20-web4-board-macro-tabs-design.md` 与 `docs/superpowers/specs/2026-08-21-web4-board-ui-optimize-design.md`。
+设计见 `docs/superpowers/specs/2026-08-20-web4-board-macro-tabs-design.md`、`docs/superpowers/specs/2026-08-21-web4-board-ui-optimize-design.md`、`docs/superpowers/specs/2026-08-21-web4-board-ui-polish-design.md` 与 `docs/superpowers/specs/2026-08-21-web4-board-macro-incremental-ingest-design.md`。
 
 ## 目录说明
 
@@ -194,7 +194,8 @@ conda run -n web4_vi python -m jobs.backfill_all
 ```bash
 conda run -n web4_vi python -m jobs.asia_refresh   # 亚盘窗口内每 5 分钟
 conda run -n web4_vi python -m jobs.us_refresh     # 美盘窗口内每 30 分钟
-conda run -n web4_vi python -m jobs.macro_refresh  # 宏观（需已设 WEB4_FRED_API_KEY）
+conda run -n web4_vi python -m jobs.macro_refresh  # 宏观增量（需已设 WEB4_FRED_API_KEY）
+conda run -n web4_vi python -m jobs.macro_refresh --force-full  # 宏观全量
 ```
 
 刷新后会自动同步到服务器（数据 + 有改动的源码）。也可手动：

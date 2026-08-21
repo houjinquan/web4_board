@@ -1,11 +1,15 @@
-"""宏观展示口径：level / yoy / mom / diff，以及利差相减。"""
+"""宏观展示口径：level / yoy / mom / diff / level_thousands，以及利差相减。"""
 
 from __future__ import annotations
 
 import pandas as pd
 
 
-def apply_transform(df: pd.DataFrame, transform: str) -> pd.DataFrame:
+def apply_transform(
+    df: pd.DataFrame,
+    transform: str,
+    frequency: str = "monthly",
+) -> pd.DataFrame:
     """对含 date/value 的序列施加展示变换；返回有效点（含可选 source）。"""
     if df is None or df.empty:
         return pd.DataFrame(columns=["date", "value"])
@@ -16,12 +20,18 @@ def apply_transform(df: pd.DataFrame, transform: str) -> pd.DataFrame:
     if out.empty:
         return pd.DataFrame(columns=["date", "value"])
 
+    if transform == "level_thousands":
+        cols = ["date", "value"] + (["source"] if "source" in out.columns else [])
+        result = out[cols].copy()
+        result["value"] = result["value"] / 1000.0
+        return result.reset_index(drop=True)
+
     if transform == "level":
         cols = ["date", "value"] + (["source"] if "source" in out.columns else [])
         return out[cols].reset_index(drop=True)
 
     if transform == "yoy":
-        lag = 12
+        lag = 4 if frequency == "quarterly" else 12
         if len(out) <= lag:
             return pd.DataFrame(columns=["date", "value"])
         prev = out["value"].shift(lag)

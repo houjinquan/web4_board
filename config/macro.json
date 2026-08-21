@@ -138,6 +138,11 @@
       ]
     },
     {
+      "id": "gdpc1",
+      "frequency": "quarterly",
+      "fallbacks": [{"provider": "fred", "symbol": "GDPC1"}]
+    },
+    {
       "id": "ism_mfg",
       "frequency": "monthly",
       "fallbacks": []
@@ -373,8 +378,16 @@
       "tab": "labor",
       "unit": "thousands",
       "frequency": "weekly",
-      "transform": "level",
+      "transform": "level_thousands",
       "raw": "icsa"
+    },
+    {
+      "id": "gdp_yoy",
+      "tab": "growth",
+      "unit": "percent",
+      "frequency": "quarterly",
+      "transform": "yoy",
+      "raw": "gdpc1"
     },
     {
       "id": "retail_mom",
@@ -430,6 +443,7 @@
       "tab": "rates",
       "primary": "us_10y1y",
       "show_subtabs": true,
+      "ui_hidden": true,
       "charts": [
         {"series_id": "us_10y", "role": "leg_long"},
         {"series_id": "us_1y", "role": "leg_short"},
@@ -518,9 +532,10 @@
     {
       "id": "growth",
       "tab": "growth",
-      "primary": "retail_mom",
+      "primary": "gdp_yoy",
       "show_subtabs": false,
       "charts": [
+        {"series_id": "gdp_yoy", "role": "gdp"},
         {"series_id": "retail_mom", "role": "retail"},
         {"series_id": "ism_mfg", "role": "ism_mfg"},
         {"series_id": "ism_services", "role": "ism_services"}

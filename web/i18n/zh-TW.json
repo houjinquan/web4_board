@@ -154,6 +154,8 @@
   "ui": {
     "collapseChart": "摺疊圖表",
     "expandChart": "展開圖表",
+    "collapseSummary": "摺疊摘要",
+    "expandSummary": "展開摘要",
     "chartSummary": "圖表概覽",
     "selectRow": "點擊表格列查看走勢",
     "selectMarket": "點擊上方市場子標籤查看折線圖"
@@ -213,6 +215,7 @@
       "nfp_change": "非農就業變動",
       "unemployment": "失業率",
       "claims": "初請失業金人數",
+      "gdp_yoy": "美國實質GDP同比",
       "retail_mom": "零售銷售月率",
       "ism_mfg": "ISM製造業PMI",
       "ism_services": "ISM服務業PMI",
@@ -254,10 +257,13 @@
       "nfp": "非農",
       "unemployment": "失業率",
       "claims": "初請",
+      "gdp": "實質GDP同比",
       "retail": "零售",
       "ism_mfg": "ISM製造",
       "ism_services": "ISM服務"
     },
+    "overviewThousands": "千人",
+    "overviewPercent": "失業率",
     "units": {
       "percent": "%",
       "pp": "百分點",

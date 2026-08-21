@@ -154,6 +154,8 @@
   "ui": {
     "collapseChart": "折叠图表",
     "expandChart": "展开图表",
+    "collapseSummary": "折叠摘要",
+    "expandSummary": "展开摘要",
     "chartSummary": "图表概览",
     "selectRow": "点击表格行查看走势",
     "selectMarket": "点击上方市场子标签查看折线图"
@@ -213,6 +215,7 @@
       "nfp_change": "非农就业变动",
       "unemployment": "失业率",
       "claims": "初请失业金人数",
+      "gdp_yoy": "美国实际GDP同比",
       "retail_mom": "零售销售月率",
       "ism_mfg": "ISM制造业PMI",
       "ism_services": "ISM服务业PMI",
@@ -254,10 +257,13 @@
       "nfp": "非农",
       "unemployment": "失业率",
       "claims": "初请",
+      "gdp": "实际GDP同比",
       "retail": "零售",
       "ism_mfg": "ISM制造",
       "ism_services": "ISM服务"
     },
+    "overviewThousands": "千人",
+    "overviewPercent": "失业率",
     "units": {
       "percent": "%",
       "pp": "百分点",

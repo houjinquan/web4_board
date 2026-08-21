@@ -90,3 +90,54 @@ def test_summary_uses_families(tmp_path):
     yields = next(f for f in rates["families"] if f["id"] == "us_yields")
     assert yields["primary_series_id"] == "us_10y"
     assert abs(yields["latest"] - 4.4) < 1e-9
+
+
+def test_summary_ui_hidden_and_claims_thousands_and_gdp(tmp_path):
+    _seed_rates(tmp_path)
+    upsert_macro_series(
+        "icsa",
+        pd.DataFrame({
+            "date": pd.date_range("2026-01-01", periods=3, freq="W-THU"),
+            "value": [209000.0, 210000.0, 208000.0],
+            "source": ["fred"] * 3,
+        }),
+        tmp_path,
+    )
+    upsert_macro_series(
+        "gdpc1",
+        pd.DataFrame({
+            "date": pd.date_range("2020-01-01", periods=8, freq="QS"),
+            "value": [100 + i for i in range(8)],
+            "source": ["fred"] * 8,
+        }),
+        tmp_path,
+    )
+    upsert_macro_series(
+        "payems",
+        pd.DataFrame({
+            "date": pd.date_range("2025-01-01", periods=14, freq="MS"),
+            "value": [150000 + i * 10 for i in range(14)],
+            "source": ["fred"] * 14,
+        }),
+        tmp_path,
+    )
+    summary = rebuild_macro_summary(tmp_path)
+    rates = next(g for g in summary["groups"] if g["id"] == "rates")
+    row_10y1y = next(f for f in rates["families"] if f["id"] == "us_10y1y")
+    assert row_10y1y["ui_hidden"] is True
+    yields = next(f for f in rates["families"] if f["id"] == "us_yields")
+    assert yields.get("ui_hidden", False) is False
+
+    from metrics.build_macro_cache import rebuild_macro_indicator
+
+    claims = rebuild_macro_indicator("claims", tmp_path)
+    assert claims is not None
+    assert abs(claims["latest"] - 208.0) < 1e-9
+
+    growth = next(g for g in summary["groups"] if g["id"] == "growth")
+    gf = growth["families"][0]
+    assert gf["primary_series_id"] == "gdp_yoy"
+    assert gf["charts"][0]["series_id"] == "gdp_yoy"
+    gdp = rebuild_macro_indicator("gdp_yoy", tmp_path)
+    assert gdp is not None and gdp["missing"] is False
+    assert len(gdp["values"]) >= 1

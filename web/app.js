@@ -33,6 +33,7 @@ const RANGE_MONTHS = { "1M": 1, "3M": 3, "6M": 6, "1Y": 12, "3Y": 36, "5Y": 60, 
 const DEFAULT_MARKET_ID = "us_spx_vix";
 let riskChartCollapsed = false;
 let macroChartCollapsed = false;
+let lastBoardKey = "";
 let macroFocusId = null;
 let macroScrollSeries = null;
 let macroFamilyCache = {};
@@ -67,6 +68,7 @@ const LEGACY_TO_FAMILY = {
   nfp_change: "labor",
   unemployment: "labor",
   claims: "labor",
+  gdp_yoy: "growth",
   retail_mom: "growth",
   ism_mfg: "growth",
   ism_services: "growth",
@@ -484,6 +486,7 @@ function chartTheme() {
 function tooltipCommon(th) {
   return {
     trigger: "axis",
+    confine: true,
     backgroundColor: th.surface,
     borderColor: th.border,
     borderWidth: 1,
@@ -495,6 +498,24 @@ function tooltipCommon(th) {
       lineStyle: { color: th.crosshair, width: 1, type: "dashed" },
     },
   };
+}
+
+function overviewBarTooltip() {
+  return {
+    trigger: "axis",
+    confine: true,
+    axisPointer: { type: "shadow" },
+    valueFormatter: (v) => (v == null || Number.isNaN(Number(v)) ? "—" : Number(v).toFixed(2)),
+  };
+}
+
+function overviewMinBodyHeight(categoryCount) {
+  return Math.max(72, (categoryCount || 1) * 40 + 28);
+}
+
+function barRadiusForValue(v) {
+  if (v == null || Number.isNaN(Number(v))) return 0;
+  return Number(v) >= 0 ? [0, 3, 3, 0] : [3, 0, 0, 3];
 }
 
 function axisCommon() {
@@ -512,9 +533,9 @@ function legendCommon(th, data) {
   return {
     data,
     textStyle: { color: th.axis, fontSize: 12 },
-    itemWidth: 18,
+    itemWidth: 14,
     itemHeight: 10,
-    itemGap: 16,
+    itemGap: 14,
     top: 4,
     icon: "roundRect",
   };
@@ -522,6 +543,55 @@ function legendCommon(th, data) {
 
 function chartGrid() {
   return { top: 40, left: 52, right: 52, bottom: 32 };
+}
+
+/** 轴说明 + 图例同一行：用无图标的占位 series 把 hint 塞进 legend。 */
+function legendRowWithHint(th, hint, seriesNames) {
+  const hintName = hint || "";
+  return {
+    ...legendCommon(th, [
+      ...(hintName ? [{ name: hintName, icon: "none" }] : []),
+      ...seriesNames,
+    ]),
+    top: 28,
+    left: "center",
+    width: "92%",
+    formatter: (name) => name,
+  };
+}
+
+function hintSeriesStub(hintName) {
+  if (!hintName) return [];
+  return [{
+    name: hintName,
+    type: "line",
+    data: [],
+    silent: true,
+    showSymbol: false,
+    tooltip: { show: false },
+    lineStyle: { opacity: 0, width: 0 },
+    itemStyle: { opacity: 0 },
+    legendHoverLink: false,
+  }];
+}
+
+function bindLegendHintLock(chart, hintName) {
+  if (!chart || !hintName) return;
+  chart.off("legendselectchanged");
+  chart.on("legendselectchanged", (ev) => {
+    if (ev.selected && ev.selected[hintName] === false) {
+      chart.dispatchAction({ type: "legendSelect", name: hintName });
+    }
+  });
+}
+
+function syncStickyOffsets() {
+  const header = document.querySelector(".header");
+  if (!header) return;
+  document.documentElement.style.setProperty(
+    "--header-sticky-offset",
+    `${Math.ceil(header.getBoundingClientRect().height)}px`,
+  );
 }
 
 function currentTheme() {
@@ -756,6 +826,7 @@ function renderHeader() {
   refreshMacroBtn.title = t("refresh.macro");
   refreshMacroBtn.hidden = !isAdmin();
   renderPageMeta(route);
+  syncStickyOffsets();
 }
 
 function renderPageMeta(route) {
@@ -822,11 +893,9 @@ function renderRiskBoard(selectedMarketId) {
   const markets = summaryCache?.markets || [];
   const focusId = selectedMarketId || DEFAULT_MARKET_ID;
   const marketChips = markets.map((m) => {
-    const pct10 = m.vol_percentile == null ? "—" : `${fmtNum(m.vol_percentile, 1)}%`;
     const active = m.id === focusId ? " active" : "";
     return `<a class="summary-chip market-chip${active}${m.stale ? " stale" : ""}" href="#/m/${m.id}">
       <div class="summary-chip-name">${t(`markets.${m.id}`)}</div>
-      <div class="summary-chip-val">${fmtNum(m.vol_last)} · ${t("home.percentile")} ${pct10}</div>
     </a>`;
   }).join("");
   const tableRows = markets.map((m) => {
@@ -842,20 +911,16 @@ function renderRiskBoard(selectedMarketId) {
       <td>${m.as_of || "—"}</td>
     </tr>`;
   }).join("");
-  const collapseLabel = riskChartCollapsed ? t("ui.expandChart") : t("ui.collapseChart");
+  const collapseLabel = riskChartCollapsed ? t("ui.expandSummary") : t("ui.collapseSummary");
   const detailBlock = marketDetailChartsHtml(focusId);
   const pctPills = ["5Y", "10Y"].map((w) => (
     `<button type="button" data-pct="${w}" class="${w === overviewPctWindow ? "active" : ""}">${t(`home.pct${w}`)}</button>`
   )).join("");
 
-  app.innerHTML = `
-    <section class="board-panel">
-      <div class="subtabs overview-tools">
-        <h2 class="panel-title">${t("home.allMarkets")}</h2>
-        <button type="button" class="chart-toggle" id="risk-chart-toggle">${collapseLabel}</button>
-      </div>
-      <div class="split-panel${riskChartCollapsed ? " chart-collapsed" : ""}">
-        <div class="split-chart" ${riskChartCollapsed ? "hidden" : ""}>
+  const overviewBlock = riskChartCollapsed
+    ? ""
+    : `<div class="split-panel">
+        <div class="split-chart">
           <div class="wide-chart-head">
             <h3 class="split-title">${t("home.chartPct")}</h3>
             <div class="range-pills overview-pct">${pctPills}</div>
@@ -873,8 +938,16 @@ function renderRiskBoard(selectedMarketId) {
             <tbody>${tableRows || `<tr><td colspan="4" class="muted">${t("detail.loading")}</td></tr>`}</tbody>
           </table>
         </div>
+      </div>`;
+
+  app.innerHTML = `
+    <section class="board-panel">
+      <div class="subtabs overview-tools${riskChartCollapsed ? " summary-only" : ""}">
+        <h2 class="panel-title">${t("home.allMarkets")}</h2>
+        <button type="button" class="chart-toggle" id="risk-chart-toggle">${collapseLabel}</button>
       </div>
-      <div class="subtab-strip" role="tablist">
+      ${overviewBlock}
+      <div class="subtab-strip sticky-subtabs" role="tablist">
         <div class="summary-strip market-subtabs">${marketChips || `<p class="muted">${t("detail.loading")}</p>`}</div>
       </div>
       <div class="wide-charts">${detailBlock}</div>
@@ -887,12 +960,19 @@ function renderRiskBoard(selectedMarketId) {
       renderRiskBoard(focusId);
     };
   }
-  app.querySelectorAll(".overview-pct button").forEach((btn) => {
-    btn.onclick = () => {
-      overviewPctWindow = btn.dataset.pct;
+  const pctHost = app.querySelector(".overview-pct");
+  if (pctHost) {
+    pctHost.onclick = (e) => {
+      const btn = e.target.closest("button[data-pct]");
+      if (!btn) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const next = btn.dataset.pct;
+      if (!next || next === overviewPctWindow) return;
+      overviewPctWindow = next;
       renderRiskBoard(focusId);
     };
-  });
+  }
   app.querySelectorAll(".row-refresh").forEach((btn) => {
     btn.onclick = (e) => {
       e.preventDefault();
@@ -910,6 +990,7 @@ function renderRiskBoard(selectedMarketId) {
     paintRiskOverviewChart(markets);
   }
   bindMarketDetailCharts(focusId);
+  syncStickyOffsets();
 }
 
 function marketDetailChartsHtml(marketId) {
@@ -919,8 +1000,6 @@ function marketDetailChartsHtml(marketId) {
   }
   const pct = d.vol_percentile;
   const marginBlock = isCnMarginMarket(d.id) ? `
-    <h3>${t("detail.chartMargin")}</h3>
-    <p class="muted">${t("detail.chartMarginHint")}</p>
     <div class="chart-wrap">
       <div id="chart-margin" class="chart"></div>
     </div>
@@ -954,21 +1033,17 @@ function marketDetailChartsHtml(marketId) {
       </div>
       <div class="stats-wrap">${renderStatsTable(d.stats_by_window)}</div>
       <section class="chart-section">
-        <h3>${tm("detail.chartMain")}</h3>
-        <p class="muted">${tm("detail.chartMainHint")}</p>
         <div class="chart-wrap">
           ${chartToolbarHtml({ range: true, overlay: true, refresh: true })}
           <div id="chart-main" class="chart combined"></div>
         </div>
         <p id="divergence-note" class="divergence-note"></p>
         <p class="footnote" id="fn-main"></p>
-        <h3>${tm("detail.chartUnderlyingK")}</h3>
         <div class="chart-wrap">
           ${chartToolbarHtml({ overlay: true })}
           <div id="chart-u" class="chart kline"></div>
         </div>
         <p class="footnote" id="fn-u"></p>
-        <h3>${tm("detail.chartVolK")}</h3>
         <div class="chart-wrap">
           ${chartToolbarHtml({ overlay: true })}
           <div id="chart-v" class="chart kline"></div>
@@ -996,39 +1071,49 @@ function renderMarketDetail() {
 function paintRiskOverviewChart(markets) {
   const el = document.getElementById("risk-overview-chart");
   if (!el || typeof echarts === "undefined") return;
+  const panel = el.closest(".split-panel");
   const theme = chartTheme();
   const labels = markets.map((m) => t(`markets.${m.id}`));
   const values = markets.map((m) => pctForOverview(m));
+  el.dataset.ovMinH = String(overviewMinBodyHeight(labels.length));
+  sizeSplitChartToTable(panel);
   const chart = echarts.init(el);
   charts.push(chart);
   chart.setOption({
     backgroundColor: "transparent",
-    grid: { left: 12, right: 28, top: 12, bottom: 8, containLabel: true },
-    tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
+    grid: { left: 8, right: 36, top: 12, bottom: 4, containLabel: true },
+    tooltip: overviewBarTooltip(),
     xAxis: {
       type: "value",
       max: 100,
-      axisLabel: { color: theme.axis, formatter: "{value}%" },
+      axisLabel: { color: theme.axis, formatter: "{value}%", fontSize: 10 },
       splitLine: { lineStyle: { color: theme.grid } },
     },
     yAxis: {
       type: "category",
       data: labels,
-      axisLabel: { color: theme.axis, width: 110, overflow: "truncate" },
+      axisLabel: {
+        color: theme.axis,
+        width: 110,
+        overflow: "truncate",
+        interval: 0,
+        fontSize: 10,
+      },
       axisTick: { show: false },
     },
     series: [{
       type: "bar",
       data: values,
-      barMaxWidth: 18,
+      barMaxWidth: 12,
       itemStyle: {
         color: theme.linePrimary,
-        borderRadius: [0, 4, 4, 0],
+        borderRadius: (p) => barRadiusForValue(p.value),
       },
       label: {
         show: true,
         position: "right",
         color: theme.muted,
+        fontSize: 10,
         formatter: (p) => (p.value == null ? "—" : `${Number(p.value).toFixed(1)}%`),
       },
     }],
@@ -1036,6 +1121,66 @@ function paintRiskOverviewChart(markets) {
   chart.on("click", (params) => {
     const m = markets[params.dataIndex];
     if (m) location.hash = `#/m/${m.id}`;
+  });
+  syncSplitOverviewCharts(panel);
+}
+
+function sizeSplitChartToTable(panel) {
+  /** 右表自然高度为准；若柱图类别较多则抬高左图，避免 Y 轴标签被裁切。 */
+  if (!panel) return false;
+  const table = panel.querySelector(".split-table");
+  const chartCard = panel.querySelector(".split-chart");
+  if (!table || !chartCard) return false;
+  chartCard.style.height = "auto";
+  const tableH = Math.round(table.getBoundingClientRect().height);
+  if (tableH < 40) return false;
+  const chartEls = Array.from(chartCard.querySelectorAll(".chart-overview"));
+  if (!chartEls.length) {
+    chartCard.style.height = `${tableH}px`;
+    return true;
+  }
+  const minBodies = chartEls.map((el) => parseFloat(el.dataset.ovMinH) || 48);
+  if (chartEls.length === 1) {
+    const head = chartCard.querySelector(".wide-chart-head");
+    const title = chartCard.querySelector(":scope > .split-title");
+    const styles = getComputedStyle(chartCard);
+    let chrome = (parseFloat(styles.paddingTop) || 0) + (parseFloat(styles.paddingBottom) || 0);
+    if (head) chrome += head.getBoundingClientRect().height;
+    if (title) chrome += title.getBoundingClientRect().height + 6;
+    const bodyH = Math.max(minBodies[0], Math.round(tableH - chrome));
+    chartEls[0].style.height = `${bodyH}px`;
+    chartCard.style.height = `${Math.max(tableH, Math.round(chrome + bodyH))}px`;
+  } else {
+    const wrap = chartCard.querySelector(".labor-overview-charts");
+    const styles = getComputedStyle(chartCard);
+    let chrome = (parseFloat(styles.paddingTop) || 0) + (parseFloat(styles.paddingBottom) || 0);
+    const minWrap = Math.max(...minBodies, 48) + 28;
+    const wrapH = Math.max(minWrap, Math.round(tableH - chrome));
+    if (wrap) wrap.style.height = `${wrapH}px`;
+    chartCard.style.height = `${Math.max(tableH, Math.round(chrome + wrapH))}px`;
+    chartEls.forEach((el, idx) => {
+      const pane = el.closest(".labor-ov-pane") || el.parentElement;
+      const title = pane.querySelector(".split-title");
+      const paneH = pane.getBoundingClientRect().height;
+      const titleH = title ? title.getBoundingClientRect().height + 6 : 0;
+      el.style.height = `${Math.max(minBodies[idx] || 40, Math.round((paneH || wrapH / 2) - titleH))}px`;
+    });
+  }
+  return true;
+}
+
+function syncSplitOverviewCharts(panel) {
+  if (!panel) return;
+  const run = () => {
+    if (!sizeSplitChartToTable(panel)) return;
+    panel.querySelectorAll(".chart-overview").forEach((el) => {
+      const inst = charts.find((c) => c.getDom && c.getDom() === el);
+      if (inst) inst.resize();
+    });
+  };
+  requestAnimationFrame(() => {
+    run();
+    requestAnimationFrame(run);
   });
 }
 
@@ -1129,14 +1274,22 @@ function renderCandles(chart, dates, ohlc, available, name) {
   /** OHLC 覆盖率够则画 K 线，否则退化为收盘折线。 */
   if (!chart) return;
   const th = chartTheme();
+  const titleOpt = {
+    text: name,
+    left: "center",
+    top: 6,
+    textStyle: { color: th.text, fontSize: 13, fontWeight: 600 },
+  };
+  const gridOpt = { ...chartGrid(), top: 40 };
   if (available && ohlc) {
     const data = dates.map((_, i) => [
       ohlc.open?.[i], ohlc.close?.[i], ohlc.low?.[i], ohlc.high?.[i],
     ]);
     chart.setOption({
       backgroundColor: th.chartBg,
+      title: titleOpt,
       tooltip: tooltipCommon(th),
-      grid: chartGrid(),
+      grid: gridOpt,
       xAxis: { type: "category", data: dates, ...axisCommon(), splitLine: { show: false } },
       yAxis: { type: "value", scale: true, ...axisCommon() },
       series: [{
@@ -1150,8 +1303,9 @@ function renderCandles(chart, dates, ohlc, available, name) {
   }
   chart.setOption({
     backgroundColor: th.chartBg,
+    title: titleOpt,
     tooltip: tooltipCommon(th),
-    grid: chartGrid(),
+    grid: gridOpt,
     xAxis: { type: "category", data: dates, ...axisCommon(), splitLine: { show: false } },
     yAxis: { type: "value", scale: true, ...axisCommon() },
     series: [{
@@ -1173,16 +1327,26 @@ function renderMarginChart(s) {
   const values = s.margin_values || [];
   const line = s.margin_excited_line == null ? 10 : s.margin_excited_line;
   const th = chartTheme();
+  const marginHint = t("detail.chartMarginHint");
+  const legendMargin = t("detail.legendMargin");
+  const legendExcited = t("detail.legendExcited");
   chart.setOption({
     backgroundColor: th.chartBg,
+    title: {
+      text: t("detail.chartMargin"),
+      left: "center",
+      top: 4,
+      textStyle: { color: th.text, fontSize: 13, fontWeight: 600 },
+    },
     tooltip: tooltipCommon(th),
-    legend: legendCommon(th, [t("detail.legendMargin"), t("detail.legendExcited")]),
-    grid: { ...chartGrid(), top: 44 },
+    legend: legendRowWithHint(th, marginHint, [legendMargin, legendExcited]),
+    grid: { ...chartGrid(), top: 58 },
     xAxis: { type: "category", data: dates, ...axisCommon(), splitLine: { show: false } },
-    yAxis: { type: "value", name: "%", scale: true, ...axisCommon() },
+    yAxis: { type: "value", name: "%", nameLocation: "middle", nameGap: 36, scale: true, ...axisCommon() },
     series: [
+      ...hintSeriesStub(marginHint),
       {
-        name: t("detail.legendMargin"),
+        name: legendMargin,
         type: "line",
         data: values,
         showSymbol: false,
@@ -1190,7 +1354,7 @@ function renderMarginChart(s) {
         itemStyle: { color: th.linePrimary },
       },
       {
-        name: t("detail.legendExcited"),
+        name: legendExcited,
         type: "line",
         data: dates.map(() => line),
         showSymbol: false,
@@ -1199,6 +1363,7 @@ function renderMarginChart(s) {
       },
     ],
   }, { notMerge: true });
+  bindLegendHintLock(chart, marginHint);
 }
 
 function paddedExtent(values, lo = 0.9, hi = 1.1) {
@@ -1222,6 +1387,7 @@ async function loadSeries() {
   const legendVol = tm("detail.legendVol");
   const legendRet = tm("detail.legendRet");
   const legendRv = t("detail.legendRv");
+  const mainHint = tm("detail.chartMainHint");
   const divSeries = overlay === "divergence" && (s.divergence_markers || []).length
     ? [{
         name: t("detail.overlayDiv"),
@@ -1239,15 +1405,21 @@ async function loadSeries() {
 
   main?.setOption({
     backgroundColor: th.chartBg,
+    title: {
+      text: tm("detail.chartMain"),
+      left: "center",
+      top: 4,
+      textStyle: { color: th.text, fontSize: 13, fontWeight: 600 },
+    },
     tooltip: tooltipCommon(th),
-    legend: legendCommon(th, [legendVol, legendRet, legendRv]),
+    legend: legendRowWithHint(th, mainHint, [legendVol, legendRet, legendRv]),
     axisPointer: {
       link: [{ xAxisIndex: [0, 1] }],
       label: { backgroundColor: th.axis },
     },
     grid: [
-      { top: 44, left: 52, right: 52, height: "56%" },
-      { top: "73%", left: 52, right: 52, height: "20%" },
+      { top: 58, left: 56, right: 56, height: "52%" },
+      { top: "74%", left: 56, right: 56, height: "18%" },
     ],
     xAxis: [
       {
@@ -1267,11 +1439,12 @@ async function loadSeries() {
       },
     ],
     yAxis: [
-      { type: "value", name: "Vol", gridIndex: 0, ...axisCommon() },
-      { type: "value", name: "%", gridIndex: 0, ...axisCommon() },
+      { type: "value", name: "Vol", nameLocation: "middle", nameGap: 36, gridIndex: 0, ...axisCommon() },
+      { type: "value", name: "%", nameLocation: "middle", nameGap: 36, gridIndex: 0, ...axisCommon() },
       { type: "value", name: "%", gridIndex: 1, ...axisCommon(), ...paddedExtent(s.realized_vol_pct) },
     ],
     series: [
+      ...hintSeriesStub(mainHint),
       {
         name: legendVol,
         type: "line",
@@ -1309,6 +1482,7 @@ async function loadSeries() {
       },
     ],
   }, { notMerge: true });
+  bindLegendHintLock(main, mainHint);
 
   renderCandles(uChart, s.dates, s.underlying_ohlc, s.underlying_ohlc_available, tm("detail.chartUnderlyingK"));
   renderCandles(vChart, s.dates, s.vol_ohlc, s.vol_ohlc_available, tm("detail.chartVolK"));
@@ -1382,10 +1556,17 @@ function sliceMacroByRange(dates, values, rangeKey) {
 
 function macroFamilies(tab) {
   const group = (macroSummaryCache?.groups || []).find((g) => g.id === tab);
-  return (group && group.families) || [];
+  const rows = (group && group.families) || [];
+  return rows.filter((f) => !f.ui_hidden);
 }
 
-function paintLineChart(el, dates, values) {
+function boardKey(route) {
+  if (route.view === "market" || route.view === "home") return "sentiment";
+  if (route.view === "macro") return `macro:${route.tab || ""}`;
+  return "";
+}
+
+function paintLineChart(el, dates, values, opts = {}) {
   if (!el || typeof echarts === "undefined") return;
   el.textContent = "";
   const sliced = sliceMacroByRange(dates || [], values || [], macroSelectedRange);
@@ -1397,13 +1578,18 @@ function paintLineChart(el, dates, values) {
   const chart = echarts.init(el);
   charts.push(chart);
   const soft = currentTheme() === "dark" ? "rgba(96,165,250,0.28)" : "rgba(29,78,216,0.18)";
+  const unit = opts.unit || "";
   chart.setOption({
     backgroundColor: "transparent",
-    grid: { left: 48, right: 16, top: 16, bottom: 36 },
-    tooltip: { trigger: "axis" },
+    grid: { left: unit ? 56 : 48, right: 16, top: 20, bottom: 36 },
+    tooltip: { trigger: "axis", confine: true },
     xAxis: { type: "category", data: sliced.dates, axisLabel: { color: theme.axis } },
     yAxis: {
       type: "value",
+      name: unit,
+      nameLocation: "middle",
+      nameGap: unit ? 42 : 28,
+      nameTextStyle: { color: theme.axis, fontSize: 11, align: "center" },
       scale: true,
       axisLabel: { color: theme.axis },
       splitLine: { lineStyle: { color: theme.grid } },
@@ -1429,12 +1615,18 @@ function paintLineChart(el, dates, values) {
 }
 
 function familyChartsHtml(chartRows) {
+  const rangeBtns = RANGES.map((r) => (
+    `<button type="button" data-range="${r}" class="${r === macroSelectedRange ? "active" : ""}">${t(`range.${r}`)}</button>`
+  )).join("");
   return (chartRows || []).map((c, idx) => {
     const unit = unitLabel(c.unit);
     const title = `${chartRoleLabel(c.role)} · ${t(`macro.indicators.${c.series_id}`)}${unit ? ` (${unit})` : ""}`;
     return `<section class="family-chart-block" id="fam-block-${c.series_id}" data-series="${c.series_id}">
-      <h3 class="split-title">${title}</h3>
-      <div class="chart chart-focus-wide" id="fam-chart-${idx}"></div>
+      <div class="wide-chart-head family-chart-head">
+        <div class="range-pills macro-range">${rangeBtns}</div>
+        <h3 class="split-title">${title}</h3>
+      </div>
+      <div class="chart chart-focus-wide" id="fam-chart-${idx}" data-unit="${unit || ""}"></div>
     </section>`;
   }).join("");
 }
@@ -1459,12 +1651,8 @@ function renderMacroTable(tab) {
     macroFocusId = (families.find((f) => !f.missing) || families[0]).id;
   }
   const chips = families.map((row) => {
-    const latest = row.missing ? "—" : fmtMacroNum(row.latest, row.unit);
-    const delta = fmtMacroDelta(row);
-    const d = macroDelta(row);
     return `<div class="summary-chip${row.id === macroFocusId ? " active" : ""}${row.missing ? " stale" : ""}" data-id="${row.id}">
       <div class="summary-chip-name">${familyLabel(row.id)}</div>
-      <div class="summary-chip-val ${signedClass(d)}">${latest} · ${t("macro.colChange")} ${delta}</div>
     </div>`;
   }).join("");
   const body = families.map((row) => {
@@ -1480,18 +1668,11 @@ function renderMacroTable(tab) {
       <td>${row.as_of || "—"}</td>
     </tr>`;
   }).join("");
-  const collapseLabel = macroChartCollapsed ? t("ui.expandChart") : t("ui.collapseChart");
-  const rangeBtns = RANGES.map((r) => (
-    `<button type="button" data-range="${r}" class="${r === macroSelectedRange ? "active" : ""}">${t(`range.${r}`)}</button>`
-  )).join("");
-  app.innerHTML = `
-    <section class="board-panel macro-panel">
-      <div class="subtabs overview-tools">
-        <h2 class="panel-title">${t(`tabs.${tab}`)} · ${t("macro.summaryTitle")}</h2>
-        <button type="button" class="chart-toggle" id="macro-chart-toggle">${collapseLabel}</button>
-      </div>
-      <div class="split-panel${macroChartCollapsed ? " chart-collapsed" : ""}">
-        <div class="split-chart" ${macroChartCollapsed ? "hidden" : ""}>
+  const collapseLabel = macroChartCollapsed ? t("ui.expandSummary") : t("ui.collapseSummary");
+  const overviewBlock = macroChartCollapsed
+    ? ""
+    : `<div class="split-panel">
+        <div class="split-chart">
           <h3 class="split-title">${t("macro.chartLatest")}</h3>
           <div id="macro-overview-chart" class="chart chart-overview"></div>
         </div>
@@ -1507,17 +1688,19 @@ function renderMacroTable(tab) {
             <tbody>${body}</tbody>
           </table>
         </div>
+      </div>`;
+  app.innerHTML = `
+    <section class="board-panel macro-panel">
+      <div class="subtabs overview-tools${macroChartCollapsed ? " summary-only" : ""}">
+        <h2 class="panel-title">${t(`tabs.${tab}`)} · ${t("macro.summaryTitle")}</h2>
+        <button type="button" class="chart-toggle" id="macro-chart-toggle">${collapseLabel}</button>
       </div>
-      <div class="subtab-strip" role="tablist">
-        <p class="muted select-hint">${t("ui.selectRow")}</p>
+      ${overviewBlock}
+      <div class="subtab-strip sticky-subtabs" role="tablist">
         <div class="summary-strip market-subtabs">${chips}</div>
       </div>
       <div class="wide-charts">
         <div class="wide-chart-panel">
-          <div class="wide-chart-head">
-            <h3 class="split-title" id="macro-focus-title">${familyLabel(macroFocusId)}</h3>
-            <div class="range-pills macro-range">${rangeBtns}</div>
-          </div>
           <div id="family-chart-list" class="family-chart-list">${t("macro.loading")}</div>
         </div>
       </div>
@@ -1536,12 +1719,6 @@ function renderMacroTable(tab) {
       renderMacroTable(tab);
     };
   }
-  app.querySelectorAll(".macro-range button").forEach((btn) => {
-    btn.onclick = () => {
-      macroSelectedRange = btn.dataset.range;
-      renderMacroTable(tab);
-    };
-  });
   if (!macroChartCollapsed) {
     paintMacroOverviewChart(families, (id) => {
       macroFocusId = id;
@@ -1549,6 +1726,7 @@ function renderMacroTable(tab) {
     }, (row) => familyLabel(row.id));
   }
   loadAndPaintMacroFamily(macroFocusId);
+  syncStickyOffsets();
 }
 
 async function renderMacroStackTab(tab, familyRow) {
@@ -1584,26 +1762,31 @@ async function renderMacroStackTab(tab, familyRow) {
       <td>${c.as_of || "—"}</td>
     </tr>`;
   }).join("");
-  const collapseLabel = macroChartCollapsed ? t("ui.expandChart") : t("ui.collapseChart");
-  const rangeBtns = RANGES.map((r) => (
-    `<button type="button" data-range="${r}" class="${r === macroSelectedRange ? "active" : ""}">${t(`range.${r}`)}</button>`
-  )).join("");
+  const collapseLabel = macroChartCollapsed ? t("ui.expandSummary") : t("ui.collapseSummary");
   const overviewRows = tableCharts.map((c) => ({
     id: c.series_id,
     latest: c.latest,
     missing: c.missing,
   }));
-  app.innerHTML = `
-    <section class="board-panel macro-panel">
-      <div class="subtabs overview-tools">
-        <h2 class="panel-title">${t(`tabs.${tab}`)} · ${t("macro.summaryTitle")}</h2>
-        <button type="button" class="chart-toggle" id="macro-chart-toggle">${collapseLabel}</button>
-      </div>
-      <div class="split-panel${macroChartCollapsed ? " chart-collapsed" : ""}">
-        <div class="split-chart" ${macroChartCollapsed ? "hidden" : ""}>
+  const laborOverview = tab === "labor"
+    ? `<div class="split-chart labor-overview-charts">
+          <div class="labor-ov-pane">
+            <h3 class="split-title">${t("macro.overviewThousands")}</h3>
+            <div id="macro-overview-thousands" class="chart chart-overview"></div>
+          </div>
+          <div class="labor-ov-pane">
+            <h3 class="split-title">${t("macro.overviewPercent")}</h3>
+            <div id="macro-overview-pct" class="chart chart-overview"></div>
+          </div>
+        </div>`
+    : `<div class="split-chart">
           <h3 class="split-title">${t("macro.chartLatest")}</h3>
           <div id="macro-overview-chart" class="chart chart-overview"></div>
-        </div>
+        </div>`;
+  const overviewBlock = macroChartCollapsed
+    ? ""
+    : `<div class="split-panel">
+        ${laborOverview}
         <div class="split-table">
           <table class="macro-table stats narrow-table">
             <thead><tr>
@@ -1616,13 +1799,16 @@ async function renderMacroStackTab(tab, familyRow) {
             <tbody>${body || `<tr><td colspan="5" class="muted">${t("macro.empty")}</td></tr>`}</tbody>
           </table>
         </div>
+      </div>`;
+  app.innerHTML = `
+    <section class="board-panel macro-panel">
+      <div class="subtabs overview-tools${macroChartCollapsed ? " summary-only" : ""}">
+        <h2 class="panel-title">${t(`tabs.${tab}`)} · ${t("macro.summaryTitle")}</h2>
+        <button type="button" class="chart-toggle" id="macro-chart-toggle">${collapseLabel}</button>
       </div>
+      ${overviewBlock}
       <div class="wide-charts">
         <div class="wide-chart-panel">
-          <div class="wide-chart-head">
-            <h3 class="split-title">${familyLabel(familyId)}</h3>
-            <div class="range-pills macro-range">${rangeBtns}</div>
-          </div>
           <div id="family-chart-list" class="family-chart-list">${familyChartsHtml(tableCharts)}</div>
         </div>
       </div>
@@ -1648,17 +1834,18 @@ async function renderMacroStackTab(tab, familyRow) {
       renderMacroTable(tab);
     };
   }
-  app.querySelectorAll(".macro-range button").forEach((btn) => {
-    btn.onclick = () => {
-      macroSelectedRange = btn.dataset.range;
-      renderMacroTable(tab);
-    };
-  });
+  bindMacroRangePills(tab);
   if (!macroChartCollapsed) {
-    paintMacroOverviewChart(overviewRows, (id) => {
+    const onSelect = (id) => {
       const row = app.querySelector(`.macro-row[data-series="${id}"]`);
       if (row) row.click();
-    }, (row) => t(`macro.indicators.${row.id}`));
+    };
+    const labelFn = (row) => t(`macro.indicators.${row.id}`);
+    if (tab === "labor") {
+      paintMacroLaborOverview(overviewRows, onSelect, labelFn);
+    } else {
+      paintMacroOverviewChart(overviewRows, onSelect, labelFn);
+    }
   }
   tableCharts.forEach((c, idx) => {
     const el = document.getElementById(`fam-chart-${idx}`);
@@ -1667,7 +1854,7 @@ async function renderMacroStackTab(tab, familyRow) {
       el.textContent = t("macro.missing");
       return;
     }
-    paintLineChart(el, c.dates, c.values);
+    paintLineChart(el, c.dates, c.values, { unit: unitLabel(c.unit) });
   });
   if (macroScrollSeries) {
     const block = document.getElementById(`fam-block-${macroScrollSeries}`);
@@ -1676,13 +1863,21 @@ async function renderMacroStackTab(tab, familyRow) {
       setTimeout(() => block.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
     }
   }
+  syncStickyOffsets();
+}
+
+function bindMacroRangePills(tab) {
+  document.querySelectorAll(".macro-range button").forEach((btn) => {
+    btn.onclick = () => {
+      macroSelectedRange = btn.dataset.range;
+      renderMacroTable(tab);
+    };
+  });
 }
 
 async function loadAndPaintMacroFamily(familyId) {
   const list = document.getElementById("family-chart-list");
-  const titleEl = document.getElementById("macro-focus-title");
   if (!list) return;
-  if (titleEl) titleEl.textContent = familyLabel(familyId);
   try {
     if (!macroFamilyCache[familyId]) {
       list.textContent = t("macro.loading");
@@ -1703,6 +1898,8 @@ async function loadAndPaintMacroFamily(familyId) {
     return;
   }
   list.innerHTML = familyChartsHtml(chartRows);
+  const route = parseHash();
+  bindMacroRangePills(route.tab || "rates");
   chartRows.forEach((c, idx) => {
     const el = document.getElementById(`fam-chart-${idx}`);
     if (!el) return;
@@ -1710,41 +1907,57 @@ async function loadAndPaintMacroFamily(familyId) {
       el.textContent = t("macro.missing");
       return;
     }
-    paintLineChart(el, c.dates, c.values);
+    paintLineChart(el, c.dates, c.values, { unit: unitLabel(c.unit) });
   });
 }
 
 function paintMacroOverviewChart(rows, onSelect, labelFn) {
   const el = document.getElementById("macro-overview-chart");
   if (!el || typeof echarts === "undefined") return;
+  const panel = el.closest(".split-panel");
   const theme = chartTheme();
   const usable = rows.filter((r) => !r.missing && r.latest != null);
   const labels = usable.map((r) => labelFn(r));
   const values = usable.map((r) => Number(r.latest));
+  el.dataset.ovMinH = String(overviewMinBodyHeight(Math.max(labels.length, 1)));
+  sizeSplitChartToTable(panel);
   const chart = echarts.init(el);
   charts.push(chart);
   chart.setOption({
     backgroundColor: "transparent",
-    grid: { left: 12, right: 36, top: 8, bottom: 8, containLabel: true },
-    tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
+    grid: { left: 8, right: 28, top: 12, bottom: 4, containLabel: true },
+    tooltip: overviewBarTooltip(),
     xAxis: {
       type: "value",
-      axisLabel: { color: theme.axis },
+      axisLabel: { color: theme.axis, fontSize: 10 },
       splitLine: { lineStyle: { color: theme.grid } },
     },
     yAxis: {
       type: "category",
       data: labels,
-      axisLabel: { color: theme.axis, width: 120, overflow: "truncate" },
+      axisLabel: {
+        color: theme.axis,
+        width: 118,
+        overflow: "truncate",
+        interval: 0,
+        fontSize: 10,
+      },
       axisTick: { show: false },
     },
     series: [{
       type: "bar",
       data: values,
-      barMaxWidth: 16,
+      barMaxWidth: 12,
       itemStyle: {
         color: (p) => (usable[p.dataIndex]?.id === macroFocusId ? theme.lineSecondary : theme.linePrimary),
-        borderRadius: [0, 4, 4, 0],
+        borderRadius: (p) => barRadiusForValue(p.value),
+      },
+      label: {
+        show: true,
+        position: (p) => (Number(p.value) >= 0 ? "right" : "left"),
+        color: theme.muted,
+        fontSize: 10,
+        formatter: (p) => (p.value == null ? "—" : Number(p.value).toFixed(2)),
       },
     }],
   });
@@ -1752,6 +1965,69 @@ function paintMacroOverviewChart(rows, onSelect, labelFn) {
     const row = usable[params.dataIndex];
     if (row && onSelect) onSelect(row.id);
   });
+  syncSplitOverviewCharts(panel);
+}
+
+function paintMacroLaborOverview(rows, onSelect, labelFn) {
+  const thousandsIds = new Set(["nfp_change", "claims"]);
+  const pctIds = new Set(["unemployment"]);
+  const panel = document.querySelector(".macro-panel .split-panel");
+  const paintPane = (elId, subset) => {
+    const el = document.getElementById(elId);
+    if (!el || typeof echarts === "undefined") return;
+    const theme = chartTheme();
+    const usable = subset.filter((r) => !r.missing && r.latest != null);
+    const labels = usable.map((r) => labelFn(r));
+    const values = usable.map((r) => Number(r.latest));
+    el.dataset.ovMinH = String(overviewMinBodyHeight(Math.max(labels.length, 1)));
+    const chart = echarts.init(el);
+    charts.push(chart);
+    chart.setOption({
+      backgroundColor: "transparent",
+      grid: { left: 6, right: 20, top: 10, bottom: 2, containLabel: true },
+      tooltip: overviewBarTooltip(),
+      xAxis: {
+        type: "value",
+        axisLabel: { color: theme.axis, fontSize: 10 },
+        splitLine: { lineStyle: { color: theme.grid } },
+      },
+      yAxis: {
+        type: "category",
+        data: labels,
+        axisLabel: {
+          color: theme.axis,
+          width: 88,
+          overflow: "truncate",
+          interval: 0,
+          fontSize: 10,
+        },
+        axisTick: { show: false },
+      },
+      series: [{
+        type: "bar",
+        data: values,
+        barMaxWidth: 12,
+        itemStyle: {
+          color: theme.linePrimary,
+          borderRadius: (p) => barRadiusForValue(p.value),
+        },
+      }],
+    });
+    chart.on("click", (params) => {
+      const row = usable[params.dataIndex];
+      if (row && onSelect) onSelect(row.id);
+    });
+  };
+  paintPane(
+    "macro-overview-thousands",
+    rows.filter((r) => thousandsIds.has(r.id)),
+  );
+  paintPane(
+    "macro-overview-pct",
+    rows.filter((r) => pctIds.has(r.id)),
+  );
+  sizeSplitChartToTable(panel);
+  syncSplitOverviewCharts(panel);
 }
 
 async function setLang(id) {
@@ -1814,6 +2090,12 @@ async function init() {
 async function routeTo() {
   /** hash 变化时拉详情 cache 再 render。 */
   const route = parseHash();
+  const key = boardKey(route);
+  if (key && key !== lastBoardKey) {
+    riskChartCollapsed = false;
+    macroChartCollapsed = false;
+    lastBoardKey = key;
+  }
   if (route.view === "market") {
     try {
       if (!detailCache || detailCache.id !== route.id) {
@@ -1851,7 +2133,10 @@ async function routeTo() {
 }
 
 window.addEventListener("hashchange", () => { routeTo(); });
-window.addEventListener("resize", () => { charts.forEach((c) => c.resize()); });
+window.addEventListener("resize", () => {
+  syncStickyOffsets();
+  charts.forEach((c) => c.resize());
+});
 
 init().catch((err) => {
   console.error(err);

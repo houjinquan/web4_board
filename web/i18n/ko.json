@@ -154,6 +154,8 @@
   "ui": {
     "collapseChart": "차트 접기",
     "expandChart": "차트 펼치기",
+    "collapseSummary": "요약 접기",
+    "expandSummary": "요약 펼치기",
     "chartSummary": "차트 개요",
     "selectRow": "행을 클릭해 추이를 보세요",
     "selectMarket": "위 시장 탭을 선택하면 차트가 표시됩니다"
@@ -213,6 +215,7 @@
       "nfp_change": "비농업 고용 변화",
       "unemployment": "실업률",
       "claims": "주간 실업수당 청구",
+      "gdp_yoy": "미국 실질 GDP 전년비",
       "retail_mom": "소매판매 전월비",
       "ism_mfg": "ISM 제조업 PMI",
       "ism_services": "ISM 서비스 PMI",
@@ -254,10 +257,13 @@
       "nfp": "비농업",
       "unemployment": "실업률",
       "claims": "신규실업수당",
+      "gdp": "실질 GDP 전년비",
       "retail": "소매",
       "ism_mfg": "ISM 제조",
       "ism_services": "ISM 서비스"
     },
+    "overviewThousands": "천명",
+    "overviewPercent": "실업률",
     "units": {
       "percent": "%",
       "pp": "pp",

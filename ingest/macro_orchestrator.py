@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import date, timedelta
+from datetime import date
 from pathlib import Path
 
 import httpx
@@ -19,19 +19,21 @@ from ingest.macro_treasury import fetch_treasury_tenor
 from ingest.macro_yahoo import fetch_yahoo_tnx
 from metrics.build_macro_cache import rebuild_all_macro_cache
 from scripts.sync_to_aliyun import maybe_auto_sync
-from storage.macro_store import upsert_macro_series
+from storage.macro_store import (
+    last_macro_date,
+    macro_incremental_start,
+    upsert_macro_series,
+)
 
 logger = logging.getLogger(__name__)
 
 
-def _observation_start(years: int) -> str:
-    return (date.today() - timedelta(days=365 * years)).isoformat()
-
-
-def _year_list(years_back: int) -> list[int]:
-    end = date.today().year
-    start = end - years_back
-    return list(range(start, end + 1))
+def _years_from_start(start: str) -> list[int]:
+    start_year = int(pd.Timestamp(start).year)
+    end_year = date.today().year
+    if start_year > end_year:
+        return [end_year]
+    return list(range(start_year, end_year + 1))
 
 
 def fetch_one_provider(
@@ -42,20 +44,24 @@ def fetch_one_provider(
     *,
     client: httpx.Client | None = None,
 ) -> pd.DataFrame:
-    """按 provider 拉一条序列；未知 provider 返回空表。"""
+    """按 provider 拉一条序列；未知 provider 返回空表。
+
+    years_back retained for call-site compatibility; BLS/Treasury windows
+    follow year(start) … current year.
+    """
+    _ = years_back
     if provider == "fred":
         return fetch_fred_series(symbol, start, client=client)
     if provider == "treasury":
         return fetch_treasury_tenor(
             symbol,
-            years=_year_list(years_back),
+            years=_years_from_start(start),
             real=symbol.upper().startswith("DFII"),
             client=client,
         )
     if provider == "bls":
-        end_year = date.today().year
-        start_year = end_year - years_back
-        return fetch_bls_series(symbol, start_year, end_year, client=client)
+        years = _years_from_start(start)
+        return fetch_bls_series(symbol, years[0], years[-1], client=client)
     if provider == "bea":
         return fetch_bea_pce(symbol, client=client)
     if provider == "census":
@@ -72,6 +78,7 @@ def fetch_one_raw(
     data_dir: Path,
     *,
     years_back: int = 10,
+    allow_empty_fallback: bool = True,
     client: httpx.Client | None = None,
 ) -> pd.DataFrame:
     """按 fallbacks 顺序尝试；成功非空则 upsert 并返回。"""
@@ -94,6 +101,8 @@ def fetch_one_raw(
             )
             continue
         if df is None or df.empty:
+            if not allow_empty_fallback:
+                return pd.DataFrame(columns=["date", "value", "source"])
             continue
         upsert_macro_series(series.id, df, data_dir)
         return df
@@ -105,12 +114,12 @@ def refresh_all_macro(
     *,
     ingest: bool | None = None,
     progress_cb=None,
+    force_full: bool = False,
 ) -> None:
     """拉数（可选）并重建 macro cache；成功后 maybe_auto_sync。"""
     settings = load_settings()
     cfg = load_macro()
     do_ingest = ingest_enabled() if ingest is None else ingest
-    start = _observation_start(settings.backfill_years)
     total = len(cfg.raw_series)
     if do_ingest:
         with httpx.Client(timeout=30.0) as client:
@@ -119,11 +128,22 @@ def refresh_all_macro(
                     if progress_cb:
                         progress_cb(i + 1, total)
                     continue
+                start = macro_incremental_start(
+                    series.id,
+                    data_dir,
+                    frequency=series.frequency,
+                    force_full=force_full,
+                    settings=settings,
+                )
+                allow_empty_fallback = (
+                    force_full or last_macro_date(series.id, data_dir) is None
+                )
                 fetch_one_raw(
                     series,
                     start,
                     data_dir,
                     years_back=settings.backfill_years,
+                    allow_empty_fallback=allow_empty_fallback,
                     client=client,
                 )
                 if progress_cb:

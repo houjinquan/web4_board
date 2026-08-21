@@ -40,7 +40,7 @@ def _display_frame(indicator: MacroIndicator, data_dir: Path, years: int) -> pd.
             raw["source"] = "computed"
     if raw.empty:
         return pd.DataFrame(columns=["date", "value", "source"])
-    transformed = apply_transform(raw, indicator.transform)
+    transformed = apply_transform(raw, indicator.transform, frequency=indicator.frequency)
     if transformed.empty:
         return transformed
     if "source" not in transformed.columns:
@@ -144,6 +144,7 @@ def rebuild_macro_family(family_id: str, data_dir: Path) -> dict | None:
         "tab": family.tab,
         "primary_series_id": family.primary,
         "show_subtabs": family.show_subtabs,
+        "ui_hidden": family.ui_hidden,
         "unit": primary_detail["unit"],
         "latest": primary_detail["latest"],
         "previous": primary_detail["previous"],
@@ -171,6 +172,7 @@ def _family_summary_row(family: MacroFamily, data_dir: Path) -> dict | None:
         "id": detail["id"],
         "primary_series_id": detail["primary_series_id"],
         "show_subtabs": detail["show_subtabs"],
+        "ui_hidden": family.ui_hidden,
         "unit": detail["unit"],
         "latest": detail["latest"],
         "previous": detail["previous"],

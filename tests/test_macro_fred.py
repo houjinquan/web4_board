@@ -24,7 +24,17 @@ def test_fred_parses_observations(monkeypatch):
     assert (df["source"] == "fred").all()
 
 
-def test_fred_no_key_skips(monkeypatch):
+def test_fred_no_key_falls_back_to_csv(monkeypatch):
     monkeypatch.delenv("WEB4_FRED_API_KEY", raising=False)
-    df = fetch_fred_series("DGS10", "2020-01-01")
-    assert df.empty
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert "fredgraph.csv" in str(request.url)
+        assert "id=DGS10" in str(request.url)
+        body = "observation_date,DGS10\n2019-12-01,1.5\n2020-01-02,4.17\n2020-01-03,4.19\n"
+        return httpx.Response(200, text=body)
+
+    transport = httpx.MockTransport(handler)
+    with httpx.Client(transport=transport) as client:
+        df = fetch_fred_series("DGS10", "2020-01-01", client=client)
+    assert list(df["value"]) == [4.17, 4.19]
+    assert (df["source"] == "fred").all()
