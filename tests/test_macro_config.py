@@ -1,4 +1,9 @@
-from config import load_macro, get_macro_indicator
+from config import (
+    get_macro_family,
+    get_macro_indicator,
+    load_macro,
+    resolve_macro_family_id,
+)
 
 
 def test_load_macro_has_rates_and_ism_hide():
@@ -17,3 +22,33 @@ def test_load_macro_has_rates_and_ism_hide():
     assert dgs.fallbacks[0].symbol == "DGS10"
     tip = get_macro_indicator("us_10y2y")
     assert tip.compute_fallback == ("dgs10", "dgs2")
+
+
+def test_families_rates_and_inflation():
+    cfg = load_macro()
+    ids = {f.id for f in cfg.families}
+    assert ids >= {
+        "us_yields",
+        "us_10y3m",
+        "us_10y1y",
+        "us_10y2y",
+        "cpi",
+        "pce",
+        "labor",
+        "growth",
+    }
+    y = get_macro_family("us_yields")
+    assert y.primary == "us_10y"
+    assert y.show_subtabs is True
+    assert [c.series_id for c in y.charts] == ["us_10y", "us_tips_10y"]
+    s = get_macro_family("us_10y1y")
+    assert [c.series_id for c in s.charts] == ["us_10y", "us_1y", "us_10y1y"]
+    assert get_macro_indicator("us_10y1y").compute_fallback == ("dgs10", "dgs1")
+    assert get_macro_indicator("us_1y").raw == "dgs1"
+    labor = get_macro_family("labor")
+    assert labor.show_subtabs is False
+    assert resolve_macro_family_id("cpi_yoy") == "cpi"
+    assert resolve_macro_family_id("us_10y") == "us_yields"
+    assert resolve_macro_family_id("nfp_change") == "labor"
+    dgs1 = next(r for r in cfg.raw_series if r.id == "dgs1")
+    assert dgs1.fallbacks[0].symbol == "DGS1"

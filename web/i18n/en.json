@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Web4 Global Fear Gauge"
+    "title": "web4 Global Data Board"
   },
   "nav": {
     "back": "Back to home",
@@ -12,11 +12,19 @@
     "dark": "Dark"
   },
   "home": {
+    "dataUpdated": "Data updated {time}",
     "cacheGenerated": "Cache generated (Beijing time) {time}",
     "groupUs": "U.S. markets",
     "groupAsia": "Asia-Pacific markets",
+    "allMarkets": "All markets",
     "percentile": "10Y percentile",
-    "asOf": "As of"
+    "asOf": "As of",
+    "colMarket": "Market",
+    "colVol": "Volatility",
+    "chartPct": "Percentile overview",
+    "pct5Y": "5Y",
+    "pct10Y": "10Y",
+    "percentileCol": "Percentile"
   },
   "detail": {
     "currentVol": "Current volatility",
@@ -133,7 +141,8 @@
     "flat_but_panic": "{underlying} was steady but {vol} is elevated."
   },
   "refresh": {
-    "all": "Refresh all",
+    "all": "Refresh volatility",
+    "vol": "Refresh volatility",
     "market": "Refresh",
     "running": "Refreshing… ({done}/{total})",
     "done": "Refresh complete",
@@ -141,6 +150,13 @@
     "timeout": "Refresh timed out. Please try again later.",
     "busy": "Another refresh is in progress",
     "macro": "Refresh macro"
+  },
+  "ui": {
+    "collapseChart": "Collapse chart",
+    "expandChart": "Expand chart",
+    "chartSummary": "Chart overview",
+    "selectRow": "Click a row to view the series",
+    "selectMarket": "Select a market tab above to view charts"
   },
   "auth": {
     "login": "Log in",
@@ -170,12 +186,15 @@
     "colName": "Indicator",
     "colLatest": "Latest",
     "colPrevious": "Previous",
+    "colChange": "Change",
     "colAsOf": "As of",
     "empty": "No macro data yet",
     "missing": "Data unavailable",
     "back": "Back",
     "cacheGenerated": "Macro cache (Beijing) {time}",
     "loading": "Loading…",
+    "summaryTitle": "Summary",
+    "chartLatest": "Latest values",
     "indicators": {
       "us_10y": "10Y Treasury yield",
       "us_10y2y": "10Y-2Y spread",
@@ -196,7 +215,54 @@
       "claims": "Initial jobless claims",
       "retail_mom": "Retail sales MoM",
       "ism_mfg": "ISM Manufacturing PMI",
-      "ism_services": "ISM Services PMI"
+      "ism_services": "ISM Services PMI",
+      "us_1y": "1Y Treasury yield",
+      "us_2y": "2Y Treasury yield",
+      "us_3m": "3M Treasury yield",
+      "us_10y1y": "10Y-1Y spread",
+      "cpi_nsa": "CPI NSA",
+      "cpi_sa": "CPI SA",
+      "cpi_core_nsa": "Core CPI NSA",
+      "cpi_core_sa": "Core CPI SA",
+      "pce_sa": "PCE index",
+      "pce_core_sa": "Core PCE index",
+      "ppi_level": "PPI index"
+    },
+    "families": {
+      "us_yields": "10Y & TIPS",
+      "us_10y3m": "10Y-3M spread",
+      "us_10y1y": "10Y-1Y spread",
+      "us_10y2y": "10Y-2Y spread",
+      "cpi": "CPI",
+      "cpi_core": "Core CPI",
+      "pce": "PCE",
+      "pce_core": "Core PCE",
+      "ppi": "PPI",
+      "labor": "Labor",
+      "growth": "Growth"
+    },
+    "charts": {
+      "leg_long": "Long leg",
+      "leg_short": "Short leg",
+      "tips": "TIPS",
+      "spread": "Spread",
+      "nsa": "NSA level",
+      "sa": "SA level",
+      "level": "Index level",
+      "yoy": "YoY",
+      "mom": "MoM",
+      "nfp": "NFP",
+      "unemployment": "Unemployment",
+      "claims": "Claims",
+      "retail": "Retail",
+      "ism_mfg": "ISM mfg",
+      "ism_services": "ISM services"
+    },
+    "units": {
+      "percent": "%",
+      "pp": "pp",
+      "thousands": "k",
+      "index": "pts"
     }
   }
 }

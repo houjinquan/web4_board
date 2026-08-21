@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Web4 世界恐怖指数"
+    "title": "web4 グローバルデータボード"
   },
   "nav": {
     "back": "ホームへ戻る",
@@ -12,11 +12,19 @@
     "dark": "ダーク"
   },
   "home": {
+    "dataUpdated": "データ更新 {time}",
     "cacheGenerated": "キャッシュ生成（北京時間）{time}",
     "groupUs": "米国市場",
     "groupAsia": "アジア太平洋市場",
+    "allMarkets": "全市場",
     "percentile": "過去10年分位",
-    "asOf": "更新日"
+    "asOf": "更新日",
+    "colMarket": "市場",
+    "colVol": "ボラティリティ",
+    "chartPct": "分位概観",
+    "pct5Y": "5年",
+    "pct10Y": "10年",
+    "percentileCol": "分位"
   },
   "detail": {
     "currentVol": "現在のボラティリティ",
@@ -133,7 +141,8 @@
     "flat_but_panic": "{underlying}の動きは小さいが、{vol}は高め。"
   },
   "refresh": {
-    "all": "すべて更新",
+    "all": "ボラティリティ更新",
+    "vol": "ボラティリティ更新",
     "market": "更新",
     "running": "更新中…（{done}/{total}）",
     "done": "更新完了",
@@ -141,6 +150,13 @@
     "timeout": "更新がタイムアウトしました。しばらくしてから再試行してください。",
     "busy": "別の更新処理が実行中です",
     "macro": "マクロ更新"
+  },
+  "ui": {
+    "collapseChart": "チャートを折りたたむ",
+    "expandChart": "チャートを展開",
+    "chartSummary": "チャート概観",
+    "selectRow": "行をクリックして推移を表示",
+    "selectMarket": "上の市場タブを選ぶとチャートを表示します"
   },
   "auth": {
     "login": "ログイン",
@@ -170,12 +186,15 @@
     "colName": "指標",
     "colLatest": "最新",
     "colPrevious": "前回",
+    "colChange": "変化",
     "colAsOf": "基準日",
     "empty": "マクロデータがありません",
     "missing": "データなし",
     "back": "戻る",
     "cacheGenerated": "マクロキャッシュ（北京時間）{time}",
     "loading": "読み込み中…",
+    "summaryTitle": "データ要約",
+    "chartLatest": "最新値比較",
     "indicators": {
       "us_10y": "米10年債利回り",
       "us_10y2y": "10Y-2Yスプレッド",
@@ -196,7 +215,54 @@
       "claims": "新規失業保険申請件数",
       "retail_mom": "小売売上高前月比",
       "ism_mfg": "ISM製造業PMI",
-      "ism_services": "ISM非製造業PMI"
+      "ism_services": "ISM非製造業PMI",
+      "us_1y": "1年国債利回り",
+      "us_2y": "2年国債利回り",
+      "us_3m": "3カ月国債利回り",
+      "us_10y1y": "10Y-1Yスプレッド",
+      "cpi_nsa": "CPI NSA",
+      "cpi_sa": "CPI SA",
+      "cpi_core_nsa": "コアCPI NSA",
+      "cpi_core_sa": "コアCPI SA",
+      "pce_sa": "PCE指数",
+      "pce_core_sa": "コアPCE指数",
+      "ppi_level": "PPI指数"
+    },
+    "families": {
+      "us_yields": "10YとTIPS",
+      "us_10y3m": "10Y-3Mスプレッド",
+      "us_10y1y": "10Y-1Yスプレッド",
+      "us_10y2y": "10Y-2Yスプレッド",
+      "cpi": "CPI",
+      "cpi_core": "コアCPI",
+      "pce": "PCE",
+      "pce_core": "コアPCE",
+      "ppi": "PPI",
+      "labor": "雇用",
+      "growth": "成長"
+    },
+    "charts": {
+      "leg_long": "長期",
+      "leg_short": "短期",
+      "tips": "TIPS",
+      "spread": "スプレッド",
+      "nsa": "NSA水準",
+      "sa": "SA水準",
+      "level": "指数水準",
+      "yoy": "前年比",
+      "mom": "前月比",
+      "nfp": "非農業",
+      "unemployment": "失業率",
+      "claims": "新規失業保険",
+      "retail": "小売",
+      "ism_mfg": "ISM製造",
+      "ism_services": "ISMサービス"
+    },
+    "units": {
+      "percent": "%",
+      "pp": "pp",
+      "thousands": "千人",
+      "index": "pt"
     }
   }
 }

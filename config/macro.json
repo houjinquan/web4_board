@@ -10,6 +10,14 @@
       ]
     },
     {
+      "id": "dgs1",
+      "frequency": "daily",
+      "fallbacks": [
+        {"provider": "fred", "symbol": "DGS1"},
+        {"provider": "treasury", "symbol": "DGS1"}
+      ]
+    },
+    {
       "id": "dgs2",
       "frequency": "daily",
       "fallbacks": [
@@ -150,6 +158,30 @@
       "raw": "dgs10"
     },
     {
+      "id": "us_1y",
+      "tab": "rates",
+      "unit": "percent",
+      "frequency": "daily",
+      "transform": "level",
+      "raw": "dgs1"
+    },
+    {
+      "id": "us_2y",
+      "tab": "rates",
+      "unit": "percent",
+      "frequency": "daily",
+      "transform": "level",
+      "raw": "dgs2"
+    },
+    {
+      "id": "us_3m",
+      "tab": "rates",
+      "unit": "percent",
+      "frequency": "daily",
+      "transform": "level",
+      "raw": "dgs3mo"
+    },
+    {
       "id": "us_10y2y",
       "tab": "rates",
       "unit": "pp",
@@ -168,12 +200,37 @@
       "compute_fallback": ["dgs10", "dgs3mo"]
     },
     {
+      "id": "us_10y1y",
+      "tab": "rates",
+      "unit": "pp",
+      "frequency": "daily",
+      "transform": "level",
+      "raw": "t10y1y",
+      "compute_fallback": ["dgs10", "dgs1"]
+    },
+    {
       "id": "us_tips_10y",
       "tab": "rates",
       "unit": "percent",
       "frequency": "daily",
       "transform": "level",
       "raw": "dfii10"
+    },
+    {
+      "id": "cpi_nsa",
+      "tab": "inflation",
+      "unit": "index",
+      "frequency": "monthly",
+      "transform": "level",
+      "raw": "cpiaucns"
+    },
+    {
+      "id": "cpi_sa",
+      "tab": "inflation",
+      "unit": "index",
+      "frequency": "monthly",
+      "transform": "level",
+      "raw": "cpiaucsl"
     },
     {
       "id": "cpi_yoy",
@@ -192,6 +249,22 @@
       "raw": "cpiaucsl"
     },
     {
+      "id": "cpi_core_nsa",
+      "tab": "inflation",
+      "unit": "index",
+      "frequency": "monthly",
+      "transform": "level",
+      "raw": "cpilfens"
+    },
+    {
+      "id": "cpi_core_sa",
+      "tab": "inflation",
+      "unit": "index",
+      "frequency": "monthly",
+      "transform": "level",
+      "raw": "cpilfesl"
+    },
+    {
       "id": "cpi_core_yoy",
       "tab": "inflation",
       "unit": "percent",
@@ -206,6 +279,14 @@
       "frequency": "monthly",
       "transform": "mom",
       "raw": "cpilfesl"
+    },
+    {
+      "id": "pce_sa",
+      "tab": "inflation",
+      "unit": "index",
+      "frequency": "monthly",
+      "transform": "level",
+      "raw": "pcepi"
     },
     {
       "id": "pce_yoy",
@@ -224,6 +305,14 @@
       "raw": "pcepi"
     },
     {
+      "id": "pce_core_sa",
+      "tab": "inflation",
+      "unit": "index",
+      "frequency": "monthly",
+      "transform": "level",
+      "raw": "pcepilfe"
+    },
+    {
       "id": "pce_core_yoy",
       "tab": "inflation",
       "unit": "percent",
@@ -238,6 +327,14 @@
       "frequency": "monthly",
       "transform": "mom",
       "raw": "pcepilfe"
+    },
+    {
+      "id": "ppi_level",
+      "tab": "inflation",
+      "unit": "index",
+      "frequency": "monthly",
+      "transform": "level",
+      "raw": "ppifis"
     },
     {
       "id": "ppi_yoy",
@@ -304,6 +401,130 @@
       "transform": "level",
       "raw": "ism_services",
       "hide_if_empty": true
+    }
+  ],
+  "families": [
+    {
+      "id": "us_yields",
+      "tab": "rates",
+      "primary": "us_10y",
+      "show_subtabs": true,
+      "charts": [
+        {"series_id": "us_10y", "role": "leg_long"},
+        {"series_id": "us_tips_10y", "role": "tips"}
+      ]
+    },
+    {
+      "id": "us_10y3m",
+      "tab": "rates",
+      "primary": "us_10y3m",
+      "show_subtabs": true,
+      "charts": [
+        {"series_id": "us_10y", "role": "leg_long"},
+        {"series_id": "us_3m", "role": "leg_short"},
+        {"series_id": "us_10y3m", "role": "spread"}
+      ]
+    },
+    {
+      "id": "us_10y1y",
+      "tab": "rates",
+      "primary": "us_10y1y",
+      "show_subtabs": true,
+      "charts": [
+        {"series_id": "us_10y", "role": "leg_long"},
+        {"series_id": "us_1y", "role": "leg_short"},
+        {"series_id": "us_10y1y", "role": "spread"}
+      ]
+    },
+    {
+      "id": "us_10y2y",
+      "tab": "rates",
+      "primary": "us_10y2y",
+      "show_subtabs": true,
+      "charts": [
+        {"series_id": "us_10y", "role": "leg_long"},
+        {"series_id": "us_2y", "role": "leg_short"},
+        {"series_id": "us_10y2y", "role": "spread"}
+      ]
+    },
+    {
+      "id": "cpi",
+      "tab": "inflation",
+      "primary": "cpi_yoy",
+      "show_subtabs": true,
+      "charts": [
+        {"series_id": "cpi_nsa", "role": "nsa"},
+        {"series_id": "cpi_sa", "role": "sa"},
+        {"series_id": "cpi_yoy", "role": "yoy"},
+        {"series_id": "cpi_mom", "role": "mom"}
+      ]
+    },
+    {
+      "id": "cpi_core",
+      "tab": "inflation",
+      "primary": "cpi_core_yoy",
+      "show_subtabs": true,
+      "charts": [
+        {"series_id": "cpi_core_nsa", "role": "nsa"},
+        {"series_id": "cpi_core_sa", "role": "sa"},
+        {"series_id": "cpi_core_yoy", "role": "yoy"},
+        {"series_id": "cpi_core_mom", "role": "mom"}
+      ]
+    },
+    {
+      "id": "pce",
+      "tab": "inflation",
+      "primary": "pce_yoy",
+      "show_subtabs": true,
+      "charts": [
+        {"series_id": "pce_sa", "role": "sa"},
+        {"series_id": "pce_yoy", "role": "yoy"},
+        {"series_id": "pce_mom", "role": "mom"}
+      ]
+    },
+    {
+      "id": "pce_core",
+      "tab": "inflation",
+      "primary": "pce_core_yoy",
+      "show_subtabs": true,
+      "charts": [
+        {"series_id": "pce_core_sa", "role": "sa"},
+        {"series_id": "pce_core_yoy", "role": "yoy"},
+        {"series_id": "pce_core_mom", "role": "mom"}
+      ]
+    },
+    {
+      "id": "ppi",
+      "tab": "inflation",
+      "primary": "ppi_yoy",
+      "show_subtabs": true,
+      "charts": [
+        {"series_id": "ppi_level", "role": "level"},
+        {"series_id": "ppi_yoy", "role": "yoy"},
+        {"series_id": "ppi_mom", "role": "mom"}
+      ]
+    },
+    {
+      "id": "labor",
+      "tab": "labor",
+      "primary": "nfp_change",
+      "show_subtabs": false,
+      "charts": [
+        {"series_id": "nfp_change", "role": "nfp"},
+        {"series_id": "unemployment", "role": "unemployment"},
+        {"series_id": "claims", "role": "claims"}
+      ]
+    },
+    {
+      "id": "growth",
+      "tab": "growth",
+      "primary": "retail_mom",
+      "show_subtabs": false,
+      "charts": [
+        {"series_id": "retail_mom", "role": "retail"},
+        {"series_id": "ism_mfg", "role": "ism_mfg"},
+        {"series_id": "ism_services", "role": "ism_services"}
+      ]
     }
   ]
 }

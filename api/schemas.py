@@ -46,6 +46,7 @@ class MarketSummaryItem(BaseModel):
     vol_last: float | None = None
     vol_change_5d: float | None = None
     vol_percentile: float | None = None
+    vol_percentile_5y: float | None = None
     as_of: str | None = None
     timezone: str | None = None
     job_group: str | None = None
@@ -72,6 +73,7 @@ class MarketDetailResponse(BaseModel):
     vol_last: float | None
     vol_change_5d: float | None
     vol_percentile: float | None
+    vol_percentile_5y: float | None = None
     percentile_window_years: float | None
     underlying_return_window: float | None
     underlying_return_1m: float | None = None
@@ -126,7 +128,7 @@ class RefreshStatusResponse(BaseModel):
 class MacroIndicatorRow(BaseModel):
     id: str
     unit: str
-    frequency: str
+    frequency: str = ""
     latest: float | None = None
     previous: float | None = None
     as_of: str | None = None
@@ -134,8 +136,29 @@ class MacroIndicatorRow(BaseModel):
     missing: bool = False
 
 
+class MacroChartMeta(BaseModel):
+    series_id: str
+    role: str
+    unit: str = ""
+    missing: bool = False
+
+
+class MacroFamilyRow(BaseModel):
+    id: str
+    primary_series_id: str
+    unit: str
+    latest: float | None = None
+    previous: float | None = None
+    as_of: str | None = None
+    source: str | None = None
+    missing: bool = False
+    show_subtabs: bool = True
+    charts: list[MacroChartMeta] = Field(default_factory=list)
+
+
 class MacroGroup(BaseModel):
     id: str
+    families: list[MacroFamilyRow] = Field(default_factory=list)
     indicators: list[MacroIndicatorRow] = Field(default_factory=list)
 
 
@@ -156,6 +179,33 @@ class MacroIndicatorDetailResponse(BaseModel):
     tab: str = ""
     dates: list[str] = Field(default_factory=list)
     values: list[float | None] = Field(default_factory=list)
+
+
+class MacroFamilyChartDetail(BaseModel):
+    series_id: str
+    role: str
+    unit: str = ""
+    missing: bool = False
+    latest: float | None = None
+    previous: float | None = None
+    as_of: str | None = None
+    source: str | None = None
+    dates: list[str] = Field(default_factory=list)
+    values: list[float | None] = Field(default_factory=list)
+
+
+class MacroFamilyDetailResponse(BaseModel):
+    id: str
+    tab: str = ""
+    primary_series_id: str
+    unit: str
+    latest: float | None = None
+    previous: float | None = None
+    as_of: str | None = None
+    source: str | None = None
+    missing: bool = False
+    show_subtabs: bool = True
+    charts: list[MacroFamilyChartDetail] = Field(default_factory=list)
 
 
 def _normalize_email(value: str) -> str:

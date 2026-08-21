@@ -95,6 +95,7 @@ def market_detail(
         vol_last=payload.get("vol_last"),
         vol_change_5d=payload.get("vol_change_5d"),
         vol_percentile=payload.get("vol_percentile"),
+        vol_percentile_5y=payload.get("vol_percentile_5y"),
         percentile_window_years=payload.get("percentile_window_years"),
         underlying_return_window=payload.get("underlying_return_window"),
         underlying_return_1m=payload.get("underlying_return_1m"),

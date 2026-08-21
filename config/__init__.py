@@ -107,10 +107,28 @@ class MacroIndicator:
 
 
 @dataclass(frozen=True)
+class MacroChartSpec:
+    """族内一张图：指向 indicator id + 角色。"""
+    series_id: str
+    role: str
+
+
+@dataclass(frozen=True)
+class MacroFamily:
+    """看板族：表/子 tab 一行，下挂多图。"""
+    id: str
+    tab: str
+    primary: str
+    show_subtabs: bool
+    charts: tuple[MacroChartSpec, ...]
+
+
+@dataclass(frozen=True)
 class MacroConfig:
-    """宏观 raw 序列与展示指标全集。"""
+    """宏观 raw 序列、展示指标与族定义。"""
     raw_series: tuple[MacroRawSeries, ...]
     indicators: tuple[MacroIndicator, ...]
+    families: tuple[MacroFamily, ...]
 
 
 def _parse_source(raw: dict[str, Any]) -> SourceSpec:
@@ -203,7 +221,7 @@ def _parse_macro_source(raw: dict[str, Any]) -> MacroSourceSpec:
 
 
 def load_macro(config_dir: Path | None = None) -> MacroConfig:
-    """读取宏观 raw 序列与展示指标配置。"""
+    """读取宏观 raw 序列、展示指标与族配置。"""
     path = (config_dir or CONFIG_DIR) / "macro.json"
     raw = json.loads(path.read_text(encoding="utf-8"))
     raw_series = tuple(
@@ -234,7 +252,25 @@ def load_macro(config_dir: Path | None = None) -> MacroConfig:
                 compute_fallback=compute_fallback,
             )
         )
-    return MacroConfig(raw_series=raw_series, indicators=tuple(indicators))
+    families: list[MacroFamily] = []
+    for item in raw.get("families", []):
+        families.append(
+            MacroFamily(
+                id=item["id"],
+                tab=item["tab"],
+                primary=item["primary"],
+                show_subtabs=bool(item.get("show_subtabs", True)),
+                charts=tuple(
+                    MacroChartSpec(series_id=c["series_id"], role=c["role"])
+                    for c in item.get("charts", [])
+                ),
+            )
+        )
+    return MacroConfig(
+        raw_series=raw_series,
+        indicators=tuple(indicators),
+        families=tuple(families),
+    )
 
 
 def get_macro_indicator(indicator_id: str, config_dir: Path | None = None) -> MacroIndicator:
@@ -243,3 +279,25 @@ def get_macro_indicator(indicator_id: str, config_dir: Path | None = None) -> Ma
         if indicator.id == indicator_id:
             return indicator
     raise KeyError(f"Unknown macro indicator id: {indicator_id}")
+
+
+def get_macro_family(family_id: str, config_dir: Path | None = None) -> MacroFamily:
+    """按 id 取宏观族；未知 id 抛 KeyError。"""
+    for family in load_macro(config_dir).families:
+        if family.id == family_id:
+            return family
+    raise KeyError(f"Unknown macro family id: {family_id}")
+
+
+def resolve_macro_family_id(series_or_family_id: str, config_dir: Path | None = None) -> str | None:
+    """旧 indicator id 或 family id → family id；无法解析返回 None。"""
+    cfg = load_macro(config_dir)
+    for family in cfg.families:
+        if family.id == series_or_family_id:
+            return family.id
+    for family in cfg.families:
+        if family.primary == series_or_family_id:
+            return family.id
+        if any(c.series_id == series_or_family_id for c in family.charts):
+            return family.id
+    return None

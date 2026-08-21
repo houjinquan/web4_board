@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Web4 글로벌 공포 지수"
+    "title": "web4 글로벌 데이터 보드"
   },
   "nav": {
     "back": "홈으로",
@@ -12,11 +12,19 @@
     "dark": "다크"
   },
   "home": {
+    "dataUpdated": "데이터 업데이트 {time}",
     "cacheGenerated": "캐시 생성(베이징 시간) {time}",
     "groupUs": "미국 시장",
     "groupAsia": "아시아·태평양 시장",
+    "allMarkets": "전체 시장",
     "percentile": "최근 10년 분위",
-    "asOf": "업데이트"
+    "asOf": "업데이트",
+    "colMarket": "시장",
+    "colVol": "변동성",
+    "chartPct": "분위 개요",
+    "pct5Y": "5년",
+    "pct10Y": "10년",
+    "percentileCol": "분위"
   },
   "detail": {
     "currentVol": "현재 변동성",
@@ -133,7 +141,8 @@
     "flat_but_panic": "{underlying} 움직임은 작은데 {vol}는 높습니다."
   },
   "refresh": {
-    "all": "전체 새로고침",
+    "all": "변동성 새로고침",
+    "vol": "변동성 새로고침",
     "market": "새로고침",
     "running": "새로고침 중… ({done}/{total})",
     "done": "새로고침 완료",
@@ -141,6 +150,13 @@
     "timeout": "새로고침이 시간 초과되었습니다. 나중에 다시 시도해 주세요.",
     "busy": "다른 새로고침 작업이 진행 중입니다",
     "macro": "거시 새로고침"
+  },
+  "ui": {
+    "collapseChart": "차트 접기",
+    "expandChart": "차트 펼치기",
+    "chartSummary": "차트 개요",
+    "selectRow": "행을 클릭해 추이를 보세요",
+    "selectMarket": "위 시장 탭을 선택하면 차트가 표시됩니다"
   },
   "auth": {
     "login": "로그인",
@@ -170,12 +186,15 @@
     "colName": "지표",
     "colLatest": "최신",
     "colPrevious": "이전",
+    "colChange": "변화",
     "colAsOf": "기준일",
     "empty": "거시 데이터 없음",
     "missing": "데이터 없음",
     "back": "뒤로",
     "cacheGenerated": "거시 캐시（베이징）{time}",
     "loading": "로딩 중…",
+    "summaryTitle": "데이터 요약",
+    "chartLatest": "최신값 비교",
     "indicators": {
       "us_10y": "미국 10년물 수익률",
       "us_10y2y": "10Y-2Y 스프레드",
@@ -196,7 +215,54 @@
       "claims": "주간 실업수당 청구",
       "retail_mom": "소매판매 전월비",
       "ism_mfg": "ISM 제조업 PMI",
-      "ism_services": "ISM 서비스 PMI"
+      "ism_services": "ISM 서비스 PMI",
+      "us_1y": "1년 국채 수익률",
+      "us_2y": "2년 국채 수익률",
+      "us_3m": "3개월 국채 수익률",
+      "us_10y1y": "10Y-1Y 스프레드",
+      "cpi_nsa": "CPI NSA",
+      "cpi_sa": "CPI SA",
+      "cpi_core_nsa": "근원 CPI NSA",
+      "cpi_core_sa": "근원 CPI SA",
+      "pce_sa": "PCE 지수",
+      "pce_core_sa": "근원 PCE 지수",
+      "ppi_level": "PPI 지수"
+    },
+    "families": {
+      "us_yields": "10Y와 TIPS",
+      "us_10y3m": "10Y-3M 스프레드",
+      "us_10y1y": "10Y-1Y 스프레드",
+      "us_10y2y": "10Y-2Y 스프레드",
+      "cpi": "CPI",
+      "cpi_core": "근원 CPI",
+      "pce": "PCE",
+      "pce_core": "근원 PCE",
+      "ppi": "PPI",
+      "labor": "고용",
+      "growth": "성장"
+    },
+    "charts": {
+      "leg_long": "장기",
+      "leg_short": "단기",
+      "tips": "TIPS",
+      "spread": "스프레드",
+      "nsa": "NSA 수준",
+      "sa": "SA 수준",
+      "level": "지수 수준",
+      "yoy": "전년비",
+      "mom": "전월비",
+      "nfp": "비농업",
+      "unemployment": "실업률",
+      "claims": "신규실업수당",
+      "retail": "소매",
+      "ism_mfg": "ISM 제조",
+      "ism_services": "ISM 서비스"
+    },
+    "units": {
+      "percent": "%",
+      "pp": "pp",
+      "thousands": "천명",
+      "index": "pt"
     }
   }
 }

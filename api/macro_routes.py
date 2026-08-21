@@ -18,7 +18,12 @@ from api.macro_refresh_service import (
     run_macro_refresh,
     write_macro_refresh_status,
 )
-from api.schemas import MacroIndicatorDetailResponse, MacroSummaryResponse, RefreshStatusResponse
+from api.schemas import (
+    MacroFamilyDetailResponse,
+    MacroIndicatorDetailResponse,
+    MacroSummaryResponse,
+    RefreshStatusResponse,
+)
 from config import PROJECT_ROOT
 from storage.file_lock import RefreshLock
 
@@ -78,6 +83,15 @@ def macro_indicator(indicator_id: str, request: Request) -> MacroIndicatorDetail
         raise HTTPException(status_code=404, detail="Unknown indicator or cache missing")
     payload = _read_json(path)
     return MacroIndicatorDetailResponse(**payload)
+
+
+@router.get("/families/{family_id}", response_model=MacroFamilyDetailResponse)
+def macro_family(family_id: str, request: Request) -> MacroFamilyDetailResponse:
+    path = _data_dir(request) / "cache" / "macro" / "families" / f"{family_id}.json"
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="Unknown family or cache missing")
+    payload = _read_json(path)
+    return MacroFamilyDetailResponse(**payload)
 
 
 @router.get("/refresh/status", response_model=RefreshStatusResponse)

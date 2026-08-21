@@ -12,6 +12,7 @@ logger = logging.getLogger(__name__)
 
 TENOR_MAP = {
     "DGS10": "10 Yr",
+    "DGS1": "1 Yr",
     "DGS2": "2 Yr",
     "DGS3MO": "3 Mo",
     "DFII10": "10 Yr",

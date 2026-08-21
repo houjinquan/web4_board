@@ -17,8 +17,8 @@ let summaryCache = null;
 let detailCache = null;
 let macroSummaryCache = null;
 let macroDetailCache = null;
-let selectedRange = "3M";
-let macroSelectedRange = "3M";
+let selectedRange = "6M";
+let macroSelectedRange = "3Y";
 let overlay = "";
 let charts = [];
 let refreshPollTimer = null;
@@ -30,6 +30,61 @@ let currentUser = null;
 let authMode = "login";
 const MACRO_TABS = ["rates", "inflation", "labor", "growth"];
 const RANGE_MONTHS = { "1M": 1, "3M": 3, "6M": 6, "1Y": 12, "3Y": 36, "5Y": 60, "10Y": 120 };
+const DEFAULT_MARKET_ID = "us_spx_vix";
+let riskChartCollapsed = false;
+let macroChartCollapsed = false;
+let macroFocusId = null;
+let macroScrollSeries = null;
+let macroFamilyCache = {};
+let overviewPctWindow = "5Y";
+
+const LEGACY_TO_FAMILY = {
+  us_10y: "us_yields",
+  us_tips_10y: "us_yields",
+  us_1y: "us_10y1y",
+  us_2y: "us_10y2y",
+  us_3m: "us_10y3m",
+  us_10y2y: "us_10y2y",
+  us_10y3m: "us_10y3m",
+  us_10y1y: "us_10y1y",
+  cpi_nsa: "cpi",
+  cpi_sa: "cpi",
+  cpi_yoy: "cpi",
+  cpi_mom: "cpi",
+  cpi_core_nsa: "cpi_core",
+  cpi_core_sa: "cpi_core",
+  cpi_core_yoy: "cpi_core",
+  cpi_core_mom: "cpi_core",
+  pce_sa: "pce",
+  pce_yoy: "pce",
+  pce_mom: "pce",
+  pce_core_sa: "pce_core",
+  pce_core_yoy: "pce_core",
+  pce_core_mom: "pce_core",
+  ppi_level: "ppi",
+  ppi_yoy: "ppi",
+  ppi_mom: "ppi",
+  nfp_change: "labor",
+  unemployment: "labor",
+  claims: "labor",
+  retail_mom: "growth",
+  ism_mfg: "growth",
+  ism_services: "growth",
+};
+
+const FAMILY_TAB = {
+  us_yields: "rates",
+  us_10y3m: "rates",
+  us_10y1y: "rates",
+  us_10y2y: "rates",
+  cpi: "inflation",
+  cpi_core: "inflation",
+  pce: "inflation",
+  pce_core: "inflation",
+  ppi: "inflation",
+  labor: "labor",
+  growth: "growth",
+};
 
 function detectLang() {
   /** 优先 localStorage，否则按浏览器语言。 */
@@ -129,7 +184,7 @@ async function getRefreshStatus() {
 }
 
 function setRefreshUiBusy(busy, text) {
-  document.querySelectorAll(".btn-refresh, .card-refresh").forEach((el) => {
+  document.querySelectorAll(".btn-refresh, .card-refresh, .row-refresh").forEach((el) => {
     el.disabled = busy;
     el.classList.toggle("loading", busy && el.classList.contains("btn-refresh"));
   });
@@ -141,6 +196,23 @@ function setRefreshUiBusy(busy, text) {
     banner.hidden = true;
     banner.textContent = "";
   }
+}
+
+function latestMarketAsOf(markets) {
+  const dates = (markets || []).map((m) => m.as_of).filter(Boolean).sort();
+  return dates.length ? dates[dates.length - 1] : "—";
+}
+
+function macroDelta(row) {
+  if (row.missing || row.latest == null || row.previous == null) return null;
+  return Number(row.latest) - Number(row.previous);
+}
+
+function fmtMacroDelta(row) {
+  const d = macroDelta(row);
+  if (d == null || Number.isNaN(d)) return "—";
+  const abs = fmtMacroNum(Math.abs(d), row.unit);
+  return `${d > 0 ? "+" : d < 0 ? "−" : ""}${abs}`;
 }
 
 async function postMacroRefresh() {
@@ -212,6 +284,7 @@ async function startMacroRefresh() {
       console.error(err);
     }
     macroDetailCache = null;
+    macroFamilyCache = {};
     await routeTo();
     showToast(t("refresh.done"));
   } else if (final.state === "failed") {
@@ -335,17 +408,28 @@ function renderTabs(route) {
   const nav = document.getElementById("board-tabs");
   if (!nav) return;
   const items = [
-    { id: "risk", href: "#/", active: route.view === "home" || route.view === "market" },
+    {
+      id: "risk",
+      href: `#/m/${DEFAULT_MARKET_ID}`,
+      active: route.view === "home" || route.view === "market",
+    },
     ...MACRO_TABS.map((tab) => ({
       id: tab,
       href: `#/macro/${tab}`,
-      active: (route.view === "macro" && route.tab === tab)
-        || (route.view === "macro-detail" && macroDetailCache && macroDetailCache.tab === tab),
+      active: route.view === "macro" && route.tab === tab,
     })),
   ];
   nav.innerHTML = items.map((item) => (
     `<a class="board-tab${item.active ? " active" : ""}" href="${item.href}">${t(`tabs.${item.id}`)}</a>`
   )).join("");
+}
+
+function marketShortName(id) {
+  return t(`marketNames.${id}.underlying`);
+}
+
+function isCnMarginMarket(id) {
+  return id === "cn_50etf_qvix" || id === "cn_300etf_qvix";
 }
 
 function fmtNum(v, digits = 2) {
@@ -655,7 +739,7 @@ function bindAuthModal() {
 }
 
 function renderHeader() {
-  /** 页头：标题、Regime、缓存时间、管理员刷新按钮。 */
+  /** 页头：标题、五主 tab、管理员刷新按钮；页脚放更新/缓存时间。 */
   document.getElementById("site-title").textContent = t("meta.title");
   document.getElementById("disclaimer").textContent = t("detail.disclaimer");
   renderLangSelect();
@@ -664,68 +748,294 @@ function renderHeader() {
   const route = parseHash();
   renderTabs(route);
   const refreshAllBtn = document.getElementById("refresh-all-btn");
-  refreshAllBtn.title = t("refresh.all");
+  refreshAllBtn.textContent = t("refresh.vol");
+  refreshAllBtn.title = t("refresh.vol");
   refreshAllBtn.hidden = !isAdmin();
   const refreshMacroBtn = document.getElementById("refresh-macro-btn");
+  refreshMacroBtn.textContent = t("refresh.macro");
   refreshMacroBtn.title = t("refresh.macro");
-  const onMacro = route.view === "macro" || route.view === "macro-detail";
-  refreshMacroBtn.hidden = !isAdmin() || !onMacro;
+  refreshMacroBtn.hidden = !isAdmin();
+  renderPageMeta(route);
+}
+
+function renderPageMeta(route) {
+  const el = document.getElementById("page-meta");
+  if (!el) return;
   if (!summaryCache) {
-    document.getElementById("regime-text").textContent = t("detail.loading");
-    document.getElementById("cache-time").textContent = "";
+    el.textContent = "";
     return;
   }
-  const extras = (summaryCache.regime?.extras || [])
-    .map((code) => t(`regime.${code}`))
-    .filter(Boolean);
-  const code = summaryCache.regime?.code;
-  document.getElementById("regime-text").textContent = code
-    ? [t(`regime.${code}`), ...extras].join(" ")
-    : (summaryCache.regime_text || "");
-  let cacheText = t("home.cacheGenerated", {
-    time: summaryCache.generated_at_bj || "—",
-  });
+  const parts = [
+    t("home.dataUpdated", { time: latestMarketAsOf(summaryCache.markets) }),
+    t("home.cacheGenerated", { time: summaryCache.generated_at_bj || "—" }),
+  ];
+  const onMacro = route.view === "macro";
   if (onMacro && macroSummaryCache?.generated_at_bj) {
-    cacheText += " · " + t("macro.cacheGenerated", { time: macroSummaryCache.generated_at_bj });
+    parts.push(t("macro.cacheGenerated", { time: macroSummaryCache.generated_at_bj }));
   }
-  document.getElementById("cache-time").textContent = cacheText;
+  el.textContent = parts.join(" · ");
 }
 
 function renderHome() {
-  /** 美国 / 亚太两组市场卡片。 */
+  location.replace(`#/m/${DEFAULT_MARKET_ID}`);
+}
+
+function pctForOverview(m) {
+  if (overviewPctWindow === "5Y") {
+    return m.vol_percentile_5y == null ? null : Number(m.vol_percentile_5y);
+  }
+  return m.vol_percentile == null ? null : Number(m.vol_percentile);
+}
+
+function familyLabel(id) {
+  const key = `macro.families.${id}`;
+  const v = t(key);
+  return v === key ? id : v;
+}
+
+function chartRoleLabel(role) {
+  const key = `macro.charts.${role}`;
+  const v = t(key);
+  return v === key ? role : v;
+}
+
+function unitLabel(unit) {
+  if (!unit) return "";
+  const key = `macro.units.${unit}`;
+  const v = t(key);
+  return v === key ? unit : v;
+}
+
+function resolveLegacyMacro(id) {
+  if (FAMILY_TAB[id]) {
+    return { familyId: id, tab: FAMILY_TAB[id], seriesId: id };
+  }
+  const familyId = LEGACY_TO_FAMILY[id];
+  if (!familyId) return null;
+  return { familyId, tab: FAMILY_TAB[familyId], seriesId: id };
+}
+
+function renderRiskBoard(selectedMarketId) {
+  /** 柱/表 → 合并后的市场子 tab → 宽折线图。 */
+  disposeCharts();
   const app = document.getElementById("app");
   const markets = summaryCache?.markets || [];
-  const us = markets.filter((m) => m.job_group === "us");
-  const asia = markets.filter((m) => m.job_group !== "us");
-  const card = (m) => {
-    const pct = m.vol_percentile == null ? 0 : Math.max(0, Math.min(100, Number(m.vol_percentile)));
-    return `
-    <div class="card${m.stale ? " stale" : ""}">
-      ${isAdmin() ? `<button type="button" class="card-refresh" data-market="${m.id}" title="${t("refresh.market")}">↻</button>` : ""}
-      <a class="card-link" href="#/m/${m.id}">
-        <h3>${t(`markets.${m.id}`)}</h3>
-        <div class="vol">${fmtNum(m.vol_last)}</div>
-        <div class="pct-track" aria-hidden="true"><span style="width:${pct}%"></span></div>
-        <div class="meta">${t("home.percentile")} ${fmtNum(m.vol_percentile, 1)}%</div>
-        <div class="meta">${t("home.asOf")} ${m.as_of || "—"}</div>
-      </a>
-    </div>`;
-  };
+  const focusId = selectedMarketId || DEFAULT_MARKET_ID;
+  const marketChips = markets.map((m) => {
+    const pct10 = m.vol_percentile == null ? "—" : `${fmtNum(m.vol_percentile, 1)}%`;
+    const active = m.id === focusId ? " active" : "";
+    return `<a class="summary-chip market-chip${active}${m.stale ? " stale" : ""}" href="#/m/${m.id}">
+      <div class="summary-chip-name">${t(`markets.${m.id}`)}</div>
+      <div class="summary-chip-val">${fmtNum(m.vol_last)} · ${t("home.percentile")} ${pct10}</div>
+    </a>`;
+  }).join("");
+  const tableRows = markets.map((m) => {
+    const pct = pctForOverview(m);
+    const pctTxt = pct == null ? "—" : `${fmtNum(pct, 1)}%`;
+    const adminBtn = isAdmin()
+      ? `<button type="button" class="row-refresh" data-market="${m.id}" title="${t("refresh.market")}">↻</button>`
+      : "";
+    return `<tr class="risk-row${m.id === focusId ? " active" : ""}" data-id="${m.id}">
+      <td><a href="#/m/${m.id}">${t(`markets.${m.id}`)}</a>${adminBtn}</td>
+      <td class="num">${fmtNum(m.vol_last)}</td>
+      <td class="num">${pctTxt}</td>
+      <td>${m.as_of || "—"}</td>
+    </tr>`;
+  }).join("");
+  const collapseLabel = riskChartCollapsed ? t("ui.expandChart") : t("ui.collapseChart");
+  const detailBlock = marketDetailChartsHtml(focusId);
+  const pctPills = ["5Y", "10Y"].map((w) => (
+    `<button type="button" data-pct="${w}" class="${w === overviewPctWindow ? "active" : ""}">${t(`home.pct${w}`)}</button>`
+  )).join("");
+
   app.innerHTML = `
-    <section class="group">
-      <h2>${t("home.groupUs")}</h2>
-      <div class="cards">${us.map(card).join("")}</div>
-    </section>
-    <section class="group">
-      <h2>${t("home.groupAsia")}</h2>
-      <div class="cards">${asia.map(card).join("")}</div>
+    <section class="board-panel">
+      <div class="subtabs overview-tools">
+        <h2 class="panel-title">${t("home.allMarkets")}</h2>
+        <button type="button" class="chart-toggle" id="risk-chart-toggle">${collapseLabel}</button>
+      </div>
+      <div class="split-panel${riskChartCollapsed ? " chart-collapsed" : ""}">
+        <div class="split-chart" ${riskChartCollapsed ? "hidden" : ""}>
+          <div class="wide-chart-head">
+            <h3 class="split-title">${t("home.chartPct")}</h3>
+            <div class="range-pills overview-pct">${pctPills}</div>
+          </div>
+          <div id="risk-overview-chart" class="chart chart-overview"></div>
+        </div>
+        <div class="split-table">
+          <table class="macro-table stats narrow-table">
+            <thead><tr>
+              <th>${t("home.colMarket")}</th>
+              <th>${t("home.colVol")}</th>
+              <th>${t("home.percentileCol")}</th>
+              <th>${t("home.asOf")}</th>
+            </tr></thead>
+            <tbody>${tableRows || `<tr><td colspan="4" class="muted">${t("detail.loading")}</td></tr>`}</tbody>
+          </table>
+        </div>
+      </div>
+      <div class="subtab-strip" role="tablist">
+        <div class="summary-strip market-subtabs">${marketChips || `<p class="muted">${t("detail.loading")}</p>`}</div>
+      </div>
+      <div class="wide-charts">${detailBlock}</div>
     </section>`;
-  app.querySelectorAll(".card-refresh").forEach((btn) => {
+
+  const toggle = document.getElementById("risk-chart-toggle");
+  if (toggle) {
+    toggle.onclick = () => {
+      riskChartCollapsed = !riskChartCollapsed;
+      renderRiskBoard(focusId);
+    };
+  }
+  app.querySelectorAll(".overview-pct button").forEach((btn) => {
+    btn.onclick = () => {
+      overviewPctWindow = btn.dataset.pct;
+      renderRiskBoard(focusId);
+    };
+  });
+  app.querySelectorAll(".row-refresh").forEach((btn) => {
     btn.onclick = (e) => {
       e.preventDefault();
       e.stopPropagation();
       startRefresh("market", btn.dataset.market);
     };
+  });
+  app.querySelectorAll(".risk-row").forEach((tr) => {
+    tr.onclick = (e) => {
+      if (e.target.closest(".row-refresh")) return;
+      location.hash = `#/m/${tr.dataset.id}`;
+    };
+  });
+  if (!riskChartCollapsed) {
+    paintRiskOverviewChart(markets);
+  }
+  bindMarketDetailCharts(focusId);
+}
+
+function marketDetailChartsHtml(marketId) {
+  const d = detailCache && detailCache.id === marketId ? detailCache : null;
+  if (!d) {
+    return `<p class="muted">${t("detail.loading")}</p>`;
+  }
+  const pct = d.vol_percentile;
+  const marginBlock = isCnMarginMarket(d.id) ? `
+    <h3>${t("detail.chartMargin")}</h3>
+    <p class="muted">${t("detail.chartMarginHint")}</p>
+    <div class="chart-wrap">
+      <div id="chart-margin" class="chart"></div>
+    </div>
+    <p class="footnote" id="fn-margin"></p>` : "";
+  return `
+    <div class="detail-inline">
+      <div class="detail-inline-head">
+        <h2>${t(`markets.${d.id}`)}</h2>
+      </div>
+      <div class="detail-top">
+        <div class="detail-a">
+          <div class="big">${fmtNum(d.vol_last)}</div>
+          <div class="muted">${t("detail.currentVol")}</div>
+          <div class="hero-gauge">
+            <div class="gauge" style="--p:${pct == null ? 0 : pct}"><span>${fmtNum(pct, 1)}%</span></div>
+            <div class="muted">${t("detail.percentile10y")}<br/>${t("detail.percentileHint")}</div>
+          </div>
+        </div>
+        <div class="detail-b kpis-row">
+          <div class="kpi">
+            <div class="label">${t("detail.change5d")}</div>
+            <div class="value ${signedClass(d.vol_change_5d)}">${d.vol_change_5d == null ? "—" : `${d.vol_change_5d >= 0 ? "+" : ""}${fmtNum(d.vol_change_5d)}`}</div>
+            <div class="muted">${t("detail.change5dHint")}</div>
+          </div>
+          <div class="kpi">
+            <div class="label">${t("detail.return1m")}</div>
+            <div class="value ${signedClass(d.underlying_return_1m)}">${fmtPct(d.underlying_return_1m)}</div>
+            <div class="muted">${tm("detail.return1mHint")}</div>
+          </div>
+        </div>
+      </div>
+      <div class="stats-wrap">${renderStatsTable(d.stats_by_window)}</div>
+      <section class="chart-section">
+        <h3>${tm("detail.chartMain")}</h3>
+        <p class="muted">${tm("detail.chartMainHint")}</p>
+        <div class="chart-wrap">
+          ${chartToolbarHtml({ range: true, overlay: true, refresh: true })}
+          <div id="chart-main" class="chart combined"></div>
+        </div>
+        <p id="divergence-note" class="divergence-note"></p>
+        <p class="footnote" id="fn-main"></p>
+        <h3>${tm("detail.chartUnderlyingK")}</h3>
+        <div class="chart-wrap">
+          ${chartToolbarHtml({ overlay: true })}
+          <div id="chart-u" class="chart kline"></div>
+        </div>
+        <p class="footnote" id="fn-u"></p>
+        <h3>${tm("detail.chartVolK")}</h3>
+        <div class="chart-wrap">
+          ${chartToolbarHtml({ overlay: true })}
+          <div id="chart-v" class="chart kline"></div>
+        </div>
+        <p class="footnote" id="fn-v"></p>
+        ${marginBlock}
+      </section>
+    </div>`;
+}
+
+function bindMarketDetailCharts(marketId) {
+  if (!detailCache || detailCache.id !== marketId) return;
+  document.querySelector(".chart-refresh")?.addEventListener("click", () => {
+    startRefresh("market", marketId);
+  });
+  bindOverlaySelects();
+  bindRangePills();
+  loadSeries();
+}
+
+function renderMarketDetail() {
+  renderRiskBoard(detailCache ? detailCache.id : parseHash().id);
+}
+
+function paintRiskOverviewChart(markets) {
+  const el = document.getElementById("risk-overview-chart");
+  if (!el || typeof echarts === "undefined") return;
+  const theme = chartTheme();
+  const labels = markets.map((m) => t(`markets.${m.id}`));
+  const values = markets.map((m) => pctForOverview(m));
+  const chart = echarts.init(el);
+  charts.push(chart);
+  chart.setOption({
+    backgroundColor: "transparent",
+    grid: { left: 12, right: 28, top: 12, bottom: 8, containLabel: true },
+    tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
+    xAxis: {
+      type: "value",
+      max: 100,
+      axisLabel: { color: theme.axis, formatter: "{value}%" },
+      splitLine: { lineStyle: { color: theme.grid } },
+    },
+    yAxis: {
+      type: "category",
+      data: labels,
+      axisLabel: { color: theme.axis, width: 110, overflow: "truncate" },
+      axisTick: { show: false },
+    },
+    series: [{
+      type: "bar",
+      data: values,
+      barMaxWidth: 18,
+      itemStyle: {
+        color: theme.linePrimary,
+        borderRadius: [0, 4, 4, 0],
+      },
+      label: {
+        show: true,
+        position: "right",
+        color: theme.muted,
+        formatter: (p) => (p.value == null ? "—" : `${Number(p.value).toFixed(1)}%`),
+      },
+    }],
+  });
+  chart.on("click", (params) => {
+    const m = markets[params.dataIndex];
+    if (m) location.hash = `#/m/${m.id}`;
   });
 }
 
@@ -783,88 +1093,6 @@ function bindOverlaySelects() {
   });
 }
 
-function renderMarketDetail() {
-  /** 详情：KPI、分窗口表、主图/K 线容器；A 股多融资图。 */
-  const app = document.getElementById("app");
-  if (!detailCache) {
-    app.innerHTML = `<button class="back" id="back-home">${t("nav.back")}</button>
-      <p>${t("detail.errorMissing")}</p>`;
-    document.getElementById("back-home").onclick = () => { location.hash = "#/"; };
-    return;
-  }
-  const d = detailCache;
-  const pct = d.vol_percentile;
-  const zone = d.market_regime?.vol_zone || "mid";
-  const vol5d = d.market_regime?.vol_5d || "flat";
-  const status = `${t(`marketRegime.vol_zone.${zone}`)} ${tm(`marketRegime.vol_5d.${vol5d}`)}`;
-  app.innerHTML = `
-    <div class="detail-head">
-      <button class="back" id="back-home">${t("nav.back")}</button>
-      <h2>${t(`markets.${d.id}`)}</h2>
-      <p class="regime">${status}</p>
-    </div>
-    <div class="detail-top">
-      <div class="detail-a">
-        <div class="big">${fmtNum(d.vol_last)}</div>
-        <div class="muted">${t("detail.currentVol")}</div>
-        <div class="hero-gauge">
-          <div class="gauge" style="--p:${pct == null ? 0 : pct}"><span>${fmtNum(pct, 1)}%</span></div>
-          <div class="muted">${t("detail.percentile10y")}<br/>${t("detail.percentileHint")}</div>
-        </div>
-      </div>
-      <div class="detail-b kpis-row">
-        <div class="kpi">
-          <div class="label">${t("detail.change5d")}</div>
-          <div class="value ${signedClass(d.vol_change_5d)}">${d.vol_change_5d == null ? "—" : `${d.vol_change_5d >= 0 ? "+" : ""}${fmtNum(d.vol_change_5d)}`}</div>
-          <div class="muted">${t("detail.change5dHint")}</div>
-        </div>
-        <div class="kpi">
-          <div class="label">${t("detail.return1m")}</div>
-          <div class="value ${signedClass(d.underlying_return_1m)}">${fmtPct(d.underlying_return_1m)}</div>
-          <div class="muted">${tm("detail.return1mHint")}</div>
-        </div>
-      </div>
-    </div>
-    <div class="stats-wrap">${renderStatsTable(d.stats_by_window)}</div>
-    <section class="chart-section">
-    <h3>${tm("detail.chartMain")}</h3>
-    <p class="muted">${tm("detail.chartMainHint")}</p>
-    <div class="chart-wrap">
-      ${chartToolbarHtml({ range: true, overlay: true, refresh: true })}
-      <div id="chart-main" class="chart combined"></div>
-    </div>
-    <p id="divergence-note" class="divergence-note"></p>
-    <p class="footnote" id="fn-main"></p>
-    <h3>${tm("detail.chartUnderlyingK")}</h3>
-    <div class="chart-wrap">
-      ${chartToolbarHtml({ overlay: true })}
-      <div id="chart-u" class="chart kline"></div>
-    </div>
-    <p class="footnote" id="fn-u"></p>
-    <h3>${tm("detail.chartVolK")}</h3>
-    <div class="chart-wrap">
-      ${chartToolbarHtml({ overlay: true })}
-      <div id="chart-v" class="chart kline"></div>
-    </div>
-    <p class="footnote" id="fn-v"></p>
-    ${["cn_50etf_qvix", "cn_300etf_qvix"].includes(d.id) ? `
-    <h3>${t("detail.chartMargin")}</h3>
-    <p class="muted">${t("detail.chartMarginHint")}</p>
-    <div class="chart-wrap">
-      <div id="chart-margin" class="chart"></div>
-    </div>
-    <p class="footnote" id="fn-margin"></p>` : ""}
-    </section>`;
-
-  document.getElementById("back-home").onclick = () => { location.hash = "#/"; };
-  document.querySelector(".chart-refresh")?.addEventListener("click", () => {
-    startRefresh("market", d.id);
-  });
-  bindOverlaySelects();
-  bindRangePills();
-  loadSeries();
-}
-
 function bindRangePills() {
   document.querySelectorAll(".range-pills button").forEach((btn) => {
     btn.onclick = () => {
@@ -888,7 +1116,10 @@ function ensureChart(domId) {
   const el = document.getElementById(domId);
   if (!el) return null;
   const existing = echarts.getInstanceByDom(el);
-  if (existing) existing.dispose();
+  if (existing) {
+    existing.dispose();
+    charts = charts.filter((c) => c !== existing);
+  }
   const chart = echarts.init(el);
   charts.push(chart);
   return chart;
@@ -979,11 +1210,10 @@ function paddedExtent(values, lo = 0.9, hi = 1.1) {
 }
 
 async function loadSeries() {
-  /** 拉当前 range 的序列并画主图、两张 K、融资 overlay。 */
+  /** 拉当前 range 的序列并画主图、两张 K、融资 overlay（不销毁上方概览柱图）。 */
   if (!detailCache) return;
   const qs = overlay ? `&overlays=${overlay}` : "";
   const s = await api(`/api/markets/${detailCache.id}/series?range=${selectedRange}${qs}`);
-  disposeCharts();
   const main = ensureChart("chart-main");
   const uChart = ensureChart("chart-u");
   const vChart = ensureChart("chart-v");
@@ -1101,14 +1331,27 @@ async function loadSeries() {
 }
 
 function render() {
-  /** 按 hash 画首页、宏观表/详情或市场详情（不重新请求）。 */
+  /** 按 hash 画首页、宏观或市场详情（不重新请求）。 */
   disposeCharts();
   renderHeader();
   const route = parseHash();
   if (route.view === "market") renderMarketDetail();
   else if (route.view === "macro") renderMacroTable(route.tab);
-  else if (route.view === "macro-detail") renderMacroDetail();
+  else if (route.view === "macro-detail") redirectMacroDetail(route.id);
   else renderHome();
+}
+
+function redirectMacroDetail(legacyId) {
+  const resolved = resolveLegacyMacro(legacyId);
+  if (!resolved) {
+    location.replace("#/macro/rates");
+    return;
+  }
+  macroFocusId = resolved.familyId;
+  if (resolved.tab === "labor" || resolved.tab === "growth") {
+    macroScrollSeries = resolved.seriesId;
+  }
+  location.replace(`#/macro/${resolved.tab}`);
 }
 
 function fmtMacroNum(v, unit) {
@@ -1137,111 +1380,377 @@ function sliceMacroByRange(dates, values, rangeKey) {
   return { dates: outD, values: outV };
 }
 
-function renderMacroTable(tab) {
-  const app = document.getElementById("app");
-  if (!macroSummaryCache) {
-    app.innerHTML = `<p class="muted">${t("macro.empty")}</p>`;
-    return;
-  }
-  const group = (macroSummaryCache.groups || []).find((g) => g.id === tab);
-  const rows = (group && group.indicators) || [];
-  if (!rows.length) {
-    app.innerHTML = `<p class="muted">${t("macro.empty")}</p>`;
-    return;
-  }
-  const body = rows.map((row) => {
-    const name = t(`macro.indicators.${row.id}`);
-    const latest = row.missing ? "—" : fmtMacroNum(row.latest, row.unit);
-    const prev = row.missing ? "—" : fmtMacroNum(row.previous, row.unit);
-    return `<tr class="macro-row" data-id="${row.id}">
-      <td>${name}</td>
-      <td class="num">${latest}</td>
-      <td class="num">${prev}</td>
-      <td>${row.as_of || "—"}</td>
-    </tr>`;
-  }).join("");
-  app.innerHTML = `
-    <section class="macro-panel">
-      <h2>${t(`tabs.${tab}`)}</h2>
-      <table class="macro-table stats">
-        <thead><tr>
-          <th>${t("macro.colName")}</th>
-          <th>${t("macro.colLatest")}</th>
-          <th>${t("macro.colPrevious")}</th>
-          <th>${t("macro.colAsOf")}</th>
-        </tr></thead>
-        <tbody>${body}</tbody>
-      </table>
-    </section>`;
-  app.querySelectorAll(".macro-row").forEach((tr) => {
-    tr.onclick = () => { location.hash = `#/macro/i/${tr.dataset.id}`; };
-  });
+function macroFamilies(tab) {
+  const group = (macroSummaryCache?.groups || []).find((g) => g.id === tab);
+  return (group && group.families) || [];
 }
 
-function renderMacroDetail() {
-  const app = document.getElementById("app");
-  if (!macroDetailCache) {
-    app.innerHTML = `<p class="muted">${t("macro.missing")}</p>
-      <p><a href="#/macro/rates">${t("macro.back")}</a></p>`;
+function paintLineChart(el, dates, values) {
+  if (!el || typeof echarts === "undefined") return;
+  el.textContent = "";
+  const sliced = sliceMacroByRange(dates || [], values || [], macroSelectedRange);
+  if (!sliced.dates.length) {
+    el.textContent = t("macro.missing");
     return;
   }
-  const d = macroDetailCache;
-  const tab = d.tab || "rates";
-  const name = t(`macro.indicators.${d.id}`);
-  const latest = d.missing ? "—" : fmtMacroNum(d.latest, d.unit);
-  const prev = d.missing ? "—" : fmtMacroNum(d.previous, d.unit);
-  const rangeBtns = RANGES.map((r) => (
-    `<button type="button" class="range-btn${r === macroSelectedRange ? " active" : ""}" data-range="${r}">${t(`range.${r}`)}</button>`
-  )).join("");
-  app.innerHTML = `
-    <section class="macro-detail">
-      <p><a href="#/macro/${tab}">← ${t("macro.back")}</a></p>
-      <h2>${name}</h2>
-      <div class="macro-kpis">
-        <div><div class="muted">${t("macro.colLatest")}</div><div class="vol">${latest}</div></div>
-        <div><div class="muted">${t("macro.colPrevious")}</div><div class="num">${prev}</div></div>
-        <div><div class="muted">${t("macro.colAsOf")}</div><div>${d.as_of || "—"}</div></div>
-      </div>
-      <div class="range-bar">${rangeBtns}</div>
-      <div id="macro-chart" class="chart" style="height:360px"></div>
-      <p class="muted footnote">${t("detail.footnote", { source: d.source || "—", as_of: d.as_of || "—" })}</p>
-    </section>`;
-  app.querySelectorAll(".range-btn").forEach((btn) => {
-    btn.onclick = () => {
-      macroSelectedRange = btn.dataset.range;
-      renderMacroDetail();
-    };
-  });
-  if (d.missing || !d.dates || !d.dates.length) {
-    document.getElementById("macro-chart").textContent = t("macro.missing");
-    return;
-  }
-  const sliced = sliceMacroByRange(d.dates, d.values, macroSelectedRange);
-  const chart = echarts.init(document.getElementById("macro-chart"));
+  const theme = chartTheme();
+  const chart = echarts.init(el);
   charts.push(chart);
-  const theme = document.documentElement.getAttribute("data-theme") === "dark";
+  const soft = currentTheme() === "dark" ? "rgba(96,165,250,0.28)" : "rgba(29,78,216,0.18)";
   chart.setOption({
     backgroundColor: "transparent",
-    grid: { left: 48, right: 24, top: 24, bottom: 40 },
+    grid: { left: 48, right: 16, top: 16, bottom: 36 },
     tooltip: { trigger: "axis" },
-    xAxis: {
-      type: "category",
-      data: sliced.dates,
-      axisLabel: { color: theme ? "#9aa4b2" : "#5b6573" },
-    },
+    xAxis: { type: "category", data: sliced.dates, axisLabel: { color: theme.axis } },
     yAxis: {
       type: "value",
       scale: true,
-      axisLabel: { color: theme ? "#9aa4b2" : "#5b6573" },
-      splitLine: { lineStyle: { color: theme ? "#2a3340" : "#e8edf2" } },
+      axisLabel: { color: theme.axis },
+      splitLine: { lineStyle: { color: theme.grid } },
     },
     series: [{
       type: "line",
       data: sliced.values,
       showSymbol: sliced.values.length < 40,
-      lineStyle: { width: 2, color: "#1d4ed8" },
-      itemStyle: { color: "#1d4ed8" },
+      lineStyle: { width: theme.lineWidthPrimary, color: theme.linePrimary },
+      itemStyle: { color: theme.linePrimary },
+      areaStyle: {
+        color: {
+          type: "linear",
+          x: 0, y: 0, x2: 0, y2: 1,
+          colorStops: [
+            { offset: 0, color: soft },
+            { offset: 1, color: "rgba(0,0,0,0)" },
+          ],
+        },
+      },
     }],
+  });
+}
+
+function familyChartsHtml(chartRows) {
+  return (chartRows || []).map((c, idx) => {
+    const unit = unitLabel(c.unit);
+    const title = `${chartRoleLabel(c.role)} · ${t(`macro.indicators.${c.series_id}`)}${unit ? ` (${unit})` : ""}`;
+    return `<section class="family-chart-block" id="fam-block-${c.series_id}" data-series="${c.series_id}">
+      <h3 class="split-title">${title}</h3>
+      <div class="chart chart-focus-wide" id="fam-chart-${idx}"></div>
+    </section>`;
+  }).join("");
+}
+
+function renderMacroTable(tab) {
+  disposeCharts();
+  const app = document.getElementById("app");
+  if (!macroSummaryCache) {
+    app.innerHTML = `<p class="muted">${t("macro.empty")}</p>`;
+    return;
+  }
+  const families = macroFamilies(tab);
+  if (!families.length) {
+    app.innerHTML = `<p class="muted">${t("macro.empty")}</p>`;
+    return;
+  }
+  if (tab === "labor" || tab === "growth") {
+    renderMacroStackTab(tab, families[0]);
+    return;
+  }
+  if (!macroFocusId || !families.some((f) => f.id === macroFocusId)) {
+    macroFocusId = (families.find((f) => !f.missing) || families[0]).id;
+  }
+  const chips = families.map((row) => {
+    const latest = row.missing ? "—" : fmtMacroNum(row.latest, row.unit);
+    const delta = fmtMacroDelta(row);
+    const d = macroDelta(row);
+    return `<div class="summary-chip${row.id === macroFocusId ? " active" : ""}${row.missing ? " stale" : ""}" data-id="${row.id}">
+      <div class="summary-chip-name">${familyLabel(row.id)}</div>
+      <div class="summary-chip-val ${signedClass(d)}">${latest} · ${t("macro.colChange")} ${delta}</div>
+    </div>`;
+  }).join("");
+  const body = families.map((row) => {
+    const latest = row.missing ? "—" : fmtMacroNum(row.latest, row.unit);
+    const prev = row.missing ? "—" : fmtMacroNum(row.previous, row.unit);
+    const delta = fmtMacroDelta(row);
+    const d = macroDelta(row);
+    return `<tr class="macro-row${row.id === macroFocusId ? " active" : ""}" data-id="${row.id}">
+      <td>${familyLabel(row.id)}</td>
+      <td class="num">${latest}</td>
+      <td class="num">${prev}</td>
+      <td class="num ${signedClass(d)}">${delta}</td>
+      <td>${row.as_of || "—"}</td>
+    </tr>`;
+  }).join("");
+  const collapseLabel = macroChartCollapsed ? t("ui.expandChart") : t("ui.collapseChart");
+  const rangeBtns = RANGES.map((r) => (
+    `<button type="button" data-range="${r}" class="${r === macroSelectedRange ? "active" : ""}">${t(`range.${r}`)}</button>`
+  )).join("");
+  app.innerHTML = `
+    <section class="board-panel macro-panel">
+      <div class="subtabs overview-tools">
+        <h2 class="panel-title">${t(`tabs.${tab}`)} · ${t("macro.summaryTitle")}</h2>
+        <button type="button" class="chart-toggle" id="macro-chart-toggle">${collapseLabel}</button>
+      </div>
+      <div class="split-panel${macroChartCollapsed ? " chart-collapsed" : ""}">
+        <div class="split-chart" ${macroChartCollapsed ? "hidden" : ""}>
+          <h3 class="split-title">${t("macro.chartLatest")}</h3>
+          <div id="macro-overview-chart" class="chart chart-overview"></div>
+        </div>
+        <div class="split-table">
+          <table class="macro-table stats narrow-table">
+            <thead><tr>
+              <th>${t("macro.colName")}</th>
+              <th>${t("macro.colLatest")}</th>
+              <th>${t("macro.colPrevious")}</th>
+              <th>${t("macro.colChange")}</th>
+              <th>${t("macro.colAsOf")}</th>
+            </tr></thead>
+            <tbody>${body}</tbody>
+          </table>
+        </div>
+      </div>
+      <div class="subtab-strip" role="tablist">
+        <p class="muted select-hint">${t("ui.selectRow")}</p>
+        <div class="summary-strip market-subtabs">${chips}</div>
+      </div>
+      <div class="wide-charts">
+        <div class="wide-chart-panel">
+          <div class="wide-chart-head">
+            <h3 class="split-title" id="macro-focus-title">${familyLabel(macroFocusId)}</h3>
+            <div class="range-pills macro-range">${rangeBtns}</div>
+          </div>
+          <div id="family-chart-list" class="family-chart-list">${t("macro.loading")}</div>
+        </div>
+      </div>
+    </section>`;
+  const selectFocus = (id) => {
+    macroFocusId = id;
+    renderMacroTable(tab);
+  };
+  app.querySelectorAll(".macro-row, .summary-chip[data-id]").forEach((el) => {
+    el.onclick = () => selectFocus(el.dataset.id);
+  });
+  const toggle = document.getElementById("macro-chart-toggle");
+  if (toggle) {
+    toggle.onclick = () => {
+      macroChartCollapsed = !macroChartCollapsed;
+      renderMacroTable(tab);
+    };
+  }
+  app.querySelectorAll(".macro-range button").forEach((btn) => {
+    btn.onclick = () => {
+      macroSelectedRange = btn.dataset.range;
+      renderMacroTable(tab);
+    };
+  });
+  if (!macroChartCollapsed) {
+    paintMacroOverviewChart(families, (id) => {
+      macroFocusId = id;
+      renderMacroTable(tab);
+    }, (row) => familyLabel(row.id));
+  }
+  loadAndPaintMacroFamily(macroFocusId);
+}
+
+async function renderMacroStackTab(tab, familyRow) {
+  const app = document.getElementById("app");
+  const familyId = familyRow.id;
+  macroFocusId = familyId;
+  let detail = macroFamilyCache[familyId];
+  if (!detail) {
+    app.innerHTML = `<p class="muted">${t("macro.loading")}</p>`;
+    try {
+      detail = await api(`/api/macro/families/${familyId}`);
+      macroFamilyCache[familyId] = detail;
+    } catch (err) {
+      console.error(err);
+      app.innerHTML = `<p class="muted">${t("macro.empty")}</p>`;
+      return;
+    }
+  }
+  const tableCharts = detail.charts || [];
+  const body = tableCharts.map((c) => {
+    const latest = c.missing ? "—" : fmtMacroNum(c.latest, c.unit);
+    const prev = c.missing ? "—" : fmtMacroNum(c.previous, c.unit);
+    const delta = fmtMacroDelta(c);
+    const d = macroDelta(c);
+    const unit = unitLabel(c.unit);
+    const name = `${t(`macro.indicators.${c.series_id}`)}${unit ? ` (${unit})` : ""}`;
+    const active = macroScrollSeries === c.series_id ? " active" : "";
+    return `<tr class="macro-row${active}" data-series="${c.series_id}">
+      <td>${name}</td>
+      <td class="num">${latest}</td>
+      <td class="num">${prev}</td>
+      <td class="num ${signedClass(d)}">${delta}</td>
+      <td>${c.as_of || "—"}</td>
+    </tr>`;
+  }).join("");
+  const collapseLabel = macroChartCollapsed ? t("ui.expandChart") : t("ui.collapseChart");
+  const rangeBtns = RANGES.map((r) => (
+    `<button type="button" data-range="${r}" class="${r === macroSelectedRange ? "active" : ""}">${t(`range.${r}`)}</button>`
+  )).join("");
+  const overviewRows = tableCharts.map((c) => ({
+    id: c.series_id,
+    latest: c.latest,
+    missing: c.missing,
+  }));
+  app.innerHTML = `
+    <section class="board-panel macro-panel">
+      <div class="subtabs overview-tools">
+        <h2 class="panel-title">${t(`tabs.${tab}`)} · ${t("macro.summaryTitle")}</h2>
+        <button type="button" class="chart-toggle" id="macro-chart-toggle">${collapseLabel}</button>
+      </div>
+      <div class="split-panel${macroChartCollapsed ? " chart-collapsed" : ""}">
+        <div class="split-chart" ${macroChartCollapsed ? "hidden" : ""}>
+          <h3 class="split-title">${t("macro.chartLatest")}</h3>
+          <div id="macro-overview-chart" class="chart chart-overview"></div>
+        </div>
+        <div class="split-table">
+          <table class="macro-table stats narrow-table">
+            <thead><tr>
+              <th>${t("macro.colName")}</th>
+              <th>${t("macro.colLatest")}</th>
+              <th>${t("macro.colPrevious")}</th>
+              <th>${t("macro.colChange")}</th>
+              <th>${t("macro.colAsOf")}</th>
+            </tr></thead>
+            <tbody>${body || `<tr><td colspan="5" class="muted">${t("macro.empty")}</td></tr>`}</tbody>
+          </table>
+        </div>
+      </div>
+      <div class="wide-charts">
+        <div class="wide-chart-panel">
+          <div class="wide-chart-head">
+            <h3 class="split-title">${familyLabel(familyId)}</h3>
+            <div class="range-pills macro-range">${rangeBtns}</div>
+          </div>
+          <div id="family-chart-list" class="family-chart-list">${familyChartsHtml(tableCharts)}</div>
+        </div>
+      </div>
+    </section>`;
+  app.querySelectorAll(".macro-row[data-series]").forEach((tr) => {
+    tr.onclick = () => {
+      macroScrollSeries = tr.dataset.series;
+      const block = document.getElementById(`fam-block-${tr.dataset.series}`);
+      if (block) {
+        document.querySelectorAll(".family-chart-block").forEach((b) => b.classList.remove("highlight"));
+        block.classList.add("highlight");
+        block.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+      app.querySelectorAll(".macro-row").forEach((r) => {
+        r.classList.toggle("active", r.dataset.series === tr.dataset.series);
+      });
+    };
+  });
+  const toggle = document.getElementById("macro-chart-toggle");
+  if (toggle) {
+    toggle.onclick = () => {
+      macroChartCollapsed = !macroChartCollapsed;
+      renderMacroTable(tab);
+    };
+  }
+  app.querySelectorAll(".macro-range button").forEach((btn) => {
+    btn.onclick = () => {
+      macroSelectedRange = btn.dataset.range;
+      renderMacroTable(tab);
+    };
+  });
+  if (!macroChartCollapsed) {
+    paintMacroOverviewChart(overviewRows, (id) => {
+      const row = app.querySelector(`.macro-row[data-series="${id}"]`);
+      if (row) row.click();
+    }, (row) => t(`macro.indicators.${row.id}`));
+  }
+  tableCharts.forEach((c, idx) => {
+    const el = document.getElementById(`fam-chart-${idx}`);
+    if (!el) return;
+    if (c.missing || !c.dates || !c.dates.length) {
+      el.textContent = t("macro.missing");
+      return;
+    }
+    paintLineChart(el, c.dates, c.values);
+  });
+  if (macroScrollSeries) {
+    const block = document.getElementById(`fam-block-${macroScrollSeries}`);
+    if (block) {
+      block.classList.add("highlight");
+      setTimeout(() => block.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+    }
+  }
+}
+
+async function loadAndPaintMacroFamily(familyId) {
+  const list = document.getElementById("family-chart-list");
+  const titleEl = document.getElementById("macro-focus-title");
+  if (!list) return;
+  if (titleEl) titleEl.textContent = familyLabel(familyId);
+  try {
+    if (!macroFamilyCache[familyId]) {
+      list.textContent = t("macro.loading");
+      macroFamilyCache[familyId] = await api(`/api/macro/families/${familyId}`);
+    }
+  } catch (err) {
+    console.error(err);
+    if (macroFocusId === familyId && document.getElementById("family-chart-list") === list) {
+      list.textContent = t("macro.missing");
+    }
+    return;
+  }
+  if (macroFocusId !== familyId || document.getElementById("family-chart-list") !== list) return;
+  const d = macroFamilyCache[familyId];
+  const chartRows = d.charts || [];
+  if (!chartRows.length) {
+    list.textContent = t("macro.missing");
+    return;
+  }
+  list.innerHTML = familyChartsHtml(chartRows);
+  chartRows.forEach((c, idx) => {
+    const el = document.getElementById(`fam-chart-${idx}`);
+    if (!el) return;
+    if (c.missing || !c.dates || !c.dates.length) {
+      el.textContent = t("macro.missing");
+      return;
+    }
+    paintLineChart(el, c.dates, c.values);
+  });
+}
+
+function paintMacroOverviewChart(rows, onSelect, labelFn) {
+  const el = document.getElementById("macro-overview-chart");
+  if (!el || typeof echarts === "undefined") return;
+  const theme = chartTheme();
+  const usable = rows.filter((r) => !r.missing && r.latest != null);
+  const labels = usable.map((r) => labelFn(r));
+  const values = usable.map((r) => Number(r.latest));
+  const chart = echarts.init(el);
+  charts.push(chart);
+  chart.setOption({
+    backgroundColor: "transparent",
+    grid: { left: 12, right: 36, top: 8, bottom: 8, containLabel: true },
+    tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
+    xAxis: {
+      type: "value",
+      axisLabel: { color: theme.axis },
+      splitLine: { lineStyle: { color: theme.grid } },
+    },
+    yAxis: {
+      type: "category",
+      data: labels,
+      axisLabel: { color: theme.axis, width: 120, overflow: "truncate" },
+      axisTick: { show: false },
+    },
+    series: [{
+      type: "bar",
+      data: values,
+      barMaxWidth: 16,
+      itemStyle: {
+        color: (p) => (usable[p.dataIndex]?.id === macroFocusId ? theme.lineSecondary : theme.linePrimary),
+        borderRadius: [0, 4, 4, 0],
+      },
+    }],
+  });
+  chart.on("click", (params) => {
+    const row = usable[params.dataIndex];
+    if (row && onSelect) onSelect(row.id);
   });
 }
 
@@ -1258,24 +1767,26 @@ async function init() {
   await loadI18n(lang);
   bindAuthModal();
   await restoreSession();
-  document.getElementById("refresh-all-btn").title = t("refresh.all");
+  document.getElementById("refresh-all-btn").textContent = t("refresh.vol");
+  document.getElementById("refresh-all-btn").title = t("refresh.vol");
   document.getElementById("refresh-all-btn").onclick = () => startRefresh("all");
+  document.getElementById("refresh-macro-btn").textContent = t("refresh.macro");
   document.getElementById("refresh-macro-btn").title = t("refresh.macro");
   document.getElementById("refresh-macro-btn").onclick = () => startMacroRefresh();
   renderHeader();
   document.getElementById("app").innerHTML = `
-    <section class="group">
-      <h2>${t("home.groupUs")}</h2>
-      <div class="cards">${"<div class='skeleton-card'></div>".repeat(2)}</div>
-    </section>
-    <section class="group">
-      <h2>${t("home.groupAsia")}</h2>
-      <div class="cards">${"<div class='skeleton-card'></div>".repeat(5)}</div>
+    <section class="board-panel">
+      <div class="summary-strip">${"<div class='skeleton-card'></div>".repeat(4)}</div>
+      <div class="split-panel">
+        <div class="split-chart"><div class="skeleton-card skeleton-chart"></div></div>
+        <div class="split-table"><div class="skeleton-card skeleton-table"></div></div>
+      </div>
     </section>`;
   try {
     summaryCache = await api("/api/summary");
   } catch (err) {
-    document.getElementById("regime-text").textContent = t("detail.errorMissing");
+    const meta = document.getElementById("page-meta");
+    if (meta) meta.textContent = t("detail.errorMissing");
     console.error(err);
     renderHeader();
     return;
@@ -1315,6 +1826,11 @@ async function routeTo() {
   } else if (route.view === "macro") {
     detailCache = null;
     macroDetailCache = null;
+    const prevTab = macroFocusId && FAMILY_TAB[macroFocusId];
+    if (prevTab && prevTab !== route.tab) {
+      macroFocusId = null;
+      macroScrollSeries = null;
+    }
     if (!macroSummaryCache) {
       try {
         macroSummaryCache = await api("/api/macro/summary");
@@ -1325,25 +1841,11 @@ async function routeTo() {
     }
   } else if (route.view === "macro-detail") {
     detailCache = null;
-    if (!macroSummaryCache) {
-      try {
-        macroSummaryCache = await api("/api/macro/summary");
-      } catch (err) {
-        console.error(err);
-        macroSummaryCache = null;
-      }
-    }
-    try {
-      if (!macroDetailCache || macroDetailCache.id !== route.id) {
-        macroDetailCache = await api(`/api/macro/indicators/${route.id}`);
-      }
-    } catch (err) {
-      console.error(err);
-      macroDetailCache = null;
-    }
+    redirectMacroDetail(route.id);
+    return;
   } else {
-    detailCache = null;
-    macroDetailCache = null;
+    location.replace(`#/m/${DEFAULT_MARKET_ID}`);
+    return;
   }
   render();
 }
@@ -1353,5 +1855,6 @@ window.addEventListener("resize", () => { charts.forEach((c) => c.resize()); });
 
 init().catch((err) => {
   console.error(err);
-  document.getElementById("regime-text").textContent = "Failed to load.";
+  const meta = document.getElementById("page-meta");
+  if (meta) meta.textContent = "Failed to load.";
 });

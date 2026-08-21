@@ -45,20 +45,44 @@
 
 ## 宏观观察 tab
 
-五个顶栏 tab：情绪与风险偏好（默认）/ 利率与流动性 / 通胀 / 就业 / 增长。宏观表列最新值、前值、数据期；点行进轻量折线。ISM PMI 无干净官方源时不显示该行。
+五个顶栏 tab：情绪与风险偏好（默认）/ 利率与流动性 / 通胀 / 就业 / 增长。利率与通胀按 **family** 子 tab 展示多图；就业与增长无子 tab，一次画齐。`GET /api/macro/families/{id}` 一次返回族内序列。旧 `#/macro/i/...` 重定向到所属 tab。情绪页总览分位可切 **5Y/10Y**（默认 5Y）；市场 chip 分位仍固定 10Y。宏观图默认窗口 3Y，波动率主图默认 6M。
 
-数据主源 FRED，兜底财政部 CSV / BLS / BEA / Yahoo（仅 10Y）。本机：
+数据主源 FRED，兜底财政部 CSV / BLS / BEA / Yahoo（仅 10Y）。宏观刷新与行情刷新隔离：锁 `data/.macro_refresh.lock`，进度 `data/cache/macro_refresh_status.json`，API `POST /api/macro/refresh`。右上角「刷新全部」只刷 7 对波动率；宏观 tab 另有「刷新宏观」。新增 10Y−1Y 利差需本机 refresh 拉取 `DGS1`。
 
-```bash
-set WEB4_FRED_API_KEY=你的FRED密钥
+### 设置 `WEB4_FRED_API_KEY`（本机）
+
+1. 免费申请密钥：打开 [FRED API Keys](https://fred.stlouisfed.org/docs/api/api_key.html)，登录 St. Louis Fed 账号后创建 API Key（32 位）。
+2. **只在 Windows 本机设置**（阿里云不拉 FRED）。任选一种：
+
+**A. 当前终端临时（关掉窗口即失效）**
+
+```powershell
+cd c:\Users\13127\PycharmProjects\web4_project\web4_board
+set WEB4_FRED_API_KEY=你的32位FRED密钥
 conda run -n web4_vi python -m jobs.macro_refresh
 ```
 
-可选：`WEB4_BLS_API_KEY`、`WEB4_BEA_API_KEY`、`WEB4_CENSUS_API_KEY`。
+**B. 用户环境变量（推荐，任务计划 / 新开终端都生效）**
 
-宏观刷新与行情刷新隔离：锁 `data/.macro_refresh.lock`，进度 `data/cache/macro_refresh_status.json`，API `POST /api/macro/refresh`。右上角「刷新全部」只刷 7 对波动率；宏观 tab 另有「刷新宏观」。
+- 系统设置 → 搜索「环境变量」→「用户变量」→ 新建  
+  - 变量名：`WEB4_FRED_API_KEY`  
+  - 变量值：你的 FRED 密钥  
+- 或 PowerShell（当前用户，永久）：
 
-设计见 `docs/superpowers/specs/2026-08-20-web4-board-macro-tabs-design.md`。
+```powershell
+[System.Environment]::SetEnvironmentVariable("WEB4_FRED_API_KEY", "你的32位FRED密钥", "User")
+```
+
+设完后**重新打开**终端，再跑：
+
+```powershell
+cd c:\Users\13127\PycharmProjects\web4_project\web4_board
+conda run -n web4_vi python -m jobs.macro_refresh
+```
+
+未设置该变量时，利率仍可走财政部 CSV / Yahoo 兜底；通胀、就业、PCE 等多数序列会缺数。可选补充：`WEB4_BLS_API_KEY`、`WEB4_BEA_API_KEY`、`WEB4_CENSUS_API_KEY`。
+
+设计见 `docs/superpowers/specs/2026-08-20-web4-board-macro-tabs-design.md` 与 `docs/superpowers/specs/2026-08-21-web4-board-ui-optimize-design.md`。
 
 ## 目录说明
 
@@ -147,11 +171,12 @@ conda activate web4_vi
 
 set WEB4_BOARD_JWT_SECRET=xK9_mQ2vL8zP4aW7bY1cR3dT5eF6gH0jK1lM2nO3pQ4
 set WEB4_BOARD_ADMIN_EMAIL=13127891253@163.com
-set WEB4_IFUND_USER=wkjfwz025
+set WEB4_IFUND_USER=wkjfwz025                      
 set WEB4_IFUND_PASSWORD=7TT5Ge5c
+set WEB4_FRED_API_KEY=24612c7c2f20144b13f7865c3d0840eb
 ```
 
-`WEB4_IFUND_USER` / `WEB4_IFUND_PASSWORD` 只在 **Windows 本机** 配置（任务计划 / 用户环境变量均可）。阿里云不要登录 iFinD，也不要安装 `iFinDPy`。
+`WEB4_IFUND_USER` / `WEB4_IFUND_PASSWORD` / `WEB4_FRED_API_KEY` 只在 **Windows 本机** 配置（任务计划 / 用户环境变量均可）。阿里云不要登录 iFinD，也不要安装 `iFinDPy`，也不要配置 FRED key（宏观由本机拉完后同步 cache）。
 
 `WEB4_BOARD_REFRESH_INGEST` 默认开启（本机打 iFinD / Yahoo / AKShare）。阿里云必须设为 `0`。
 本机 ingest 成功后会自动把 **数据（cache/parquet）和源码** scp 到阿里云；源码哈希没变则不重启 `web4-board-api`。若只想同步、不要自动 scp，设 `WEB4_BOARD_AUTO_SYNC=0`。
@@ -169,6 +194,7 @@ conda run -n web4_vi python -m jobs.backfill_all
 ```bash
 conda run -n web4_vi python -m jobs.asia_refresh   # 亚盘窗口内每 5 分钟
 conda run -n web4_vi python -m jobs.us_refresh     # 美盘窗口内每 30 分钟
+conda run -n web4_vi python -m jobs.macro_refresh  # 宏观（需已设 WEB4_FRED_API_KEY）
 ```
 
 刷新后会自动同步到服务器（数据 + 有改动的源码）。也可手动：

@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Web4 全球恐慌指數"
+    "title": "web4 全球資料看板"
   },
   "nav": {
     "back": "返回首頁",
@@ -12,11 +12,19 @@
     "dark": "深色"
   },
   "home": {
+    "dataUpdated": "資料更新 {time}",
     "cacheGenerated": "快取生成（北京時間）{time}",
     "groupUs": "美國市場",
     "groupAsia": "亞太市場",
+    "allMarkets": "全部市場",
     "percentile": "近10年分位",
-    "asOf": "更新日期"
+    "asOf": "更新日期",
+    "colMarket": "市場",
+    "colVol": "波動率",
+    "chartPct": "分位概覽",
+    "pct5Y": "5年",
+    "pct10Y": "10年",
+    "percentileCol": "分位"
   },
   "detail": {
     "currentVol": "當前波動率",
@@ -133,7 +141,8 @@
     "flat_but_panic": "{underlying}變化有限但{vol}偏高（無跌卻恐慌）"
   },
   "refresh": {
-    "all": "刷新全部",
+    "all": "刷新波動率",
+    "vol": "刷新波動率",
     "market": "刷新",
     "running": "正在刷新…（{done}/{total}）",
     "done": "刷新完成",
@@ -141,6 +150,13 @@
     "timeout": "刷新超時，請稍後重試",
     "busy": "其他刷新任務進行中，請稍候",
     "macro": "刷新宏觀"
+  },
+  "ui": {
+    "collapseChart": "摺疊圖表",
+    "expandChart": "展開圖表",
+    "chartSummary": "圖表概覽",
+    "selectRow": "點擊表格列查看走勢",
+    "selectMarket": "點擊上方市場子標籤查看折線圖"
   },
   "auth": {
     "login": "登入",
@@ -170,12 +186,15 @@
     "colName": "指標",
     "colLatest": "最新值",
     "colPrevious": "前值",
+    "colChange": "變化",
     "colAsOf": "數據期",
     "empty": "尚無宏觀數據",
     "missing": "資料不可用",
     "back": "返回",
     "cacheGenerated": "宏觀快取（北京時間）{time}",
     "loading": "載入中…",
+    "summaryTitle": "資料摘要",
+    "chartLatest": "最新值對比",
     "indicators": {
       "us_10y": "10年期美債收益率",
       "us_10y2y": "10Y-2Y利差",
@@ -196,7 +215,54 @@
       "claims": "初請失業金人數",
       "retail_mom": "零售銷售月率",
       "ism_mfg": "ISM製造業PMI",
-      "ism_services": "ISM服務業PMI"
+      "ism_services": "ISM服務業PMI",
+      "us_1y": "1年期美債收益率",
+      "us_2y": "2年期美債收益率",
+      "us_3m": "3月期美債收益率",
+      "us_10y1y": "10Y-1Y利差",
+      "cpi_nsa": "CPI NSA",
+      "cpi_sa": "CPI SA",
+      "cpi_core_nsa": "核心CPI NSA",
+      "cpi_core_sa": "核心CPI SA",
+      "pce_sa": "PCE指數",
+      "pce_core_sa": "核心PCE指數",
+      "ppi_level": "PPI指數"
+    },
+    "families": {
+      "us_yields": "10Y與TIPS",
+      "us_10y3m": "10Y-3M利差",
+      "us_10y1y": "10Y-1Y利差",
+      "us_10y2y": "10Y-2Y利差",
+      "cpi": "CPI",
+      "cpi_core": "核心CPI",
+      "pce": "PCE",
+      "pce_core": "核心PCE",
+      "ppi": "PPI",
+      "labor": "就業",
+      "growth": "增長"
+    },
+    "charts": {
+      "leg_long": "長端",
+      "leg_short": "短端",
+      "tips": "TIPS",
+      "spread": "利差",
+      "nsa": "NSA水平",
+      "sa": "SA水平",
+      "level": "指數水平",
+      "yoy": "同比",
+      "mom": "環比",
+      "nfp": "非農",
+      "unemployment": "失業率",
+      "claims": "初請",
+      "retail": "零售",
+      "ism_mfg": "ISM製造",
+      "ism_services": "ISM服務"
+    },
+    "units": {
+      "percent": "%",
+      "pp": "百分點",
+      "thousands": "千人",
+      "index": "點"
     }
   }
 }

@@ -21,6 +21,7 @@ def test_market_cache_has_required_keys(tmp_path):
         "vol_last",
         "vol_change_5d",
         "vol_percentile",
+        "vol_percentile_5y",
         "divergence",
         "as_of",
         "stale",
@@ -29,6 +30,7 @@ def test_market_cache_has_required_keys(tmp_path):
         "stats_by_window",
     ]:
         assert k in card
+    assert card["vol_percentile_5y"] is not None
     assert card["divergence"]["code"] in {"down_no_panic", "flat_but_panic", "none"}
     assert set(card["stats_by_window"]) == {"10Y", "5Y", "3Y", "1Y", "6M", "3M", "1M"}
     assert set(card["series_by_range"]) >= {"1M", "3M", "6M", "1Y", "3Y", "5Y", "10Y"}

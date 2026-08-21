@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="Global equity volatility and risk-appetite regime board." />
+  <meta name="description" content="Global equity volatility and macro data board." />
   <title>Web4 Board</title>
   <script>
     (function () {
@@ -28,19 +28,18 @@
           <div id="auth-account" class="auth-account"></div>
           <select id="lang-select" aria-label="Language"></select>
           <div id="theme-toggle" class="theme-toggle" role="group"></div>
-          <button type="button" id="refresh-all-btn" class="btn-refresh" title="Refresh all" hidden>↻</button>
-          <button type="button" id="refresh-macro-btn" class="btn-refresh btn-macro-refresh" title="Refresh macro" hidden>↻宏</button>
+          <button type="button" id="refresh-all-btn" class="btn-refresh" hidden></button>
+          <button type="button" id="refresh-macro-btn" class="btn-refresh" hidden></button>
         </div>
-      </div>
-      <div class="regime-bar">
-        <p id="regime-text" class="regime"></p>
-        <p id="cache-time" class="muted cache-time"></p>
       </div>
       <nav id="board-tabs" class="board-tabs" aria-label="Sections"></nav>
       <p id="refresh-banner" class="refresh-banner" hidden></p>
     </header>
     <main id="app"></main>
-    <p class="disclaimer" id="disclaimer"></p>
+    <footer class="page-footer">
+      <p id="page-meta" class="page-meta"></p>
+      <p class="disclaimer" id="disclaimer"></p>
+    </footer>
   </div>
   <div id="toast" class="toast" hidden></div>
   <div id="auth-modal" class="auth-modal" hidden>

@@ -1,4 +1,4 @@
-"""由宏观 parquet 生成 summary 与各指标 cache。"""
+"""由宏观 parquet 生成 summary、族 cache 与各指标 cache。"""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 
-from config import MacroIndicator, load_macro, load_settings
+from config import MacroFamily, MacroIndicator, load_macro, load_settings
 from metrics.macro_transform import apply_transform, spread_series
 from storage.file_lock import write_json_atomic
 from storage.macro_store import read_macro_series
@@ -100,24 +100,101 @@ def rebuild_macro_indicator(indicator_id: str, data_dir: Path) -> dict | None:
     }
 
 
+def _indicator_by_id(cfg, series_id: str) -> MacroIndicator | None:
+    return next((i for i in cfg.indicators if i.id == series_id), None)
+
+
+def rebuild_macro_family(family_id: str, data_dir: Path) -> dict | None:
+    """构建一族详情（含各图全历史）；未知 id 抛 KeyError。"""
+    cfg = load_macro()
+    family = next((f for f in cfg.families if f.id == family_id), None)
+    if family is None:
+        raise KeyError(f"Unknown macro family id: {family_id}")
+
+    charts: list[dict] = []
+    for chart in family.charts:
+        detail = rebuild_macro_indicator(chart.series_id, data_dir)
+        if detail is None:
+            continue
+        charts.append(
+            {
+                "series_id": chart.series_id,
+                "role": chart.role,
+                "unit": detail["unit"],
+                "missing": detail["missing"],
+                "latest": detail["latest"],
+                "previous": detail["previous"],
+                "as_of": detail["as_of"],
+                "source": detail["source"],
+                "dates": detail["dates"],
+                "values": detail["values"],
+            }
+        )
+
+    primary = _indicator_by_id(cfg, family.primary)
+    if primary is None:
+        raise KeyError(f"Unknown primary indicator: {family.primary}")
+    primary_detail = rebuild_macro_indicator(family.primary, data_dir)
+    if primary_detail is None:
+        # hide_if_empty primary（罕见）：整族不写 cache
+        return None
+
+    return {
+        "id": family.id,
+        "tab": family.tab,
+        "primary_series_id": family.primary,
+        "show_subtabs": family.show_subtabs,
+        "unit": primary_detail["unit"],
+        "latest": primary_detail["latest"],
+        "previous": primary_detail["previous"],
+        "as_of": primary_detail["as_of"],
+        "source": primary_detail["source"],
+        "missing": primary_detail["missing"],
+        "charts": charts,
+    }
+
+
+def _family_summary_row(family: MacroFamily, data_dir: Path) -> dict | None:
+    detail = rebuild_macro_family(family.id, data_dir)
+    if detail is None:
+        return None
+    chart_meta = [
+        {
+            "series_id": c["series_id"],
+            "role": c["role"],
+            "unit": c["unit"],
+            "missing": c["missing"],
+        }
+        for c in detail["charts"]
+    ]
+    return {
+        "id": detail["id"],
+        "primary_series_id": detail["primary_series_id"],
+        "show_subtabs": detail["show_subtabs"],
+        "unit": detail["unit"],
+        "latest": detail["latest"],
+        "previous": detail["previous"],
+        "as_of": detail["as_of"],
+        "source": detail["source"],
+        "missing": detail["missing"],
+        "charts": chart_meta,
+    }
+
+
 def rebuild_macro_summary(data_dir: Path) -> dict:
-    """四组指标表 summary。"""
-    settings = load_settings()
+    """四组 family 表 summary。"""
     cfg = load_macro()
     groups: list[dict] = []
     for tab in TAB_ORDER:
         rows: list[dict] = []
-        for indicator in cfg.indicators:
-            if indicator.tab != tab:
+        for family in cfg.families:
+            if family.tab != tab:
                 continue
-            display = _display_frame(indicator, data_dir, settings.backfill_years)
-            if display.empty and indicator.hide_if_empty:
+            row = _family_summary_row(family, data_dir)
+            if row is None:
                 continue
-            row = _row_payload(indicator, display)
-            rows.append({k: row[k] for k in (
-                "id", "unit", "frequency", "latest", "previous", "as_of", "source", "missing"
-            )})
-        groups.append({"id": tab, "indicators": rows})
+            rows.append(row)
+        groups.append({"id": tab, "families": rows, "indicators": []})
     return {"generated_at_bj": _now_bj(), "groups": groups}
 
 
@@ -131,11 +208,24 @@ def write_macro_indicator(data_dir: Path, payload: dict) -> None:
     write_json_atomic(path, payload)
 
 
+def write_macro_family(data_dir: Path, payload: dict) -> None:
+    path = data_dir / "cache" / "macro" / "families" / f"{payload['id']}.json"
+    write_json_atomic(path, payload)
+
+
 def rebuild_all_macro_cache(data_dir: Path) -> dict:
-    """写 summary + 各详情 JSON。"""
+    """写 summary + 各族 JSON + 各指标 JSON。"""
     summary = rebuild_macro_summary(data_dir)
     write_macro_summary(data_dir, summary)
     cfg = load_macro()
+    for family in cfg.families:
+        detail = rebuild_macro_family(family.id, data_dir)
+        path = data_dir / "cache" / "macro" / "families" / f"{family.id}.json"
+        if detail is None:
+            if path.exists():
+                path.unlink()
+            continue
+        write_macro_family(data_dir, detail)
     for indicator in cfg.indicators:
         detail = rebuild_macro_indicator(indicator.id, data_dir)
         if detail is None:

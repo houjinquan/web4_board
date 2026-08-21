@@ -54,6 +54,7 @@ def rebuild_market_cache(
             "vol_last": None,
             "vol_change_5d": None,
             "vol_percentile": None,
+            "vol_percentile_5y": None,
             "percentile_window_years": 0.0,
             "underlying_return_window": None,
             "underlying_return_1m": None,
@@ -70,6 +71,7 @@ def rebuild_market_cache(
     vol_pct, actual_years = expanding_percentile(
         vol_series, vol_last, years=settings.percentile_years
     )
+    vol_pct_5y, _ = expanding_percentile(vol_series, vol_last, years=5)
     ret_5d = _ret_over_days(bars, 5)
     vol_chg_5d = _vol_change(bars, 5)
     div_code, div_msg = detect_divergence(ret_5d, vol_pct, vol_chg_5d, settings)
@@ -103,6 +105,7 @@ def rebuild_market_cache(
         "vol_last": vol_last,
         "vol_change_5d": vol_chg_5d,
         "vol_percentile": vol_pct,
+        "vol_percentile_5y": vol_pct_5y,
         "percentile_window_years": actual_years,
         "underlying_return_window": window_ret,
         "underlying_return_1m": one_m.get("underlying_return"),
@@ -130,6 +133,7 @@ def rebuild_summary(data_dir: Path, settings: Settings | None = None) -> dict:
                     "vol_last": card.get("vol_last"),
                     "vol_change_5d": card.get("vol_change_5d"),
                     "vol_percentile": card.get("vol_percentile"),
+                    "vol_percentile_5y": card.get("vol_percentile_5y"),
                     "as_of": card.get("as_of"),
                     "timezone": card.get("timezone"),
                     "job_group": card.get("job_group", market.job_group),

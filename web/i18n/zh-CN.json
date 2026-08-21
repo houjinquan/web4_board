@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Web4 全球恐慌指数"
+    "title": "web4 全球数据看板"
   },
   "nav": {
     "back": "返回首页",
@@ -12,11 +12,19 @@
     "dark": "深色"
   },
   "home": {
+    "dataUpdated": "数据更新 {time}",
     "cacheGenerated": "缓存生成（北京时间）{time}",
     "groupUs": "美国市场",
     "groupAsia": "亚太市场",
+    "allMarkets": "全部市场",
     "percentile": "近10年分位",
-    "asOf": "更新日期"
+    "asOf": "更新日期",
+    "colMarket": "市场",
+    "colVol": "波动率",
+    "chartPct": "分位概览",
+    "pct5Y": "5年",
+    "pct10Y": "10年",
+    "percentileCol": "分位"
   },
   "detail": {
     "currentVol": "当前波动率",
@@ -133,7 +141,8 @@
     "flat_but_panic": "{underlying}变化有限但{vol}偏高（无跌却恐慌）"
   },
   "refresh": {
-    "all": "刷新全部",
+    "all": "刷新波动率",
+    "vol": "刷新波动率",
     "market": "刷新",
     "running": "正在刷新…（{done}/{total}）",
     "done": "刷新完成",
@@ -141,6 +150,13 @@
     "timeout": "刷新超时，请稍后重试",
     "busy": "其他刷新任务进行中，请稍候",
     "macro": "刷新宏观"
+  },
+  "ui": {
+    "collapseChart": "折叠图表",
+    "expandChart": "展开图表",
+    "chartSummary": "图表概览",
+    "selectRow": "点击表格行查看走势",
+    "selectMarket": "点击上方市场子标签查看折线图"
   },
   "auth": {
     "login": "登录",
@@ -170,12 +186,15 @@
     "colName": "指标",
     "colLatest": "最新值",
     "colPrevious": "前值",
+    "colChange": "变化",
     "colAsOf": "数据期",
     "empty": "尚无宏观数据",
     "missing": "资料不可用",
     "back": "返回",
     "cacheGenerated": "宏观缓存（北京时间）{time}",
     "loading": "加载中…",
+    "summaryTitle": "数据摘要",
+    "chartLatest": "最新值对比",
     "indicators": {
       "us_10y": "10年期美债收益率",
       "us_10y2y": "10Y-2Y利差",
@@ -196,7 +215,54 @@
       "claims": "初请失业金人数",
       "retail_mom": "零售销售月率",
       "ism_mfg": "ISM制造业PMI",
-      "ism_services": "ISM服务业PMI"
+      "ism_services": "ISM服务业PMI",
+      "us_1y": "1年期美债收益率",
+      "us_2y": "2年期美债收益率",
+      "us_3m": "3月期美债收益率",
+      "us_10y1y": "10Y-1Y利差",
+      "cpi_nsa": "CPI NSA",
+      "cpi_sa": "CPI SA",
+      "cpi_core_nsa": "核心CPI NSA",
+      "cpi_core_sa": "核心CPI SA",
+      "pce_sa": "PCE指数",
+      "pce_core_sa": "核心PCE指数",
+      "ppi_level": "PPI指数"
+    },
+    "families": {
+      "us_yields": "10Y与TIPS",
+      "us_10y3m": "10Y-3M利差",
+      "us_10y1y": "10Y-1Y利差",
+      "us_10y2y": "10Y-2Y利差",
+      "cpi": "CPI",
+      "cpi_core": "核心CPI",
+      "pce": "PCE",
+      "pce_core": "核心PCE",
+      "ppi": "PPI",
+      "labor": "就业",
+      "growth": "增长"
+    },
+    "charts": {
+      "leg_long": "长端",
+      "leg_short": "短端",
+      "tips": "TIPS",
+      "spread": "利差",
+      "nsa": "NSA水平",
+      "sa": "SA水平",
+      "level": "指数水平",
+      "yoy": "同比",
+      "mom": "环比",
+      "nfp": "非农",
+      "unemployment": "失业率",
+      "claims": "初请",
+      "retail": "零售",
+      "ism_mfg": "ISM制造",
+      "ism_services": "ISM服务"
+    },
+    "units": {
+      "percent": "%",
+      "pp": "百分点",
+      "thousands": "千人",
+      "index": "点"
     }
   }
 }

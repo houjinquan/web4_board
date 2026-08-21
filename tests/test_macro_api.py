@@ -7,11 +7,29 @@ from storage.macro_store import upsert_macro_series
 
 
 def _seed_macro(tmp_path):
-    upsert_macro_series("dgs10", pd.DataFrame({
-        "date": pd.date_range("2026-01-01", periods=5, freq="B"),
-        "value": [4.0, 4.1, 4.2, 4.15, 4.19],
-        "source": ["fred"] * 5,
-    }), tmp_path)
+    dates = pd.date_range("2026-01-01", periods=5, freq="B")
+    upsert_macro_series(
+        "dgs10",
+        pd.DataFrame(
+            {
+                "date": dates,
+                "value": [4.0, 4.1, 4.2, 4.15, 4.19],
+                "source": ["fred"] * 5,
+            }
+        ),
+        tmp_path,
+    )
+    upsert_macro_series(
+        "dfii10",
+        pd.DataFrame(
+            {
+                "date": dates,
+                "value": [1.5] * 5,
+                "source": ["fred"] * 5,
+            }
+        ),
+        tmp_path,
+    )
     rebuild_all_macro_cache(tmp_path)
 
 
@@ -31,10 +49,28 @@ def test_macro_summary_and_detail(tmp_path):
     assert r.status_code == 200
     body = r.json()
     assert "groups" in body
+    rates = next(g for g in body["groups"] if g["id"] == "rates")
+    assert rates["families"]
     d = client.get("/api/macro/indicators/us_10y")
     assert d.status_code == 200
     assert "dates" in d.json()
     assert d.json()["latest"] == 4.19
+
+
+def test_macro_family_endpoint(tmp_path):
+    _seed_macro(tmp_path)
+    client = TestClient(create_app(data_dir=tmp_path))
+    r = client.get("/api/macro/summary")
+    assert r.status_code == 200
+    rates = next(g for g in r.json()["groups"] if g["id"] == "rates")
+    assert rates["families"]
+    fam = client.get("/api/macro/families/us_yields")
+    assert fam.status_code == 200
+    body = fam.json()
+    assert body["id"] == "us_yields"
+    assert len(body["charts"]) >= 1
+    assert "dates" in body["charts"][0]
+    assert client.get("/api/macro/families/nope").status_code == 404
 
 
 def test_macro_unknown_404(tmp_path):
