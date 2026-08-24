@@ -36,6 +36,57 @@ def test_orchestrator_fallback_and_cache(tmp_path, monkeypatch):
     assert (tmp_path / "cache" / "macro" / "summary.json").exists()
 
 
+def test_refresh_filters_by_frequency(tmp_path, monkeypatch):
+    fetched = []
+
+    def fake_fetch(series, start, data_dir, **kwargs):
+        fetched.append(series.id)
+        return pd.DataFrame()
+
+    monkeypatch.setattr("ingest.macro_orchestrator.ingest_enabled", lambda: True)
+    monkeypatch.setattr("ingest.macro_orchestrator.maybe_auto_sync", lambda *a, **k: None)
+    monkeypatch.setattr(orch, "fetch_one_raw", fake_fetch)
+    monkeypatch.setattr(orch, "rebuild_all_macro_cache", lambda *a, **k: None)
+
+    orch.refresh_all_macro(
+        tmp_path,
+        ingest=True,
+        frequencies=orch.MACRO_DAILY_FREQUENCIES,
+        auto_sync=False,
+    )
+    assert fetched
+    assert all(
+        s.frequency == "daily"
+        for s in load_macro().raw_series
+        if s.id in fetched
+    )
+    daily_ids = {s.id for s in orch.iter_raw_series(frequencies=orch.MACRO_DAILY_FREQUENCIES)}
+    assert set(fetched) == daily_ids
+
+    fetched.clear()
+    orch.refresh_all_macro(
+        tmp_path,
+        ingest=True,
+        frequencies=orch.MACRO_NON_DAILY_FREQUENCIES,
+        auto_sync=False,
+    )
+    assert fetched
+    assert "dgs10" not in fetched
+    assert all(
+        s.frequency != "daily"
+        for s in load_macro().raw_series
+        if s.id in fetched
+    )
+
+
+def test_iter_raw_series_splits_daily():
+    daily = orch.iter_raw_series(frequencies=orch.MACRO_DAILY_FREQUENCIES)
+    non_daily = orch.iter_raw_series(frequencies=orch.MACRO_NON_DAILY_FREQUENCIES)
+    assert daily and all(s.frequency == "daily" for s in daily)
+    assert non_daily and all(s.frequency != "daily" for s in non_daily)
+    assert {s.id for s in daily}.isdisjoint({s.id for s in non_daily})
+    assert len(daily) + len(non_daily) == len(load_macro().raw_series)
+
 def test_incremental_empty_fred_does_not_fallback(tmp_path, monkeypatch):
     upsert_macro_series(
         "dgs10",

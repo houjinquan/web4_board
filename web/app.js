@@ -349,6 +349,15 @@ async function pollRefreshUntilDone() {
 
 async function reloadAfterRefresh(scope, marketId) {
   summaryCache = await api("/api/summary");
+  if (scope === "all") {
+    try {
+      macroSummaryCache = await api("/api/macro/summary");
+      macroDetailCache = null;
+      macroFamilyCache = {};
+    } catch (err) {
+      console.error(err);
+    }
+  }
   renderHeader();
   const route = parseHash();
   if (route.view === "home") {
@@ -358,6 +367,8 @@ async function reloadAfterRefresh(scope, marketId) {
       detailCache = await api(`/api/markets/${route.id}`);
       renderMarketDetail();
     }
+  } else if (scope === "all" && (route.view === "macro" || route.view === "macro-detail")) {
+    await routeTo();
   }
 }
 
@@ -592,6 +603,12 @@ function syncStickyOffsets() {
     "--header-sticky-offset",
     `${Math.ceil(header.getBoundingClientRect().height)}px`,
   );
+}
+
+function scrollActiveSubtabIntoView() {
+  const active = document.querySelector(".summary-strip.market-subtabs .summary-chip.active");
+  if (!active) return;
+  active.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
 }
 
 function currentTheme() {
@@ -991,6 +1008,7 @@ function renderRiskBoard(selectedMarketId) {
   }
   bindMarketDetailCharts(focusId);
   syncStickyOffsets();
+  scrollActiveSubtabIntoView();
 }
 
 function marketDetailChartsHtml(marketId) {
@@ -1727,6 +1745,7 @@ function renderMacroTable(tab) {
   }
   loadAndPaintMacroFamily(macroFocusId);
   syncStickyOffsets();
+  scrollActiveSubtabIntoView();
 }
 
 async function renderMacroStackTab(tab, familyRow) {

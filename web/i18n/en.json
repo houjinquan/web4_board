@@ -141,8 +141,8 @@
     "flat_but_panic": "{underlying} was steady but {vol} is elevated."
   },
   "refresh": {
-    "all": "Refresh volatility",
-    "vol": "Refresh volatility",
+    "all": "Refresh vol & rates",
+    "vol": "Refresh vol & rates",
     "market": "Refresh",
     "running": "Refreshing… ({done}/{total})",
     "done": "Refresh complete",

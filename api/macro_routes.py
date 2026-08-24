@@ -25,6 +25,10 @@ from api.schemas import (
     RefreshStatusResponse,
 )
 from config import PROJECT_ROOT
+from ingest.macro_orchestrator import (
+    MACRO_NON_DAILY_FREQUENCIES,
+    iter_raw_series,
+)
 from storage.file_lock import RefreshLock
 
 router = APIRouter(prefix="/api/macro", tags=["macro"])
@@ -114,11 +118,12 @@ def macro_refresh_start(
         current = read_macro_refresh_status(data_dir)
         raise HTTPException(status_code=409, detail=current)
 
+    total = len(iter_raw_series(frequencies=MACRO_NON_DAILY_FREQUENCIES))
     started = {
         **idle_macro_refresh_status(),
         "state": "running",
         "scope": "macro",
-        "progress": {"done": 0, "total": 1},
+        "progress": {"done": 0, "total": total},
         "started_at_bj": datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d %H:%M:%S"),
     }
     write_macro_refresh_status(data_dir, started)

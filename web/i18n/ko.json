@@ -141,8 +141,8 @@
     "flat_but_panic": "{underlying} 움직임은 작은데 {vol}는 높습니다."
   },
   "refresh": {
-    "all": "변동성 새로고침",
-    "vol": "변동성 새로고침",
+    "all": "변동성·금리 새로고침",
+    "vol": "변동성·금리 새로고침",
     "market": "새로고침",
     "running": "새로고침 중… ({done}/{total})",
     "done": "새로고침 완료",

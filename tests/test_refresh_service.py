@@ -86,3 +86,38 @@ def test_run_rebuild_market_skips_ingest(tmp_path, monkeypatch):
     assert calls == []
     status = read_refresh_status(tmp_path)
     assert status["state"] == "done"
+
+
+def test_run_refresh_all_includes_daily_rates(tmp_path, monkeypatch):
+    from api.refresh_service import run_refresh_all
+    from ingest.macro_orchestrator import MACRO_DAILY_FREQUENCIES
+
+    _seed(tmp_path)
+    market_ids = []
+    macro_kwargs = {}
+
+    def fake_refresh(market, data_dir, settings=None, mode="intraday"):
+        market_ids.append(market.id)
+        return True
+
+    def fake_macro(data_dir, **kwargs):
+        macro_kwargs.update(kwargs)
+
+    monkeypatch.setattr("api.refresh_service.refresh_market", fake_refresh)
+    monkeypatch.setattr("api.refresh_service.refresh_margin_overlay", lambda *a, **k: None)
+    monkeypatch.setattr("api.refresh_service.refresh_all_macro", fake_macro)
+    monkeypatch.setattr("api.refresh_service.maybe_auto_sync", lambda *a, **k: None)
+    monkeypatch.setattr(
+        "api.refresh_service.rebuild_summary",
+        lambda *a, **k: {"as_of": "2026-01-01", "markets": []},
+    )
+    monkeypatch.setattr("api.refresh_service.write_summary_cache", lambda *a, **k: None)
+
+    run_refresh_all(tmp_path)
+    assert len(market_ids) >= 1
+    assert macro_kwargs.get("frequencies") == MACRO_DAILY_FREQUENCIES
+    assert macro_kwargs.get("auto_sync") is False
+    status = read_refresh_status(tmp_path)
+    assert status["state"] == "done"
+    assert status["progress"]["done"] == status["progress"]["total"]
+    assert status["progress"]["total"] > len(market_ids)

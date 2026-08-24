@@ -14,6 +14,7 @@ from api.refresh_service import (
     idle_refresh_status,
     read_refresh_status,
     reconcile_refresh_status,
+    refresh_all_total,
     run_rebuild_all,
     run_rebuild_market,
     run_refresh_all,
@@ -222,7 +223,7 @@ def refresh_start(
         "market_id": body.market_id,
         "progress": {
             "done": 0,
-            "total": len(load_markets()) if body.scope == "all" else 1,
+            "total": refresh_all_total() if body.scope == "all" else 1,
         },
         "started_at_bj": datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d %H:%M:%S"),
     }

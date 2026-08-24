@@ -7,8 +7,11 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from config import load_macro
-from ingest.macro_orchestrator import refresh_all_macro
+from ingest.macro_orchestrator import (
+    MACRO_NON_DAILY_FREQUENCIES,
+    iter_raw_series,
+    refresh_all_macro,
+)
 from metrics.build_macro_cache import rebuild_all_macro_cache
 from storage.file_lock import write_json_atomic
 
@@ -55,8 +58,8 @@ def reconcile_macro_refresh_status(data_dir: Path, *, lock_held: bool) -> dict:
 
 
 def run_macro_refresh(data_dir: Path) -> None:
-    """本机 ingest（若开）+ 重建 cache。"""
-    total = len(load_macro().raw_series)
+    """本机 ingest（若开）+ 重建 cache；仅月/季/周等非日度宏观。"""
+    total = len(iter_raw_series(frequencies=MACRO_NON_DAILY_FREQUENCIES))
     write_macro_refresh_status(
         data_dir,
         {
@@ -74,7 +77,11 @@ def run_macro_refresh(data_dir: Path) -> None:
         write_macro_refresh_status(data_dir, current)
 
     try:
-        refresh_all_macro(data_dir, progress_cb=progress_cb)
+        refresh_all_macro(
+            data_dir,
+            progress_cb=progress_cb,
+            frequencies=MACRO_NON_DAILY_FREQUENCIES,
+        )
     except Exception as exc:
         write_macro_refresh_status(
             data_dir,

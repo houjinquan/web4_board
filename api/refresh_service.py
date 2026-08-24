@@ -9,6 +9,11 @@ from zoneinfo import ZoneInfo
 
 from config import Settings, load_markets, load_settings
 from ingest.ifund import CN_MARKET_IDS
+from ingest.macro_orchestrator import (
+    MACRO_DAILY_FREQUENCIES,
+    iter_raw_series,
+    refresh_all_macro,
+)
 from ingest.orchestrator import refresh_market, refresh_margin_overlay
 from metrics.build_cache import rebuild_market_cache, rebuild_summary, write_market_cache, write_summary_cache
 from scripts.sync_to_aliyun import maybe_auto_sync
@@ -60,11 +65,18 @@ def reconcile_refresh_status(data_dir: Path, *, lock_held: bool) -> dict:
     return payload
 
 
+def refresh_all_total() -> int:
+    """波动率全量刷新步数：7 市场 + 日度利率 raw 序列。"""
+    return len(load_markets()) + len(iter_raw_series(frequencies=MACRO_DAILY_FREQUENCIES))
+
+
 def run_refresh_all(data_dir: Path, settings: Settings | None = None) -> None:
-    """本机：先刷融资 overlay，再逐市场 ingest，最后写 summary 并 scp。"""
+    """本机：先刷融资 overlay，再逐市场 ingest，再日度利率，最后写 summary 并 scp。"""
     settings = settings or load_settings()
     markets = load_markets()
-    total = len(markets)
+    n_markets = len(markets)
+    n_rates = len(iter_raw_series(frequencies=MACRO_DAILY_FREQUENCIES))
+    total = n_markets + n_rates
     write_refresh_status(
         data_dir,
         {
@@ -95,6 +107,20 @@ def run_refresh_all(data_dir: Path, settings: Settings | None = None) -> None:
         current = read_refresh_status(data_dir)
         current["progress"] = {"done": done, "total": total}
         write_refresh_status(data_dir, current)
+
+    def progress_cb(d: int, tot: int) -> None:
+        current = read_refresh_status(data_dir)
+        current["progress"] = {"done": d, "total": tot}
+        write_refresh_status(data_dir, current)
+
+    refresh_all_macro(
+        data_dir,
+        frequencies=MACRO_DAILY_FREQUENCIES,
+        auto_sync=False,
+        progress_cb=progress_cb,
+        progress_offset=n_markets,
+        progress_total=total,
+    )
     write_summary_cache(data_dir, rebuild_summary(data_dir, settings))
     maybe_auto_sync(data_dir)
     write_refresh_status(
@@ -102,6 +128,7 @@ def run_refresh_all(data_dir: Path, settings: Settings | None = None) -> None:
         {
             **read_refresh_status(data_dir),
             "state": "done",
+            "progress": {"done": total, "total": total},
             "finished_at_bj": _now_bj(),
         },
     )

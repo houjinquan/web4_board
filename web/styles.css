@@ -578,6 +578,37 @@ a.subtab { display: inline-block; }
 }
 .page-meta { text-align: left; }
 .disclaimer { text-align: right; margin-left: auto; }
+@media (max-width: 768px) {
+  /* 手机：子 tab 改为单行横向滑动，吸顶时只占一行高度 */
+  .subtab-strip.sticky-subtabs {
+    padding: 0.45rem 0.2rem 0.5rem;
+  }
+  .summary-strip.market-subtabs {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 0.4rem;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+    padding-bottom: 0.15rem;
+  }
+  .summary-strip.market-subtabs .summary-chip {
+    flex: 0 0 auto;
+    min-height: 2.25rem;
+    min-width: max-content;
+    max-width: 11.5rem;
+    padding: 0.35rem 0.7rem;
+  }
+  .summary-strip.market-subtabs .summary-chip-name {
+    font-size: 0.78rem;
+    line-height: 1.25;
+    white-space: nowrap;
+    text-wrap: unset;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
 @media (max-width: 640px) {
   .split-panel { grid-template-columns: 1fr; }
   .labor-overview-charts { grid-template-columns: 1fr; }

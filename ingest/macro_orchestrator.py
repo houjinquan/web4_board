@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Collection
 from datetime import date
 from pathlib import Path
 
@@ -26,6 +27,24 @@ from storage.macro_store import (
 )
 
 logger = logging.getLogger(__name__)
+
+# 利率等日度序列；通胀/就业/增长多为月/季（初请失业金为周度，归入非日度）。
+MACRO_DAILY_FREQUENCIES: frozenset[str] = frozenset({"daily"})
+MACRO_NON_DAILY_FREQUENCIES: frozenset[str] = frozenset(
+    {"weekly", "monthly", "quarterly"}
+)
+
+
+def iter_raw_series(
+    *,
+    frequencies: Collection[str] | None = None,
+) -> list[MacroRawSeries]:
+    """按 frequency 过滤 raw_series；None 表示全部。"""
+    series = list(load_macro().raw_series)
+    if frequencies is None:
+        return series
+    allowed = set(frequencies)
+    return [s for s in series if s.frequency in allowed]
 
 
 def _years_from_start(start: str) -> list[int]:
@@ -115,18 +134,28 @@ def refresh_all_macro(
     ingest: bool | None = None,
     progress_cb=None,
     force_full: bool = False,
+    frequencies: Collection[str] | None = None,
+    auto_sync: bool = True,
+    progress_offset: int = 0,
+    progress_total: int | None = None,
 ) -> None:
-    """拉数（可选）并重建 macro cache；成功后 maybe_auto_sync。"""
+    """拉数（可选）并重建 macro cache；成功后 maybe_auto_sync。
+
+    frequencies: 仅拉取这些频次（如日度利率）；None 表示全部。
+    auto_sync: False 时留给调用方统一 scp（如波动率刷新顺带刷利率）。
+    progress_offset / progress_total: 嵌入更大任务时的进度拼接。
+    """
     settings = load_settings()
-    cfg = load_macro()
+    series_list = iter_raw_series(frequencies=frequencies)
     do_ingest = ingest_enabled() if ingest is None else ingest
-    total = len(cfg.raw_series)
+    n = len(series_list)
+    total = progress_total if progress_total is not None else n
     if do_ingest:
         with httpx.Client(timeout=30.0) as client:
-            for i, series in enumerate(cfg.raw_series):
+            for i, series in enumerate(series_list):
                 if not series.fallbacks:
                     if progress_cb:
-                        progress_cb(i + 1, total)
+                        progress_cb(progress_offset + i + 1, total)
                     continue
                 start = macro_incremental_start(
                     series.id,
@@ -147,6 +176,9 @@ def refresh_all_macro(
                     client=client,
                 )
                 if progress_cb:
-                    progress_cb(i + 1, total)
+                    progress_cb(progress_offset + i + 1, total)
+    elif progress_cb and n:
+        progress_cb(progress_offset + n, total)
     rebuild_all_macro_cache(data_dir)
-    maybe_auto_sync(data_dir)
+    if auto_sync:
+        maybe_auto_sync(data_dir)

@@ -141,8 +141,8 @@
     "flat_but_panic": "{underlying}变化有限但{vol}偏高（无跌却恐慌）"
   },
   "refresh": {
-    "all": "刷新波动率",
-    "vol": "刷新波动率",
+    "all": "刷新波动率与利率",
+    "vol": "刷新波动率与利率",
     "market": "刷新",
     "running": "正在刷新…（{done}/{total}）",
     "done": "刷新完成",

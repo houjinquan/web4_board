@@ -141,8 +141,8 @@
     "flat_but_panic": "{underlying}の動きは小さいが、{vol}は高め。"
   },
   "refresh": {
-    "all": "ボラティリティ更新",
-    "vol": "ボラティリティ更新",
+    "all": "ボラ・金利更新",
+    "vol": "ボラ・金利更新",
     "market": "更新",
     "running": "更新中…（{done}/{total}）",
     "done": "更新完了",
