@@ -10,9 +10,11 @@ from zoneinfo import ZoneInfo
 from ingest.macro_orchestrator import (
     MACRO_NON_DAILY_FREQUENCIES,
     iter_raw_series,
+    iter_raw_series_for_tab,
     refresh_all_macro,
+    refresh_macro_tab,
 )
-from metrics.build_macro_cache import rebuild_all_macro_cache
+from metrics.build_macro_cache import rebuild_all_macro_cache, rebuild_macro_tab_cache
 from storage.file_lock import write_json_atomic
 
 
@@ -57,8 +59,51 @@ def reconcile_macro_refresh_status(data_dir: Path, *, lock_held: bool) -> dict:
     return payload
 
 
-def run_macro_refresh(data_dir: Path) -> None:
-    """本机 ingest（若开）+ 重建 cache；仅月/季/周等非日度宏观。"""
+def run_macro_refresh(data_dir: Path, *, tab: str | None = None) -> None:
+    """本机 ingest（若开）+ 重建 cache；仅月/季/周等非日度宏观，或指定 tab。"""
+    if tab:
+        total = len(iter_raw_series_for_tab(tab))
+        write_macro_refresh_status(
+            data_dir,
+            {
+                **idle_macro_refresh_status(),
+                "state": "running",
+                "scope": "macro_tab",
+                "market_id": tab,
+                "progress": {"done": 0, "total": total},
+                "started_at_bj": _now_bj(),
+            },
+        )
+
+        def progress_cb(done: int, tot: int) -> None:
+            current = read_macro_refresh_status(data_dir)
+            current["progress"] = {"done": done, "total": tot}
+            write_macro_refresh_status(data_dir, current)
+
+        try:
+            refresh_macro_tab(data_dir, tab, progress_cb=progress_cb)
+        except Exception as exc:
+            write_macro_refresh_status(
+                data_dir,
+                {
+                    **read_macro_refresh_status(data_dir),
+                    "state": "failed",
+                    "error": str(exc),
+                    "finished_at_bj": _now_bj(),
+                },
+            )
+            raise
+        write_macro_refresh_status(
+            data_dir,
+            {
+                **read_macro_refresh_status(data_dir),
+                "state": "done",
+                "progress": {"done": total, "total": total},
+                "finished_at_bj": _now_bj(),
+            },
+        )
+        return
+
     total = len(iter_raw_series(frequencies=MACRO_NON_DAILY_FREQUENCIES))
     write_macro_refresh_status(
         data_dir,
@@ -104,20 +149,24 @@ def run_macro_refresh(data_dir: Path) -> None:
     )
 
 
-def run_macro_rebuild(data_dir: Path) -> None:
+def run_macro_rebuild(data_dir: Path, *, tab: str | None = None) -> None:
     """仅按 parquet 重建 cache（阿里云）。"""
     write_macro_refresh_status(
         data_dir,
         {
             **idle_macro_refresh_status(),
             "state": "running",
-            "scope": "macro",
+            "scope": "macro_tab" if tab else "macro",
+            "market_id": tab,
             "progress": {"done": 0, "total": 1},
             "started_at_bj": _now_bj(),
         },
     )
     try:
-        rebuild_all_macro_cache(data_dir)
+        if tab:
+            rebuild_macro_tab_cache(tab, data_dir)
+        else:
+            rebuild_all_macro_cache(data_dir)
     except Exception as exc:
         write_macro_refresh_status(
             data_dir,

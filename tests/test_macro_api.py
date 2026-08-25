@@ -68,8 +68,16 @@ def test_macro_family_endpoint(tmp_path):
     assert fam.status_code == 200
     body = fam.json()
     assert body["id"] == "us_yields"
-    assert len(body["charts"]) >= 1
+    assert [c["series_id"] for c in body["charts"]] == [
+        "us_breakeven_10y",
+        "us_10y",
+        "us_tips_10y",
+    ]
     assert "dates" in body["charts"][0]
+    assert abs(body["charts"][0]["latest"] - (4.19 - 1.5)) < 1e-9
+    rates = next(g for g in client.get("/api/macro/summary").json()["groups"] if g["id"] == "rates")
+    assert len(rates["summary_rows"]) >= 3
+    assert rates["summary_rows"][0]["series_id"] == "us_breakeven_10y"
     assert client.get("/api/macro/families/nope").status_code == 404
 
 

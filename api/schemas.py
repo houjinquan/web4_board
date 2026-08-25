@@ -113,6 +113,11 @@ class RefreshRequest(BaseModel):
     market_id: str | None = None
 
 
+class MacroRefreshRequest(BaseModel):
+    """POST /api/macro/refresh：全量非日度宏观，或指定 tab。"""
+    tab: Literal["rates", "inflation", "labor", "growth"] | None = None
+
+
 class RefreshStatusResponse(BaseModel):
     """刷新任务状态，前端轮询。"""
     state: str
@@ -141,6 +146,10 @@ class MacroChartMeta(BaseModel):
     role: str
     unit: str = ""
     missing: bool = False
+    latest: float | None = None
+    previous: float | None = None
+    as_of: str | None = None
+    source: str | None = None
 
 
 class MacroFamilyRow(BaseModel):
@@ -154,13 +163,28 @@ class MacroFamilyRow(BaseModel):
     missing: bool = False
     show_subtabs: bool = True
     ui_hidden: bool = False
+    summary_as_charts: bool = False
     charts: list[MacroChartMeta] = Field(default_factory=list)
+
+
+class MacroSummaryMetricRow(BaseModel):
+    """利率摘要展开行：指向 family + series，供图/表共用。"""
+    id: str
+    family_id: str
+    series_id: str
+    unit: str
+    latest: float | None = None
+    previous: float | None = None
+    as_of: str | None = None
+    source: str | None = None
+    missing: bool = False
 
 
 class MacroGroup(BaseModel):
     id: str
     families: list[MacroFamilyRow] = Field(default_factory=list)
     indicators: list[MacroIndicatorRow] = Field(default_factory=list)
+    summary_rows: list[MacroSummaryMetricRow] = Field(default_factory=list)
 
 
 class MacroSummaryResponse(BaseModel):

@@ -42,11 +42,33 @@ def _empty_ohlc() -> dict:
     return {"open": [], "high": [], "low": [], "close": []}
 
 
-def _slice_by_range(bars: pd.DataFrame, range_code: str, settings: Settings) -> pd.DataFrame:
-    days = settings.range_trading_days.get(range_code, 66)
-    if len(bars) <= days:
+def slice_bars_by_range(
+    bars: pd.DataFrame, range_code: str, settings: Settings
+) -> pd.DataFrame:
+    """按图表 range 切窗口。YTD = 自然年 1/1 → 最新交易日；其它按交易日数。"""
+    if bars.empty:
         return bars.copy()
-    return bars.iloc[-days:].copy()
+    df = bars
+    if range_code == "YTD":
+        work = df.copy()
+        work["date"] = pd.to_datetime(work["date"])
+        last = work["date"].iloc[-1]
+        cutoff = pd.Timestamp(year=int(last.year), month=1, day=1)
+        window = work[work["date"] >= cutoff]
+        return window.copy() if not window.empty else work.copy()
+    days = settings.range_trading_days.get(range_code, 66)
+    if len(df) <= days:
+        return df.copy()
+    return df.iloc[-days:].copy()
+
+
+def _slice_by_range(bars: pd.DataFrame, range_code: str, settings: Settings) -> pd.DataFrame:
+    return slice_bars_by_range(bars, range_code, settings)
+
+
+def chart_range_codes(settings: Settings) -> list[str]:
+    """折线可用 range：交易日窗口 + YTD。"""
+    return [*settings.range_trading_days.keys(), "YTD"]
 
 
 def build_series_payload(
@@ -71,10 +93,19 @@ def build_series_payload(
     window["date"] = pd.to_datetime(window["date"])
     base = float(window["underlying_close"].iloc[0])
     ret_pct = (window["underlying_close"] / base - 1.0) * 100.0
-    rv = realized_vol_annualized(
-        window.set_index("date")["underlying_close"],
-        window=settings.realized_vol_window,
+    rv_lookback = int(settings.realized_vol_window)
+    n = len(window)
+    if len(bars) > n:
+        warm = bars.iloc[-(n + rv_lookback) :].copy()
+    else:
+        warm = bars.copy()
+    warm = warm.copy()
+    warm["date"] = pd.to_datetime(warm["date"])
+    rv_warm = realized_vol_annualized(
+        warm.set_index("date")["underlying_close"],
+        window=rv_lookback,
     )
+    rv = rv_warm.iloc[-n:]
 
     markers: list[dict] = []
     if len(window) >= 6:
@@ -105,7 +136,7 @@ def build_series_payload(
         "dates": [d.strftime("%Y-%m-%d") for d in window["date"]],
         "vol": _tolist(window["vol_close"]),
         "underlying_return_pct": _tolist(ret_pct),
-        "realized_vol_pct": _tolist(rv.reset_index(drop=True)),
+        "realized_vol_pct": _tolist(pd.Series(rv).reset_index(drop=True)),
         "divergence_markers": markers,
         "underlying_ohlc": _ohlc_block(window, "underlying"),
         "vol_ohlc": _ohlc_block(window, "vol"),

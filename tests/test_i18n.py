@@ -65,7 +65,9 @@ def test_i18n_chart_templates_use_pair_names():
         assert names["vol"]
 
 
-def test_app_js_stats_windows_short_to_long():
+def test_app_js_default_range_and_no_stats_table():
     app_js = Path(__file__).resolve().parents[1] / "web" / "app.js"
     text = app_js.read_text(encoding="utf-8")
-    assert 'const STAT_WINDOWS = ["1M", "3M", "6M", "1Y", "3Y", "5Y", "10Y"]' in text
+    assert 'let selectedRange = "6M"' in text
+    assert "renderStatsTable" not in text
+    assert "stats-wrap" not in text

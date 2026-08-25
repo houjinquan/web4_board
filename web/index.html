@@ -28,8 +28,14 @@
           <div id="auth-account" class="auth-account"></div>
           <select id="lang-select" aria-label="Language"></select>
           <div id="theme-toggle" class="theme-toggle" role="group"></div>
-          <button type="button" id="refresh-all-btn" class="btn-refresh" hidden></button>
-          <button type="button" id="refresh-macro-btn" class="btn-refresh" hidden></button>
+          <div id="refresh-menu" class="refresh-menu" hidden>
+            <button type="button" id="refresh-menu-btn" class="btn-refresh refresh-menu-btn" aria-haspopup="true" aria-expanded="false"></button>
+            <div id="refresh-dropdown" class="refresh-dropdown" hidden role="menu">
+              <button type="button" class="refresh-dropdown-item" data-action="combined" role="menuitem"></button>
+              <button type="button" class="refresh-dropdown-item" data-action="vol" role="menuitem"></button>
+              <button type="button" class="refresh-dropdown-item" data-action="macro" role="menuitem"></button>
+            </div>
+          </div>
         </div>
       </div>
       <nav id="board-tabs" class="board-tabs" aria-label="Sections"></nav>

@@ -29,6 +29,7 @@ from api.schemas import (
     SummaryResponse,
 )
 from config import PROJECT_ROOT, load_markets, load_settings
+from metrics.series import chart_range_codes
 from storage.file_lock import RefreshLock
 
 router = APIRouter(prefix="/api", tags=["api"])
@@ -115,7 +116,7 @@ def market_series(
 ) -> SeriesResponse:
     """主图/K 线序列。`overlays` 不含 divergence 时去掉背离标记点。"""
     settings = load_settings()
-    if range not in settings.range_trading_days:
+    if range not in chart_range_codes(settings):
         raise HTTPException(status_code=400, detail="Invalid range")
     path = _data_dir(request) / "cache" / "markets" / f"{market_id}.json"
     payload = _read_json(path)

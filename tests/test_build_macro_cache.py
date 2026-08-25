@@ -40,6 +40,17 @@ def test_summary_hides_empty_ism_and_shows_missing_other(tmp_path):
         tmp_path,
     )
     upsert_macro_series(
+        "dfii10",
+        pd.DataFrame(
+            {
+                "date": pd.date_range("2026-01-01", periods=5, freq="B"),
+                "value": [1.5] * 5,
+                "source": ["fred"] * 5,
+            }
+        ),
+        tmp_path,
+    )
+    upsert_macro_series(
         "payems",
         pd.DataFrame(
             {
@@ -56,7 +67,18 @@ def test_summary_hides_empty_ism_and_shows_missing_other(tmp_path):
     assert "us_yields" in rate_ids
     yields = next(f for f in by_tab["rates"]["families"] if f["id"] == "us_yields")
     assert yields["missing"] is False
-    assert yields["latest"] == 4.19
+    assert abs(yields["latest"] - (4.19 - 1.5)) < 1e-9
+    assert yields["primary_series_id"] == "us_breakeven_10y"
+    rows = by_tab["rates"]["summary_rows"]
+    assert [r["series_id"] for r in rows][:3] == [
+        "us_breakeven_10y",
+        "us_10y",
+        "us_tips_10y",
+    ]
+    assert abs(rows[0]["latest"] - (4.19 - 1.5)) < 1e-9
+    assert abs(rows[1]["latest"] - 4.19) < 1e-9
+    assert abs(rows[2]["latest"] - 1.5) < 1e-9
+    assert {"us_10y3m", "us_10y2y"} <= {r["id"] for r in rows}
     growth_ids = [f["id"] for f in by_tab["growth"]["families"]]
     assert "growth" in growth_ids
     growth = next(f for f in by_tab["growth"]["families"] if f["id"] == "growth")
@@ -80,6 +102,14 @@ def test_family_us_10y1y_spread(tmp_path):
     assert abs(spread["latest"] - (4.4 - 3.2)) < 1e-9
 
 
+def test_spread_family_chart_order(tmp_path):
+    _seed_rates(tmp_path)
+    fam = rebuild_macro_family("us_10y3m", tmp_path)
+    assert [c["series_id"] for c in fam["charts"]] == ["us_10y3m", "us_10y", "us_3m"]
+    fam2 = rebuild_macro_family("us_10y2y", tmp_path)
+    assert [c["series_id"] for c in fam2["charts"]] == ["us_10y2y", "us_10y", "us_2y"]
+
+
 def test_summary_uses_families(tmp_path):
     _seed_rates(tmp_path)
     summary = rebuild_macro_summary(tmp_path)
@@ -88,8 +118,29 @@ def test_summary_uses_families(tmp_path):
     ids = {f["id"] for f in rates["families"]}
     assert "us_yields" in ids and "us_10y1y" in ids
     yields = next(f for f in rates["families"] if f["id"] == "us_yields")
-    assert yields["primary_series_id"] == "us_10y"
-    assert abs(yields["latest"] - 4.4) < 1e-9
+    assert yields["primary_series_id"] == "us_breakeven_10y"
+    assert abs(yields["latest"] - (4.4 - 1.5)) < 1e-9
+    assert "summary_rows" in rates
+    assert len(rates["summary_rows"]) == 5
+    assert [r["series_id"] for r in rates["summary_rows"]] == [
+        "us_breakeven_10y",
+        "us_10y",
+        "us_tips_10y",
+        "us_10y3m",
+        "us_10y2y",
+    ]
+
+
+def test_family_breakeven_chart_order(tmp_path):
+    _seed_rates(tmp_path)
+    fam = rebuild_macro_family("us_yields", tmp_path)
+    assert [c["series_id"] for c in fam["charts"]] == [
+        "us_breakeven_10y",
+        "us_10y",
+        "us_tips_10y",
+    ]
+    be = next(c for c in fam["charts"] if c["series_id"] == "us_breakeven_10y")
+    assert abs(be["latest"] - (4.4 - 1.5)) < 1e-9
 
 
 def test_summary_ui_hidden_and_claims_thousands_and_gdp(tmp_path):

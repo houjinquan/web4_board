@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -165,6 +166,10 @@ def _family_summary_row(family: MacroFamily, data_dir: Path) -> dict | None:
             "role": c["role"],
             "unit": c["unit"],
             "missing": c["missing"],
+            "latest": c["latest"],
+            "previous": c["previous"],
+            "as_of": c["as_of"],
+            "source": c["source"],
         }
         for c in detail["charts"]
     ]
@@ -173,6 +178,7 @@ def _family_summary_row(family: MacroFamily, data_dir: Path) -> dict | None:
         "primary_series_id": detail["primary_series_id"],
         "show_subtabs": detail["show_subtabs"],
         "ui_hidden": family.ui_hidden,
+        "summary_as_charts": family.summary_as_charts,
         "unit": detail["unit"],
         "latest": detail["latest"],
         "previous": detail["previous"],
@@ -183,8 +189,71 @@ def _family_summary_row(family: MacroFamily, data_dir: Path) -> dict | None:
     }
 
 
+def _summary_metric_row(
+    *,
+    row_id: str,
+    family_id: str,
+    series_id: str,
+    unit: str,
+    latest: float | None,
+    previous: float | None,
+    as_of: str | None,
+    source: str | None,
+    missing: bool,
+) -> dict:
+    return {
+        "id": row_id,
+        "family_id": family_id,
+        "series_id": series_id,
+        "unit": unit,
+        "latest": latest,
+        "previous": previous,
+        "as_of": as_of,
+        "source": source,
+        "missing": missing,
+    }
+
+
+def _rates_summary_rows(family_rows: list[dict]) -> list[dict]:
+    """利率摘要：summary_as_charts 族按图展开，其余族各一行（跳过 ui_hidden）。"""
+    rows: list[dict] = []
+    for fam in family_rows:
+        if fam.get("ui_hidden"):
+            continue
+        if fam.get("summary_as_charts"):
+            for chart in fam.get("charts") or []:
+                rows.append(
+                    _summary_metric_row(
+                        row_id=chart["series_id"],
+                        family_id=fam["id"],
+                        series_id=chart["series_id"],
+                        unit=chart["unit"],
+                        latest=chart.get("latest"),
+                        previous=chart.get("previous"),
+                        as_of=chart.get("as_of"),
+                        source=chart.get("source"),
+                        missing=bool(chart.get("missing")),
+                    )
+                )
+            continue
+        rows.append(
+            _summary_metric_row(
+                row_id=fam["id"],
+                family_id=fam["id"],
+                series_id=fam["primary_series_id"],
+                unit=fam["unit"],
+                latest=fam["latest"],
+                previous=fam["previous"],
+                as_of=fam["as_of"],
+                source=fam["source"],
+                missing=fam["missing"],
+            )
+        )
+    return rows
+
+
 def rebuild_macro_summary(data_dir: Path) -> dict:
-    """四组 family 表 summary。"""
+    """四组 family 表 summary；利率另附 summary_rows。"""
     cfg = load_macro()
     groups: list[dict] = []
     for tab in TAB_ORDER:
@@ -196,7 +265,10 @@ def rebuild_macro_summary(data_dir: Path) -> dict:
             if row is None:
                 continue
             rows.append(row)
-        groups.append({"id": tab, "families": rows, "indicators": []})
+        group: dict = {"id": tab, "families": rows, "indicators": []}
+        if tab == "rates":
+            group["summary_rows"] = _rates_summary_rows(rows)
+        groups.append(group)
     return {"generated_at_bj": _now_bj(), "groups": groups}
 
 
@@ -236,4 +308,54 @@ def rebuild_all_macro_cache(data_dir: Path) -> dict:
                 path.unlink()
             continue
         write_macro_indicator(data_dir, detail)
+    return summary
+
+
+def rebuild_macro_tab_cache(tab: str, data_dir: Path) -> dict:
+    """仅重建某 tab 的族/指标 cache，并局部更新 summary。"""
+    cfg = load_macro()
+    summary_path = data_dir / "cache" / "macro" / "summary.json"
+    if summary_path.exists():
+        summary = json.loads(summary_path.read_text(encoding="utf-8"))
+    else:
+        summary = rebuild_macro_summary(data_dir)
+
+    families_rows: list[dict] = []
+    for family in cfg.families:
+        if family.tab != tab:
+            continue
+        detail = rebuild_macro_family(family.id, data_dir)
+        fam_path = data_dir / "cache" / "macro" / "families" / f"{family.id}.json"
+        if detail is None:
+            if fam_path.exists():
+                fam_path.unlink()
+            continue
+        write_macro_family(data_dir, detail)
+        row = _family_summary_row(family, data_dir)
+        if row is not None:
+            families_rows.append(row)
+
+    for indicator in cfg.indicators:
+        if indicator.tab != tab:
+            continue
+        detail = rebuild_macro_indicator(indicator.id, data_dir)
+        ind_path = data_dir / "cache" / "macro" / "indicators" / f"{indicator.id}.json"
+        if detail is None:
+            if ind_path.exists():
+                ind_path.unlink()
+            continue
+        write_macro_indicator(data_dir, detail)
+
+    groups = summary.get("groups") or []
+    updated = False
+    for group in groups:
+        if group.get("id") == tab:
+            group["families"] = families_rows
+            updated = True
+            break
+    if not updated:
+        groups.append({"id": tab, "families": families_rows, "indicators": []})
+        summary["groups"] = groups
+    summary["generated_at_bj"] = _now_bj()
+    write_macro_summary(data_dir, summary)
     return summary

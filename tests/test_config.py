@@ -27,9 +27,10 @@ def test_stats_windows_and_extended_ranges():
     s = load_settings()
     assert s.range_trading_days["6M"] == 126
     assert s.range_trading_days["10Y"] == 2520
-    assert list(s.stats_windows) == ["10Y", "5Y", "3Y", "1Y", "6M", "3M", "1M"]
+    assert list(s.stats_windows) == ["10Y", "5Y", "3Y", "1Y", "6M", "3M", "1M", "YTD"]
     assert s.stats_windows["10Y"] == {"years": 10}
     assert s.stats_windows["6M"] == {"months": 6}
+    assert s.stats_windows["YTD"] == {"ytd": True}
 
 
 def test_ingest_overlap_days_in_settings():

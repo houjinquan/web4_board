@@ -38,6 +38,7 @@
     "1Y": {"years": 1},
     "6M": {"months": 6},
     "3M": {"months": 3},
-    "1M": {"months": 1}
+    "1M": {"months": 1},
+    "YTD": {"ytd": true}
   }
 }

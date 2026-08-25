@@ -15,7 +15,7 @@ from metrics.percentile import expanding_percentile
 from metrics.realized_vol import realized_vol_annualized
 from metrics.market_regime import classify_market_regime
 from metrics.regime import build_regime_payload
-from metrics.series import build_series_payload
+from metrics.series import build_series_payload, chart_range_codes, slice_bars_by_range
 from metrics.window_stats import build_stats_by_window
 from storage.file_lock import write_json_atomic
 from storage.margin_store import read_margin_ratio
@@ -79,7 +79,7 @@ def rebuild_market_cache(
     default_range = settings.default_range
     series_by_range = {
         rc: build_series_payload(bars, rc, settings)
-        for rc in settings.range_trading_days
+        for rc in chart_range_codes(settings)
     }
     if market_id in CN_MARKET_IDS:
         _attach_margin_overlay(series_by_range, data_dir, settings)
@@ -190,8 +190,7 @@ def _attach_margin_overlay(
     df["date"] = pd.to_datetime(df["date"])
     source = str(df["source"].iloc[-1])
     for range_code, payload in series_by_range.items():
-        days = settings.range_trading_days.get(range_code, 66)
-        window = df.iloc[-days:] if len(df) > days else df
+        window = slice_bars_by_range(df, range_code, settings)
         payload["margin_dates"] = [d.strftime("%Y-%m-%d") for d in window["date"]]
         payload["margin_values"] = _tolist_num(window["ratio_pct"])
         payload["margin_source"] = source

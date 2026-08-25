@@ -17,9 +17,14 @@ def build_stats_by_window(
     last_date = df["date"].iloc[-1]
     out: dict[str, dict] = {}
     for key, spec in settings.stats_windows.items():
-        kwargs = {k: v for k, v in spec.items() if k in ("years", "months", "days")}
-        cutoff = last_date - pd.DateOffset(**kwargs)
-        truncated = bool(df["date"].iloc[0] > cutoff)
+        if spec.get("ytd"):
+            cutoff = pd.Timestamp(year=int(last_date.year), month=1, day=1)
+            # 年内首个交易日晚于 1/1 很常见；晚于 1 月上旬才算样本不足。
+            truncated = bool(df["date"].iloc[0] > cutoff + pd.Timedelta(days=7))
+        else:
+            kwargs = {k: v for k, v in spec.items() if k in ("years", "months", "days")}
+            cutoff = last_date - pd.DateOffset(**kwargs)
+            truncated = bool(df["date"].iloc[0] > cutoff)
         window = df[df["date"] >= cutoff]
         if window.empty:
             window = df

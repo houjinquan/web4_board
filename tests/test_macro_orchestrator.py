@@ -87,6 +87,30 @@ def test_iter_raw_series_splits_daily():
     assert {s.id for s in daily}.isdisjoint({s.id for s in non_daily})
     assert len(daily) + len(non_daily) == len(load_macro().raw_series)
 
+
+def test_iter_raw_series_for_tab_rates():
+    rates = orch.iter_raw_series_for_tab("rates")
+    ids = {s.id for s in rates}
+    assert "dgs10" in ids and "dgs3mo" in ids and "dgs2" in ids
+    assert "cpiaucsl" not in ids
+
+
+def test_refresh_macro_tab_only_rates_raw(tmp_path, monkeypatch):
+    fetched = []
+
+    def fake_fetch(series, start, data_dir, **kwargs):
+        fetched.append(series.id)
+        return pd.DataFrame()
+
+    monkeypatch.setattr("ingest.macro_orchestrator.ingest_enabled", lambda: True)
+    monkeypatch.setattr("ingest.macro_orchestrator.maybe_auto_sync", lambda *a, **k: None)
+    monkeypatch.setattr(orch, "fetch_one_raw", fake_fetch)
+    monkeypatch.setattr(orch, "rebuild_macro_tab_cache", lambda tab, data_dir: None)
+
+    orch.refresh_macro_tab(tmp_path, "rates", ingest=True, auto_sync=False)
+    rates_ids = {s.id for s in orch.iter_raw_series_for_tab("rates")}
+    assert set(fetched) == rates_ids
+
 def test_incremental_empty_fred_does_not_fallback(tmp_path, monkeypatch):
     upsert_macro_series(
         "dgs10",

@@ -122,6 +122,7 @@ class MacroFamily:
     show_subtabs: bool
     charts: tuple[MacroChartSpec, ...]
     ui_hidden: bool = False
+    summary_as_charts: bool = False
 
 
 @dataclass(frozen=True)
@@ -266,6 +267,7 @@ def load_macro(config_dir: Path | None = None) -> MacroConfig:
                     for c in item.get("charts", [])
                 ),
                 ui_hidden=bool(item.get("ui_hidden", False)),
+                summary_as_charts=bool(item.get("summary_as_charts", False)),
             )
         )
     return MacroConfig(

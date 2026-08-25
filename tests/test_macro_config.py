@@ -22,6 +22,9 @@ def test_load_macro_has_rates_and_ism_hide():
     assert dgs.fallbacks[0].symbol == "DGS10"
     tip = get_macro_indicator("us_10y2y")
     assert tip.compute_fallback == ("dgs10", "dgs2")
+    be = get_macro_indicator("us_breakeven_10y")
+    assert be.compute_fallback == ("dgs10", "dfii10")
+    assert be.unit == "percent"
 
 
 def test_families_rates_and_inflation():
@@ -38,9 +41,15 @@ def test_families_rates_and_inflation():
         "growth",
     }
     y = get_macro_family("us_yields")
-    assert y.primary == "us_10y"
+    assert y.primary == "us_breakeven_10y"
     assert y.show_subtabs is True
-    assert [c.series_id for c in y.charts] == ["us_10y", "us_tips_10y"]
+    assert y.summary_as_charts is True
+    assert [c.series_id for c in y.charts] == [
+        "us_breakeven_10y",
+        "us_10y",
+        "us_tips_10y",
+    ]
+    assert resolve_macro_family_id("us_breakeven_10y") == "us_yields"
     s = get_macro_family("us_10y1y")
     assert [c.series_id for c in s.charts] == ["us_10y", "us_1y", "us_10y1y"]
     assert get_macro_indicator("us_10y1y").compute_fallback == ("dgs10", "dgs1")

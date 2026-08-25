@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "web4 全球資料看板"
+    "title": "全球資料看板"
   },
   "nav": {
     "back": "返回首頁",
@@ -16,7 +16,7 @@
     "cacheGenerated": "快取生成（北京時間）{time}",
     "groupUs": "美國市場",
     "groupAsia": "亞太市場",
-    "allMarkets": "全部市場",
+    "allMarkets": "全球市場",
     "percentile": "近10年分位",
     "asOf": "更新日期",
     "colMarket": "市場",
@@ -34,6 +34,11 @@
     "change5dHint": "點數上升代表波動預期升溫。",
     "return1m": "近1月漲跌",
     "return1mHint": "以近一個月{underlying}漲跌幅觀察走勢。",
+    "heroAsOf": "更新 {time}",
+    "heroVolStats": "1Y vol 均值 {mean} · 高 {max} · 低 {min}",
+    "windowPct": "{window}分位",
+    "gaugePct": "{window}分位",
+    "gaugeAria": "波動率分位指針圖",
     "statsTitle": "分區間統計",
     "colWindow": "區間",
     "colPct": "Vol 分位",
@@ -67,6 +72,7 @@
     "3M": "3月",
     "6M": "6月",
     "1Y": "1年",
+    "YTD": "YTD",
     "3Y": "3年",
     "5Y": "5年",
     "10Y": "10年"
@@ -78,7 +84,8 @@
     "1Y": "1年",
     "6M": "6月",
     "3M": "3月",
-    "1M": "1月"
+    "1M": "1月",
+    "YTD": "YTD"
   },
   "markets": {
     "us_spx_vix": "標普500 / VIX",
@@ -86,8 +93,8 @@
     "jp_n225_jniv": "日經225 / JNIV",
     "hk_hsi_vhsi": "恆生指數 / VHSI",
     "hk_hscei_vhscei": "國企指數 / VHSCEI",
-    "cn_50etf_qvix": "50ETF / 50ETF QVIX",
-    "cn_300etf_qvix": "300ETF / 300ETF QVIX"
+    "cn_50etf_qvix": "50ETF / QVIX",
+    "cn_300etf_qvix": "300ETF / QVIX"
   },
   "marketNames": {
     "us_spx_vix": {
@@ -143,6 +150,9 @@
   "refresh": {
     "all": "刷新波動率與利率",
     "vol": "刷新波動率與利率",
+    "combined": "一鍵刷新",
+    "menu": "刷新",
+    "tab": "刷新本 tab",
     "market": "刷新",
     "running": "正在刷新…（{done}/{total}）",
     "done": "刷新完成",
@@ -202,6 +212,7 @@
       "us_10y2y": "10Y-2Y利差",
       "us_10y3m": "10Y-3M利差",
       "us_tips_10y": "10年期TIPS實際收益率",
+      "us_breakeven_10y": "10Y盈虧平衡通脹",
       "cpi_yoy": "CPI同比",
       "cpi_mom": "CPI環比",
       "cpi_core_yoy": "核心CPI同比",
@@ -248,6 +259,7 @@
       "leg_long": "長端",
       "leg_short": "短端",
       "tips": "TIPS",
+      "breakeven": "通脹預期",
       "spread": "利差",
       "nsa": "NSA水平",
       "sa": "SA水平",

@@ -18,7 +18,7 @@ from ingest.macro_census import fetch_census_retail
 from ingest.macro_fred import fetch_fred_series
 from ingest.macro_treasury import fetch_treasury_tenor
 from ingest.macro_yahoo import fetch_yahoo_tnx
-from metrics.build_macro_cache import rebuild_all_macro_cache
+from metrics.build_macro_cache import rebuild_all_macro_cache, rebuild_macro_tab_cache
 from scripts.sync_to_aliyun import maybe_auto_sync
 from storage.macro_store import (
     last_macro_date,
@@ -45,6 +45,66 @@ def iter_raw_series(
         return series
     allowed = set(frequencies)
     return [s for s in series if s.frequency in allowed]
+
+
+def iter_raw_series_for_tab(tab: str) -> list[MacroRawSeries]:
+    """某宏观 tab 下所有 indicator 依赖的 raw 序列（含 compute_fallback）。"""
+    cfg = load_macro()
+    raw_ids: set[str] = set()
+    for ind in cfg.indicators:
+        if ind.tab != tab:
+            continue
+        raw_ids.add(ind.raw)
+        if ind.compute_fallback:
+            raw_ids.update(ind.compute_fallback)
+    by_id = {s.id: s for s in cfg.raw_series}
+    return [by_id[rid] for rid in sorted(raw_ids) if rid in by_id]
+
+
+def _ingest_raw_series_list(
+    series_list: list[MacroRawSeries],
+    data_dir: Path,
+    *,
+    ingest: bool | None = None,
+    progress_cb=None,
+    force_full: bool = False,
+    progress_offset: int = 0,
+    progress_total: int | None = None,
+) -> None:
+    settings = load_settings()
+    do_ingest = ingest_enabled() if ingest is None else ingest
+    n = len(series_list)
+    total = progress_total if progress_total is not None else n
+    if not do_ingest:
+        if progress_cb and n:
+            progress_cb(progress_offset + n, total)
+        return
+    with httpx.Client(timeout=30.0) as client:
+        for i, series in enumerate(series_list):
+            if not series.fallbacks:
+                if progress_cb:
+                    progress_cb(progress_offset + i + 1, total)
+                continue
+            start = macro_incremental_start(
+                series.id,
+                data_dir,
+                frequency=series.frequency,
+                force_full=force_full,
+                settings=settings,
+            )
+            allow_empty_fallback = (
+                force_full or last_macro_date(series.id, data_dir) is None
+            )
+            fetch_one_raw(
+                series,
+                start,
+                data_dir,
+                years_back=settings.backfill_years,
+                allow_empty_fallback=allow_empty_fallback,
+                client=client,
+            )
+            if progress_cb:
+                progress_cb(progress_offset + i + 1, total)
 
 
 def _years_from_start(start: str) -> list[int]:
@@ -147,38 +207,47 @@ def refresh_all_macro(
     """
     settings = load_settings()
     series_list = iter_raw_series(frequencies=frequencies)
-    do_ingest = ingest_enabled() if ingest is None else ingest
     n = len(series_list)
     total = progress_total if progress_total is not None else n
-    if do_ingest:
-        with httpx.Client(timeout=30.0) as client:
-            for i, series in enumerate(series_list):
-                if not series.fallbacks:
-                    if progress_cb:
-                        progress_cb(progress_offset + i + 1, total)
-                    continue
-                start = macro_incremental_start(
-                    series.id,
-                    data_dir,
-                    frequency=series.frequency,
-                    force_full=force_full,
-                    settings=settings,
-                )
-                allow_empty_fallback = (
-                    force_full or last_macro_date(series.id, data_dir) is None
-                )
-                fetch_one_raw(
-                    series,
-                    start,
-                    data_dir,
-                    years_back=settings.backfill_years,
-                    allow_empty_fallback=allow_empty_fallback,
-                    client=client,
-                )
-                if progress_cb:
-                    progress_cb(progress_offset + i + 1, total)
-    elif progress_cb and n:
-        progress_cb(progress_offset + n, total)
+    _ingest_raw_series_list(
+        series_list,
+        data_dir,
+        ingest=ingest,
+        progress_cb=progress_cb,
+        force_full=force_full,
+        progress_offset=progress_offset,
+        progress_total=total,
+    )
     rebuild_all_macro_cache(data_dir)
+    if auto_sync:
+        maybe_auto_sync(data_dir)
+
+
+def refresh_macro_tab(
+    data_dir: Path,
+    tab: str,
+    *,
+    ingest: bool | None = None,
+    progress_cb=None,
+    force_full: bool = False,
+    auto_sync: bool = True,
+) -> None:
+    """拉取单 tab 依赖的 raw 序列并重建该 tab 的 macro cache。"""
+    series_list = iter_raw_series_for_tab(tab)
+    total = len(series_list)
+
+    def _progress(done: int, tot: int) -> None:
+        if progress_cb:
+            progress_cb(done, tot)
+
+    _ingest_raw_series_list(
+        series_list,
+        data_dir,
+        ingest=ingest,
+        progress_cb=_progress,
+        force_full=force_full,
+        progress_total=total,
+    )
+    rebuild_macro_tab_cache(tab, data_dir)
     if auto_sync:
         maybe_auto_sync(data_dir)

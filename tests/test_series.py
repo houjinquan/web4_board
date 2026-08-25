@@ -37,6 +37,22 @@ def test_series_ohlc_available_flag():
     assert payload["vol_ohlc"]["open"][0] is None
 
 
+def test_series_ytd_is_calendar_year():
+    bars = pd.DataFrame(
+        {
+            "date": pd.date_range("2025-06-01", periods=200, freq="B"),
+            "underlying_close": range(200),
+            "vol_close": [15.0] * 200,
+            "source": ["t"] * 200,
+        }
+    )
+    s = load_settings()
+    payload = build_series_payload(bars, "YTD", s)
+    assert payload["dates"]
+    assert payload["dates"][0] >= "2026-01-01"
+    assert all(d.startswith("2026") for d in payload["dates"])
+
+
 def test_series_accepts_6m_and_10y():
     bars = pd.DataFrame(
         {
@@ -51,3 +67,20 @@ def test_series_accepts_6m_and_10y():
     p10 = build_series_payload(bars, "10Y", s)
     assert len(p6["dates"]) == s.range_trading_days["6M"]
     assert len(p10["dates"]) == s.range_trading_days["10Y"]
+
+
+def test_realized_vol_uses_history_before_window():
+    n = 200
+    bars = pd.DataFrame(
+        {
+            "date": pd.date_range("2025-01-01", periods=n, freq="B"),
+            "underlying_close": [100.0 + i for i in range(n)],
+            "vol_close": [15.0] * n,
+            "source": ["t"] * n,
+        }
+    )
+    s = load_settings()
+    p6 = build_series_payload(bars, "6M", s)
+    assert len(p6["dates"]) == s.range_trading_days["6M"]
+    assert p6["realized_vol_pct"][0] is not None
+    assert all(v is not None for v in p6["realized_vol_pct"])

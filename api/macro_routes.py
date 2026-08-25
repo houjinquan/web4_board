@@ -21,13 +21,15 @@ from api.macro_refresh_service import (
 from api.schemas import (
     MacroFamilyDetailResponse,
     MacroIndicatorDetailResponse,
+    MacroRefreshRequest,
     MacroSummaryResponse,
     RefreshStatusResponse,
 )
-from config import PROJECT_ROOT
+from config import PROJECT_ROOT, load_macro
 from ingest.macro_orchestrator import (
     MACRO_NON_DAILY_FREQUENCIES,
     iter_raw_series,
+    iter_raw_series_for_tab,
 )
 from storage.file_lock import RefreshLock
 
@@ -50,12 +52,12 @@ def _macro_lock(request: Request) -> RefreshLock:
     return RefreshLock(_data_dir(request) / ".macro_refresh.lock")
 
 
-def _run_macro_job(lock: RefreshLock, data_dir: Path) -> None:
+def _run_macro_job(lock: RefreshLock, data_dir: Path, tab: str | None = None) -> None:
     try:
         if ingest_enabled():
-            run_macro_refresh(data_dir)
+            run_macro_refresh(data_dir, tab=tab)
         else:
-            run_macro_rebuild(data_dir)
+            run_macro_rebuild(data_dir, tab=tab)
     except Exception as exc:
         current = read_macro_refresh_status(data_dir)
         if current.get("state") == "running":
@@ -110,6 +112,7 @@ def macro_refresh_status(request: Request) -> RefreshStatusResponse:
 def macro_refresh_start(
     request: Request,
     background_tasks: BackgroundTasks,
+    body: MacroRefreshRequest | None = None,
     _admin: dict = Depends(verify_admin),
 ) -> RefreshStatusResponse:
     data_dir = _data_dir(request)
@@ -118,14 +121,24 @@ def macro_refresh_start(
         current = read_macro_refresh_status(data_dir)
         raise HTTPException(status_code=409, detail=current)
 
-    total = len(iter_raw_series(frequencies=MACRO_NON_DAILY_FREQUENCIES))
+    tab = body.tab if body else None
+    if tab and tab not in {f.tab for f in load_macro().families}:
+        lock.release()
+        raise HTTPException(status_code=400, detail=f"Unknown macro tab: {tab}")
+
+    total = (
+        len(iter_raw_series_for_tab(tab))
+        if tab
+        else len(iter_raw_series(frequencies=MACRO_NON_DAILY_FREQUENCIES))
+    )
     started = {
         **idle_macro_refresh_status(),
         "state": "running",
-        "scope": "macro",
+        "scope": "macro_tab" if tab else "macro",
+        "market_id": tab,
         "progress": {"done": 0, "total": total},
         "started_at_bj": datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d %H:%M:%S"),
     }
     write_macro_refresh_status(data_dir, started)
-    background_tasks.add_task(_run_macro_job, lock, data_dir)
+    background_tasks.add_task(_run_macro_job, lock, data_dir, tab)
     return RefreshStatusResponse(**started)
