@@ -273,6 +273,8 @@ body::before {
   grid-auto-columns: 1fr;
   gap: 0.4rem;
   align-items: stretch;
+  min-width: 100%;
+  box-sizing: border-box;
 }
 .summary-strip.market-subtabs .summary-chip {
   flex: unset;
@@ -882,13 +884,22 @@ button.hero-metric.active .value {
     padding: 0.35rem 0 0.45rem;
     margin-top: 0.5rem;
   }
+  /* 手机：内容宽单行横滑，避免 1fr 等分把 chip 压成竖条 */
+  .subtab-equal-row {
+    grid-auto-columns: max-content;
+    min-width: max-content;
+    width: max-content;
+  }
   .summary-strip.market-subtabs .summary-chip {
     min-height: 2rem;
     max-width: none;
+    width: auto;
+    min-width: max-content;
     padding: 0.3rem 0.85rem;
   }
   .summary-strip.market-subtabs .summary-chip-name {
     font-size: 0.72rem;
+    width: auto;
   }
 }
 @media (max-width: 640px) {

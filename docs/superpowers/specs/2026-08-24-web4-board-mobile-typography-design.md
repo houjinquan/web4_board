@@ -23,9 +23,16 @@
 | 断点 | 行为 |
 |---|---|
 | ≤768px | `.sticky-subtabs` 改为 `position: static`，去掉 backdrop |
-| 全宽 | `.market-subtabs` 始终 `flex` + `nowrap` + 横向滚动 |
+| ≤768px | `.subtab-equal-row` 用 `grid-auto-columns: max-content` + 内容宽 chip，单行横向滚动（**禁止** `1fr` 等分挤屏导致竖排一字） |
+| >768px | `.market-subtabs` 等宽铺满（`1fr` + `min-width: 100%`） |
 
 桌面端可保留 sticky，但 chip 高度压缩为单行。
+
+## 3b. 折线图图例分界（主图 + margin）
+
+- 共用 `fitLegendRowWithHint`：按图宽估算换行，动态设 `grid.top`，图例始终在绘图区上方。
+- 若将超过约 2 行：先把图例字号从 12 收到 ≥9，再按实际高度留白。
+- `resize` / 详情图表 `resizeDetailCharts` 后重算；换语言走整页重绘即可。
 
 ## 4. 字体层级（相对现值）
 
@@ -52,6 +59,7 @@
 ## 7. 验收
 
 - 手机下滑时子 tab 不固定，图表/KPI 不被遮挡。
-- 子 tab 单行横滑，不再竖排 7 块。
+- 子 tab 单行横滑，不再竖排 7 块；≤768 为内容宽，桌面仍等宽。
+- 手机主折线 / margin 图例不压线，与绘图区有清晰上沿分界；旋转或换语言后仍成立。
 - 点任意市场 chip，6M 主图无需手选 range 即显示。
 - 详情页无「分区间统计」大表。

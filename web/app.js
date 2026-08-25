@@ -622,19 +622,98 @@ function chartGrid() {
   return { top: 40, left: 52, right: 52, bottom: 32 };
 }
 
+const LEGEND_FIT_TOP = 28;
+const LEGEND_FIT_GAP = 10;
+const LEGEND_FONT_MAX = 12;
+const LEGEND_FONT_MIN = 9;
+const legendFitByChart = new WeakMap();
+let legendMeasureCtx = null;
+
+function legendMeasureContext() {
+  if (!legendMeasureCtx) {
+    const canvas = document.createElement("canvas");
+    legendMeasureCtx = canvas.getContext("2d");
+  }
+  return legendMeasureCtx;
+}
+
+/** 估算图例换行行数与高度；hint（icon:none）不计色块宽。 */
+function estimateLegendWrap(chartWidth, entries, fontSize, itemGap = 14, itemWidth = 14) {
+  const avail = Math.max((chartWidth || 320) * 0.92, 120);
+  const ctx = legendMeasureContext();
+  ctx.font = `${fontSize}px "IBM Plex Sans", "PingFang SC", "Noto Sans SC", "Segoe UI", sans-serif`;
+  let rowWidth = 0;
+  let lines = 1;
+  const lineHeight = fontSize + 8;
+  for (const entry of entries) {
+    const name = typeof entry === "string" ? entry : entry.name;
+    if (!name) continue;
+    const noIcon = entry && typeof entry === "object" && entry.icon === "none";
+    const textW = ctx.measureText(name).width;
+    const w = textW + (noIcon ? 0 : itemWidth + 5) + itemGap;
+    if (rowWidth > 0 && rowWidth + w > avail) {
+      lines += 1;
+      rowWidth = w;
+    } else {
+      rowWidth += w;
+    }
+  }
+  return { lines, height: lines * lineHeight, fontSize };
+}
+
 /** 轴说明 + 图例同一行：用无图标的占位 series 把 hint 塞进 legend。 */
-function legendRowWithHint(th, hint, seriesNames) {
+function legendRowWithHint(th, hint, seriesNames, fontSize = LEGEND_FONT_MAX) {
   const hintName = hint || "";
   return {
     ...legendCommon(th, [
       ...(hintName ? [{ name: hintName, icon: "none" }] : []),
       ...seriesNames,
     ]),
-    top: 28,
+    top: LEGEND_FIT_TOP,
     left: "center",
     width: "92%",
     formatter: (name) => name,
+    textStyle: { color: th.axis, fontSize },
   };
+}
+
+function fitLegendRowWithHint(th, hint, seriesNames, chartWidth) {
+  const hintName = hint || "";
+  const entries = [
+    ...(hintName ? [{ name: hintName, icon: "none" }] : []),
+    ...seriesNames.map((name) => ({ name })),
+  ];
+  let fontSize = LEGEND_FONT_MAX;
+  let layout = estimateLegendWrap(chartWidth, entries, fontSize);
+  while (layout.lines > 2 && fontSize > LEGEND_FONT_MIN) {
+    fontSize -= 1;
+    layout = estimateLegendWrap(chartWidth, entries, fontSize);
+  }
+  const gridTop = Math.ceil(LEGEND_FIT_TOP + layout.height + LEGEND_FIT_GAP);
+  return {
+    legend: legendRowWithHint(th, hint, seriesNames, fontSize),
+    gridTop: Math.max(gridTop, 58),
+    fontSize,
+  };
+}
+
+function runLegendFit(chart) {
+  const spec = legendFitByChart.get(chart);
+  if (!spec || !chart || chart.isDisposed?.()) return;
+  const width = chart.getWidth?.() || chart.getDom()?.clientWidth || 320;
+  const { legend, gridTop } = fitLegendRowWithHint(spec.th, spec.hint, spec.seriesNames, width);
+  const grid = spec.gridForTop(gridTop);
+  chart.setOption({ legend, grid }, { lazyUpdate: true });
+}
+
+function registerLegendFit(chart, th, hint, seriesNames, gridForTop) {
+  if (!chart) return;
+  legendFitByChart.set(chart, { th, hint, seriesNames, gridForTop });
+  runLegendFit(chart);
+}
+
+function refitAllLegendCharts() {
+  charts.forEach((c) => runLegendFit(c));
 }
 
 function hintSeriesStub(hintName) {
@@ -1541,6 +1620,7 @@ function resizeDetailCharts() {
     const inst = echarts.getInstanceByDom(el);
     if (inst) inst.resize();
   });
+  refitAllLegendCharts();
 }
 
 function footnote(elId, source, asOf, fallback) {
@@ -1623,6 +1703,9 @@ function renderMarginChart(s) {
   const marginHint = t("detail.chartMarginHint");
   const legendMargin = t("detail.legendMargin");
   const legendExcited = t("detail.legendExcited");
+  const seriesNames = [legendMargin, legendExcited];
+  const width = chart.getWidth?.() || chart.getDom()?.clientWidth || 320;
+  const fitted = fitLegendRowWithHint(th, marginHint, seriesNames, width);
   chart.setOption({
     backgroundColor: th.chartBg,
     title: {
@@ -1632,8 +1715,8 @@ function renderMarginChart(s) {
       textStyle: { color: th.text, fontSize: 13, fontWeight: 600 },
     },
     tooltip: tooltipCommon(th),
-    legend: legendRowWithHint(th, marginHint, [legendMargin, legendExcited]),
-    grid: { ...chartGrid(), top: 58 },
+    legend: fitted.legend,
+    grid: { ...chartGrid(), top: fitted.gridTop },
     xAxis: { type: "category", data: dates, ...axisCommon(), splitLine: { show: false } },
     yAxis: { type: "value", name: "%", nameLocation: "middle", nameGap: 36, scale: true, ...axisCommon() },
     series: [
@@ -1656,6 +1739,7 @@ function renderMarginChart(s) {
       },
     ],
   }, { notMerge: true });
+  registerLegendFit(chart, th, marginHint, seriesNames, (gridTop) => ({ ...chartGrid(), top: gridTop }));
   bindLegendHintLock(chart, marginHint);
 }
 
@@ -1681,6 +1765,9 @@ async function loadSeries() {
   const legendRet = tm("detail.legendRet");
   const legendRv = t("detail.legendRv");
   const mainHint = tm("detail.chartMainHint");
+  const seriesNames = [legendVol, legendRet, legendRv];
+  const width = main?.getWidth?.() || main?.getDom()?.clientWidth || 320;
+  const fitted = fitLegendRowWithHint(th, mainHint, seriesNames, width);
   const divSeries = overlay === "divergence" && (s.divergence_markers || []).length
     ? [{
         name: t("detail.overlayDiv"),
@@ -1705,7 +1792,7 @@ async function loadSeries() {
       textStyle: { color: th.text, fontSize: 13, fontWeight: 600 },
     },
     tooltip: orderedAxisTooltip(th, [legendVol, legendRet, t("detail.overlayDiv"), legendRv], [mainHint]),
-    legend: legendRowWithHint(th, mainHint, [legendVol, legendRet, legendRv]),
+    legend: fitted.legend,
     axisPointer: {
       link: [{ xAxisIndex: [0, 1] }],
       label: {
@@ -1714,7 +1801,7 @@ async function loadSeries() {
       },
     },
     grid: [
-      { top: 58, left: 56, right: 56, height: "52%" },
+      { top: fitted.gridTop, left: 56, right: 56, height: "52%" },
       { top: "74%", left: 56, right: 56, height: "18%" },
     ],
     xAxis: [
@@ -1778,6 +1865,12 @@ async function loadSeries() {
       },
     ],
   }, { notMerge: true });
+  if (main) {
+    registerLegendFit(main, th, mainHint, seriesNames, (gridTop) => [
+      { top: gridTop, left: 56, right: 56, height: "52%" },
+      { top: "74%", left: 56, right: 56, height: "18%" },
+    ]);
+  }
   bindLegendHintLock(main, mainHint);
 
   renderCandles(uChart, s.dates, s.underlying_ohlc, s.underlying_ohlc_available, tm("detail.chartUnderlyingK"));
@@ -2514,6 +2607,7 @@ window.addEventListener("hashchange", () => { routeTo(); });
 window.addEventListener("resize", () => {
   syncStickyOffsets();
   charts.forEach((c) => c.resize());
+  refitAllLegendCharts();
 });
 
 init().catch((err) => {
