@@ -207,6 +207,18 @@
     "loading": "読み込み中…",
     "summaryTitle": "データ要約",
     "chartLatest": "最新値比較",
+    "chartLatestYoy": "最新値比較（前年比）",
+    "colLatestYoy": "最新値（前年比）",
+    "colPreviousYoy": "前回値（前年比）",
+    "summaryShort": {
+      "us_3m": "3M",
+      "us_2y": "2Y",
+      "us_10y": "10Y",
+      "us_10y3m": "10Y−3M",
+      "us_10y2y": "10Y−2Y",
+      "us_tips_10y": "10Y TIPS",
+      "us_breakeven_10y": "BEI"
+    },
     "indicators": {
       "us_10y": "米10年債利回り",
       "us_10y2y": "10Y-2Yスプレッド",

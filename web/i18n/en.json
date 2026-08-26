@@ -207,6 +207,18 @@
     "loading": "Loading…",
     "summaryTitle": "Summary",
     "chartLatest": "Latest values",
+    "chartLatestYoy": "Latest values (YoY)",
+    "colLatestYoy": "Latest (YoY)",
+    "colPreviousYoy": "Previous (YoY)",
+    "summaryShort": {
+      "us_3m": "3M",
+      "us_2y": "2Y",
+      "us_10y": "10Y",
+      "us_10y3m": "10Y−3M",
+      "us_10y2y": "10Y−2Y",
+      "us_tips_10y": "10Y TIPS",
+      "us_breakeven_10y": "Breakeven infl."
+    },
     "indicators": {
       "us_10y": "10Y Treasury yield",
       "us_10y2y": "10Y-2Y spread",

@@ -207,6 +207,18 @@
     "loading": "로딩 중…",
     "summaryTitle": "데이터 요약",
     "chartLatest": "최신값 비교",
+    "chartLatestYoy": "최신값 비교（전년비）",
+    "colLatestYoy": "최신값（전년비）",
+    "colPreviousYoy": "이전값（전년비）",
+    "summaryShort": {
+      "us_3m": "3M",
+      "us_2y": "2Y",
+      "us_10y": "10Y",
+      "us_10y3m": "10Y−3M",
+      "us_10y2y": "10Y−2Y",
+      "us_tips_10y": "10Y TIPS",
+      "us_breakeven_10y": "손익분기 인플"
+    },
     "indicators": {
       "us_10y": "미국 10년물 수익률",
       "us_10y2y": "10Y-2Y 스프레드",

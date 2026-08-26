@@ -146,6 +146,7 @@ def rebuild_macro_family(family_id: str, data_dir: Path) -> dict | None:
         "primary_series_id": family.primary,
         "show_subtabs": family.show_subtabs,
         "ui_hidden": family.ui_hidden,
+        "combo_chart": family.combo_chart,
         "unit": primary_detail["unit"],
         "latest": primary_detail["latest"],
         "previous": primary_detail["previous"],
@@ -179,6 +180,7 @@ def _family_summary_row(family: MacroFamily, data_dir: Path) -> dict | None:
         "show_subtabs": detail["show_subtabs"],
         "ui_hidden": family.ui_hidden,
         "summary_as_charts": family.summary_as_charts,
+        "combo_chart": family.combo_chart,
         "unit": detail["unit"],
         "latest": detail["latest"],
         "previous": detail["previous"],
@@ -214,39 +216,41 @@ def _summary_metric_row(
     }
 
 
-def _rates_summary_rows(family_rows: list[dict]) -> list[dict]:
-    """利率摘要：summary_as_charts 族按图展开，其余族各一行（跳过 ui_hidden）。"""
+def _rates_summary_rows(data_dir: Path) -> list[dict]:
+    """利率摘要：严格按 config.rates_summary 顺序，值来自 indicator cache。"""
+    from config import get_macro_indicator
+
+    cfg = load_macro()
     rows: list[dict] = []
-    for fam in family_rows:
-        if fam.get("ui_hidden"):
-            continue
-        if fam.get("summary_as_charts"):
-            for chart in fam.get("charts") or []:
-                rows.append(
-                    _summary_metric_row(
-                        row_id=chart["series_id"],
-                        family_id=fam["id"],
-                        series_id=chart["series_id"],
-                        unit=chart["unit"],
-                        latest=chart.get("latest"),
-                        previous=chart.get("previous"),
-                        as_of=chart.get("as_of"),
-                        source=chart.get("source"),
-                        missing=bool(chart.get("missing")),
-                    )
+    for spec in cfg.rates_summary:
+        detail = rebuild_macro_indicator(spec.series_id, data_dir)
+        if detail is None:
+            ind = get_macro_indicator(spec.series_id)
+            rows.append(
+                _summary_metric_row(
+                    row_id=spec.series_id,
+                    family_id=spec.family_id,
+                    series_id=spec.series_id,
+                    unit=ind.unit,
+                    latest=None,
+                    previous=None,
+                    as_of=None,
+                    source=None,
+                    missing=True,
                 )
+            )
             continue
         rows.append(
             _summary_metric_row(
-                row_id=fam["id"],
-                family_id=fam["id"],
-                series_id=fam["primary_series_id"],
-                unit=fam["unit"],
-                latest=fam["latest"],
-                previous=fam["previous"],
-                as_of=fam["as_of"],
-                source=fam["source"],
-                missing=fam["missing"],
+                row_id=spec.series_id,
+                family_id=spec.family_id,
+                series_id=spec.series_id,
+                unit=detail["unit"],
+                latest=detail.get("latest"),
+                previous=detail.get("previous"),
+                as_of=detail.get("as_of"),
+                source=detail.get("source"),
+                missing=bool(detail.get("missing")),
             )
         )
     return rows
@@ -267,7 +271,7 @@ def rebuild_macro_summary(data_dir: Path) -> dict:
             rows.append(row)
         group: dict = {"id": tab, "families": rows, "indicators": []}
         if tab == "rates":
-            group["summary_rows"] = _rates_summary_rows(rows)
+            group["summary_rows"] = _rates_summary_rows(data_dir)
         groups.append(group)
     return {"generated_at_bj": _now_bj(), "groups": groups}
 
@@ -351,10 +355,15 @@ def rebuild_macro_tab_cache(tab: str, data_dir: Path) -> dict:
     for group in groups:
         if group.get("id") == tab:
             group["families"] = families_rows
+            if tab == "rates":
+                group["summary_rows"] = _rates_summary_rows(data_dir)
             updated = True
             break
     if not updated:
-        groups.append({"id": tab, "families": families_rows, "indicators": []})
+        new_group: dict = {"id": tab, "families": families_rows, "indicators": []}
+        if tab == "rates":
+            new_group["summary_rows"] = _rates_summary_rows(data_dir)
+        groups.append(new_group)
         summary["groups"] = groups
     summary["generated_at_bj"] = _now_bj()
     write_macro_summary(data_dir, summary)

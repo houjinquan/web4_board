@@ -123,6 +123,14 @@ class MacroFamily:
     charts: tuple[MacroChartSpec, ...]
     ui_hidden: bool = False
     summary_as_charts: bool = False
+    combo_chart: bool = False
+
+
+@dataclass(frozen=True)
+class RatesSummarySpec:
+    """利率摘要表/柱图一行：序列 + 点击跳转的族。"""
+    series_id: str
+    family_id: str
 
 
 @dataclass(frozen=True)
@@ -131,6 +139,7 @@ class MacroConfig:
     raw_series: tuple[MacroRawSeries, ...]
     indicators: tuple[MacroIndicator, ...]
     families: tuple[MacroFamily, ...]
+    rates_summary: tuple[RatesSummarySpec, ...] = ()
 
 
 def _parse_source(raw: dict[str, Any]) -> SourceSpec:
@@ -268,12 +277,18 @@ def load_macro(config_dir: Path | None = None) -> MacroConfig:
                 ),
                 ui_hidden=bool(item.get("ui_hidden", False)),
                 summary_as_charts=bool(item.get("summary_as_charts", False)),
+                combo_chart=bool(item.get("combo_chart", False)),
             )
         )
+    rates_summary = tuple(
+        RatesSummarySpec(series_id=item["series_id"], family_id=item["family_id"])
+        for item in raw.get("rates_summary", [])
+    )
     return MacroConfig(
         raw_series=raw_series,
         indicators=tuple(indicators),
         families=tuple(families),
+        rates_summary=rates_summary,
     )
 
 

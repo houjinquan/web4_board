@@ -207,6 +207,18 @@
     "loading": "加载中…",
     "summaryTitle": "数据摘要",
     "chartLatest": "最新值对比",
+    "chartLatestYoy": "最新值对比（同比）",
+    "colLatestYoy": "最新值（同比）",
+    "colPreviousYoy": "前值（同比）",
+    "summaryShort": {
+      "us_3m": "3M",
+      "us_2y": "2Y",
+      "us_10y": "10Y",
+      "us_10y3m": "10Y−3M",
+      "us_10y2y": "10Y−2Y",
+      "us_tips_10y": "10Y TIPS",
+      "us_breakeven_10y": "盈亏平衡通胀"
+    },
     "indicators": {
       "us_10y": "10年期美债收益率",
       "us_10y2y": "10Y-2Y利差",

@@ -432,6 +432,7 @@
       "primary": "us_breakeven_10y",
       "show_subtabs": true,
       "summary_as_charts": true,
+      "combo_chart": true,
       "charts": [
         {"series_id": "us_breakeven_10y", "role": "breakeven"},
         {"series_id": "us_10y", "role": "leg_long"},
@@ -443,6 +444,7 @@
       "tab": "rates",
       "primary": "us_10y3m",
       "show_subtabs": true,
+      "combo_chart": true,
       "charts": [
         {"series_id": "us_10y3m", "role": "spread"},
         {"series_id": "us_10y", "role": "leg_long"},
@@ -455,6 +457,7 @@
       "primary": "us_10y1y",
       "show_subtabs": true,
       "ui_hidden": true,
+      "combo_chart": true,
       "charts": [
         {"series_id": "us_10y", "role": "leg_long"},
         {"series_id": "us_1y", "role": "leg_short"},
@@ -466,6 +469,7 @@
       "tab": "rates",
       "primary": "us_10y2y",
       "show_subtabs": true,
+      "combo_chart": true,
       "charts": [
         {"series_id": "us_10y2y", "role": "spread"},
         {"series_id": "us_10y", "role": "leg_long"},
@@ -552,5 +556,14 @@
         {"series_id": "ism_services", "role": "ism_services"}
       ]
     }
+  ],
+  "rates_summary": [
+    {"series_id": "us_3m", "family_id": "us_10y3m"},
+    {"series_id": "us_2y", "family_id": "us_10y2y"},
+    {"series_id": "us_10y", "family_id": "us_yields"},
+    {"series_id": "us_10y3m", "family_id": "us_10y3m"},
+    {"series_id": "us_10y2y", "family_id": "us_10y2y"},
+    {"series_id": "us_tips_10y", "family_id": "us_yields"},
+    {"series_id": "us_breakeven_10y", "family_id": "us_yields"}
   ]
 }

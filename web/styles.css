@@ -329,7 +329,7 @@ body::before {
 }
 .summary-chip-val {
   margin-top: 0.2rem;
-  font-size: 0.92rem;
+  font-size: 0.84rem;
   font-weight: 500;
   font-family: "IBM Plex Mono", ui-monospace, monospace;
   font-variant-numeric: tabular-nums;
@@ -1373,9 +1373,11 @@ button.hero-metric.active .value {
   border-bottom: 1px solid var(--border);
   padding: 0.5rem 0.45rem;
   text-align: right;
-  font-size: 0.88rem;
   font-variant-numeric: tabular-nums;
   font-family: "IBM Plex Mono", ui-monospace, monospace;
+}
+.stats td {
+  font-size: 0.74rem;
 }
 .stats th:first-child, .stats td:first-child {
   text-align: left;
@@ -1425,6 +1427,9 @@ button.hero-metric.active .value {
   color: var(--text);
   font-family: inherit;
   transition: border-color 0.2s ease;
+}
+.chart-toolbar .toolbar-overlay {
+  margin-left: auto;
 }
 .chart-toolbar select:hover,
 .chart-toolbar .toolbar-overlay:hover {

@@ -39,6 +39,10 @@ let macroScrollSeries = null;
 let macroPendingScroll = false;
 let macroFamilyCache = {};
 let overviewPctWindow = "5Y";
+let macroComboChart = null;
+let macroComboOption = null;
+let macroComboSeriesNames = {};
+let macroComboEmphasizeTimer = null;
 
 const LEGACY_TO_FAMILY = {
   us_10y: "us_yields",
@@ -490,6 +494,13 @@ function signedClass(v) {
 }
 
 function disposeCharts() {
+  if (macroComboEmphasizeTimer) {
+    clearTimeout(macroComboEmphasizeTimer);
+    macroComboEmphasizeTimer = null;
+  }
+  macroComboChart = null;
+  macroComboOption = null;
+  macroComboSeriesNames = {};
   charts.forEach((c) => c.dispose());
   charts = [];
 }
@@ -1514,6 +1525,7 @@ function paintRiskOverviewChart(markets) {
     yAxis: {
       type: "category",
       data: labels,
+      inverse: true,
       axisLabel: {
         color: theme.text,
         width: 128,
@@ -1961,8 +1973,286 @@ function macroSummaryRows(tab) {
 }
 
 function summaryRowLabel(row) {
-  if (row.series_id) return indicatorLabel(row.series_id);
+  const sid = row.series_id || row.id;
+  if (sid) {
+    const shortKey = `macro.summaryShort.${sid}`;
+    const short = t(shortKey);
+    if (short !== shortKey) return short;
+    return indicatorLabel(sid);
+  }
   return familyLabel(row.id);
+}
+
+function comboSeriesLabel(seriesId) {
+  return summaryRowLabel({ series_id: seriesId });
+}
+
+function resolveComboSlots(chartRows) {
+  const byRole = {};
+  (chartRows || []).forEach((c) => {
+    if (c && c.role) byRole[c.role] = c;
+  });
+  return {
+    long: byRole.leg_long || null,
+    short: byRole.leg_short || byRole.tips || null,
+    diff: byRole.spread || byRole.breakeven || null,
+  };
+}
+
+function alignMacroComboSeries(slots, rangeKey) {
+  const parts = [slots.long, slots.short, slots.diff].filter(Boolean);
+  const sliced = parts.map((c) => {
+    const s = sliceMacroByRange(c.dates || [], c.values || [], rangeKey);
+    return { chart: c, dates: s.dates, values: s.values };
+  });
+  const dateSet = new Set();
+  sliced.forEach((s) => s.dates.forEach((d) => dateSet.add(d)));
+  const dates = Array.from(dateSet).sort();
+  const maps = sliced.map((s) => {
+    const m = new Map();
+    s.dates.forEach((d, i) => m.set(d, s.values[i]));
+    return m;
+  });
+  return {
+    dates,
+    rows: sliced.map((s, i) => ({
+      chart: s.chart,
+      values: dates.map((d) => (maps[i].has(d) ? maps[i].get(d) : null)),
+    })),
+  };
+}
+
+function comboTooltip(th, seriesOrder, unitByName) {
+  const cfg = tooltipCommon(th);
+  cfg.order = "seriesAsc";
+  cfg.formatter = (params) => {
+    const list = Array.isArray(params) ? params : [params];
+    const byName = new Map();
+    let axisLabel = "";
+    for (const p of list) {
+      if (!axisLabel) axisLabel = p.axisValueLabel || p.axisValue || "";
+      const name = p.seriesName;
+      if (!name || byName.has(name)) continue;
+      byName.set(name, p);
+    }
+    const ordered = seriesOrder.filter((name) => byName.has(name));
+    for (const name of byName.keys()) {
+      if (!ordered.includes(name)) ordered.push(name);
+    }
+    const rows = ordered.map((name) => {
+      const p = byName.get(name);
+      const unit = unitByName[name] || "";
+      const val = tooltipSeriesValue(p);
+      const suffix = unit && val !== "—" ? ` ${unit}` : "";
+      return `${p.marker} ${name}&nbsp;&nbsp;<b>${val}${suffix}</b>`;
+    });
+    return `<div>${axisLabel}</div>${rows.join("<br/>")}`;
+  };
+  return cfg;
+}
+
+function paintRatesComboChart(el, chartRows, familyId) {
+  if (!el || typeof echarts === "undefined") return null;
+  el.textContent = "";
+  const slots = resolveComboSlots(chartRows);
+  if (!slots.long && !slots.short && !slots.diff) {
+    el.textContent = t("macro.missing");
+    return null;
+  }
+  const aligned = alignMacroComboSeries(slots, macroSelectedRange);
+  if (!aligned.dates.length) {
+    el.textContent = t("macro.missing");
+    return null;
+  }
+  const byId = Object.fromEntries(aligned.rows.map((r) => [r.chart.series_id, r]));
+  const theme = chartTheme();
+  const longRow = slots.long && byId[slots.long.series_id];
+  const shortRow = slots.short && byId[slots.short.series_id];
+  const diffRow = slots.diff && byId[slots.diff.series_id];
+  const longName = slots.long ? comboSeriesLabel(slots.long.series_id) : "";
+  const shortName = slots.short ? comboSeriesLabel(slots.short.series_id) : "";
+  const diffName = slots.diff ? comboSeriesLabel(slots.diff.series_id) : "";
+  const leftUnit = unitLabel((slots.long || slots.short || {}).unit);
+  const rightUnit = unitLabel((slots.diff || {}).unit);
+  const seriesOrder = [longName, shortName, diffName].filter(Boolean);
+  const unitByName = {};
+  if (longName) unitByName[longName] = leftUnit;
+  if (shortName) unitByName[shortName] = unitLabel(slots.short.unit) || leftUnit;
+  if (diffName) unitByName[diffName] = rightUnit;
+
+  macroComboSeriesNames = {};
+  if (slots.long) macroComboSeriesNames[slots.long.series_id] = longName;
+  if (slots.short) macroComboSeriesNames[slots.short.series_id] = shortName;
+  if (slots.diff) macroComboSeriesNames[slots.diff.series_id] = diffName;
+
+  const series = [];
+  const diffIsBreakeven = !!(slots.diff && slots.diff.role === "breakeven");
+  if (diffRow) {
+    if (diffIsBreakeven) {
+      series.push({
+        name: diffName,
+        type: "line",
+        yAxisIndex: 1,
+        showSymbol: aligned.dates.length < 40,
+        data: diffRow.values,
+        lineStyle: { width: theme.lineWidthTertiary, color: theme.lineTertiary },
+        itemStyle: { color: theme.lineTertiary },
+        z: 2,
+      });
+    } else {
+      series.push({
+        name: diffName,
+        type: "bar",
+        yAxisIndex: 1,
+        barCategoryGap: "8%",
+        data: diffRow.values.map((v) => {
+          if (v == null || Number.isNaN(Number(v))) return null;
+          const n = Number(v);
+          return {
+            value: n,
+            itemStyle: { color: n >= 0 ? theme.up : theme.down },
+          };
+        }),
+        z: 1,
+        markLine: {
+          silent: true,
+          symbol: "none",
+          label: { show: false },
+          data: [{ yAxis: 0 }],
+          lineStyle: { color: theme.axis, type: "dashed", width: 1, opacity: 0.85 },
+        },
+      });
+    }
+  }
+  if (shortRow) {
+    series.push({
+      name: shortName,
+      type: "line",
+      yAxisIndex: 0,
+      showSymbol: aligned.dates.length < 40,
+      data: shortRow.values,
+      lineStyle: { width: theme.lineWidthSecondary, color: theme.lineSecondary },
+      itemStyle: { color: theme.lineSecondary },
+      z: 3,
+    });
+  }
+  if (longRow) {
+    series.push({
+      name: longName,
+      type: "line",
+      yAxisIndex: 0,
+      showSymbol: aligned.dates.length < 40,
+      data: longRow.values,
+      lineStyle: { width: theme.lineWidthPrimary, color: theme.linePrimary },
+      itemStyle: { color: theme.linePrimary },
+      z: 4,
+    });
+  }
+
+  const rightAxis = {
+    type: "value",
+    name: rightUnit,
+    nameLocation: "middle",
+    nameGap: rightUnit ? 42 : 28,
+    nameTextStyle: { color: theme.axis, fontSize: 11 },
+    scale: true,
+    axisLabel: { color: theme.axis },
+    splitLine: { show: false },
+    axisLine: { show: false },
+  };
+  if (!diffIsBreakeven) {
+    rightAxis.min = (ext) => Math.min(0, ext.min);
+    rightAxis.max = (ext) => Math.max(0, ext.max);
+  }
+
+  const option = {
+    backgroundColor: "transparent",
+    legend: {
+      top: 0,
+      left: "center",
+      data: seriesOrder,
+      textStyle: { color: theme.text, fontSize: 11 },
+      inactiveColor: theme.muted,
+    },
+    grid: { left: leftUnit ? 56 : 48, right: rightUnit ? 56 : 48, top: 36, bottom: 36 },
+    tooltip: comboTooltip(theme, seriesOrder, unitByName),
+    xAxis: {
+      type: "category",
+      data: aligned.dates,
+      axisLabel: { color: theme.axis },
+      axisLine: { lineStyle: { color: theme.axis } },
+    },
+    yAxis: [
+      {
+        type: "value",
+        name: leftUnit,
+        nameLocation: "middle",
+        nameGap: leftUnit ? 42 : 28,
+        nameTextStyle: { color: theme.axis, fontSize: 11 },
+        scale: true,
+        axisLabel: { color: theme.axis },
+        splitLine: { lineStyle: { color: theme.grid } },
+        axisLine: { show: false },
+      },
+      rightAxis,
+    ],
+    series,
+  };
+
+  const existing = echarts.getInstanceByDom(el);
+  if (existing) {
+    existing.dispose();
+    charts = charts.filter((c) => c !== existing);
+  }
+  const chart = echarts.init(el);
+  charts.push(chart);
+  chart.setOption(option);
+  macroComboChart = chart;
+  macroComboOption = option;
+  return chart;
+}
+
+function emphasizeComboSeries(seriesId) {
+  const chart = macroComboChart;
+  const base = macroComboOption;
+  if (!chart || !base || chart.isDisposed?.()) return;
+  const targetName = macroComboSeriesNames[seriesId];
+  if (!targetName) return;
+  const series = (base.series || []).map((s) => {
+    const isTarget = s.name === targetName;
+    if (s.type === "bar") {
+      return {
+        ...s,
+        data: (s.data || []).map((d) => {
+          if (d == null) return null;
+          if (typeof d !== "object") {
+            return { value: d, itemStyle: { opacity: isTarget ? 1 : 0.22 } };
+          }
+          return {
+            ...d,
+            itemStyle: { ...(d.itemStyle || {}), opacity: isTarget ? 1 : 0.22 },
+          };
+        }),
+      };
+    }
+    return {
+      ...s,
+      lineStyle: {
+        ...(s.lineStyle || {}),
+        width: isTarget ? Math.max((s.lineStyle && s.lineStyle.width) || 2, 3.2) : 1.2,
+        opacity: isTarget ? 1 : 0.22,
+      },
+      itemStyle: { ...(s.itemStyle || {}), opacity: isTarget ? 1 : 0.22 },
+    };
+  });
+  chart.setOption({ series }, { lazyUpdate: true });
+  if (macroComboEmphasizeTimer) clearTimeout(macroComboEmphasizeTimer);
+  macroComboEmphasizeTimer = setTimeout(() => {
+    if (macroComboChart === chart && macroComboOption === base && !chart.isDisposed?.()) {
+      chart.setOption({ series: base.series }, { lazyUpdate: true });
+    }
+    macroComboEmphasizeTimer = null;
+  }, 1500);
 }
 
 function boardKey(route) {
@@ -2019,10 +2309,20 @@ function paintLineChart(el, dates, values, opts = {}) {
   });
 }
 
-function familyChartsHtml(chartRows) {
+function familyChartsHtml(chartRows, opts = {}) {
   const rangeBtns = MACRO_RANGES.map((r) => (
     `<button type="button" data-range="${r}" class="${r === macroSelectedRange ? "active" : ""}">${t(`range.${r}`)}</button>`
   )).join("");
+  if (opts.combo && opts.familyId) {
+    const familyId = opts.familyId;
+    return `<section class="family-chart-block" id="fam-block-${familyId}" data-family="${familyId}" data-combo="1">
+      <div class="wide-chart-head family-chart-head">
+        <div class="range-pills macro-range">${rangeBtns}</div>
+        <h3 class="split-title">${familyLabel(familyId)}</h3>
+      </div>
+      <div class="chart chart-focus-wide" id="fam-chart-combo"></div>
+    </section>`;
+  }
   return (chartRows || []).map((c, idx) => {
     const unit = unitLabel(c.unit);
     const title = `${chartRoleLabel(c.role)} · ${t(`macro.indicators.${c.series_id}`)}${unit ? ` (${unit})` : ""}`;
@@ -2091,20 +2391,23 @@ function renderMacroTable(tab) {
       <td>${row.as_of || "—"}</td>
     </tr>`;
   }).join("");
+  const latestTitle = tab === "inflation" ? t("macro.chartLatestYoy") : t("macro.chartLatest");
+  const colLatest = tab === "inflation" ? t("macro.colLatestYoy") : t("macro.colLatest");
+  const colPrevious = tab === "inflation" ? t("macro.colPreviousYoy") : t("macro.colPrevious");
   const collapseLabel = macroChartCollapsed ? t("ui.expandSummary") : t("ui.collapseSummary");
   const overviewBlock = macroChartCollapsed
     ? ""
     : `<div class="split-panel">
         <div class="split-chart">
-          <h3 class="split-title">${t("macro.chartLatest")}</h3>
+          <h3 class="split-title">${latestTitle}</h3>
           <div id="macro-overview-chart" class="chart chart-overview"></div>
         </div>
         <div class="split-table">
           <table class="macro-table stats narrow-table">
             <thead><tr>
               <th>${t("macro.colName")}</th>
-              <th>${t("macro.colLatest")}</th>
-              <th>${t("macro.colPrevious")}</th>
+              <th>${colLatest}</th>
+              <th>${colPrevious}</th>
               <th>${t("macro.colChange")}</th>
               <th>${t("macro.colAsOf")}</th>
             </tr></thead>
@@ -2356,24 +2659,40 @@ async function loadAndPaintMacroFamily(familyId) {
     list.textContent = t("macro.missing");
     return;
   }
-  list.innerHTML = familyChartsHtml(chartRows);
+  const useCombo = !!d.combo_chart && !!resolveComboSlots(chartRows).diff;
+  list.innerHTML = familyChartsHtml(chartRows, useCombo ? { combo: true, familyId } : {});
   const route = parseHash();
   bindMacroRangePills(route.tab || "rates");
-  chartRows.forEach((c, idx) => {
-    const el = document.getElementById(`fam-chart-${idx}`);
-    if (!el) return;
-    if (c.missing || !c.dates || !c.dates.length) {
-      el.textContent = t("macro.missing");
-      return;
-    }
-    paintLineChart(el, c.dates, c.values, { unit: unitLabel(c.unit) });
-  });
+  if (useCombo) {
+    const el = document.getElementById("fam-chart-combo");
+    if (el) paintRatesComboChart(el, chartRows, familyId);
+  } else {
+    chartRows.forEach((c, idx) => {
+      const el = document.getElementById(`fam-chart-${idx}`);
+      if (!el) return;
+      if (c.missing || !c.dates || !c.dates.length) {
+        el.textContent = t("macro.missing");
+        return;
+      }
+      paintLineChart(el, c.dates, c.values, { unit: unitLabel(c.unit) });
+    });
+  }
   highlightMacroSeriesBlock(macroPendingScroll);
   macroPendingScroll = false;
 }
 
 function highlightMacroSeriesBlock(shouldScroll) {
   if (!macroScrollSeries) return;
+  const comboBlock = document.querySelector(".family-chart-block[data-combo=\"1\"]");
+  if (comboBlock) {
+    document.querySelectorAll(".family-chart-block").forEach((b) => b.classList.remove("highlight"));
+    comboBlock.classList.add("highlight");
+    if (shouldScroll) {
+      setTimeout(() => scrollMacroChartIntoView(comboBlock), 50);
+      emphasizeComboSeries(macroScrollSeries);
+    }
+    return;
+  }
   const block = document.getElementById(`fam-block-${macroScrollSeries}`);
   if (!block) return;
   document.querySelectorAll(".family-chart-block").forEach((b) => b.classList.remove("highlight"));
@@ -2405,6 +2724,7 @@ function paintMacroOverviewChart(rows, onSelect, labelFn) {
     yAxis: {
       type: "category",
       data: labels,
+      inverse: true,
       axisLabel: {
         color: theme.axis,
         width: 118,
@@ -2468,6 +2788,7 @@ function paintMacroLaborOverview(rows, onSelect, labelFn) {
       yAxis: {
         type: "category",
         data: labels,
+        inverse: true,
         axisLabel: {
           color: theme.axis,
           width: 88,

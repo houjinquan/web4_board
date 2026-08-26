@@ -1,9 +1,12 @@
+import json
+
 import pandas as pd
 
 from metrics.build_macro_cache import (
     rebuild_all_macro_cache,
     rebuild_macro_family,
     rebuild_macro_summary,
+    rebuild_macro_tab_cache,
 )
 from storage.macro_store import upsert_macro_series
 
@@ -70,15 +73,24 @@ def test_summary_hides_empty_ism_and_shows_missing_other(tmp_path):
     assert abs(yields["latest"] - (4.19 - 1.5)) < 1e-9
     assert yields["primary_series_id"] == "us_breakeven_10y"
     rows = by_tab["rates"]["summary_rows"]
-    assert [r["series_id"] for r in rows][:3] == [
-        "us_breakeven_10y",
+    assert [r["series_id"] for r in rows] == [
+        "us_3m",
+        "us_2y",
         "us_10y",
+        "us_10y3m",
+        "us_10y2y",
         "us_tips_10y",
+        "us_breakeven_10y",
     ]
-    assert abs(rows[0]["latest"] - (4.19 - 1.5)) < 1e-9
-    assert abs(rows[1]["latest"] - 4.19) < 1e-9
-    assert abs(rows[2]["latest"] - 1.5) < 1e-9
-    assert {"us_10y3m", "us_10y2y"} <= {r["id"] for r in rows}
+    by_sid = {r["series_id"]: r for r in rows}
+    assert by_sid["us_10y"]["missing"] is False
+    assert abs(by_sid["us_10y"]["latest"] - 4.19) < 1e-9
+    assert by_sid["us_tips_10y"]["missing"] is False
+    assert abs(by_sid["us_tips_10y"]["latest"] - 1.5) < 1e-9
+    assert by_sid["us_breakeven_10y"]["missing"] is False
+    assert abs(by_sid["us_breakeven_10y"]["latest"] - (4.19 - 1.5)) < 1e-9
+    assert by_sid["us_3m"]["family_id"] == "us_10y3m"
+    assert by_sid["us_10y"]["family_id"] == "us_yields"
     growth_ids = [f["id"] for f in by_tab["growth"]["families"]]
     assert "growth" in growth_ids
     growth = next(f for f in by_tab["growth"]["families"] if f["id"] == "growth")
@@ -121,19 +133,38 @@ def test_summary_uses_families(tmp_path):
     assert yields["primary_series_id"] == "us_breakeven_10y"
     assert abs(yields["latest"] - (4.4 - 1.5)) < 1e-9
     assert "summary_rows" in rates
-    assert len(rates["summary_rows"]) == 5
+    assert len(rates["summary_rows"]) == 7
     assert [r["series_id"] for r in rates["summary_rows"]] == [
-        "us_breakeven_10y",
+        "us_3m",
+        "us_2y",
         "us_10y",
-        "us_tips_10y",
         "us_10y3m",
         "us_10y2y",
+        "us_tips_10y",
+        "us_breakeven_10y",
     ]
+
+
+def test_rebuild_macro_tab_cache_updates_rates_summary_rows(tmp_path):
+    _seed_rates(tmp_path)
+    rebuild_all_macro_cache(tmp_path)
+    path = tmp_path / "cache" / "macro" / "summary.json"
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    rates = next(g for g in payload["groups"] if g["id"] == "rates")
+    rates.pop("summary_rows", None)
+    path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+
+    summary = rebuild_macro_tab_cache("rates", tmp_path)
+    rows = next(g for g in summary["groups"] if g["id"] == "rates")["summary_rows"]
+    assert len(rows) == 7
+    assert rows[0]["series_id"] == "us_3m"
+    assert rows[-1]["series_id"] == "us_breakeven_10y"
 
 
 def test_family_breakeven_chart_order(tmp_path):
     _seed_rates(tmp_path)
     fam = rebuild_macro_family("us_yields", tmp_path)
+    assert fam["combo_chart"] is True
     assert [c["series_id"] for c in fam["charts"]] == [
         "us_breakeven_10y",
         "us_10y",

@@ -25,7 +25,7 @@ from api.schemas import (
     MacroSummaryResponse,
     RefreshStatusResponse,
 )
-from config import PROJECT_ROOT, load_macro
+from config import PROJECT_ROOT, get_macro_family, load_macro
 from ingest.macro_orchestrator import (
     MACRO_NON_DAILY_FREQUENCIES,
     iter_raw_series,
@@ -97,6 +97,10 @@ def macro_family(family_id: str, request: Request) -> MacroFamilyDetailResponse:
     if not path.exists():
         raise HTTPException(status_code=404, detail="Unknown family or cache missing")
     payload = _read_json(path)
+    try:
+        payload["combo_chart"] = get_macro_family(family_id).combo_chart
+    except KeyError:
+        payload.setdefault("combo_chart", False)
     return MacroFamilyDetailResponse(**payload)
 
 
