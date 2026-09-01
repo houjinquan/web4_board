@@ -75,7 +75,8 @@
     "YTD": "YTD",
     "3Y": "3年",
     "5Y": "5年",
-    "10Y": "10年"
+    "10Y": "10年",
+    "20Y": "20年"
   },
   "statsWindow": {
     "10Y": "10年",
@@ -252,13 +253,19 @@
       "cpi_core_sa": "核心CPI SA",
       "pce_sa": "PCE指數",
       "pce_core_sa": "核心PCE指數",
-      "ppi_level": "PPI指數"
+      "ppi_level": "PPI指數",
+      "us_debt_total": "聯邦債務總額",
+      "us_debt_public": "公眾持有債務",
+      "us_debt_gdp": "聯邦債務/GDP",
+      "us_fed_treasuries": "聯準會持有國債"
     },
     "families": {
       "us_yields": "10Y與TIPS",
       "us_10y3m": "10Y-3M利差",
       "us_10y1y": "10Y-1Y利差",
       "us_10y2y": "10Y-2Y利差",
+      "us_debt": "債務規模",
+      "us_fed_treasuries": "聯準會持倉",
       "cpi": "CPI",
       "cpi_core": "核心CPI",
       "pce": "PCE",
@@ -284,7 +291,11 @@
       "gdp": "實質GDP同比",
       "retail": "零售",
       "ism_mfg": "ISM製造",
-      "ism_services": "ISM服務"
+      "ism_services": "ISM服務",
+      "debt_total": "總額",
+      "debt_public": "公眾持有",
+      "debt_gdp": "債務/GDP",
+      "fed_holdings": "聯準會持倉"
     },
     "overviewThousands": "千人",
     "overviewPercent": "失業率",
@@ -292,7 +303,8 @@
       "percent": "%",
       "pp": "百分點",
       "thousands": "千人",
-      "index": "點"
+      "index": "點",
+      "trillions": "兆"
     }
   }
 }

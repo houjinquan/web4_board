@@ -75,7 +75,8 @@
     "YTD": "YTD",
     "3Y": "3Y",
     "5Y": "5Y",
-    "10Y": "10Y"
+    "10Y": "10Y",
+    "20Y": "20Y"
   },
   "statsWindow": {
     "10Y": "10Y",
@@ -252,13 +253,19 @@
       "cpi_core_sa": "Core CPI SA",
       "pce_sa": "PCE index",
       "pce_core_sa": "Core PCE index",
-      "ppi_level": "PPI index"
+      "ppi_level": "PPI index",
+      "us_debt_total": "Total public debt",
+      "us_debt_public": "Debt held by the public",
+      "us_debt_gdp": "Federal debt / GDP",
+      "us_fed_treasuries": "Fed Treasury holdings"
     },
     "families": {
       "us_yields": "10Y & TIPS",
       "us_10y3m": "10Y-3M spread",
       "us_10y1y": "10Y-1Y spread",
       "us_10y2y": "10Y-2Y spread",
+      "us_debt": "Debt scale",
+      "us_fed_treasuries": "Fed holdings",
       "cpi": "CPI",
       "cpi_core": "Core CPI",
       "pce": "PCE",
@@ -284,7 +291,11 @@
       "gdp": "Real GDP YoY",
       "retail": "Retail",
       "ism_mfg": "ISM mfg",
-      "ism_services": "ISM services"
+      "ism_services": "ISM services",
+      "debt_total": "Total",
+      "debt_public": "Public",
+      "debt_gdp": "Debt/GDP",
+      "fed_holdings": "Fed holdings"
     },
     "overviewThousands": "Thousands",
     "overviewPercent": "Unemployment %",
@@ -292,7 +303,8 @@
       "percent": "%",
       "pp": "pp",
       "thousands": "k",
-      "index": "pts"
+      "index": "pts",
+      "trillions": "T"
     }
   }
 }

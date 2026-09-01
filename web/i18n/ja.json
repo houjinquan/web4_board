@@ -75,7 +75,8 @@
     "YTD": "YTD",
     "3Y": "3年",
     "5Y": "5年",
-    "10Y": "10年"
+    "10Y": "10年",
+    "20Y": "20年"
   },
   "statsWindow": {
     "10Y": "10年",
@@ -252,13 +253,19 @@
       "cpi_core_sa": "コアCPI SA",
       "pce_sa": "PCE指数",
       "pce_core_sa": "コアPCE指数",
-      "ppi_level": "PPI指数"
+      "ppi_level": "PPI指数",
+      "us_debt_total": "連邦債務総額",
+      "us_debt_public": "市中保有債務",
+      "us_debt_gdp": "連邦債務/GDP",
+      "us_fed_treasuries": "FRB国債保有"
     },
     "families": {
       "us_yields": "10YとTIPS",
       "us_10y3m": "10Y-3Mスプレッド",
       "us_10y1y": "10Y-1Yスプレッド",
       "us_10y2y": "10Y-2Yスプレッド",
+      "us_debt": "債務規模",
+      "us_fed_treasuries": "FRB保有",
       "cpi": "CPI",
       "cpi_core": "コアCPI",
       "pce": "PCE",
@@ -284,7 +291,11 @@
       "gdp": "実質GDP前年比",
       "retail": "小売",
       "ism_mfg": "ISM製造",
-      "ism_services": "ISMサービス"
+      "ism_services": "ISMサービス",
+      "debt_total": "総額",
+      "debt_public": "市中保有",
+      "debt_gdp": "債務/GDP",
+      "fed_holdings": "FRB保有"
     },
     "overviewThousands": "千人",
     "overviewPercent": "失業率",
@@ -292,7 +303,8 @@
       "percent": "%",
       "pp": "pp",
       "thousands": "千人",
-      "index": "pt"
+      "index": "pt",
+      "trillions": "兆ドル"
     }
   }
 }

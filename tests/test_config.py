@@ -36,4 +36,4 @@ def test_stats_windows_and_extended_ranges():
 def test_ingest_overlap_days_in_settings():
     s = load_settings()
     assert s.ingest_overlap_days == 5
-    assert s.backfill_years == 10
+    assert s.backfill_years == 20

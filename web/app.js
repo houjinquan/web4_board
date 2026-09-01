@@ -7,7 +7,7 @@ const LANGS = [
   { id: "ko", label: "한국어" },
 ];
 const RANGES = ["1M", "3M", "6M", "1Y", "YTD", "3Y", "5Y", "10Y"];
-const MACRO_RANGES = ["1M", "3M", "6M", "1Y", "3Y", "5Y", "10Y"];
+const MACRO_RANGES = ["1M", "3M", "6M", "1Y", "3Y", "5Y", "10Y", "20Y"];
 const REFRESH_STALE_MS = 60 * 60 * 1000;
 const THEME_KEY = "web4_board_theme";
 
@@ -29,7 +29,7 @@ const TOKEN_KEY = "web4_board_token";
 let currentUser = null;
 let authMode = "login";
 const MACRO_TABS = ["rates", "inflation", "labor", "growth"];
-const RANGE_MONTHS = { "1M": 1, "3M": 3, "6M": 6, "1Y": 12, "3Y": 36, "5Y": 60, "10Y": 120 };
+const RANGE_MONTHS = { "1M": 1, "3M": 3, "6M": 6, "1Y": 12, "3Y": 36, "5Y": 60, "10Y": 120, "20Y": 240 };
 const DEFAULT_MARKET_ID = "us_spx_vix";
 let riskChartCollapsed = false;
 let macroChartCollapsed = false;
@@ -78,6 +78,10 @@ const LEGACY_TO_FAMILY = {
   retail_mom: "growth",
   ism_mfg: "growth",
   ism_services: "growth",
+  us_debt_total: "us_debt",
+  us_debt_public: "us_debt",
+  us_debt_gdp: "us_debt",
+  us_fed_treasuries: "us_fed_treasuries",
 };
 
 const FAMILY_TAB = {
@@ -85,6 +89,8 @@ const FAMILY_TAB = {
   us_10y3m: "rates",
   us_10y1y: "rates",
   us_10y2y: "rates",
+  us_debt: "rates",
+  us_fed_treasuries: "rates",
   cpi: "inflation",
   cpi_core: "inflation",
   pce: "inflation",
@@ -604,6 +610,39 @@ function overviewBarTooltip() {
 function barRadiusForValue(v) {
   if (v == null || Number.isNaN(Number(v))) return 0;
   return Number(v) >= 0 ? [0, 3, 3, 0] : [3, 0, 0, 3];
+}
+
+/** 横向摘要柱图：为柱外数值标签预留 x 轴空间（避免标签叠在柱内）。 */
+function overviewBarAxisBounds(values) {
+  const nums = values
+    .filter((v) => v != null && !Number.isNaN(Number(v)))
+    .map((v) => Number(v));
+  if (!nums.length) return { min: 0, max: undefined };
+  const maxVal = Math.max(...nums);
+  const minVal = Math.min(...nums);
+  const min = minVal < 0 ? minVal - Math.max(Math.abs(minVal) * 0.22, 0.5) : 0;
+  let max;
+  if (maxVal > 0) {
+    const span = maxVal - Math.min(minVal, 0);
+    max = maxVal + Math.max(span * 0.22, 0.5);
+  } else if (maxVal === 0 && minVal === 0) {
+    max = 1;
+  } else {
+    max = undefined;
+  }
+  return { min, max };
+}
+
+function overviewBarSeriesLabel(theme) {
+  return {
+    show: true,
+    position: "right",
+    distance: 6,
+    align: "left",
+    color: theme.text,
+    fontSize: 10,
+    formatter: (p) => (p.value == null ? "—" : Number(p.value).toFixed(2)),
+  };
 }
 
 function axisCommon() {
@@ -1939,6 +1978,7 @@ function fmtMacroNum(v, unit) {
   const n = Number(v);
   if (unit === "thousands") return n.toFixed(0);
   if (unit === "index") return n.toFixed(1);
+  if (unit === "trillions") return n.toFixed(2);
   return n.toFixed(2);
 }
 
@@ -2710,14 +2750,17 @@ function paintMacroOverviewChart(rows, onSelect, labelFn) {
   const usable = rows.filter((r) => !r.missing && r.latest != null);
   const labels = usable.map((r) => labelFn(r));
   const values = usable.map((r) => Number(r.latest));
+  const axisBounds = overviewBarAxisBounds(values);
   const chart = echarts.init(el);
   charts.push(chart);
   chart.setOption({
     backgroundColor: "transparent",
-    grid: { left: 8, right: 28, top: 12, bottom: 4, containLabel: true },
+    grid: { left: 8, right: 56, top: 12, bottom: 4, containLabel: true },
     tooltip: overviewBarTooltip(),
     xAxis: {
       type: "value",
+      min: axisBounds.min,
+      max: axisBounds.max,
       axisLabel: { color: theme.axis, fontSize: 10 },
       splitLine: { lineStyle: { color: theme.grid } },
     },
@@ -2747,13 +2790,7 @@ function paintMacroOverviewChart(rows, onSelect, labelFn) {
         },
         borderRadius: (p) => barRadiusForValue(p.value),
       },
-      label: {
-        show: true,
-        position: (p) => (Number(p.value) >= 0 ? "right" : "left"),
-        color: theme.muted,
-        fontSize: 10,
-        formatter: (p) => (p.value == null ? "—" : Number(p.value).toFixed(2)),
-      },
+      label: overviewBarSeriesLabel(theme),
     }],
   });
   chart.on("click", (params) => {

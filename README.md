@@ -45,7 +45,7 @@
 
 ## 宏观观察 tab
 
-五个顶栏 tab：情绪与风险偏好（默认）/ 利率与流动性 / 通胀 / 就业 / 增长。利率与通胀按 **family** 子 tab 展示多图；就业与增长无子 tab，一次画齐。`GET /api/macro/families/{id}` 一次返回族内序列。旧 `#/macro/i/...` 重定向到所属 tab。情绪页总览分位可切 **5Y/10Y**（默认 5Y）。宏观图默认窗口 3Y，波动率主图默认 6M。摘要区可整块折叠；子 tab 仅显示名称。增长含美国实际 GDP 同比；初请失业金以千人入库；族可设 `ui_hidden`（如 10Y−1Y）仅前端隐藏。
+五个顶栏 tab：情绪与风险偏好（默认）/ 利率与流动性 / 通胀 / 就业 / 增长。利率与通胀按 **family** 子 tab 展示多图；就业与增长无子 tab，一次画齐。`GET /api/macro/families/{id}` 一次返回族内序列。旧 `#/macro/i/...` 重定向到所属 tab。情绪页总览分位可切 **5Y/10Y**（默认 5Y）。宏观图默认窗口 3Y、最长 **20Y**（波动率主图仍最长 10Y，默认 6M）。摘要区可整块折叠；子 tab 仅显示名称。利率另含 **债务规模**（GFDEBTN / FYGFDPUN / 债务·GDP）与 **联储持仓**（TREAST，万亿 USD）；增长含美国实际 GDP 同比；初请失业金以千人入库；族可设 `ui_hidden`（如 10Y−1Y）仅前端隐藏。
 
 数据主源 FRED，兜底财政部 CSV / BLS / BEA / Yahoo（仅 10Y）。宏观刷新与行情刷新隔离：锁 `data/.macro_refresh.lock`，进度 `data/cache/macro_refresh_status.json`，API `POST /api/macro/refresh`。右上角「刷新波动率与利率」刷 7 对波动率 **以及日度利率**；「刷新宏观」只刷月度/季度（及周度初请）等非日度序列。宏观 raw **默认增量拉取**（按系列 `last_date` + 日/周/月/季不同 overlap）；HTTP「刷新宏观」始终增量。本机全量：`python -m jobs.macro_refresh --force-full`。新增 10Y−1Y 利差需本机刷日度利率（网页「刷新波动率与利率」或 `python -m jobs.macro_refresh --daily`）。
 

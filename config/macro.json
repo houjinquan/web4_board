@@ -143,6 +143,26 @@
       "fallbacks": [{"provider": "fred", "symbol": "GDPC1"}]
     },
     {
+      "id": "gfdebtn",
+      "frequency": "quarterly",
+      "fallbacks": [{"provider": "fred", "symbol": "GFDEBTN"}]
+    },
+    {
+      "id": "fygfdpun",
+      "frequency": "quarterly",
+      "fallbacks": [{"provider": "fred", "symbol": "FYGFDPUN"}]
+    },
+    {
+      "id": "gfdegdq188s",
+      "frequency": "quarterly",
+      "fallbacks": [{"provider": "fred", "symbol": "GFDEGDQ188S"}]
+    },
+    {
+      "id": "treast",
+      "frequency": "weekly",
+      "fallbacks": [{"provider": "fred", "symbol": "TREAST"}]
+    },
+    {
       "id": "ism_mfg",
       "frequency": "monthly",
       "fallbacks": []
@@ -423,6 +443,38 @@
       "transform": "level",
       "raw": "ism_services",
       "hide_if_empty": true
+    },
+    {
+      "id": "us_debt_total",
+      "tab": "rates",
+      "unit": "trillions",
+      "frequency": "quarterly",
+      "transform": "level_trillions",
+      "raw": "gfdebtn"
+    },
+    {
+      "id": "us_debt_public",
+      "tab": "rates",
+      "unit": "trillions",
+      "frequency": "quarterly",
+      "transform": "level_trillions",
+      "raw": "fygfdpun"
+    },
+    {
+      "id": "us_debt_gdp",
+      "tab": "rates",
+      "unit": "percent",
+      "frequency": "quarterly",
+      "transform": "level",
+      "raw": "gfdegdq188s"
+    },
+    {
+      "id": "us_fed_treasuries",
+      "tab": "rates",
+      "unit": "trillions",
+      "frequency": "weekly",
+      "transform": "level_trillions",
+      "raw": "treast"
     }
   ],
   "families": [
@@ -474,6 +526,26 @@
         {"series_id": "us_10y2y", "role": "spread"},
         {"series_id": "us_10y", "role": "leg_long"},
         {"series_id": "us_2y", "role": "leg_short"}
+      ]
+    },
+    {
+      "id": "us_debt",
+      "tab": "rates",
+      "primary": "us_debt_total",
+      "show_subtabs": true,
+      "charts": [
+        {"series_id": "us_debt_total", "role": "debt_total"},
+        {"series_id": "us_debt_public", "role": "debt_public"},
+        {"series_id": "us_debt_gdp", "role": "debt_gdp"}
+      ]
+    },
+    {
+      "id": "us_fed_treasuries",
+      "tab": "rates",
+      "primary": "us_fed_treasuries",
+      "show_subtabs": true,
+      "charts": [
+        {"series_id": "us_fed_treasuries", "role": "fed_holdings"}
       ]
     },
     {

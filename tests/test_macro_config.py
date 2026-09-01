@@ -112,3 +112,46 @@ def test_rates_summary_order_and_family_map():
         fam = get_macro_family(spec.family_id)
         assert fam.tab == "rates"
         assert any(c.series_id == spec.series_id for c in fam.charts) or fam.primary == spec.series_id
+
+
+def test_us_debt_and_fed_treasuries_families():
+    cfg = load_macro()
+    raw_ids = {r.id for r in cfg.raw_series}
+    assert raw_ids >= {"gfdebtn", "fygfdpun", "gfdegdq188s", "treast"}
+    debt_total = get_macro_indicator("us_debt_total")
+    assert debt_total.transform == "level_trillions"
+    assert debt_total.unit == "trillions"
+    assert debt_total.frequency == "quarterly"
+    assert debt_total.raw == "gfdebtn"
+    public = get_macro_indicator("us_debt_public")
+    assert public.raw == "fygfdpun"
+    assert public.transform == "level_trillions"
+    gdp = get_macro_indicator("us_debt_gdp")
+    assert gdp.raw == "gfdegdq188s"
+    assert gdp.unit == "percent"
+    assert gdp.transform == "level"
+    fed = get_macro_indicator("us_fed_treasuries")
+    assert fed.raw == "treast"
+    assert fed.frequency == "weekly"
+    assert fed.transform == "level_trillions"
+    debt = get_macro_family("us_debt")
+    assert debt.tab == "rates"
+    assert debt.primary == "us_debt_total"
+    assert debt.show_subtabs is True
+    assert debt.combo_chart is False
+    assert [c.series_id for c in debt.charts] == [
+        "us_debt_total",
+        "us_debt_public",
+        "us_debt_gdp",
+    ]
+    fed_fam = get_macro_family("us_fed_treasuries")
+    assert fed_fam.primary == "us_fed_treasuries"
+    assert [c.series_id for c in fed_fam.charts] == ["us_fed_treasuries"]
+    assert resolve_macro_family_id("us_debt_total") == "us_debt"
+    assert resolve_macro_family_id("us_fed_treasuries") == "us_fed_treasuries"
+    rates_fams = [f.id for f in cfg.families if f.tab == "rates" and not f.ui_hidden]
+    assert rates_fams.index("us_debt") > rates_fams.index("us_10y2y")
+    assert rates_fams.index("us_fed_treasuries") > rates_fams.index("us_debt")
+    summary_ids = {r.series_id for r in cfg.rates_summary}
+    assert "us_debt_total" not in summary_ids
+    assert "us_fed_treasuries" not in summary_ids

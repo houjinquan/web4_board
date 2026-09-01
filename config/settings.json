@@ -29,7 +29,7 @@
     "10Y": 2520
   },
   "default_range": "3M",
-  "backfill_years": 10,
+  "backfill_years": 20,
   "ingest_overlap_days": 5,
   "stats_windows": {
     "10Y": {"years": 10},

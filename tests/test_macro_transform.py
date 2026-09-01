@@ -56,3 +56,14 @@ def test_level_thousands():
     })
     out = apply_transform(df, "level_thousands")
     assert list(out["value"]) == [209.0, 210.0]
+
+
+def test_level_trillions():
+    df = pd.DataFrame({
+        "date": pd.to_datetime(["2026-01-01", "2026-04-01"]),
+        "value": [39_065_421.0, 38_514_009.0],
+        "source": ["fred", "fred"],
+    })
+    out = apply_transform(df, "level_trillions")
+    assert abs(float(out.iloc[0]["value"]) - 39.065421) < 1e-9
+    assert abs(float(out.iloc[1]["value"]) - 38.514009) < 1e-9

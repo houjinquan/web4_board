@@ -1,4 +1,4 @@
-"""宏观展示口径：level / yoy / mom / diff / level_thousands，以及利差相减。"""
+"""宏观展示口径：level / yoy / mom / diff / level_thousands / level_trillions，以及利差相减。"""
 
 from __future__ import annotations
 
@@ -24,6 +24,13 @@ def apply_transform(
         cols = ["date", "value"] + (["source"] if "source" in out.columns else [])
         result = out[cols].copy()
         result["value"] = result["value"] / 1000.0
+        return result.reset_index(drop=True)
+
+    if transform == "level_trillions":
+        # FRED 债务/联储持仓多为百万美元 → 万亿美元
+        cols = ["date", "value"] + (["source"] if "source" in out.columns else [])
+        result = out[cols].copy()
+        result["value"] = result["value"] / 1_000_000.0
         return result.reset_index(drop=True)
 
     if transform == "level":
