@@ -58,14 +58,6 @@ def test_overlay_codes_are_identical_across_langs():
         lang: json.loads((I18N / f"{lang}.json").read_text(encoding="utf-8"))
         for lang in LANGS
     }
-    keys = (
-        "overlayStrategy1Ls",
-        "overlayStrategy1Long",
-        "overlayStrategy1Short",
-        "overlayStrategy1LsA",
-        "overlayStrategy1LongA",
-        "overlayStrategy1ShortA",
-    )
     expected = {
         "overlayStrategy1Ls": "策略1-LS",
         "overlayStrategy1Long": "策略1-OL",

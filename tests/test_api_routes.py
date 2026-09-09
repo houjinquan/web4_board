@@ -161,7 +161,26 @@ def test_refresh_status_heals_stale_running(tmp_path):
 
 
 def test_series_strategy1_tr_overlay_and_atr_close(tmp_path):
-    _seed(tmp_path)
+    prefix_n = 252
+    underlying_close = (
+        [95.0] * prefix_n + [100.0 + i * 5.0 for i in range(16)] + [176.0]
+    )
+    vol_close = [15.0] * prefix_n + [20.0 + i for i in range(16)] + [36.0]
+    df = pd.DataFrame(
+        {
+            "date": pd.date_range("2025-08-27", periods=len(underlying_close), freq="B"),
+            "underlying_close": underlying_close,
+            "underlying_high": underlying_close[:-1] + [200.0],
+            "underlying_low": underlying_close,
+            "vol_close": vol_close,
+            "vol_high": vol_close[:-1] + [50.0],
+            "vol_low": vol_close,
+            "source": ["test"] * len(underlying_close),
+        }
+    )
+    upsert_bars("us_spx_vix", df, tmp_path)
+    cache = rebuild_market_cache("us_spx_vix", tmp_path)
+    write_market_cache(tmp_path, cache)
     client = TestClient(create_app(data_dir=tmp_path))
     body = client.get("/api/markets/us_spx_vix/series?range=3M").json()
     assert "atr_close" in body
@@ -176,6 +195,10 @@ def test_series_strategy1_tr_overlay_and_atr_close(tmp_path):
         "/api/markets/us_spx_vix/series?range=3M&overlays=strategy1_ls"
     ).json()
     assert close_ls["strategy1_status"]["overlay"] == "strategy1_ls"
+    assert (
+        close_ls["strategy1_daily"]["price_atr_up"]
+        != a["strategy1_daily"]["price_atr_up"]
+    )
     junk = client.get(
         "/api/markets/us_spx_vix/series?range=3M&overlays=strategy1_ls_a,not_a_token"
     )
