@@ -30,7 +30,7 @@ def _s(**kwargs):
     return replace(base, strategy1=st)
 
 
-def _bars(close, vol, high=None, low=None):
+def _bars(close, vol, high=None, low=None, vol_high=None, vol_low=None):
     n = len(close)
     df = pd.DataFrame(
         {
@@ -43,6 +43,9 @@ def _bars(close, vol, high=None, low=None):
     if high is not None:
         df["underlying_high"] = high
         df["underlying_low"] = low
+    if vol_high is not None:
+        df["vol_high"] = vol_high
+        df["vol_low"] = vol_low
     return df
 
 
@@ -274,3 +277,85 @@ def test_slice_strategy1_daily_aligns_to_window():
     assert sliced["daily"]["cell"] == full["cells"][-10:]
     assert sliced["daily"]["price_state"] == full["daily"]["price_state"][-10:]
     assert sliced["daily"]["l_pct"] == full["daily"]["l_pct"][-10:]
+
+
+def test_compute_rejects_bad_atr_kind():
+    with pytest.raises(ValueError):
+        compute_strategy1(_bars([100.0] * 8, [20.0] * 8), _s(), atr_kind="wilder")
+
+
+def test_missing_hl_tr_equals_abs_close_diff():
+    close = pd.Series([10.0, 13.0, 12.0])
+    filled_h = close
+    filled_l = close
+    tr = true_range(filled_h, filled_l, close)
+    assert tr.iloc[1] == pytest.approx(3.0)
+    assert tr.iloc[2] == pytest.approx(1.0)
+
+
+def test_tr_kind_crash_is_not_stop():
+    close = [100.0] * 16 + [90.0]
+    high = [100.0] * 16 + [140.0]
+    low = [100.0] * 16 + [90.0]
+    vol = [20.0] * 16 + [28.0]
+    vol_high = [20.0] * 16 + [32.0]
+    vol_low = [20.0] * 16 + [20.0]
+    full = compute_strategy1(
+        _bars(close, vol, high, low, vol_high, vol_low), _s(), atr_kind="tr"
+    )
+    assert full["daily"]["price_atr_up"][-1] is False
+    assert full["cells"][-1] != "stop"
+
+
+def test_tr_kind_stop_on_up_day_true_range():
+    close = [100.0 + i * 5.0 for i in range(16)] + [176.0]
+    high = [c for c in close[:-1]] + [200.0]
+    low = list(close)
+    vol = [20.0 + i * 1.0 for i in range(16)] + [36.0]
+    vol_high = [v for v in vol[:-1]] + [50.0]
+    vol_low = list(vol)
+    full = compute_strategy1(
+        _bars(close, vol, high, low, vol_high, vol_low), _s(), atr_kind="tr"
+    )
+    assert full["daily"]["price_atr_up"][-1] is True
+    assert full["daily"]["vol_atr_up"][-1] is True
+    assert full["cells"][-1] == "stop"
+
+
+def test_close_and_tr_books_diverge_on_wick():
+    close = [100.0 + i * 5.0 for i in range(16)] + [176.0]
+    high = [c for c in close[:-1]] + [200.0]
+    low = list(close)
+    vol = [20.0 + i * 1.0 for i in range(16)] + [36.0]
+    vol_high = [v for v in vol[:-1]] + [50.0]
+    vol_low = list(vol)
+    bars = _bars(close, vol, high, low, vol_high, vol_low)
+    close_book = compute_strategy1(bars, _s(), atr_kind="close")
+    tr_book = compute_strategy1(bars, _s(), atr_kind="tr")
+    assert close_book["daily"]["price_atr_up"][-1] is False
+    assert tr_book["daily"]["price_atr_up"][-1] is True
+    assert close_book["cells"][-1] != tr_book["cells"][-1]
+
+
+def test_tr_kind_no_lookahead_prefix_stable():
+    n = 40
+    close = [100.0 + (i % 5) for i in range(n)]
+    high = [c + 1.0 for c in close]
+    low = [c - 1.0 for c in close]
+    vol = [20.0 + (i % 3) * 0.2 for i in range(n)]
+    vol_high = [v + 0.5 for v in vol]
+    vol_low = [v - 0.5 for v in vol]
+    settings = _s()
+    bars = _bars(close, vol, high, low, vol_high, vol_low)
+    full = compute_strategy1(bars, settings, atr_kind="tr")
+    extra = _bars(
+        close + [200.0],
+        vol + [80.0],
+        high + [250.0],
+        low + [150.0],
+        vol_high + [90.0],
+        vol_low + [70.0],
+    )
+    again = compute_strategy1(extra, settings, atr_kind="tr")
+    assert again["cells"][:n] == full["cells"]
+    assert again["short"]["positions"][:n] == full["short"]["positions"]

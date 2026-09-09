@@ -244,7 +244,12 @@ def _project_side(
     }
 
 
-def compute_strategy1(bars: pd.DataFrame, settings: Settings) -> dict[str, Any]:
+def compute_strategy1(
+    bars: pd.DataFrame, settings: Settings, atr_kind: str = "close"
+) -> dict[str, Any]:
+    if atr_kind not in {"close", "tr"}:
+        raise ValueError(f"atr_kind must be 'close' or 'tr', got {atr_kind!r}")
+
     st = settings.strategy1
     df = bars.copy()
     df["date"] = pd.to_datetime(df["date"]).dt.normalize()
@@ -255,6 +260,10 @@ def compute_strategy1(bars: pd.DataFrame, settings: Settings) -> dict[str, Any]:
     low = df["underlying_low"].astype(float) if "underlying_low" in df.columns else close
     high = high.fillna(close)
     low = low.fillna(close)
+    v_high = df["vol_high"].astype(float) if "vol_high" in df.columns else vol
+    v_low = df["vol_low"].astype(float) if "vol_low" in df.columns else vol
+    v_high = v_high.fillna(vol)
+    v_low = v_low.fillna(vol)
 
     upper, lower = donchian_upper_lower(high, low, st.donchian_n)
     mid = (upper + lower) / 2.0
@@ -266,12 +275,25 @@ def compute_strategy1(bars: pd.DataFrame, settings: Settings) -> dict[str, Any]:
     vol_s.index = idx
     width_pct = _trailing_percentile(width, st.percentile_years, st.min_percentile_samples)
     l_pct = _trailing_percentile(vol_s, st.percentile_years, st.min_percentile_samples)
-    p_atr = close_atr(close, st.atr_n)
-    v_atr = close_atr(vol, st.atr_n)
+
     p_diff = close.diff()
     v_diff = vol.diff()
-    price_atr_up = (p_diff > p_atr).where(p_atr.notna() & p_diff.notna())
-    vol_atr_up = (v_diff > v_atr).where(v_atr.notna() & v_diff.notna())
+    if atr_kind == "tr":
+        p_tr = true_range(high, low, close)
+        v_tr = true_range(v_high, v_low, vol)
+        p_atr = true_atr(high, low, close, st.atr_n)
+        v_atr = true_atr(v_high, v_low, vol, st.atr_n)
+        price_atr_up = ((p_tr > p_atr) & (p_diff > 0)).where(
+            p_atr.notna() & p_tr.notna() & p_diff.notna()
+        )
+        vol_atr_up = ((v_tr > v_atr) & (v_diff > 0)).where(
+            v_atr.notna() & v_tr.notna() & v_diff.notna()
+        )
+    else:
+        p_atr = close_atr(close, st.atr_n)
+        v_atr = close_atr(vol, st.atr_n)
+        price_atr_up = (p_diff > p_atr).where(p_atr.notna() & p_diff.notna())
+        vol_atr_up = (v_diff > v_atr).where(v_atr.notna() & v_diff.notna())
 
     price_state = _sticky_states(close, upper, lower)
     cells = _classify_cells(price_state, width_pct, l_pct, price_atr_up, vol_atr_up, st)
