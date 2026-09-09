@@ -38,6 +38,10 @@ def test_i18n_files_share_keys():
     assert "theme.dark" in base
     assert "nav.skip" in base
     assert "detail.overlayStrategy1Ls" in base
+    assert "detail.overlayStrategy1LsA" in base
+    assert "detail.overlayStrategy1LongA" in base
+    assert "detail.overlayStrategy1ShortA" in base
+    assert "detail.legendCloseAtr" in base
     assert "detail.subplotLabel" in base
     assert "detail.legendRealizedVol" in base
     assert "strategy1.action.none" in base
@@ -47,6 +51,32 @@ def test_i18n_files_share_keys():
     assert "strategy1.pcl.day" in base
     for lang in LANGS[1:]:
         assert set(_flatten(packs[lang])) == base, lang
+
+
+def test_overlay_codes_are_identical_across_langs():
+    packs = {
+        lang: json.loads((I18N / f"{lang}.json").read_text(encoding="utf-8"))
+        for lang in LANGS
+    }
+    keys = (
+        "overlayStrategy1Ls",
+        "overlayStrategy1Long",
+        "overlayStrategy1Short",
+        "overlayStrategy1LsA",
+        "overlayStrategy1LongA",
+        "overlayStrategy1ShortA",
+    )
+    expected = {
+        "overlayStrategy1Ls": "策略1-LS",
+        "overlayStrategy1Long": "策略1-OL",
+        "overlayStrategy1Short": "策略1-OS",
+        "overlayStrategy1LsA": "策略1-LS-A",
+        "overlayStrategy1LongA": "策略1-OL-A",
+        "overlayStrategy1ShortA": "策略1-OS-A",
+    }
+    for lang in LANGS:
+        for key, label in expected.items():
+            assert packs[lang]["detail"][key] == label, (lang, key)
 
 
 def test_i18n_chart_templates_use_pair_names():
@@ -120,6 +150,10 @@ def test_app_js_default_range_and_no_stats_table():
     assert "renderStatsTable" not in text
     assert "stats-wrap" not in text
     assert 'value="strategy1_ls"' in text
+    assert 'value="strategy1_ls_a"' in text
+    assert 'value="strategy1_long_a"' in text
+    assert 'value="strategy1_short_a"' in text
+    assert 'value="atr_close"' in text
     assert "function isStrategyOverlay" in text
     assert "rgba(128,128,128,0.16)" in text
     assert "renderOverlayNote" in text

@@ -435,12 +435,16 @@ export function chartToolbarHtml({ range = false, showOverlay = true, refresh = 
       <option value="">${t("detail.overlayNone")}</option>
       <option value="divergence">${t("detail.overlayDiv")}</option>
       <option value="strategy1_ls">${t("detail.overlayStrategy1Ls")}</option>
+      <option value="strategy1_ls_a">${t("detail.overlayStrategy1LsA")}</option>
       <option value="strategy1_long">${t("detail.overlayStrategy1Long")}</option>
+      <option value="strategy1_long_a">${t("detail.overlayStrategy1LongA")}</option>
       <option value="strategy1_short">${t("detail.overlayStrategy1Short")}</option>
+      <option value="strategy1_short_a">${t("detail.overlayStrategy1ShortA")}</option>
     </select></label>` : "";
   const sub = subplot ? `<label class="toolbar-overlay">${t("detail.subplotLabel")}
     <select class="subplot-select">
       <option value="atr">${t("detail.legendRv")}</option>
+      <option value="atr_close">${t("detail.legendCloseAtr")}</option>
       <option value="rv">${t("detail.legendRealizedVol")}</option>
     </select></label>` : "";
   const selects = subplot
@@ -465,7 +469,8 @@ export function bindSubplotSelects() {
   document.querySelectorAll(".subplot-select").forEach((sel) => {
     sel.value = appState.selectedSubplot;
     sel.onchange = () => {
-      appState.selectedSubplot = sel.value === "rv" ? "rv" : "atr";
+      const allowed = new Set(["atr", "atr_close", "rv"]);
+      appState.selectedSubplot = allowed.has(sel.value) ? sel.value : "atr";
       document.querySelectorAll(".subplot-select").forEach((s) => { s.value = appState.selectedSubplot; });
       loadSeries();
     };
@@ -494,7 +499,8 @@ export function bindRangePills() {
 }
 
 export function isStrategyOverlay(ov) {
-  return ov === "strategy1_ls" || ov === "strategy1_long" || ov === "strategy1_short";
+  return ov === "strategy1_ls" || ov === "strategy1_long" || ov === "strategy1_short"
+    || ov === "strategy1_ls_a" || ov === "strategy1_long_a" || ov === "strategy1_short_a";
 }
 
 export function holdMarkArea(holds) {
@@ -672,6 +678,9 @@ export function overlayDisplayName(ov) {
   if (ov === "strategy1_ls") return t("detail.overlayStrategy1Ls");
   if (ov === "strategy1_long") return t("detail.overlayStrategy1Long");
   if (ov === "strategy1_short") return t("detail.overlayStrategy1Short");
+  if (ov === "strategy1_ls_a") return t("detail.overlayStrategy1LsA");
+  if (ov === "strategy1_long_a") return t("detail.overlayStrategy1LongA");
+  if (ov === "strategy1_short_a") return t("detail.overlayStrategy1ShortA");
   return "";
 }
 
@@ -843,14 +852,19 @@ export async function loadSeries() {
   const th = chartTheme();
   const legendVol = tm("detail.legendVol");
   const legendRet = tm("detail.legendRet");
-  const useRv = appState.selectedSubplot === "rv";
-  const legendSub = useRv ? t("detail.legendRealizedVol") : t("detail.legendRv");
+  let legendSub = t("detail.legendRv");
+  let subSeries = s.atr || [];
+  let subAxisName = "ATR";
+  if (appState.selectedSubplot === "rv") {
+    legendSub = t("detail.legendRealizedVol");
+    subSeries = s.realized_vol_pct || [];
+    subAxisName = "%";
+  } else if (appState.selectedSubplot === "atr_close") {
+    legendSub = t("detail.legendCloseAtr");
+    subSeries = s.atr_close || [];
+  }
   const mainHint = tm("detail.chartMainHint");
   const seriesNames = [legendVol, legendRet, legendSub];
-  const subSeries = useRv
-    ? (s.realized_vol_pct || [])
-    : ((s.atr && s.atr.length) ? s.atr : (s.realized_vol_pct || []));
-  const subAxisName = useRv ? "%" : "ATR";
   const width = main?.getWidth?.() || main?.getDom()?.clientWidth || 320;
   const fitted = fitLegendRowWithHint(th, mainHint, seriesNames, width);
   const extra = isStrategyOverlay(appState.overlay)
