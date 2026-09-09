@@ -39,6 +39,19 @@ def close_atr(close: pd.Series, n: int) -> pd.Series:
     return amp.shift(1).rolling(n, min_periods=n).mean()
 
 
+def true_range(high: pd.Series, low: pd.Series, close: pd.Series) -> pd.Series:
+    """TR_t = H-L（无昨收）或 max(H-L, |H-昨收|, |L-昨收|)。"""
+    prev = close.shift(1)
+    hl = (high - low).abs()
+    tr = pd.concat([hl, (high - prev).abs(), (low - prev).abs()], axis=1).max(axis=1)
+    return tr.where(prev.notna(), hl)
+
+
+def true_atr(high: pd.Series, low: pd.Series, close: pd.Series, n: int) -> pd.Series:
+    """标准 ATR：TR 的 n 日均值，窗口止于 t-1。"""
+    return true_range(high, low, close).shift(1).rolling(n, min_periods=n).mean()
+
+
 def donchian_upper_lower(
     high: pd.Series, low: pd.Series, n: int
 ) -> tuple[pd.Series, pd.Series]:

@@ -5,7 +5,14 @@ import pandas as pd
 import pytest
 
 from config import load_settings
-from metrics.strategy1 import close_atr, compute_strategy1, donchian_upper_lower, slice_strategy1
+from metrics.strategy1 import (
+    close_atr,
+    compute_strategy1,
+    donchian_upper_lower,
+    slice_strategy1,
+    true_atr,
+    true_range,
+)
 
 
 def _s(**kwargs):
@@ -43,6 +50,29 @@ def test_close_atr_excludes_today():
     s = pd.Series([10.0, 11.0, 12.0, 16.0])
     atr = close_atr(s, 2)
     assert atr.iloc[3] == pytest.approx(1.0)
+
+
+def test_true_range_first_bar_is_hl():
+    high = pd.Series([12.0, 13.0])
+    low = pd.Series([8.0, 9.0])
+    close = pd.Series([11.0, 10.0])
+    tr = true_range(high, low, close)
+    assert tr.iloc[0] == pytest.approx(4.0)
+    assert tr.iloc[1] == pytest.approx(4.0)
+
+
+def test_true_atr_excludes_today():
+    close = pd.Series([10.0, 11.0, 12.0, 16.0])
+    atr = true_atr(close, close, close, 2)
+    assert atr.iloc[3] == pytest.approx(1.0)
+
+
+def test_true_atr_uses_high_low():
+    close = pd.Series([10.0, 10.0, 10.0, 10.0])
+    high = pd.Series([10.0, 12.0, 12.0, 20.0])
+    low = pd.Series([10.0, 8.0, 8.0, 10.0])
+    atr = true_atr(high, low, close, 2)
+    assert atr.iloc[3] == pytest.approx(4.0)
 
 
 def test_donchian_upper_from_yesterday():
