@@ -1,4 +1,4 @@
-"""按交易日窗口切序列：波动率、累计收益、已实现波动、OHLC、背离点。"""
+"""按交易日窗口切序列：波动率、累计收益、收盘 ATR、OHLC、背离点。"""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import pandas as pd
 
 from config import Settings
 from metrics.divergence import detect_divergence
-from metrics.realized_vol import realized_vol_annualized
+from metrics.strategy1 import slice_strategy1, compute_strategy1, close_atr
 
 
 def _tolist(series: pd.Series) -> list[float | None]:
@@ -40,6 +40,10 @@ def _ohlc_block(df: pd.DataFrame, prefix: str) -> dict:
 
 def _empty_ohlc() -> dict:
     return {"open": [], "high": [], "low": [], "close": []}
+
+
+def _empty_strategy1() -> dict:
+    return slice_strategy1({}, [])
 
 
 def slice_bars_by_range(
@@ -82,30 +86,29 @@ def build_series_payload(
             "vol": [],
             "underlying_return_pct": [],
             "realized_vol_pct": [],
+            "atr": [],
             "divergence_markers": [],
             "underlying_ohlc": _empty_ohlc(),
             "vol_ohlc": _empty_ohlc(),
             "underlying_ohlc_available": False,
             "vol_ohlc_available": False,
+            "strategy1": _empty_strategy1(),
         }
 
     window = window.copy()
     window["date"] = pd.to_datetime(window["date"])
     base = float(window["underlying_close"].iloc[0])
     ret_pct = (window["underlying_close"] / base - 1.0) * 100.0
-    rv_lookback = int(settings.realized_vol_window)
+    atr_n = int(settings.strategy1.atr_n)
     n = len(window)
+    warm_n = n + atr_n + 1
     if len(bars) > n:
-        warm = bars.iloc[-(n + rv_lookback) :].copy()
+        warm = bars.iloc[-warm_n:].copy()
     else:
         warm = bars.copy()
-    warm = warm.copy()
-    warm["date"] = pd.to_datetime(warm["date"])
-    rv_warm = realized_vol_annualized(
-        warm.set_index("date")["underlying_close"],
-        window=rv_lookback,
-    )
-    rv = rv_warm.iloc[-n:]
+    atr_s = close_atr(warm["underlying_close"].astype(float), atr_n)
+    atr = atr_s.iloc[-n:]
+    atr_list = _tolist(pd.Series(atr).reset_index(drop=True))
 
     markers: list[dict] = []
     if len(window) >= 6:
@@ -136,10 +139,15 @@ def build_series_payload(
         "dates": [d.strftime("%Y-%m-%d") for d in window["date"]],
         "vol": _tolist(window["vol_close"]),
         "underlying_return_pct": _tolist(ret_pct),
-        "realized_vol_pct": _tolist(pd.Series(rv).reset_index(drop=True)),
+        "realized_vol_pct": atr_list,
+        "atr": atr_list,
         "divergence_markers": markers,
         "underlying_ohlc": _ohlc_block(window, "underlying"),
         "vol_ohlc": _ohlc_block(window, "vol"),
         "underlying_ohlc_available": _ohlc_available(window, "underlying"),
         "vol_ohlc_available": _ohlc_available(window, "vol"),
+        "strategy1": slice_strategy1(
+            compute_strategy1(bars, settings),
+            [d.strftime("%Y-%m-%d") for d in window["date"]],
+        ),
     }

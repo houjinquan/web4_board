@@ -40,3 +40,39 @@ def test_fetch_cn_pair_etf_ohlc_without_vol_ohlc(monkeypatch):
     assert r.ok
     assert r.bars.iloc[-1]["underlying_open"] == 3.0
     assert "vol_open" not in r.bars.columns or pd.isna(r.bars.iloc[-1].get("vol_open"))
+
+
+def test_fetch_cn_pair_keeps_qvix_ohlc(monkeypatch):
+    from ingest.akshare_cn import fetch_cn_qvix_pair
+
+    def fake_etf(*a, **k):
+        return pd.DataFrame(
+            {
+                "日期": ["2026-08-08"],
+                "开盘": [3.0],
+                "最高": [3.2],
+                "最低": [2.9],
+                "收盘": [3.1],
+            }
+        )
+
+    def fake_qvix(*a, **k):
+        return pd.DataFrame(
+            {
+                "date": ["2026-08-08"],
+                "open": [18.0],
+                "high": [19.0],
+                "low": [17.5],
+                "close": [18.5],
+            }
+        )
+
+    monkeypatch.setattr("ingest.akshare_cn.ak.fund_etf_hist_em", fake_etf)
+    monkeypatch.setattr("ingest.akshare_cn.ak.index_option_50etf_qvix", fake_qvix)
+    r = fetch_cn_qvix_pair("510050", "index_option_50etf_qvix", "2026-01-01")
+    assert r.ok
+    row = r.bars.iloc[-1]
+    assert row["vol_open"] == 18.0
+    assert row["vol_high"] == 19.0
+    assert row["vol_low"] == 17.5
+    assert row["vol_close"] == 18.5

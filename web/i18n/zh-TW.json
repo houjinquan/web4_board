@@ -49,9 +49,12 @@
     "overlayLabel": "指標",
     "overlayNone": "無",
     "overlayDiv": "背離",
+    "overlayStrategy1Ls": "策略1-多空",
+    "overlayStrategy1Long": "策略1-多",
+    "overlayStrategy1Short": "策略1-空",
     "chartMain": "{underlying}和{vol}變化率",
     "chartMainHint": "左軸{vol}點位；右軸{underlying}相對區間起點漲跌幅。",
-    "chartRv": "已實現波動率",
+    "chartRv": "ATR",
     "chartUnderlyingK": "{underlying}",
     "chartVolK": "{vol}",
     "chartMargin": "融資買入額 / 成交額",
@@ -60,7 +63,7 @@
     "legendExcited": "10% 亢奮線",
     "legendVol": "{vol}",
     "legendRet": "{underlying}累計漲跌%",
-    "legendRv": "20日已實現波動率%",
+    "legendRv": "20日收盤 ATR",
     "footnote": "資料來源：{source} · 更新日期：{as_of}",
     "ohlcFallback": "該序列僅有收盤，已降級為折線",
     "disclaimer": "個人研究，不構成投資建議。",
@@ -147,6 +150,27 @@
     "none": "",
     "down_no_panic": "{underlying}下跌但{vol}未顯著升溫（下跌未顯著恐慌）",
     "flat_but_panic": "{underlying}變化有限但{vol}偏高（無跌卻恐慌）"
+  },
+  "strategy1": {
+    "position": { "flat": "空倉", "long": "多頭持倉", "short": "空頭持倉" },
+    "cell": {
+      "build": "暗度陳倉",
+      "hold": "鈍刀割肉",
+      "stop": "空頭屠宰場",
+      "cover": "經典大底",
+      "none": "none"
+    },
+    "action": {
+      "build": "開",
+      "stop": "損",
+      "cover": "平",
+      "hold": "持",
+      "reverse": "反手",
+      "none": ""
+    },
+    "signal": { "long": "多頭", "short": "空頭" },
+    "note": "{name} · {position} · 當日：{cell}（{action}）",
+    "warmup": "{name} · {position} · 樣本不足"
   },
   "refresh": {
     "all": "刷新波動率與利率",

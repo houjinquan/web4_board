@@ -50,6 +50,19 @@ class RegimeSettings:
 
 
 @dataclass(frozen=True)
+class Strategy1Settings:
+    """策略1：Donchian 盒子、收盘 ATR、L 分位与热身。"""
+    donchian_n: int
+    atr_n: int
+    percentile_years: int
+    min_percentile_samples: int
+    warmup_bars: int
+    width_pct_max: float
+    l_climax: float
+    l_hold_max: float
+
+
+@dataclass(frozen=True)
 class WindowSettings:
     """亚盘/美盘交易窗口；美盘可跨午夜。"""
     start: str
@@ -76,6 +89,7 @@ class Settings:
     backfill_years: int
     ingest_overlap_days: int
     stats_windows: dict[str, dict[str, int]]
+    strategy1: Strategy1Settings
 
 
 @dataclass(frozen=True)
@@ -188,6 +202,7 @@ def load_settings(config_dir: Path | None = None) -> Settings:
     reg = raw["regime"]
     asia = raw["asia_window"]
     us = raw["us_window"]
+    s1 = raw["strategy1"]
     return Settings(
         percentile_years=raw["percentile_years"],
         realized_vol_window=raw["realized_vol_window"],
@@ -224,6 +239,16 @@ def load_settings(config_dir: Path | None = None) -> Settings:
         backfill_years=raw["backfill_years"],
         ingest_overlap_days=int(raw.get("ingest_overlap_days", 5)),
         stats_windows=raw["stats_windows"],
+        strategy1=Strategy1Settings(
+            donchian_n=int(s1["donchian_n"]),
+            atr_n=int(s1["atr_n"]),
+            percentile_years=int(s1["percentile_years"]),
+            min_percentile_samples=int(s1["min_percentile_samples"]),
+            warmup_bars=int(s1["warmup_bars"]),
+            width_pct_max=float(s1["width_pct_max"]),
+            l_climax=float(s1["l_climax"]),
+            l_hold_max=float(s1["l_hold_max"]),
+        ),
     )
 
 

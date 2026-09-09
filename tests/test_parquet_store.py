@@ -89,6 +89,34 @@ def test_incremental_start_existing_uses_overlap(tmp_path):
     assert last_bar_date("us_spx_vix", tmp_path) == pd.Timestamp(last).normalize()
 
 
+def test_needs_ohlc_backfill_when_vol_open_missing(tmp_path):
+    from storage.parquet_store import needs_ohlc_backfill
+
+    upsert_bars("us_spx_vix", _sample_bars("2026-08-08"), tmp_path)
+    df = read_bars("us_spx_vix", tmp_path)
+    assert needs_ohlc_backfill(df) is True
+
+
+def test_needs_ohlc_backfill_false_when_complete():
+    from storage.parquet_store import needs_ohlc_backfill
+
+    df = pd.DataFrame(
+        {
+            "date": pd.to_datetime(["2026-08-08"]),
+            "underlying_open": [100.0],
+            "underlying_high": [101.0],
+            "underlying_low": [99.0],
+            "underlying_close": [100.5],
+            "vol_open": [20.0],
+            "vol_high": [21.0],
+            "vol_low": [19.5],
+            "vol_close": [20.5],
+            "source": ["yahoo"],
+        }
+    )
+    assert needs_ohlc_backfill(df) is False
+
+
 def test_incremental_start_force_full_ignores_existing(tmp_path):
     today = date.today()
     upsert_bars("us_spx_vix", _sample_bars((today - timedelta(days=2)).isoformat()), tmp_path)

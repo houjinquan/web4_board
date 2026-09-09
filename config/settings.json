@@ -10,6 +10,16 @@
     "flat_but_panic_vol_pct_min": 80,
     "flat_but_panic_vol_change_min": 2.0
   },
+  "strategy1": {
+    "donchian_n": 20,
+    "atr_n": 20,
+    "percentile_years": 10,
+    "min_percentile_samples": 10,
+    "warmup_bars": 252,
+    "width_pct_max": 40,
+    "l_climax": 90,
+    "l_hold_max": 80
+  },
   "regime": {
     "low_percentile": 30,
     "high_percentile": 70

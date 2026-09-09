@@ -63,6 +63,32 @@ def _headers(domain: str, referer: str) -> dict[str, str]:
     }
 
 
+def _to_float(value) -> float | None:
+    if value is None or value == "":
+        return None
+    try:
+        return float(str(value).replace(",", ""))
+    except ValueError:
+        return None
+
+
+def _vol_record(dt: pd.Timestamp, close, open_=None, high=None, low=None) -> dict | None:
+    close_f = _to_float(close)
+    if dt is None or close_f is None:
+        return None
+    rec: dict = {"date": dt, "vol_close": close_f}
+    open_f = _to_float(open_)
+    high_f = _to_float(high)
+    low_f = _to_float(low)
+    if open_f is not None:
+        rec["vol_open"] = open_f
+    if high_f is not None:
+        rec["vol_high"] = high_f
+    if low_f is not None:
+        rec["vol_low"] = low_f
+    return rec
+
+
 def _to_naive_date(value) -> pd.Timestamp | None:
     if value is None:
         return None
@@ -91,22 +117,19 @@ def _parse_api_rows(rows: list[dict]) -> pd.DataFrame:
             or row.get("rowDate")
             or row.get("date")
         )
-        close = (
+        rec = _vol_record(
+            _to_naive_date(raw_date),
             row.get("last_closeRaw")
             or row.get("last_close")
             or row.get("price")
-            or row.get("close")
+            or row.get("close"),
+            row.get("last_openRaw") or row.get("last_open") or row.get("open"),
+            row.get("last_maxRaw") or row.get("last_max") or row.get("high"),
+            row.get("last_minRaw") or row.get("last_min") or row.get("low"),
         )
-        if raw_date is None or close is None:
+        if rec is None:
             continue
-        dt = _to_naive_date(raw_date)
-        if dt is None:
-            continue
-        try:
-            close_f = float(str(close).replace(",", ""))
-        except ValueError:
-            continue
-        records.append({"date": dt, "vol_close": close_f})
+        records.append(rec)
     if not records:
         return pd.DataFrame(columns=["date", "vol_close"])
     df = pd.DataFrame(records).drop_duplicates("date").sort_values("date")
@@ -235,32 +258,35 @@ def fetch_investing_api(
 
 
 def parse_investing_rendered_table(html: str) -> pd.DataFrame:
-    """解析中英日期格式的 Investing 历史表。"""
-    # Chinese: 2026年08月10日
-    cn_rows = re.findall(
-        r"(\d{4})年(\d{1,2})月(\d{1,2})日</td>\s*"
-        r"<td[^>]*>\s*([\d.,]+)\s*</td>",
-        html,
-        flags=re.I,
+    """解析中英日期格式的 Investing 历史表（Price, Open, High, Low）。"""
+    extra = (
+        r"(?:\s*<td[^>]*>\s*([\d.,]+)\s*</td>)?"
+        r"(?:\s*<td[^>]*>\s*([\d.,]+)\s*</td>)?"
+        r"(?:\s*<td[^>]*>\s*([\d.,]+)\s*</td>)?"
     )
     records = []
-    for y, m, d, close in cn_rows:
-        records.append(
-            {
-                "date": pd.Timestamp(int(y), int(m), int(d)),
-                "vol_close": float(close.replace(",", "")),
-            }
-        )
-    # English ISO
-    iso_rows = re.findall(
-        r"<td[^>]*>(\d{4}-\d{2}-\d{2})</td>\s*<td[^>]*>\s*([\d.,]+)\s*</td>",
+    cn_rows = re.findall(
+        r"(\d{4})年(\d{1,2})月(\d{1,2})日</td>\s*"
+        r"<td[^>]*>\s*([\d.,]+)\s*</td>" + extra,
         html,
         flags=re.I,
     )
-    for dt, close in iso_rows:
-        records.append(
-            {"date": pd.to_datetime(dt), "vol_close": float(close.replace(",", ""))}
+    for y, m, d, close, open_, high, low in cn_rows:
+        rec = _vol_record(
+            pd.Timestamp(int(y), int(m), int(d)), close, open_, high, low
         )
+        if rec:
+            records.append(rec)
+    iso_rows = re.findall(
+        r"<td[^>]*>(\d{4}-\d{2}-\d{2})</td>\s*<td[^>]*>\s*([\d.,]+)\s*</td>"
+        + extra,
+        html,
+        flags=re.I,
+    )
+    for dt, close, open_, high, low in iso_rows:
+        rec = _vol_record(pd.to_datetime(dt), close, open_, high, low)
+        if rec:
+            records.append(rec)
     if not records:
         return pd.DataFrame(columns=["date", "vol_close"])
     df = pd.DataFrame(records).drop_duplicates("date").sort_values("date")
@@ -268,11 +294,10 @@ def parse_investing_rendered_table(html: str) -> pd.DataFrame:
 
 
 def parse_investing_csv(text: str) -> pd.DataFrame:
-    """解析 Download CSV：Date,Price,..."""
+    """解析 Download CSV：Date,Price,Open,High,Low,..."""
     lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
     if len(lines) < 2:
         return pd.DataFrame(columns=["date", "vol_close"])
-    # header usually Date,Price,Open,High,Low,Vol.,Change %
     records = []
     for ln in lines[1:]:
         parts = [p.strip().strip('"') for p in ln.split(",")]
@@ -281,11 +306,15 @@ def parse_investing_csv(text: str) -> pd.DataFrame:
         dt = pd.to_datetime(parts[0], errors="coerce")
         if pd.isna(dt):
             continue
-        try:
-            close = float(parts[1].replace(",", ""))
-        except ValueError:
-            continue
-        records.append({"date": pd.Timestamp(dt).normalize(), "vol_close": close})
+        rec = _vol_record(
+            pd.Timestamp(dt).normalize(),
+            parts[1],
+            parts[2] if len(parts) > 2 else None,
+            parts[3] if len(parts) > 3 else None,
+            parts[4] if len(parts) > 4 else None,
+        )
+        if rec:
+            records.append(rec)
     if not records:
         return pd.DataFrame(columns=["date", "vol_close"])
     return (

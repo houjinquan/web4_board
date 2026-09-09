@@ -16,7 +16,11 @@ def test_parse_cn_rendered_table():
     """
     df = parse_investing_rendered_table(html_cn)
     assert len(df) >= 2
-    assert float(df.iloc[-1]["vol_close"]) == 19.12
+    last = df.sort_values("date").iloc[-1]
+    assert float(last["vol_close"]) == 19.12
+    assert float(last["vol_open"]) == 19.24
+    assert float(last["vol_high"]) == 19.43
+    assert float(last["vol_low"]) == 18.62
 
 
 def test_parse_investing_csv():
@@ -26,4 +30,28 @@ def test_parse_investing_csv():
 """
     df = parse_investing_csv(text)
     assert len(df) == 2
-    assert float(df.iloc[-1]["vol_close"]) == 19.12
+    last = df.sort_values("date").iloc[-1]
+    assert float(last["vol_close"]) == 19.12
+    assert float(last["vol_open"]) == 19.24
+    assert float(last["vol_high"]) == 19.43
+    assert float(last["vol_low"]) == 18.62
+
+
+def test_parse_api_rows_keeps_ohlc():
+    from ingest.investing_hk import _parse_api_rows
+
+    rows = [
+        {
+            "rowDate": "2026-08-10",
+            "last_closeRaw": "19.12",
+            "last_openRaw": "19.24",
+            "last_maxRaw": "19.43",
+            "last_minRaw": "18.62",
+        }
+    ]
+    df = _parse_api_rows(rows)
+    assert len(df) == 1
+    assert float(df.iloc[0]["vol_close"]) == 19.12
+    assert float(df.iloc[0]["vol_open"]) == 19.24
+    assert float(df.iloc[0]["vol_high"]) == 19.43
+    assert float(df.iloc[0]["vol_low"]) == 18.62

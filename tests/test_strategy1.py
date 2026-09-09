@@ -1,0 +1,218 @@
+from dataclasses import replace
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from config import load_settings
+from metrics.strategy1 import close_atr, compute_strategy1, donchian_upper_lower, slice_strategy1
+
+
+def _s(**kwargs):
+    base = load_settings()
+    st = replace(
+        base.strategy1,
+        warmup_bars=5,
+        donchian_n=3,
+        atr_n=3,
+        min_percentile_samples=3,
+        percentile_years=10,
+    )
+    if kwargs:
+        st = replace(st, **kwargs)
+    return replace(base, strategy1=st)
+
+
+def _bars(close, vol, high=None, low=None):
+    n = len(close)
+    df = pd.DataFrame(
+        {
+            "date": pd.date_range("2020-01-01", periods=n, freq="B"),
+            "underlying_close": close,
+            "vol_close": vol,
+            "source": ["t"] * n,
+        }
+    )
+    if high is not None:
+        df["underlying_high"] = high
+        df["underlying_low"] = low
+    return df
+
+
+def test_close_atr_excludes_today():
+    s = pd.Series([10.0, 11.0, 12.0, 16.0])
+    atr = close_atr(s, 2)
+    assert atr.iloc[3] == pytest.approx(1.0)
+
+
+def test_donchian_upper_from_yesterday():
+    high = pd.Series([1.0, 2.0, 10.0, 100.0])
+    low = pd.Series([0.5, 1.0, 9.0, 9.0])
+    upper, _ = donchian_upper_lower(high, low, 3)
+    assert upper.iloc[3] == pytest.approx(10.0)
+
+
+def test_no_lookahead_prefix_stable():
+    n = 40
+    close = [100.0 + (i % 5) for i in range(n)]
+    vol = [20.0 + (i % 3) * 0.2 for i in range(n)]
+    settings = _s()
+    full = compute_strategy1(_bars(close, vol), settings)
+    extra = _bars(close + [200.0], vol + [80.0])
+    again = compute_strategy1(extra, settings)
+    assert again["cells"][:n] == full["cells"]
+    assert again["short"]["positions"][:n] == full["short"]["positions"]
+
+
+def test_cover_beats_hold():
+    close = [100.0] * 12 + [80.0, 80.0, 80.0]
+    vol = [10.0] * 14 + [40.0]
+    full = compute_strategy1(_bars(close, vol), _s())
+    assert full["cells"][-1] == "cover"
+
+
+def test_build_beats_hold_when_coil_and_vol_atr():
+    close = []
+    for i in range(12):
+        close.append(80.0 if i % 2 == 0 else 120.0)
+    close.extend([100.0] * 8)
+    vol = [15.0] * 19 + [25.0]
+    full = compute_strategy1(_bars(close, vol), _s())
+    assert full["cells"][-1] == "build"
+
+
+def test_wide_range_vol_atr_is_hold_not_build():
+    close = []
+    for i in range(16):
+        close.append(80.0 if i % 2 == 0 else 120.0)
+    close.append(100.0)
+    vol = [40.0] * 8 + [15.0] * 8 + [18.0]
+    full = compute_strategy1(_bars(close, vol), _s())
+    assert full["cells"][-1] == "hold"
+
+
+def test_stop_on_dual_close_atr():
+    close = [100.0] * 16 + [110.0]
+    vol = [20.0] * 16 + [28.0]
+    full = compute_strategy1(_bars(close, vol), _s())
+    assert full["cells"][-1] == "stop"
+
+
+def test_short_book_open_cover():
+    close = []
+    for i in range(12):
+        close.append(80.0 if i % 2 == 0 else 120.0)
+    close.extend([100.0] * 8)
+    vol = [15.0] * 19 + [25.0]
+    close2 = list(close) + [70.0, 70.0, 70.0]
+    vol2 = list(vol) + [15.0, 15.0, 50.0]
+    full = compute_strategy1(_bars(close2, vol2), _s())
+    sides = {(m["date"], m["side"], m["kind"]) for m in full["short"]["markers"]}
+    assert any(s == "sell" and k == "open" for _, s, k in sides)
+    assert any(s == "buy" and k == "close" for _, s, k in sides)
+    assert "long" not in full["short"]["positions"]
+
+
+def test_long_book_cover_is_open():
+    close = [100.0] * 12 + [80.0, 80.0, 80.0]
+    vol = [10.0] * 14 + [40.0]
+    full = compute_strategy1(_bars(close, vol), _s())
+    opens = [m for m in full["long"]["markers"] if m["kind"] == "open"]
+    assert opens
+    assert opens[0]["side"] == "buy"
+    assert full["long"]["positions"][-1] == "long"
+
+
+def test_long_close_opens_short_same_bar():
+    close = [100.0] * 12 + [80.0, 80.0, 80.0] + [80.0] * 10
+    vol = [30.0] * 12 + [10.0, 10.0, 40.0] + [20.0] * 10
+    full = compute_strategy1(_bars(close, vol), _s())
+    long_closes = [m for m in full["long"]["markers"] if m["kind"] == "close"]
+    short_opens = [m for m in full["short"]["markers"] if m["kind"] == "open"]
+    assert long_closes
+    close_dates = {m["date"] for m in long_closes}
+    open_dates = {m["date"] for m in short_opens}
+    assert close_dates <= open_dates
+    for m in long_closes:
+        pair = next(x for x in short_opens if x["date"] == m["date"])
+        assert pair["side"] == "sell"
+
+
+def test_short_close_opens_long_same_bar():
+    close = []
+    for i in range(12):
+        close.append(80.0 if i % 2 == 0 else 120.0)
+    close.extend([100.0] * 8)
+    vol = [15.0] * 19 + [25.0]
+    close2 = list(close) + [70.0, 70.0, 70.0]
+    vol2 = list(vol) + [15.0, 15.0, 50.0]
+    full = compute_strategy1(_bars(close2, vol2), _s())
+    short_closes = [m for m in full["short"]["markers"] if m["kind"] == "close"]
+    long_opens = [m for m in full["long"]["markers"] if m["kind"] == "open"]
+    assert short_closes
+    close_dates = {m["date"] for m in short_closes}
+    open_dates = {m["date"] for m in long_opens}
+    assert close_dates <= open_dates
+    for m in short_closes:
+        pair = next(x for x in long_opens if x["date"] == m["date"])
+        assert pair["side"] == "buy"
+
+
+def test_ls_reverse_same_bar():
+    close = []
+    for i in range(12):
+        close.append(80.0 if i % 2 == 0 else 120.0)
+    close.extend([100.0] * 8)
+    vol = [15.0] * 19 + [25.0]
+    close2 = list(close) + [70.0, 70.0, 70.0]
+    vol2 = list(vol) + [15.0, 15.0, 50.0]
+    full = compute_strategy1(_bars(close2, vol2), _s())
+    revs = [m for m in full["ls"]["markers"] if m["kind"] == "reverse"]
+    assert revs
+    assert revs[0]["side"] == "buy"
+    idx = full["dates"].index(revs[0]["date"])
+    assert full["ls"]["positions"][idx] == "long"
+    holds = full["ls"]["holds"]
+    assert holds
+    assert not any(h["end"] < h["start"] for h in holds)
+
+
+def test_warmup_blocks_entries():
+    close = [100.0] * 5
+    vol = [20.0] * 5
+    full = compute_strategy1(_bars(close, vol), _s(warmup_bars=5))
+    assert full["short"]["positions"] == ["flat"] * 5
+    assert full["short"]["markers"] == []
+
+
+def test_slice_intersects_holds():
+    close = []
+    for i in range(12):
+        close.append(80.0 if i % 2 == 0 else 120.0)
+    close.extend([100.0] * 8)
+    vol = [15.0] * 19 + [25.0]
+    close2 = list(close) + [100.0] * 6
+    vol2 = list(vol) + [16.0] * 6
+    full = compute_strategy1(_bars(close2, vol2), _s())
+    window = full["dates"][-4:]
+    sliced = slice_strategy1(full, window)
+    for h in sliced["short"]["holds"]:
+        assert h["start"] >= window[0]
+        assert h["end"] <= window[-1]
+    last = window[-1]
+    idx = full["dates"].index(last)
+    assert sliced["short"]["cell"] == full["cells"][idx]
+
+
+def test_missing_vol_is_none():
+    close = []
+    for i in range(12):
+        close.append(80.0 if i % 2 == 0 else 120.0)
+    close.extend([100.0] * 8)
+    vol = [15.0] * 19 + [25.0]
+    df = _bars(close + [100.0], vol + [16.0])
+    df.loc[df.index[-1], "vol_close"] = np.nan
+    full = compute_strategy1(df, _s())
+    assert full["cells"][-1] == "none"
+    if full["short"]["positions"][-2] == "short":
+        assert full["short"]["positions"][-1] == "short"

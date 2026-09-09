@@ -16,6 +16,7 @@ def test_underlying_return_starts_at_zero():
     payload = build_series_payload(bars, "1M", load_settings())
     assert payload["underlying_return_pct"][0] == 0.0
     assert len(payload["realized_vol_pct"]) == len(payload["dates"])
+    assert len(payload["atr"]) == len(payload["dates"])
 
 
 def test_series_ohlc_available_flag():
@@ -69,7 +70,7 @@ def test_series_accepts_6m_and_10y():
     assert len(p10["dates"]) == s.range_trading_days["10Y"]
 
 
-def test_realized_vol_uses_history_before_window():
+def test_atr_uses_history_before_window():
     n = 200
     bars = pd.DataFrame(
         {
@@ -82,5 +83,22 @@ def test_realized_vol_uses_history_before_window():
     s = load_settings()
     p6 = build_series_payload(bars, "6M", s)
     assert len(p6["dates"]) == s.range_trading_days["6M"]
-    assert p6["realized_vol_pct"][0] is not None
-    assert all(v is not None for v in p6["realized_vol_pct"])
+    assert p6["atr"][0] is not None
+    assert all(v is not None for v in p6["atr"])
+    assert p6["atr"] == p6["realized_vol_pct"]
+
+
+def test_series_payload_includes_strategy1():
+    bars = pd.DataFrame({
+        "date": pd.date_range("2016-01-01", periods=400, freq="B"),
+        "underlying_close": [100.0 + i * 0.01 for i in range(400)],
+        "vol_close": [20.0] * 400,
+        "source": ["t"] * 400,
+    })
+    payload = build_series_payload(bars, "3M", load_settings())
+    s1 = payload["strategy1"]
+    assert set(s1) == {"short", "long", "ls"}
+    for book in s1.values():
+        assert "markers" in book and "holds" in book
+        assert book["position"] in {"flat", "long", "short"}
+        assert book["cell"] in {"cover", "stop", "hold", "build", "none"}

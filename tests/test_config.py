@@ -37,3 +37,16 @@ def test_ingest_overlap_days_in_settings():
     s = load_settings()
     assert s.ingest_overlap_days == 5
     assert s.backfill_years == 20
+
+
+def test_strategy1_settings():
+    s = load_settings()
+    st = s.strategy1
+    assert st.donchian_n == 20
+    assert st.atr_n == 20
+    assert st.percentile_years == 10
+    assert st.min_percentile_samples == 10
+    assert st.warmup_bars == 252
+    assert st.width_pct_max == 40
+    assert st.l_climax == 90
+    assert st.l_hold_max == 80

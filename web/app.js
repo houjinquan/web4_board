@@ -393,6 +393,7 @@ async function reloadAfterRefresh(scope, marketId) {
     if (scope === "all" || route.id === marketId) {
       detailCache = await api(`/api/markets/${route.id}`);
       renderMarketDetail();
+      await loadSeries();
     }
   } else if (scope === "all" && (route.view === "macro" || route.view === "macro-detail")) {
     await routeTo();
@@ -1627,6 +1628,9 @@ function chartToolbarHtml({ range = false, overlay = true, refresh = false } = {
     <select class="overlay-select">
       <option value="">${t("detail.overlayNone")}</option>
       <option value="divergence">${t("detail.overlayDiv")}</option>
+      <option value="strategy1_ls">${t("detail.overlayStrategy1Ls")}</option>
+      <option value="strategy1_long">${t("detail.overlayStrategy1Long")}</option>
+      <option value="strategy1_short">${t("detail.overlayStrategy1Short")}</option>
     </select></label>` : "";
   const ref = refresh && isAdmin() ? `<button type="button" class="btn-refresh chart-refresh" title="${t("refresh.market")}">↻</button>` : "";
   return `<div class="chart-toolbar">${pills}${ov}${ref}</div>`;
@@ -1694,7 +1698,123 @@ function ensureChart(domId) {
   return chart;
 }
 
-function renderCandles(chart, dates, ohlc, available, name) {
+function isStrategyOverlay(ov) {
+  return ov === "strategy1_ls" || ov === "strategy1_long" || ov === "strategy1_short";
+}
+
+function holdMarkArea(holds) {
+  const shade = "rgba(128,128,128,0.16)";
+  return (holds || []).map((h) => [
+    { xAxis: h.start, itemStyle: { color: shade } },
+    { xAxis: h.end },
+  ]);
+}
+
+function cellAction(cell) {
+  if (cell === "build" || cell === "cover" || cell === "stop" || cell === "hold") return cell;
+  return "none";
+}
+
+function markerPoints(dates, yForIndex, markers, th) {
+  return (markers || []).map((m) => {
+    const idx = dates.indexOf(m.date);
+    if (idx < 0) return null;
+    const y = yForIndex(idx, m.side);
+    if (y == null || !Number.isFinite(Number(y))) return null;
+    const isLong = m.side === "buy";
+    return {
+      name: isLong ? "long" : "short",
+      coord: [m.date, y],
+      symbol: "path://M4 0 L8 6 L5.2 6 L5.2 20 L2.8 20 L2.8 6 L0 6 Z",
+      symbolSize: [8, 20],
+      symbolOffset: isLong ? [0, 14] : [0, -14],
+      symbolRotate: isLong ? 0 : 180,
+      itemStyle: { color: isLong ? th.up : th.down },
+      label: { show: false },
+    };
+  }).filter(Boolean);
+}
+
+function strategyMarkExtras(dates, yForIndex, extra, th) {
+  if (!extra) return {};
+  return {
+    markArea: {
+      silent: true,
+      z: 0,
+      itemStyle: { color: "rgba(128,128,128,0.16)" },
+      data: holdMarkArea(extra.holds),
+    },
+    markPoint: {
+      z: 8,
+      label: { show: false },
+      tooltip: {
+        trigger: "item",
+        formatter: (p) => {
+          const side = p.name === "long" ? "long" : "short";
+          return t(`strategy1.signal.${side}`);
+        },
+      },
+      data: markerPoints(dates, yForIndex, extra.markers, th),
+    },
+  };
+}
+
+function candleYForIndex(ohlc, available) {
+  return (idx, side) => {
+    if (available && ohlc) {
+      const prefer = side === "buy" ? ohlc.low?.[idx] : ohlc.high?.[idx];
+      if (prefer != null && Number.isFinite(Number(prefer))) return prefer;
+    }
+    return ohlc?.close?.[idx];
+  };
+}
+
+function overlayDisplayName(ov) {
+  if (ov === "strategy1_ls") return t("detail.overlayStrategy1Ls");
+  if (ov === "strategy1_long") return t("detail.overlayStrategy1Long");
+  if (ov === "strategy1_short") return t("detail.overlayStrategy1Short");
+  return "";
+}
+
+function renderOverlayNote(s) {
+  const note = document.getElementById("divergence-note");
+  if (!note) return;
+  if (!overlay) {
+    note.textContent = "";
+    note.style.display = "none";
+    return;
+  }
+  if (overlay === "divergence") {
+    const code = detailCache?.divergence?.code || "none";
+    const msg = code !== "none" ? tm(`divergence.${code}`) : "";
+    note.textContent = msg;
+    note.style.display = msg ? "block" : "none";
+    return;
+  }
+  if (!isStrategyOverlay(overlay)) {
+    note.textContent = "";
+    note.style.display = "none";
+    return;
+  }
+  const st = s.strategy1_status || {};
+  const name = overlayDisplayName(overlay);
+  const position = t(`strategy1.position.${st.position || "flat"}`);
+  if (st.warmup) {
+    note.textContent = t("strategy1.warmup", { name, position });
+    note.style.display = "block";
+    return;
+  }
+  const cell = st.cell || "none";
+  note.textContent = t("strategy1.note", {
+    name,
+    position,
+    cell: t(`strategy1.cell.${cell}`),
+    action: t(`strategy1.action.${cellAction(cell)}`),
+  });
+  note.style.display = "block";
+}
+
+function renderCandles(chart, dates, ohlc, available, name, extra) {
   /** OHLC 覆盖率够则画 K 线，否则退化为收盘折线。 */
   if (!chart) return;
   const th = chartTheme();
@@ -1705,6 +1825,7 @@ function renderCandles(chart, dates, ohlc, available, name) {
     textStyle: { color: th.text, fontSize: 13, fontWeight: 600 },
   };
   const gridOpt = { ...chartGrid(), top: 40 };
+  const marks = strategyMarkExtras(dates, candleYForIndex(ohlc, available), extra, th);
   if (available && ohlc) {
     const data = dates.map((_, i) => [
       ohlc.open?.[i], ohlc.close?.[i], ohlc.low?.[i], ohlc.high?.[i],
@@ -1721,6 +1842,7 @@ function renderCandles(chart, dates, ohlc, available, name) {
         type: "candlestick",
         data,
         itemStyle: { color: th.up, color0: th.down, borderColor: th.up, borderColor0: th.down },
+        ...marks,
       }],
     }, { notMerge: true });
     return;
@@ -1739,6 +1861,7 @@ function renderCandles(chart, dates, ohlc, available, name) {
       showSymbol: false,
       lineStyle: { color: th.linePrimary, width: th.lineWidthPrimary },
       itemStyle: { color: th.linePrimary },
+      ...marks,
     }],
   }, { notMerge: true });
 }
@@ -1806,7 +1929,8 @@ async function loadSeries() {
   /** 拉当前 range 的序列并画主图、两张 K、融资 overlay（不销毁上方概览柱图）。 */
   if (!detailCache) return;
   const qs = overlay ? `&overlays=${overlay}` : "";
-  const s = await api(`/api/markets/${detailCache.id}/series?range=${selectedRange}${qs}`);
+  const bust = `&_=${Date.now()}`;
+  const s = await api(`/api/markets/${detailCache.id}/series?range=${selectedRange}${qs}${bust}`);
   const main = ensureChart("chart-main");
   const uChart = ensureChart("chart-u");
   const vChart = ensureChart("chart-v");
@@ -1817,8 +1941,12 @@ async function loadSeries() {
   const legendRv = t("detail.legendRv");
   const mainHint = tm("detail.chartMainHint");
   const seriesNames = [legendVol, legendRet, legendRv];
+  const atrSeries = (s.atr && s.atr.length) ? s.atr : (s.realized_vol_pct || []);
   const width = main?.getWidth?.() || main?.getDom()?.clientWidth || 320;
   const fitted = fitLegendRowWithHint(th, mainHint, seriesNames, width);
+  const extra = isStrategyOverlay(overlay)
+    ? { markers: s.strategy1_markers || [], holds: s.strategy1_holds || [] }
+    : null;
   const divSeries = overlay === "divergence" && (s.divergence_markers || []).length
     ? [{
         name: t("detail.overlayDiv"),
@@ -1875,7 +2003,7 @@ async function loadSeries() {
     yAxis: [
       { type: "value", name: "Vol", nameLocation: "middle", nameGap: 36, gridIndex: 0, ...axisCommon() },
       { type: "value", name: "%", nameLocation: "middle", nameGap: 36, gridIndex: 0, ...axisCommon() },
-      { type: "value", name: "%", gridIndex: 1, ...axisCommon(), ...paddedExtent(s.realized_vol_pct) },
+      { type: "value", name: "ATR", gridIndex: 1, ...axisCommon(), ...paddedExtent(atrSeries) },
     ],
     series: [
       ...hintSeriesStub(mainHint),
@@ -1889,6 +2017,7 @@ async function loadSeries() {
         lineStyle: { color: th.linePrimary, width: th.lineWidthPrimary },
         itemStyle: { color: th.linePrimary },
         z: 3,
+        ...(extra ? strategyMarkExtras(s.dates, (idx) => s.vol[idx], extra, th) : {}),
       },
       {
         name: legendRet,
@@ -1907,7 +2036,7 @@ async function loadSeries() {
         type: "line",
         xAxisIndex: 1,
         yAxisIndex: 2,
-        data: s.realized_vol_pct,
+        data: atrSeries,
         showSymbol: false,
         lineStyle: { color: th.lineTertiary, width: th.lineWidthTertiary },
         itemStyle: { color: th.lineTertiary },
@@ -1924,8 +2053,8 @@ async function loadSeries() {
   }
   bindLegendHintLock(main, mainHint);
 
-  renderCandles(uChart, s.dates, s.underlying_ohlc, s.underlying_ohlc_available, tm("detail.chartUnderlyingK"));
-  renderCandles(vChart, s.dates, s.vol_ohlc, s.vol_ohlc_available, tm("detail.chartVolK"));
+  renderCandles(uChart, s.dates, s.underlying_ohlc, s.underlying_ohlc_available, tm("detail.chartUnderlyingK"), extra);
+  renderCandles(vChart, s.dates, s.vol_ohlc, s.vol_ohlc_available, tm("detail.chartVolK"), extra);
   renderMarginChart(s);
 
   footnote("fn-main", s.source, s.as_of, false);
@@ -1935,13 +2064,7 @@ async function loadSeries() {
     footnote("fn-margin", s.margin_source || s.source, s.as_of, false);
   }
 
-  const note = document.getElementById("divergence-note");
-  if (note) {
-    const code = overlay === "divergence" ? (detailCache.divergence?.code || "none") : "none";
-    const msg = code !== "none" ? tm(`divergence.${code}`) : "";
-    note.textContent = msg;
-    note.style.display = msg ? "block" : "none";
-  }
+  renderOverlayNote(s);
   requestAnimationFrame(() => {
     resizeDetailCharts();
     requestAnimationFrame(resizeDetailCharts);

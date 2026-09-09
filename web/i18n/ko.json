@@ -49,9 +49,12 @@
     "overlayLabel": "지표",
     "overlayNone": "없음",
     "overlayDiv": "괴리",
+    "overlayStrategy1Ls": "전략1-롱숏",
+    "overlayStrategy1Long": "전략1-롱",
+    "overlayStrategy1Short": "전략1-숏",
     "chartMain": "{underlying}와 {vol} 변화율",
     "chartMainHint": "좌축은 {vol}, 우축은 구간 시작 대비 {underlying} 수익률.",
-    "chartRv": "실현 변동성",
+    "chartRv": "ATR",
     "chartUnderlyingK": "{underlying}",
     "chartVolK": "{vol}",
     "chartMargin": "신용매수 / 거래대금",
@@ -60,7 +63,7 @@
     "legendExcited": "10% 과열선",
     "legendVol": "{vol}",
     "legendRet": "{underlying} 누적%",
-    "legendRv": "20일 실현 변동성%",
+    "legendRv": "20일 종가 ATR",
     "footnote": "출처: {source} · 업데이트: {as_of}",
     "ohlcFallback": "종가만 있어 선으로 표시합니다.",
     "disclaimer": "개인 연구용이며 투자 자문이 아닙니다.",
@@ -147,6 +150,27 @@
     "none": "",
     "down_no_panic": "{underlying}는 하락했지만 {vol}는 크게 오르지 않았습니다.",
     "flat_but_panic": "{underlying} 움직임은 작은데 {vol}는 높습니다."
+  },
+  "strategy1": {
+    "position": { "flat": "무포지션", "long": "롱 보유", "short": "숏 보유" },
+    "cell": {
+      "build": "암도진창",
+      "hold": "둔도할육",
+      "stop": "숏 도살장",
+      "cover": "전형적 바닥",
+      "none": "none"
+    },
+    "action": {
+      "build": "개시",
+      "stop": "손",
+      "cover": "청산",
+      "hold": "보유",
+      "reverse": "반전",
+      "none": ""
+    },
+    "signal": { "long": "롱", "short": "숏" },
+    "note": "{name} · {position} · 당일：{cell}（{action}）",
+    "warmup": "{name} · {position} · 표본 부족"
   },
   "refresh": {
     "all": "변동성·금리 새로고침",

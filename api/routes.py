@@ -114,7 +114,7 @@ def market_series(
     range: str = Query(default="3M", alias="range"),
     overlays: str = Query(default=""),
 ) -> SeriesResponse:
-    """主图/K 线序列。`overlays` 不含 divergence 时去掉背离标记点。"""
+    """主图/K 线序列。`overlays` 按 token 过滤背离点或策略1 账本。"""
     settings = load_settings()
     if range not in chart_range_codes(settings):
         raise HTTPException(status_code=400, detail="Invalid range")
@@ -123,15 +123,40 @@ def market_series(
     series = payload.get("series_by_range", {}).get(range)
     if not series:
         raise HTTPException(status_code=404, detail="Series not found")
+    tokens = [t for t in overlays.split(",") if t]
     markers = series.get("divergence_markers", [])
-    if "divergence" not in overlays.split(","):
+    if "divergence" not in tokens:
         markers = []
+    book_map = {
+        "strategy1_short": "short",
+        "strategy1_long": "long",
+        "strategy1_ls": "ls",
+    }
+    s1 = series.get("strategy1") or {}
+    s1_markers: list = []
+    s1_holds: list = []
+    s1_status: dict = {}
+    for tok in tokens:
+        key = book_map.get(tok)
+        if not key:
+            continue
+        book = s1.get(key) or {}
+        s1_markers = book.get("markers") or []
+        s1_holds = book.get("holds") or []
+        s1_status = {
+            "overlay": tok,
+            "position": book.get("position") or "flat",
+            "cell": book.get("cell") or "none",
+            "warmup": bool(book.get("warmup")),
+        }
+        break
     return SeriesResponse(
         range=range,
         dates=series["dates"],
         vol=series["vol"],
         underlying_return_pct=series["underlying_return_pct"],
-        realized_vol_pct=series["realized_vol_pct"],
+        realized_vol_pct=series.get("realized_vol_pct") or series.get("atr") or [],
+        atr=series.get("atr") or series.get("realized_vol_pct") or [],
         divergence_markers=markers,
         source=payload.get("source", ""),
         as_of=payload.get("as_of"),
@@ -143,6 +168,9 @@ def market_series(
         margin_values=series.get("margin_values") or [],
         margin_source=series.get("margin_source") or "",
         margin_excited_line=float(series.get("margin_excited_line") or 10.0),
+        strategy1_markers=s1_markers,
+        strategy1_holds=s1_holds,
+        strategy1_status=s1_status,
     )
 
 

@@ -173,6 +173,67 @@ def test_refresh_market_upserts_overlap_day(tmp_path, monkeypatch):
     assert out.iloc[0]["underlying_close"] == 91.5
 
 
+def test_refresh_market_backfills_when_ohlc_missing(tmp_path, monkeypatch):
+    last = date.today() - timedelta(days=1)
+    upsert_bars(
+        "us_spx_vix",
+        pd.DataFrame(
+            {
+                "date": pd.to_datetime([last.isoformat()]),
+                "underlying_close": [90.0],
+                "vol_close": [10.0],
+                "source": ["yahoo"],
+            }
+        ),
+        tmp_path,
+    )
+    seen: dict[str, str] = {}
+
+    def fake_fetch(market, settings, mode="intraday", data_dir=None):
+        seen["mode"] = mode
+        return IngestResult(
+            _bars("yahoo"),
+            {"underlying_close": 100.5, "vol_close": 15.2},
+            "yahoo",
+            True,
+        )
+
+    monkeypatch.setattr("ingest.orchestrator.fetch_market_bars", fake_fetch)
+    monkeypatch.setattr(
+        "ingest.orchestrator.rebuild_market_cache",
+        lambda *a, **k: {"market_id": "us_spx_vix"},
+    )
+    monkeypatch.setattr("ingest.orchestrator.write_market_cache", lambda *a, **k: None)
+    market = get_market("us_spx_vix")
+    assert refresh_market(market, tmp_path, load_settings(), mode="intraday")
+    assert seen["mode"] == "backfill"
+
+
+def test_refresh_market_stays_intraday_when_ohlc_complete(tmp_path, monkeypatch):
+    last = date.today() - timedelta(days=1)
+    upsert_bars("us_spx_vix", _bars("yahoo").assign(date=pd.to_datetime([last.isoformat()])), tmp_path)
+    seen: dict[str, str] = {}
+
+    def fake_fetch(market, settings, mode="intraday", data_dir=None):
+        seen["mode"] = mode
+        return IngestResult(
+            _bars("yahoo"),
+            {"underlying_close": 100.5, "vol_close": 15.2},
+            "yahoo",
+            True,
+        )
+
+    monkeypatch.setattr("ingest.orchestrator.fetch_market_bars", fake_fetch)
+    monkeypatch.setattr(
+        "ingest.orchestrator.rebuild_market_cache",
+        lambda *a, **k: {"market_id": "us_spx_vix"},
+    )
+    monkeypatch.setattr("ingest.orchestrator.write_market_cache", lambda *a, **k: None)
+    market = get_market("us_spx_vix")
+    assert refresh_market(market, tmp_path, load_settings(), mode="intraday")
+    assert seen["mode"] == "intraday"
+
+
 def test_refresh_margin_overlay_uses_overlap_start(tmp_path, monkeypatch):
     last = date.today() - timedelta(days=6)
     upsert_margin_ratio(

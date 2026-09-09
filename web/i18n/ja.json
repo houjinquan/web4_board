@@ -49,9 +49,12 @@
     "overlayLabel": "指標",
     "overlayNone": "なし",
     "overlayDiv": "ダイバージェンス",
+    "overlayStrategy1Ls": "戦略1-ロングショート",
+    "overlayStrategy1Long": "戦略1-ロング",
+    "overlayStrategy1Short": "戦略1-ショート",
     "chartMain": "{underlying}と{vol}の変化率",
     "chartMainHint": "左軸は{vol}、右軸は期間始点からの{underlying}騰落率。",
-    "chartRv": "実現ボラティリティ",
+    "chartRv": "ATR",
     "chartUnderlyingK": "{underlying}",
     "chartVolK": "{vol}",
     "chartMargin": "信用買い / 売買代金",
@@ -60,7 +63,7 @@
     "legendExcited": "10%過熱線",
     "legendVol": "{vol}",
     "legendRet": "{underlying}累積%",
-    "legendRv": "20日実現ボラ%",
+    "legendRv": "20日終値ATR",
     "footnote": "出典：{source} · 更新日：{as_of}",
     "ohlcFallback": "終値のみのため折れ線で表示",
     "disclaimer": "個人研究用であり、投資助言ではありません。",
@@ -147,6 +150,27 @@
     "none": "",
     "down_no_panic": "{underlying}は下落したが、{vol}は大きく高まっていない。",
     "flat_but_panic": "{underlying}の動きは小さいが、{vol}は高め。"
+  },
+  "strategy1": {
+    "position": { "flat": "ノーポジ", "long": "ロング保有", "short": "ショート保有" },
+    "cell": {
+      "build": "暗渡陳倉",
+      "hold": "鈍刀",
+      "stop": "ショート屠場",
+      "cover": "典型的大底",
+      "none": "none"
+    },
+    "action": {
+      "build": "建て",
+      "stop": "損",
+      "cover": "返済",
+      "hold": "保有",
+      "reverse": "反対売買",
+      "none": ""
+    },
+    "signal": { "long": "ロング", "short": "ショート" },
+    "note": "{name} · {position} · 当日：{cell}（{action}）",
+    "warmup": "{name} · {position} · サンプル不足"
   },
   "refresh": {
     "all": "ボラ・金利更新",

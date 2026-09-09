@@ -29,6 +29,29 @@ def _ensure_ohlc(df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
+def ohlc_row_coverage(df: pd.DataFrame, prefix: str) -> float:
+    """有收盘的行里，开高低收齐全的比例。"""
+    close_col = f"{prefix}_close"
+    cols = [f"{prefix}_open", f"{prefix}_high", f"{prefix}_low", close_col]
+    if df.empty or any(c not in df.columns for c in cols):
+        return 0.0
+    has_close = df[close_col].notna()
+    n = int(has_close.sum())
+    if n == 0:
+        return 0.0
+    return float(df.loc[has_close, cols].notna().all(axis=1).mean())
+
+
+def needs_ohlc_backfill(df: pd.DataFrame, min_coverage: float = 0.8) -> bool:
+    """标的或波动率 OHLC 覆盖不足时，刷新应全量回填。"""
+    if df.empty:
+        return False
+    return (
+        ohlc_row_coverage(df, "underlying") < min_coverage
+        or ohlc_row_coverage(df, "vol") < min_coverage
+    )
+
+
 def _parquet_path(data_dir: Path, market_id: str) -> Path:
     return data_dir / "parquet" / f"{market_id}.parquet"
 

@@ -49,9 +49,12 @@
     "overlayLabel": "Overlay",
     "overlayNone": "None",
     "overlayDiv": "Divergence",
+    "overlayStrategy1Ls": "Strategy 1 LS",
+    "overlayStrategy1Long": "Strategy 1 Long",
+    "overlayStrategy1Short": "Strategy 1 Short",
     "chartMain": "{underlying} and {vol} change",
     "chartMainHint": "Left axis: {vol} level. Right axis: {underlying} return from the start of the range.",
-    "chartRv": "Realized volatility",
+    "chartRv": "ATR",
     "chartUnderlyingK": "{underlying}",
     "chartVolK": "{vol}",
     "chartMargin": "Margin buy / turnover",
@@ -60,7 +63,7 @@
     "legendExcited": "10% excitement",
     "legendVol": "{vol}",
     "legendRet": "{underlying} cumulative %",
-    "legendRv": "20-day realized vol %",
+    "legendRv": "20-day close ATR",
     "footnote": "Source: {source} · Updated: {as_of}",
     "ohlcFallback": "Only closes are available; shown as a line.",
     "disclaimer": "Personal research only. Not investment advice.",
@@ -147,6 +150,27 @@
     "none": "",
     "down_no_panic": "{underlying} fell without a clear {vol} spike.",
     "flat_but_panic": "{underlying} was steady but {vol} is elevated."
+  },
+  "strategy1": {
+    "position": { "flat": "Flat", "long": "Long", "short": "Short" },
+    "cell": {
+      "build": "Stealth build",
+      "hold": "Dull-knife grind",
+      "stop": "Short slaughter",
+      "cover": "Classic bottom",
+      "none": "none"
+    },
+    "action": {
+      "build": "Open",
+      "stop": "Stop",
+      "cover": "Cover",
+      "hold": "Hold",
+      "reverse": "Reverse",
+      "none": ""
+    },
+    "signal": { "long": "Long", "short": "Short" },
+    "note": "{name} · {position} · {cell} ({action})",
+    "warmup": "{name} · {position} · sample too short"
   },
   "refresh": {
     "all": "Refresh vol & rates",

@@ -12,11 +12,11 @@ from ingest.akshare_cn import fetch_cn_qvix_pair
 from ingest.base import IngestResult
 from ingest.ifund import fetch_ifund_spx_vix_pair
 from ingest.margin_ratio import fetch_margin_ratio
-from ingest.vol_indices import fetch_vol_for_market, merge_underlying_vol
-from ingest.yahoo import fetch_yahoo_pair, fetch_yahoo_series
+from ingest.vol_indices import fetch_vol_for_market, merge_underlying_vol, rename_ohlc_prefix
+from ingest.yahoo import fetch_yahoo_ohlc, fetch_yahoo_pair, fetch_yahoo_series
 from metrics.build_cache import rebuild_market_cache, write_market_cache
 from storage.margin_store import last_margin_date, upsert_margin_ratio
-from storage.parquet_store import incremental_start, read_bars, upsert_bars
+from storage.parquet_store import incremental_start, needs_ohlc_backfill, read_bars, upsert_bars
 
 logger = logging.getLogger(__name__)
 
@@ -63,12 +63,16 @@ def fetch_market_bars(
         if pair.ok:
             return pair
         # vol fallback chain
-        u_df = fetch_yahoo_series(u.symbol, start)
-        if u_df.empty:
-            return pair
-        underlying_df = pd.DataFrame(
-            {"date": u_df.index, "underlying_close": u_df.values}
-        )
+        u_ohlc = fetch_yahoo_ohlc(u.symbol, start)
+        if u_ohlc.empty:
+            u_df = fetch_yahoo_series(u.symbol, start)
+            if u_df.empty:
+                return pair
+            underlying_df = pd.DataFrame(
+                {"date": u_df.index, "underlying_close": u_df.values}
+            )
+        else:
+            underlying_df = rename_ohlc_prefix(u_ohlc, "underlying")
         vol_result = fetch_vol_for_market(
             v.symbol, list(market.vol_fallbacks), start
         )
@@ -100,7 +104,11 @@ def refresh_market(
     """拉取 → upsert parquet → 写市场 cache。失败且有旧数据则标 stale。"""
     settings = settings or load_settings()
     existing = read_bars(market.id, data_dir)
-    result = fetch_market_bars(market, settings, mode=mode, data_dir=data_dir)
+    fetch_mode = mode
+    if mode != "backfill" and needs_ohlc_backfill(existing):
+        logger.info("ohlc incomplete for %s; backfilling", market.id)
+        fetch_mode = "backfill"
+    result = fetch_market_bars(market, settings, mode=fetch_mode, data_dir=data_dir)
     if not result.ok or result.bars.empty:
         logger.warning("refresh failed for %s: %s", market.id, result.error)
         if not existing.empty:

@@ -44,6 +44,7 @@ def test_series_has_realized_vol(tmp_path):
     r = client.get("/api/markets/us_spx_vix/series?range=3M")
     body = r.json()
     assert "realized_vol_pct" in body
+    assert "atr" in body
     assert "divergence_markers" in body
 
 
@@ -68,6 +69,28 @@ def test_series_6m_and_ohlc_fields(tmp_path):
     assert "as_of" in body
     assert "underlying_ohlc" in body
     assert "vol_ohlc_available" in body
+
+
+def test_series_strategy1_overlay_filter(tmp_path):
+    _seed(tmp_path)
+    client = TestClient(create_app(data_dir=tmp_path))
+    none = client.get("/api/markets/us_spx_vix/series?range=3M").json()
+    assert none["strategy1_markers"] == []
+    assert none["strategy1_holds"] == []
+    assert none["divergence_markers"] == []
+    short = client.get(
+        "/api/markets/us_spx_vix/series?range=3M&overlays=strategy1_short"
+    ).json()
+    assert "strategy1_markers" in short
+    assert "strategy1_holds" in short
+    assert short["strategy1_status"]["overlay"] == "strategy1_short"
+    assert short["strategy1_status"]["position"] in {"flat", "long", "short"}
+    assert short["strategy1_status"]["cell"] in {"cover", "stop", "hold", "build", "none"}
+    assert isinstance(short["strategy1_status"]["warmup"], bool)
+    div = client.get(
+        "/api/markets/us_spx_vix/series?range=3M&overlays=divergence"
+    ).json()
+    assert div["strategy1_markers"] == []
 
 
 def test_detail_has_stats(tmp_path):

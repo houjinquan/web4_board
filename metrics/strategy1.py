@@ -1,0 +1,305 @@
+"""策略1：因果 Donchian 价格状态 + 收盘 ATR 脉冲 + L 分位 → 三本账。"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+from config import Settings
+
+CELLS = ("cover", "stop", "hold", "build", "none")
+BOOKS = ("short", "long", "ls")
+
+
+def close_atr(close: pd.Series, n: int) -> pd.Series:
+    """收盘 ATR：|ΔC| 的 n 日均值，窗口止于 t-1（不含当日振幅）。"""
+    amp = close.diff().abs()
+    return amp.shift(1).rolling(n, min_periods=n).mean()
+
+
+def donchian_upper_lower(
+    high: pd.Series, low: pd.Series, n: int
+) -> tuple[pd.Series, pd.Series]:
+    """上沿/下沿只用 [t-n, t-1]。"""
+    upper = high.shift(1).rolling(n, min_periods=n).max()
+    lower = low.shift(1).rolling(n, min_periods=n).min()
+    return upper, lower
+
+
+def _trailing_percentile(series: pd.Series, years: int, min_samples: int) -> pd.Series:
+    dates = pd.to_datetime(series.index)
+    vals = series.to_numpy(dtype=float, copy=False)
+    out = np.full(len(series), np.nan)
+    for i in range(len(series)):
+        v = vals[i]
+        if not np.isfinite(v):
+            continue
+        cutoff = dates[i] - pd.DateOffset(years=years)
+        sl = vals[: i + 1]
+        ds = dates[: i + 1]
+        window = sl[(ds >= cutoff) & np.isfinite(sl)]
+        if len(window) < min_samples:
+            continue
+        out[i] = float((window <= v).sum() / len(window) * 100.0)
+    return pd.Series(out, index=series.index)
+
+
+def _sticky_states(close: pd.Series, upper: pd.Series, lower: pd.Series) -> list[str | None]:
+    prev = "range"
+    states: list[str | None] = []
+    for i in range(len(close)):
+        c = close.iloc[i]
+        u = upper.iloc[i]
+        lo = lower.iloc[i]
+        if pd.isna(c) or pd.isna(u) or pd.isna(lo) or float(u) < float(lo):
+            states.append(None)
+            continue
+        cf, uf, lf = float(c), float(u), float(lo)
+        if cf > uf:
+            cur = "up"
+        elif cf < lf:
+            cur = "down"
+        elif prev == "up" and cf > lf:
+            cur = "up"
+        elif prev == "down" and cf < uf:
+            cur = "down"
+        else:
+            cur = "range"
+        states.append(cur)
+        prev = cur
+    return states
+
+
+def _classify_cells(
+    price_state: list[str | None],
+    width_pct: pd.Series,
+    l_pct: pd.Series,
+    price_atr_up: pd.Series,
+    vol_atr_up: pd.Series,
+    st,
+) -> list[str]:
+    cells: list[str] = []
+    for i, ps in enumerate(price_state):
+        if ps is None:
+            cells.append("none")
+            continue
+        l = l_pct.iloc[i]
+        w = width_pct.iloc[i]
+        pau = bool(price_atr_up.iloc[i]) if not pd.isna(price_atr_up.iloc[i]) else False
+        vau = bool(vol_atr_up.iloc[i]) if not pd.isna(vol_atr_up.iloc[i]) else False
+        l_ok = not pd.isna(l)
+        w_ok = not pd.isna(w)
+        cover = ps == "down" and l_ok and float(l) >= st.l_climax
+        stop = pau and vau
+        coil = ps == "range" and w_ok and float(w) <= st.width_pct_max
+        build = coil and vau
+        hold = ps in {"range", "down"} and l_ok and float(l) < st.l_hold_max
+        if cover:
+            cells.append("cover")
+        elif stop:
+            cells.append("stop")
+        elif build:
+            cells.append("build")
+        elif hold:
+            cells.append("hold")
+        else:
+            cells.append("none")
+    return cells
+
+
+def _transition(old: str, cell: str) -> tuple[str, dict[str, str] | None]:
+    if old == "flat" and cell == "build":
+        return "short", {"side": "sell", "kind": "open", "cell": cell}
+    if old == "flat" and cell == "cover":
+        return "long", {"side": "buy", "kind": "open", "cell": cell}
+    if old == "short" and cell == "cover":
+        return "long", {"side": "buy", "kind": "reverse", "cell": cell}
+    if old == "long" and cell == "build":
+        return "short", {"side": "sell", "kind": "reverse", "cell": cell}
+    if old == "short" and cell == "stop":
+        return "long", {"side": "buy", "kind": "reverse", "cell": cell}
+    if old == "long" and cell == "hold":
+        return "short", {"side": "sell", "kind": "reverse", "cell": cell}
+    if old == "short":
+        return "short", None
+    if old == "long":
+        return "long", None
+    return "flat", None
+
+
+def _holds_from_positions(dates: list[str], positions: list[str]) -> list[dict[str, str]]:
+    holds: list[dict[str, str]] = []
+    start: str | None = None
+    for i, p in enumerate(positions):
+        in_pos = p != "flat"
+        if in_pos and start is None:
+            start = dates[i]
+        elif not in_pos and start is not None:
+            holds.append({"start": start, "end": dates[i - 1]})
+            start = None
+    if start is not None:
+        holds.append({"start": start, "end": dates[-1]})
+    return holds
+
+
+def _run_book(
+    cells: list[str],
+    dates: list[str],
+    valid: list[bool],
+    warmup_bars: int,
+) -> dict[str, Any]:
+    pos = "flat"
+    positions: list[str] = []
+    markers: list[dict[str, str]] = []
+    valid_n = 0
+    for i, cell in enumerate(cells):
+        if valid[i]:
+            valid_n += 1
+        warming = valid_n <= warmup_bars
+        if warming:
+            pos = "flat"
+            positions.append(pos)
+            continue
+        new, marker = _transition(pos, cell)
+        pos = new
+        positions.append(pos)
+        if marker:
+            markers.append({"date": dates[i], **marker})
+    return {
+        "markers": markers,
+        "holds": _holds_from_positions(dates, positions),
+        "positions": positions,
+    }
+
+
+def _project_side(
+    ls_positions: list[str],
+    dates: list[str],
+    cells: list[str],
+    side: str,
+) -> dict[str, Any]:
+    """从多空账投影只多/只空：对方平仓日即本账开仓日。"""
+    positions = [side if p == side else "flat" for p in ls_positions]
+    markers: list[dict[str, str]] = []
+    prev = "flat"
+    for i, pos in enumerate(positions):
+        if prev == "flat" and pos == side:
+            markers.append(
+                {
+                    "date": dates[i],
+                    "side": "buy" if side == "long" else "sell",
+                    "kind": "open",
+                    "cell": cells[i],
+                }
+            )
+        elif prev == side and pos == "flat":
+            markers.append(
+                {
+                    "date": dates[i],
+                    "side": "sell" if side == "long" else "buy",
+                    "kind": "close",
+                    "cell": cells[i],
+                }
+            )
+        prev = pos
+    return {
+        "markers": markers,
+        "holds": _holds_from_positions(dates, positions),
+        "positions": positions,
+    }
+
+
+def compute_strategy1(bars: pd.DataFrame, settings: Settings) -> dict[str, Any]:
+    st = settings.strategy1
+    df = bars.copy()
+    df["date"] = pd.to_datetime(df["date"]).dt.normalize()
+    df = df.sort_values("date").reset_index(drop=True)
+    close = df["underlying_close"].astype(float)
+    vol = df["vol_close"].astype(float)
+    high = df["underlying_high"].astype(float) if "underlying_high" in df.columns else close
+    low = df["underlying_low"].astype(float) if "underlying_low" in df.columns else close
+    high = high.fillna(close)
+    low = low.fillna(close)
+
+    upper, lower = donchian_upper_lower(high, low, st.donchian_n)
+    mid = (upper + lower) / 2.0
+    width = (upper - lower) / mid.replace(0, np.nan)
+    width = width.where(mid > 0)
+    idx = pd.DatetimeIndex(df["date"])
+    width.index = idx
+    vol_s = vol.copy()
+    vol_s.index = idx
+    width_pct = _trailing_percentile(width, st.percentile_years, st.min_percentile_samples)
+    l_pct = _trailing_percentile(vol_s, st.percentile_years, st.min_percentile_samples)
+    p_atr = close_atr(close, st.atr_n)
+    v_atr = close_atr(vol, st.atr_n)
+    price_atr_up = close.diff() > p_atr
+    vol_atr_up = vol.diff() > v_atr
+
+    price_state = _sticky_states(close, upper, lower)
+    cells = _classify_cells(price_state, width_pct, l_pct, price_atr_up, vol_atr_up, st)
+    dates = [d.strftime("%Y-%m-%d") for d in df["date"]]
+    valid = (close.notna() & vol.notna()).tolist()
+    warmup = [False] * len(dates)
+    vn = 0
+    for i, ok in enumerate(valid):
+        if ok:
+            vn += 1
+        warmup[i] = vn <= st.warmup_bars
+
+    out: dict[str, Any] = {"dates": dates, "cells": cells, "warmup": warmup}
+    ls_book = _run_book(cells, dates, valid, st.warmup_bars)
+    out["ls"] = {
+        "markers": ls_book["markers"],
+        "holds": ls_book["holds"],
+        "positions": ls_book["positions"],
+    }
+    out["long"] = _project_side(ls_book["positions"], dates, cells, "long")
+    out["short"] = _project_side(ls_book["positions"], dates, cells, "short")
+    return out
+
+
+def _empty_book() -> dict[str, Any]:
+    return {
+        "markers": [],
+        "holds": [],
+        "position": "flat",
+        "cell": "none",
+        "warmup": True,
+    }
+
+
+def slice_strategy1(full: dict[str, Any], dates: list[str]) -> dict[str, Any]:
+    if not dates:
+        return {k: _empty_book() for k in BOOKS}
+    date_set = set(dates)
+    lo, hi = dates[0], dates[-1]
+    lookup = {d: i for i, d in enumerate(full["dates"])}
+
+    def one(book: dict[str, Any]) -> dict[str, Any]:
+        markers = [m for m in book["markers"] if m["date"] in date_set]
+        holds: list[dict[str, str]] = []
+        for h in book["holds"]:
+            a, b = max(h["start"], lo), min(h["end"], hi)
+            if a <= b:
+                holds.append({"start": a, "end": b})
+        idx = lookup.get(hi)
+        if idx is None:
+            return {
+                "markers": markers,
+                "holds": holds,
+                "position": "flat",
+                "cell": "none",
+                "warmup": True,
+            }
+        return {
+            "markers": markers,
+            "holds": holds,
+            "position": book["positions"][idx],
+            "cell": full["cells"][idx],
+            "warmup": bool(full["warmup"][idx]),
+        }
+
+    return {k: one(full[k]) for k in BOOKS}

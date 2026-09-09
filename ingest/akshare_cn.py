@@ -104,7 +104,19 @@ def fetch_cn_qvix_pair(
                 if c not in ("date", "日期"):
                     qvix_close = c
                     break
-        qvix = qvix.rename(columns={qvix_close: "vol_close"})[["date", "vol_close"]]
+        rename = {qvix_close: "vol_close"}
+        if "open" in qvix.columns:
+            rename["open"] = "vol_open"
+        if "high" in qvix.columns:
+            rename["high"] = "vol_high"
+        if "low" in qvix.columns:
+            rename["low"] = "vol_low"
+        qvix = qvix.rename(columns=rename)
+        keep = ["date", "vol_close"]
+        for col in ("vol_open", "vol_high", "vol_low"):
+            if col in qvix.columns:
+                keep.append(col)
+        qvix = qvix[keep]
         merged = pd.merge(etf, qvix, on="date", how="inner").sort_values("date")
         merged["source"] = f"akshare+{etf_source}"
         latest = {

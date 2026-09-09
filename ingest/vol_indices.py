@@ -9,7 +9,7 @@ import pandas as pd
 
 from ingest.base import IngestResult
 from ingest.investing_hk import fetch_investing_vol_series, parse_investing_rendered_table
-from ingest.yahoo import fetch_yahoo_series
+from ingest.yahoo import fetch_yahoo_ohlc, fetch_yahoo_series
 
 
 def parse_investing_table(html: str) -> pd.DataFrame:
@@ -22,6 +22,24 @@ def fetch_investing_vol(slug: str, start: str) -> IngestResult:
     return fetch_investing_vol_series(slug, start)
 
 
+def rename_ohlc_prefix(df: pd.DataFrame, prefix: str) -> pd.DataFrame:
+    out = df.copy()
+    if "date" not in out.columns:
+        out = out.reset_index()
+    mapping = {
+        "open": f"{prefix}_open",
+        "high": f"{prefix}_high",
+        "low": f"{prefix}_low",
+        "close": f"{prefix}_close",
+    }
+    out = out.rename(columns={k: v for k, v in mapping.items() if k in out.columns})
+    keep = ["date", f"{prefix}_close"]
+    for col in (f"{prefix}_open", f"{prefix}_high", f"{prefix}_low"):
+        if col in out.columns:
+            keep.append(col)
+    return out[keep]
+
+
 def fetch_vol_for_market(
     vol_symbol: str,
     fallbacks: list,
@@ -29,6 +47,15 @@ def fetch_vol_for_market(
 ) -> IngestResult:
     """Yahoo 波动率失败时按 markets.json 的 fallbacks 逐个试 Investing。"""
     try:
+        ohlc = fetch_yahoo_ohlc(vol_symbol, start)
+        if not ohlc.empty:
+            df = rename_ohlc_prefix(ohlc, "vol")
+            return IngestResult(
+                df,
+                {"vol_close": float(df["vol_close"].iloc[-1])},
+                "yahoo",
+                True,
+            )
         s = fetch_yahoo_series(vol_symbol, start)
         if not s.empty:
             df = pd.DataFrame({"date": s.index, "vol_close": s.values})
@@ -55,12 +82,14 @@ def merge_underlying_vol(
     source: str,
     forward_fill_limit: int = 3,
 ) -> pd.DataFrame:
-    """标的与波动率按日期外连接，vol 可有限向前填充以对齐交易日。"""
+    """标的与波动率按日期外连接，vol 收盘可有限向前填充以对齐交易日。"""
     u = underlying.copy()
     v = vol.copy()
     u["date"] = pd.to_datetime(u["date"]).dt.normalize()
     v["date"] = pd.to_datetime(v["date"]).dt.normalize()
-    merged = pd.merge(u, v[["date", "vol_close"]], on="date", how="outer")
+    u_keep = [c for c in u.columns if c == "date" or c.startswith("underlying_")]
+    v_keep = [c for c in v.columns if c == "date" or c.startswith("vol_")]
+    merged = pd.merge(u[u_keep], v[v_keep], on="date", how="outer")
     merged = merged.sort_values("date")
     merged["vol_close"] = merged["vol_close"].ffill(limit=forward_fill_limit)
     merged["underlying_close"] = merged["underlying_close"].ffill(limit=1)

@@ -37,6 +37,10 @@ def test_i18n_files_share_keys():
     assert "theme.light" in base
     assert "theme.dark" in base
     assert "nav.skip" in base
+    assert "detail.overlayStrategy1Ls" in base
+    assert "strategy1.action.none" in base
+    assert "strategy1.signal.long" in base
+    assert "strategy1.signal.short" in base
     for lang in LANGS[1:]:
         assert set(_flatten(packs[lang])) == base, lang
 
@@ -71,3 +75,12 @@ def test_app_js_default_range_and_no_stats_table():
     assert 'let selectedRange = "6M"' in text
     assert "renderStatsTable" not in text
     assert "stats-wrap" not in text
+    assert 'value="strategy1_ls"' in text
+    assert "function isStrategyOverlay" in text
+    assert "rgba(128,128,128,0.16)" in text
+    assert "renderOverlayNote" in text
+    assert "chart-margin" in text
+    assert "strategy1.signal." in text
+    assert "label: { show: false }" in text
+    assert "symbolSize: [8, 20]" in text
+    assert "symbolOffset" in text
