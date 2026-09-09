@@ -38,9 +38,13 @@ def test_i18n_files_share_keys():
     assert "theme.dark" in base
     assert "nav.skip" in base
     assert "detail.overlayStrategy1Ls" in base
+    assert "detail.subplotLabel" in base
+    assert "detail.legendRealizedVol" in base
     assert "strategy1.action.none" in base
     assert "strategy1.signal.long" in base
     assert "strategy1.signal.short" in base
+    assert "strategy1.kind.open" in base
+    assert "strategy1.pcl.day" in base
     for lang in LANGS[1:]:
         assert set(_flatten(packs[lang])) == base, lang
 
@@ -69,10 +73,50 @@ def test_i18n_chart_templates_use_pair_names():
         assert names["vol"]
 
 
+WEB = Path(__file__).resolve().parents[1] / "web"
+JS_DIR = WEB / "js"
+FRONTEND_MODULES = ["state.js", "core.js", "charts.js", "risk.js", "macro.js", "app.js"]
+
+
+def _frontend_js():
+    return "\n".join(
+        (JS_DIR / name).read_text(encoding="utf-8") for name in FRONTEND_MODULES
+    )
+
+
+def test_frontend_is_es_modules():
+    for name in FRONTEND_MODULES:
+        assert (JS_DIR / name).is_file(), name
+    html = (WEB / "index.html").read_text(encoding="utf-8")
+    assert 'type="module"' in html
+    assert 'src="/js/app.js"' in html
+    assert 'src="/app.js"' not in html
+
+
+def test_fastapi_serves_frontend_modules(tmp_path):
+    from fastapi.testclient import TestClient
+
+    from api.main import create_app
+
+    client = TestClient(create_app(data_dir=tmp_path))
+    html = client.get("/")
+    assert html.status_code == 200
+    assert 'type="module"' in html.text
+    assert 'src="/js/app.js"' in html.text
+    for name in FRONTEND_MODULES:
+        r = client.get(f"/js/{name}")
+        assert r.status_code == 200, name
+        assert "javascript" in r.headers.get("content-type", "").lower()
+    entry = client.get("/js/app.js")
+    assert 'from "./state.js"' in entry.text
+    assert 'from "./core.js"' in entry.text
+    assert 'from "./risk.js"' in entry.text
+    assert 'from "./macro.js"' in entry.text
+
+
 def test_app_js_default_range_and_no_stats_table():
-    app_js = Path(__file__).resolve().parents[1] / "web" / "app.js"
-    text = app_js.read_text(encoding="utf-8")
-    assert 'let selectedRange = "6M"' in text
+    text = _frontend_js()
+    assert 'selectedRange: "6M"' in text or 'selectedRange = "6M"' in text
     assert "renderStatsTable" not in text
     assert "stats-wrap" not in text
     assert 'value="strategy1_ls"' in text
@@ -81,6 +125,43 @@ def test_app_js_default_range_and_no_stats_table():
     assert "renderOverlayNote" in text
     assert "chart-margin" in text
     assert "strategy1.signal." in text
+    assert "subplot-select" in text
+    assert 'selectedSubplot: "atr"' in text or 'selectedSubplot = "atr"' in text
+    assert "function strategyPclHtml" in text
+    assert "function candleAxisTooltip" in text
+    assert "bindSubplotSelects" in text
     assert "label: { show: false }" in text
     assert "symbolSize: [8, 20]" in text
     assert "symbolOffset" in text
+    assert "th.signalLong" in text
+    assert "th.signalShort" in text
+    assert 'color0: "transparent"' in text
+
+
+SHARED_STATE_NAMES = [
+    "i18n",
+    "lang",
+    "summaryCache",
+    "detailCache",
+    "macroSummaryCache",
+    "macroDetailCache",
+    "selectedRange",
+    "macroSelectedRange",
+    "overlay",
+    "selectedSubplot",
+    "charts",
+    "currentUser",
+    "riskChartCollapsed",
+    "macroChartCollapsed",
+    "macroFocusId",
+    "overviewPctWindow",
+]
+
+
+def test_shared_state_not_left_bare_in_ternaries():
+    """Ternary `cond ? detailCache : null` was skipped as an object key during the split."""
+    text = _frontend_js()
+    for name in SHARED_STATE_NAMES:
+        assert f"? {name} :" not in text, name
+    risk = (JS_DIR / "risk.js").read_text(encoding="utf-8")
+    assert "appState.detailCache.id === marketId ? appState.detailCache" in risk

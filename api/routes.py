@@ -136,6 +136,7 @@ def market_series(
     s1_markers: list = []
     s1_holds: list = []
     s1_status: dict = {}
+    s1_daily: dict = {}
     for tok in tokens:
         key = book_map.get(tok)
         if not key:
@@ -149,6 +150,7 @@ def market_series(
             "cell": book.get("cell") or "none",
             "warmup": bool(book.get("warmup")),
         }
+        s1_daily = s1.get("daily") or {}
         break
     return SeriesResponse(
         range=range,
@@ -171,6 +173,7 @@ def market_series(
         strategy1_markers=s1_markers,
         strategy1_holds=s1_holds,
         strategy1_status=s1_status,
+        strategy1_daily=s1_daily,
     )
 
 

@@ -1,0 +1,986 @@
+/** Volatility board, market detail, candles, strategy overlays. */
+import {
+  RANGES, DEFAULT_MARKET_ID, appState, hub,
+} from "./state.js";
+import {
+  t, tm, api, isAdmin, fmtNum, fmtPct, signedClass, parseHash,
+  isCnMarginMarket, subtabEqualHtml, syncStickyOffsets, scrollActiveSubtabIntoView,
+  riskTabRefreshBtn,
+} from "./core.js";
+import {
+  disposeCharts, chartTheme, fmtChartValue, tooltipCommon, tooltipSeriesValue,
+  orderedAxisTooltip, overviewBarTooltip, barRadiusForValue, axisCommon,
+  chartGrid, fitLegendRowWithHint, registerLegendFit, hintSeriesStub,
+  bindLegendHintLock, resizeDetailCharts, footnote, ensureChart,
+  syncSplitOverviewCharts,
+} from "./charts.js";
+
+const echarts = window.echarts;
+
+export function bindRiskTabRefresh() {
+  document.querySelector(".risk-tab-refresh")?.addEventListener("click", () => {
+    hub.startRefresh("all", null, { quietBanner: true });
+  });
+}
+
+export function windowPct(d, key) {
+  if (key === "10Y") return d.vol_percentile == null ? null : Number(d.vol_percentile);
+  if (key === "5Y") return d.vol_percentile_5y == null ? null : Number(d.vol_percentile_5y);
+  const s = d.stats_by_window?.[key];
+  return s?.vol_percentile == null ? null : Number(s.vol_percentile);
+}
+
+export function gaugePoint(cx, cy, r, pct) {
+  const clamped = Math.max(0, Math.min(100, pct));
+  const rad = ((180 - clamped * 1.8) * Math.PI) / 180;
+  return [cx + r * Math.cos(rad), cy - r * Math.sin(rad)];
+}
+
+export function gaugeTickPoint(cx, cy, r, rel) {
+  if (rel === 0) return [cx - r, cy + 22];
+  if (rel === 100) return [cx + r, cy + 22];
+  return gaugePoint(cx, cy, r + 24, rel);
+}
+
+export function gaugeArcPath(cx, cy, r, fromPct, toPct) {
+  const [x1, y1] = gaugePoint(cx, cy, r, fromPct);
+  const [x2, y2] = gaugePoint(cx, cy, r, toPct);
+  const large = toPct - fromPct > 50 ? 1 : 0;
+  return `M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${r} ${r} 0 ${large} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`;
+}
+
+export function heroMetricHtml(label, valueHtml, valueClass = "", dataPct = "") {
+  const valCls = valueClass ? ` ${valueClass}` : "";
+  const inner = `<span class="label">${label}</span><span class="value${valCls}">${valueHtml}</span>`;
+  if (dataPct) {
+    return `<button type="button" class="hero-metric" data-hero-pct="${dataPct}">${inner}</button>`;
+  }
+  return `<div class="hero-metric">${inner}</div>`;
+}
+
+export function applyHeroPctWindow(d, key, { reload = false } = {}) {
+  if (!RANGES.includes(key)) return;
+  appState.selectedRange = key;
+  const stats = d.stats_by_window?.[key];
+  const volMin = stats?.vol_min == null ? null : Number(stats.vol_min);
+  const volMax = stats?.vol_max == null ? null : Number(stats.vol_max);
+  const volNow = d.vol_last == null ? null : Number(d.vol_last);
+  const needle = document.querySelector(".vol-gauge-needle");
+  const centerEl = document.querySelector(".vol-gauge-center");
+
+  // 指针旋转基于所选窗口的“最小-最大值”区间，而不是 0-100 的分位刻度。
+  const relPct = (
+    volMin == null || volMax == null || volNow == null || !Number.isFinite(volMin) || !Number.isFinite(volMax) || !Number.isFinite(volNow)
+      ? null
+      : volMax === volMin
+        ? 50
+        : (volNow - volMin) / (volMax - volMin) * 100.0
+  );
+  const anglePct = relPct == null || Number.isNaN(relPct) ? null : Math.max(0, Math.min(100, relPct));
+
+  if (needle) {
+    const angle = anglePct == null ? -90 : -90 + anglePct * 1.8;
+    needle.setAttribute("transform", `rotate(${angle} 130 128)`);
+    needle.style.opacity = anglePct == null ? "0.28" : "1";
+  }
+
+  // 刻度文字显示为：所选窗口的最小/最大值（以及相对位置 30/70）。
+  const tickEls = document.querySelectorAll(".vol-gauge-tick");
+  if (tickEls && tickEls.length && volMin != null && volMax != null && Number.isFinite(volMin) && Number.isFinite(volMax) && volMax !== volMin) {
+    const relToVal = (rel) => volMin + (volMax - volMin) * (rel / 100.0);
+    tickEls.forEach((el) => {
+      const rel = Number(el.dataset.rel);
+      const v = relToVal(rel);
+      el.textContent = Number.isFinite(v) ? fmtNum(v, 1) : "—";
+    });
+  }
+
+  if (centerEl) {
+    centerEl.textContent = volNow == null || Number.isNaN(volNow) ? "—" : fmtNum(volNow);
+  }
+
+  document.querySelectorAll("[data-hero-pct]").forEach((el) => {
+    el.classList.toggle("active", el.dataset.heroPct === key);
+  });
+  syncRangePillsUI();
+  if (reload) loadSeries();
+}
+
+export function bindHeroPctControls(d) {
+  document.querySelectorAll("[data-hero-pct]").forEach((el) => {
+    el.onclick = () => applyHeroPctWindow(d, el.dataset.heroPct, { reload: true });
+  });
+  applyHeroPctWindow(d, appState.selectedRange);
+}
+
+export function percentileGaugeHtml(d) {
+  const cx = 130;
+  const cy = 128;
+  const r = 96;
+  const volLastTxt = d.vol_last == null ? "—" : fmtNum(d.vol_last);
+  const stats0 = d.stats_by_window?.[appState.selectedRange];
+  const volMin0 = stats0?.vol_min == null ? null : Number(stats0.vol_min);
+  const volMax0 = stats0?.vol_max == null ? null : Number(stats0.vol_max);
+  const ticks = [0, 30, 70, 100].map((rel) => {
+    const [x, y] = gaugeTickPoint(cx, cy, r, rel);
+    const has = volMin0 != null && volMax0 != null && Number.isFinite(volMin0) && Number.isFinite(volMax0) && volMax0 !== volMin0;
+    const v = has ? volMin0 + (volMax0 - volMin0) * (rel / 100.0) : null;
+    const label = v == null ? "—" : fmtNum(v, 1);
+    const end = rel === 0 || rel === 100 ? " tick-end" : "";
+    return `<text class="vol-gauge-tick${end}" data-rel="${rel}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle" dominant-baseline="middle">${label}</text>`;
+  }).join("");
+  const pills = RANGES.map((w) => (
+    `<button type="button" class="vol-gauge-pill" data-hero-pct="${w}">${t(`statsWindow.${w}`)}</button>`
+  )).join("");
+  return `
+    <div class="vol-gauge">
+      <svg class="vol-gauge-svg" viewBox="0 4 260 172" role="img" aria-label="${t("detail.gaugeAria")}">
+        <path class="vol-gauge-zone zone-low" d="${gaugeArcPath(cx, cy, r, 0, 30)}" />
+        <path class="vol-gauge-zone zone-mid" d="${gaugeArcPath(cx, cy, r, 30, 70)}" />
+        <path class="vol-gauge-zone zone-high" d="${gaugeArcPath(cx, cy, r, 70, 100)}" />
+        <g class="vol-gauge-ticks">${ticks}</g>
+        <g class="vol-gauge-needle" transform="rotate(-90 130 128)">
+          <polygon points="130,38 135,118 125,118" />
+          <circle class="vol-gauge-hub-ring" cx="130" cy="128" r="9" />
+          <circle class="vol-gauge-hub-hole" cx="130" cy="128" r="4.5" />
+        </g>
+        <text class="vol-gauge-center" x="${cx}" y="98" text-anchor="middle" dominant-baseline="middle">${volLastTxt}</text>
+      </svg>
+      <div class="vol-gauge-pills" role="tablist">${pills}</div>
+    </div>`;
+}
+
+export function detailHeroHtml(d) {
+  const chg5 = d.vol_change_5d;
+  const ret1m = d.underlying_return_1m;
+  const pctCell = (key) => {
+    const v = windowPct(d, key);
+    return heroMetricHtml(
+      t("detail.windowPct", { window: t(`statsWindow.${key}`) }),
+      v == null ? "—" : `${fmtNum(v, 1)}%`,
+      "",
+      key,
+    );
+  };
+  return `
+    <div class="detail-top detail-top-rich">
+      <div class="hero-title-row">
+        <h2>${t(`markets.${d.id}`)}</h2>
+        <span class="hero-asof">${t("detail.heroAsOf", { time: d.as_of || "—" })}</span>
+      </div>
+      <div class="detail-hero-body">
+        ${percentileGaugeHtml(d)}
+        <div class="hero-metrics-panel">
+          <div class="hero-metrics-grid">
+            ${pctCell("1M")}
+            ${pctCell("3M")}
+            ${pctCell("6M")}
+            ${pctCell("1Y")}
+            ${pctCell("3Y")}
+            ${pctCell("YTD")}
+            ${pctCell("5Y")}
+            ${pctCell("10Y")}
+            ${heroMetricHtml(
+              t("detail.change5d"),
+              chg5 == null ? "—" : `${chg5 >= 0 ? "+" : ""}${fmtNum(chg5)}`,
+              signedClass(chg5),
+            )}
+            ${heroMetricHtml(t("detail.return1m"), fmtPct(ret1m), signedClass(ret1m))}
+          </div>
+        </div>
+      </div>
+    </div>`;
+}
+
+export function renderHome() {
+  location.replace(`#/m/${DEFAULT_MARKET_ID}`);
+}
+
+export function pctForOverview(m) {
+  if (appState.overviewPctWindow === "5Y") {
+    return m.vol_percentile_5y == null ? null : Number(m.vol_percentile_5y);
+  }
+  return m.vol_percentile == null ? null : Number(m.vol_percentile);
+}
+
+export function renderRiskBoard(selectedMarketId) {
+  /** 柱/表 → 合并后的市场子 tab → 宽折线图。 */
+  disposeCharts();
+  const app = document.getElementById("app");
+  const markets = appState.summaryCache?.markets || [];
+  const focusId = selectedMarketId || DEFAULT_MARKET_ID;
+  const marketChips = markets.map((m) => {
+    const active = m.id === focusId ? " active" : "";
+    return `<a class="summary-chip market-chip${active}${m.stale ? " stale" : ""}" href="#/m/${m.id}">
+      <div class="summary-chip-name">${t(`markets.${m.id}`)}</div>
+    </a>`;
+  }).join("");
+  const tableRows = markets.map((m) => {
+    const pct = pctForOverview(m);
+    const pctTxt = pct == null ? "—" : `${fmtNum(pct, 1)}%`;
+    const adminBtn = isAdmin()
+      ? `<button type="button" class="row-refresh" data-market="${m.id}" title="${t("refresh.market")}">↻</button>`
+      : "";
+    return `<tr class="risk-row${m.id === focusId ? " active" : ""}" data-id="${m.id}">
+      <td><a href="#/m/${m.id}">${t(`markets.${m.id}`)}</a>${adminBtn}</td>
+      <td class="num">${fmtNum(m.vol_last)}</td>
+      <td class="num">${pctTxt}</td>
+      <td>${m.as_of || "—"}</td>
+    </tr>`;
+  }).join("");
+  const collapseLabel = appState.riskChartCollapsed ? t("ui.expandSummary") : t("ui.collapseSummary");
+  const detailBlock = marketDetailChartsHtml(focusId);
+  const pctPills = ["5Y", "10Y"].map((w) => (
+    `<button type="button" data-pct="${w}" class="${w === appState.overviewPctWindow ? "active" : ""}">${t(`home.pct${w}`)}</button>`
+  )).join("");
+
+  const overviewBlock = appState.riskChartCollapsed
+    ? ""
+    : `<div class="split-panel">
+        <div class="split-chart">
+          <div class="wide-chart-head">
+            <h3 class="split-title">${t("home.chartPct")}</h3>
+            <div class="range-pills overview-pct">${pctPills}</div>
+          </div>
+          <div id="risk-overview-chart" class="chart chart-overview"></div>
+        </div>
+        <div class="split-table">
+          <table class="macro-table stats narrow-table">
+            <thead><tr>
+              <th>${t("home.colMarket")}</th>
+              <th>${t("home.colVol")}</th>
+              <th>${t("home.percentileCol")}</th>
+              <th>${t("home.asOf")}</th>
+            </tr></thead>
+            <tbody>${tableRows || `<tr><td colspan="4" class="muted">${t("detail.loading")}</td></tr>`}</tbody>
+          </table>
+        </div>
+      </div>`;
+
+  app.innerHTML = `
+    <section class="board-panel">
+      <div class="subtabs overview-tools${appState.riskChartCollapsed ? " summary-only" : ""}">
+        <h2 class="panel-title">${t("home.allMarkets")} · ${t("macro.summaryTitle")}</h2>
+        ${riskTabRefreshBtn()}
+        <button type="button" class="chart-toggle" id="risk-chart-toggle">${collapseLabel}</button>
+      </div>
+      ${overviewBlock}
+      <div class="subtab-strip sticky-subtabs" role="tablist">
+        ${subtabEqualHtml(marketChips || `<p class="muted">${t("detail.loading")}</p>`)}
+      </div>
+      <div class="wide-charts">${detailBlock}</div>
+    </section>`;
+
+  const toggle = document.getElementById("risk-chart-toggle");
+  if (toggle) {
+    toggle.onclick = () => {
+      appState.riskChartCollapsed = !appState.riskChartCollapsed;
+      renderRiskBoard(focusId);
+    };
+  }
+  const pctHost = app.querySelector(".overview-pct");
+  if (pctHost) {
+    pctHost.onclick = (e) => {
+      const btn = e.target.closest("button[data-pct]");
+      if (!btn) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const next = btn.dataset.pct;
+      if (!next || next === appState.overviewPctWindow) return;
+      appState.overviewPctWindow = next;
+      renderRiskBoard(focusId);
+    };
+  }
+  app.querySelectorAll(".row-refresh").forEach((btn) => {
+    btn.onclick = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      hub.startRefresh("market", btn.dataset.market);
+    };
+  });
+  app.querySelectorAll(".risk-row").forEach((tr) => {
+    tr.onclick = (e) => {
+      if (e.target.closest(".row-refresh")) return;
+      location.hash = `#/m/${tr.dataset.id}`;
+    };
+  });
+  if (!appState.riskChartCollapsed) {
+    paintRiskOverviewChart(markets);
+  }
+  bindMarketDetailCharts(focusId);
+  bindRiskTabRefresh();
+  syncStickyOffsets();
+  scrollActiveSubtabIntoView();
+}
+
+export function marketDetailChartsHtml(marketId) {
+  const d = appState.detailCache && appState.detailCache.id === marketId ? appState.detailCache : null;
+  if (!d) {
+    return `<p class="muted">${t("detail.loading")}</p>`;
+  }
+  const marginBlock = isCnMarginMarket(d.id) ? `
+    <div class="chart-wrap">
+      <div id="chart-margin" class="chart"></div>
+    </div>
+    <p class="footnote" id="fn-margin"></p>` : "";
+  return `
+    <div class="detail-inline">
+      ${detailHeroHtml(d)}
+      <section class="chart-section">
+        <div class="chart-wrap">
+          ${chartToolbarHtml({ range: true, overlay: true, refresh: true, subplot: true })}
+          <div id="chart-main" class="chart combined"></div>
+        </div>
+        <p id="divergence-note" class="divergence-note"></p>
+        <p class="footnote" id="fn-main"></p>
+        <div class="chart-wrap">
+          ${chartToolbarHtml({ overlay: true })}
+          <div id="chart-u" class="chart kline"></div>
+        </div>
+        <p class="footnote" id="fn-u"></p>
+        <div class="chart-wrap">
+          ${chartToolbarHtml({ overlay: true })}
+          <div id="chart-v" class="chart kline"></div>
+        </div>
+        <p class="footnote" id="fn-v"></p>
+        ${marginBlock}
+      </section>
+    </div>`;
+}
+
+export function bindMarketDetailCharts(marketId) {
+  if (!appState.detailCache || appState.detailCache.id !== marketId) return;
+  document.querySelector(".chart-refresh")?.addEventListener("click", () => {
+    hub.startRefresh("market", marketId);
+  });
+  bindOverlaySelects();
+  bindSubplotSelects();
+  bindRangePills();
+  bindHeroPctControls(appState.detailCache);
+  loadSeries();
+}
+
+export function renderMarketDetail() {
+  renderRiskBoard(appState.detailCache ? appState.detailCache.id : parseHash().id);
+}
+
+export function paintRiskOverviewChart(markets) {
+  const el = document.getElementById("risk-overview-chart");
+  if (!el || typeof echarts === "undefined") return;
+  const panel = el.closest(".split-panel");
+  const theme = chartTheme();
+  const labels = markets.map((m) => t(`markets.${m.id}`));
+  const values = markets.map((m) => pctForOverview(m));
+  const chart = echarts.init(el);
+  appState.charts.push(chart);
+  chart.setOption({
+    backgroundColor: "transparent",
+    grid: { left: 8, right: 36, top: 12, bottom: 4, containLabel: true },
+    tooltip: overviewBarTooltip(),
+    xAxis: {
+      type: "value",
+      max: 100,
+      axisLabel: { color: theme.axis, formatter: "{value}%", fontSize: 10 },
+      splitLine: { lineStyle: { color: theme.grid } },
+    },
+    yAxis: {
+      type: "category",
+      data: labels,
+      inverse: true,
+      axisLabel: {
+        color: theme.text,
+        width: 128,
+        overflow: "truncate",
+        interval: 0,
+        fontSize: 12,
+        fontWeight: 600,
+        fontFamily: '"IBM Plex Sans", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif',
+      },
+      axisTick: { show: false },
+    },
+    series: [{
+      type: "bar",
+      data: values,
+      barMaxWidth: 12,
+      itemStyle: {
+        color: theme.linePrimary,
+        borderRadius: (p) => barRadiusForValue(p.value),
+      },
+      label: {
+        show: true,
+        position: "right",
+        color: theme.muted,
+        fontSize: 10,
+        formatter: (p) => (p.value == null ? "—" : `${Number(p.value).toFixed(1)}%`),
+      },
+    }],
+  });
+  chart.on("click", (params) => {
+    const m = markets[params.dataIndex];
+    if (m) location.hash = `#/m/${m.id}`;
+  });
+  syncSplitOverviewCharts(panel);
+}
+
+export function rangePillsHtml() {
+  return `<div class="range-pills chart-range-pills">${RANGES.map((r) => (
+    `<button type="button" data-range="${r}" class="${r === appState.selectedRange ? "active" : ""}">${t(`range.${r}`)}</button>`
+  )).join("")}</div>`;
+}
+
+export function chartToolbarHtml({ range = false, showOverlay = true, refresh = false, subplot = false } = {}) {
+  const pills = range ? rangePillsHtml() : "";
+  const ov = showOverlay ? `<label class="toolbar-overlay">${t("detail.overlayLabel")}
+    <select class="overlay-select">
+      <option value="">${t("detail.overlayNone")}</option>
+      <option value="divergence">${t("detail.overlayDiv")}</option>
+      <option value="strategy1_ls">${t("detail.overlayStrategy1Ls")}</option>
+      <option value="strategy1_long">${t("detail.overlayStrategy1Long")}</option>
+      <option value="strategy1_short">${t("detail.overlayStrategy1Short")}</option>
+    </select></label>` : "";
+  const sub = subplot ? `<label class="toolbar-overlay">${t("detail.subplotLabel")}
+    <select class="subplot-select">
+      <option value="atr">${t("detail.legendRv")}</option>
+      <option value="rv">${t("detail.legendRealizedVol")}</option>
+    </select></label>` : "";
+  const selects = subplot
+    ? `<div class="toolbar-selects">${ov}${sub}</div>`
+    : ov;
+  const ref = refresh && isAdmin() ? `<button type="button" class="btn-refresh chart-refresh" title="${t("refresh.market")}">↻</button>` : "";
+  return `<div class="chart-toolbar">${pills}${selects}${ref}</div>`;
+}
+
+export function bindOverlaySelects() {
+  document.querySelectorAll(".overlay-select").forEach((sel) => {
+    sel.value = appState.overlay;
+    sel.onchange = () => {
+      appState.overlay = sel.value;
+      document.querySelectorAll(".overlay-select").forEach((s) => { s.value = appState.overlay; });
+      loadSeries();
+    };
+  });
+}
+
+export function bindSubplotSelects() {
+  document.querySelectorAll(".subplot-select").forEach((sel) => {
+    sel.value = appState.selectedSubplot;
+    sel.onchange = () => {
+      appState.selectedSubplot = sel.value === "rv" ? "rv" : "atr";
+      document.querySelectorAll(".subplot-select").forEach((s) => { s.value = appState.selectedSubplot; });
+      loadSeries();
+    };
+  });
+}
+
+export function syncRangePillsUI() {
+  document.querySelectorAll(".chart-toolbar .range-pills button[data-range]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.range === appState.selectedRange);
+  });
+}
+
+export function bindRangePills() {
+  syncRangePillsUI();
+  document.querySelectorAll(".chart-toolbar .range-pills button[data-range]").forEach((btn) => {
+    btn.onclick = () => {
+      if (appState.detailCache) {
+        applyHeroPctWindow(appState.detailCache, btn.dataset.range, { reload: true });
+      } else {
+        appState.selectedRange = btn.dataset.range;
+        syncRangePillsUI();
+        loadSeries();
+      }
+    };
+  });
+}
+
+export function isStrategyOverlay(ov) {
+  return ov === "strategy1_ls" || ov === "strategy1_long" || ov === "strategy1_short";
+}
+
+export function holdMarkArea(holds) {
+  const shade = "rgba(128,128,128,0.16)";
+  return (holds || []).map((h) => [
+    { xAxis: h.start, itemStyle: { color: shade } },
+    { xAxis: h.end },
+  ]);
+}
+
+export function cellAction(cell) {
+  if (cell === "build" || cell === "cover" || cell === "stop" || cell === "hold") return cell;
+  return "none";
+}
+
+export function markerKindLabel(kind) {
+  if (kind === "reverse") return t("strategy1.kind.reverse");
+  if (kind === "close") return t("strategy1.kind.close");
+  return t("strategy1.kind.open");
+}
+
+export function formatPLine(state, coil, pulse) {
+  if (state == null) return t("strategy1.pcl.pMissing");
+  let head = t("strategy1.pcl.dash");
+  if (state === "up") head = t("strategy1.pcl.stateUp");
+  else if (state === "down") head = t("strategy1.pcl.stateDown");
+  else if (state === "range") {
+    if (coil === true) head = t("strategy1.pcl.coil");
+    else if (coil === false) head = t("strategy1.pcl.rangeWide");
+    else head = t("strategy1.pcl.stateRange");
+  }
+  const bits = [head];
+  if (state !== "range") bits.push(t("strategy1.pcl.notCoil"));
+  if (pulse == null) bits.push(t("strategy1.pcl.dash"));
+  else bits.push(pulse ? t("strategy1.pcl.pricePulse") : t("strategy1.pcl.noPricePulse"));
+  return t("strategy1.pcl.pLine", { body: bits.join(" · ") });
+}
+
+export function formatCLine(pulse) {
+  if (pulse == null) return t("strategy1.pcl.cMissing");
+  return t("strategy1.pcl.cLine", {
+    body: pulse ? t("strategy1.pcl.volPulse") : t("strategy1.pcl.noVolPulse"),
+  });
+}
+
+export function formatLLine(l) {
+  if (l == null || Number.isNaN(Number(l))) return t("strategy1.pcl.lMissing");
+  const n = Number(l).toFixed(0);
+  if (Number(l) >= 90) return t("strategy1.pcl.lCover", { n });
+  if (Number(l) < 80) return t("strategy1.pcl.lHold", { n });
+  return t("strategy1.pcl.lMid", { n });
+}
+
+export function strategyPclHtml(date, extra, { includeSignal = false } = {}) {
+  if (!extra?.daily?.cell || !extra.dates || !date) return "";
+  const i = extra.dates.indexOf(date);
+  if (i < 0 || i >= extra.daily.cell.length) return "";
+  const daily = extra.daily;
+  const lines = [];
+  if (includeSignal) {
+    const m = (extra.markers || []).find((x) => x.date === date);
+    if (m) {
+      const side = m.side === "buy" ? t("strategy1.signal.long") : t("strategy1.signal.short");
+      lines.push(`${side} · ${markerKindLabel(m.kind)}`);
+    }
+  }
+  const cell = daily.cell[i] || "none";
+  if (cell === "none") {
+    lines.push(t("strategy1.pcl.dayNone"));
+  } else {
+    lines.push(t("strategy1.pcl.day", {
+      cell: t(`strategy1.cell.${cell}`),
+      action: t(`strategy1.action.${cellAction(cell)}`),
+    }));
+  }
+  lines.push(formatPLine(daily.price_state?.[i], daily.price_coil?.[i], daily.price_atr_up?.[i]));
+  lines.push(formatCLine(daily.vol_atr_up?.[i]));
+  lines.push(formatLLine(daily.l_pct?.[i]));
+  return lines.join("<br/>");
+}
+
+export function candleOhlc(p) {
+  const raw = Array.isArray(p.data) ? p.data : p.value;
+  if (!Array.isArray(raw) || raw.length < 4) return null;
+  if (raw.length === 4) {
+    return { open: raw[0], close: raw[1], low: raw[2], high: raw[3] };
+  }
+  return { open: raw[1], close: raw[2], low: raw[3], high: raw[4] };
+}
+
+export function candleAxisTooltip(th, extra) {
+  const cfg = tooltipCommon(th);
+  cfg.formatter = (params) => {
+    const list = Array.isArray(params) ? params : [params];
+    const p = list.find((x) => x.seriesType === "candlestick" || x.seriesType === "line") || list[0];
+    if (!p) return "";
+    const date = p.axisValueLabel || p.axisValue || "";
+    const rows = [`<div>${date}</div>`];
+    const ohlc = p.seriesType === "candlestick" ? candleOhlc(p) : null;
+    if (ohlc) {
+      rows.push(`open ${fmtChartValue(ohlc.open)}`);
+      rows.push(`close ${fmtChartValue(ohlc.close)}`);
+      rows.push(`lowest ${fmtChartValue(ohlc.low)}`);
+      rows.push(`highest ${fmtChartValue(ohlc.high)}`);
+    } else {
+      rows.push(`${p.marker || ""} ${p.seriesName}&nbsp;&nbsp;<b>${tooltipSeriesValue(p)}</b>`);
+    }
+    const pcl = extra ? strategyPclHtml(date, extra, { includeSignal: true }) : "";
+    if (pcl) rows.push(pcl);
+    return rows.join("<br/>");
+  };
+  return cfg;
+}
+
+export function markerPoints(dates, yForIndex, markers, th) {
+  return (markers || []).map((m) => {
+    const idx = dates.indexOf(m.date);
+    if (idx < 0) return null;
+    const y = yForIndex(idx, m.side);
+    if (y == null || !Number.isFinite(Number(y))) return null;
+    const isLong = m.side === "buy";
+    return {
+      name: isLong ? "long" : "short",
+      date: m.date,
+      kind: m.kind || "open",
+      coord: [m.date, y],
+      symbol: "path://M4 0 L8 6 L5.2 6 L5.2 20 L2.8 20 L2.8 6 L0 6 Z",
+      symbolSize: [8, 20],
+      symbolOffset: isLong ? [0, 14] : [0, -14],
+      symbolRotate: isLong ? 0 : 180,
+      itemStyle: { color: isLong ? th.signalLong : th.signalShort },
+      label: { show: false },
+    };
+  }).filter(Boolean);
+}
+
+export function strategyMarkExtras(dates, yForIndex, extra, th) {
+  if (!extra) return {};
+  return {
+    markArea: {
+      silent: true,
+      z: 0,
+      itemStyle: { color: "rgba(128,128,128,0.16)" },
+      data: holdMarkArea(extra.holds),
+    },
+    markPoint: {
+      z: 8,
+      label: { show: false },
+      tooltip: {
+        trigger: "item",
+        formatter: (p) => {
+          const side = p.name === "long" ? t("strategy1.signal.long") : t("strategy1.signal.short");
+          const kind = markerKindLabel(p.data?.kind);
+          const head = `${side} · ${kind}`;
+          const rest = strategyPclHtml(p.data?.date, extra, { includeSignal: false });
+          return rest ? `${head}<br/>${rest}` : head;
+        },
+      },
+      data: markerPoints(dates, yForIndex, extra.markers, th),
+    },
+  };
+}
+
+export function candleYForIndex(ohlc, available) {
+  return (idx, side) => {
+    if (available && ohlc) {
+      const prefer = side === "buy" ? ohlc.low?.[idx] : ohlc.high?.[idx];
+      if (prefer != null && Number.isFinite(Number(prefer))) return prefer;
+    }
+    return ohlc?.close?.[idx];
+  };
+}
+
+export function overlayDisplayName(ov) {
+  if (ov === "strategy1_ls") return t("detail.overlayStrategy1Ls");
+  if (ov === "strategy1_long") return t("detail.overlayStrategy1Long");
+  if (ov === "strategy1_short") return t("detail.overlayStrategy1Short");
+  return "";
+}
+
+export function renderOverlayNote(s) {
+  const note = document.getElementById("divergence-note");
+  if (!note) return;
+  if (!appState.overlay) {
+    note.textContent = "";
+    note.style.display = "none";
+    return;
+  }
+  if (appState.overlay === "divergence") {
+    const code = appState.detailCache?.divergence?.code || "none";
+    const msg = code !== "none" ? tm(`divergence.${code}`) : "";
+    note.textContent = msg;
+    note.style.display = msg ? "block" : "none";
+    return;
+  }
+  if (!isStrategyOverlay(appState.overlay)) {
+    note.textContent = "";
+    note.style.display = "none";
+    return;
+  }
+  const st = s.strategy1_status || {};
+  const name = overlayDisplayName(appState.overlay);
+  const position = t(`strategy1.position.${st.position || "flat"}`);
+  if (st.warmup) {
+    note.textContent = t("strategy1.warmup", { name, position });
+    note.style.display = "block";
+    return;
+  }
+  const cell = st.cell || "none";
+  note.textContent = t("strategy1.note", {
+    name,
+    position,
+    cell: t(`strategy1.cell.${cell}`),
+    action: t(`strategy1.action.${cellAction(cell)}`),
+  });
+  note.style.display = "block";
+}
+
+export function renderCandles(chart, dates, ohlc, available, name, extra) {
+  /** OHLC 覆盖率够则画 K 线，否则退化为收盘折线。 */
+  if (!chart) return;
+  const th = chartTheme();
+  const titleOpt = {
+    text: name,
+    left: "center",
+    top: 6,
+    textStyle: { color: th.text, fontSize: 13, fontWeight: 600 },
+  };
+  const gridOpt = { ...chartGrid(), top: 40 };
+  const marks = strategyMarkExtras(dates, candleYForIndex(ohlc, available), extra, th);
+  if (available && ohlc) {
+    const data = dates.map((_, i) => [
+      ohlc.open?.[i], ohlc.close?.[i], ohlc.low?.[i], ohlc.high?.[i],
+    ]);
+    chart.setOption({
+      backgroundColor: th.chartBg,
+      title: titleOpt,
+      tooltip: candleAxisTooltip(th, extra),
+      grid: gridOpt,
+      xAxis: { type: "category", data: dates, ...axisCommon(), splitLine: { show: false } },
+      yAxis: { type: "value", scale: true, ...axisCommon() },
+      series: [{
+        name,
+        type: "candlestick",
+        data,
+        itemStyle: {
+          color: th.up,
+          color0: "transparent",
+          borderColor: th.up,
+          borderColor0: th.down,
+          borderWidth: 1.5,
+        },
+        ...marks,
+      }],
+    }, { notMerge: true });
+    return;
+  }
+  chart.setOption({
+    backgroundColor: th.chartBg,
+    title: titleOpt,
+    tooltip: candleAxisTooltip(th, extra),
+    grid: gridOpt,
+    xAxis: { type: "category", data: dates, ...axisCommon(), splitLine: { show: false } },
+    yAxis: { type: "value", scale: true, ...axisCommon() },
+    series: [{
+      name,
+      type: "line",
+      data: ohlc?.close || [],
+      showSymbol: false,
+      lineStyle: { color: th.linePrimary, width: th.lineWidthPrimary },
+      itemStyle: { color: th.linePrimary },
+      ...marks,
+    }],
+  }, { notMerge: true });
+}
+
+export function renderMarginChart(s) {
+  /** A 股融资买入/成交额，虚线为兴奋阈值（默认 10%）。 */
+  const chart = ensureChart("chart-margin");
+  if (!chart) return;
+  const dates = s.margin_dates || [];
+  const values = s.margin_values || [];
+  const line = s.margin_excited_line == null ? 10 : s.margin_excited_line;
+  const th = chartTheme();
+  const marginHint = t("detail.chartMarginHint");
+  const legendMargin = t("detail.legendMargin");
+  const legendExcited = t("detail.legendExcited");
+  const seriesNames = [legendMargin, legendExcited];
+  const width = chart.getWidth?.() || chart.getDom()?.clientWidth || 320;
+  const fitted = fitLegendRowWithHint(th, marginHint, seriesNames, width);
+  chart.setOption({
+    backgroundColor: th.chartBg,
+    title: {
+      text: t("detail.chartMargin"),
+      left: "center",
+      top: 4,
+      textStyle: { color: th.text, fontSize: 13, fontWeight: 600 },
+    },
+    tooltip: tooltipCommon(th),
+    legend: fitted.legend,
+    grid: { ...chartGrid(), top: fitted.gridTop },
+    xAxis: { type: "category", data: dates, ...axisCommon(), splitLine: { show: false } },
+    yAxis: { type: "value", name: "%", nameLocation: "middle", nameGap: 36, scale: true, ...axisCommon() },
+    series: [
+      ...hintSeriesStub(marginHint),
+      {
+        name: legendMargin,
+        type: "line",
+        data: values,
+        showSymbol: false,
+        lineStyle: { color: th.linePrimary, width: th.lineWidthPrimary },
+        itemStyle: { color: th.linePrimary },
+      },
+      {
+        name: legendExcited,
+        type: "line",
+        data: dates.map(() => line),
+        showSymbol: false,
+        lineStyle: { color: th.lineSecondary, width: th.lineWidthSecondary, type: "dashed" },
+        itemStyle: { color: th.lineSecondary },
+      },
+    ],
+  }, { notMerge: true });
+  registerLegendFit(chart, th, marginHint, seriesNames, (gridTop) => ({ ...chartGrid(), top: gridTop }));
+  bindLegendHintLock(chart, marginHint);
+}
+
+export function paddedExtent(values, lo = 0.9, hi = 1.1) {
+  const nums = (values || [])
+    .filter((v) => v != null && Number.isFinite(Number(v)))
+    .map(Number);
+  if (!nums.length) return {};
+  return { min: Math.min(...nums) * lo, max: Math.max(...nums) * hi };
+}
+
+export async function loadSeries() {
+  /** 拉当前 range 的序列并画主图、两张 K、融资 overlay（不销毁上方概览柱图）。 */
+  if (!appState.detailCache) return;
+  const qs = appState.overlay ? `&overlays=${appState.overlay}` : "";
+  const bust = `&_=${Date.now()}`;
+  const s = await api(`/api/markets/${appState.detailCache.id}/series?range=${appState.selectedRange}${qs}${bust}`);
+  const main = ensureChart("chart-main");
+  const uChart = ensureChart("chart-u");
+  const vChart = ensureChart("chart-v");
+
+  const th = chartTheme();
+  const legendVol = tm("detail.legendVol");
+  const legendRet = tm("detail.legendRet");
+  const useRv = appState.selectedSubplot === "rv";
+  const legendSub = useRv ? t("detail.legendRealizedVol") : t("detail.legendRv");
+  const mainHint = tm("detail.chartMainHint");
+  const seriesNames = [legendVol, legendRet, legendSub];
+  const subSeries = useRv
+    ? (s.realized_vol_pct || [])
+    : ((s.atr && s.atr.length) ? s.atr : (s.realized_vol_pct || []));
+  const subAxisName = useRv ? "%" : "ATR";
+  const width = main?.getWidth?.() || main?.getDom()?.clientWidth || 320;
+  const fitted = fitLegendRowWithHint(th, mainHint, seriesNames, width);
+  const extra = isStrategyOverlay(appState.overlay)
+    ? {
+      markers: s.strategy1_markers || [],
+      holds: s.strategy1_holds || [],
+      daily: s.strategy1_daily || {},
+      dates: s.dates,
+    }
+    : null;
+  const divSeries = appState.overlay === "divergence" && (s.divergence_markers || []).length
+    ? [{
+        name: t("detail.overlayDiv"),
+        type: "scatter",
+        xAxisIndex: 0,
+        yAxisIndex: 0,
+        data: s.divergence_markers.map((m) => {
+          const idx = s.dates.indexOf(m.date);
+          return idx >= 0 ? [idx, s.vol[idx]] : null;
+        }).filter(Boolean),
+        symbolSize: 11,
+        itemStyle: { color: th.lineSecondary, borderColor: th.chartBg, borderWidth: 1 },
+      }]
+    : [];
+
+  main?.setOption({
+    backgroundColor: th.chartBg,
+    title: {
+      text: tm("detail.chartMain"),
+      left: "center",
+      top: 4,
+      textStyle: { color: th.text, fontSize: 13, fontWeight: 600 },
+    },
+    tooltip: orderedAxisTooltip(th, [legendVol, legendRet, t("detail.overlayDiv"), legendSub], [mainHint]),
+    legend: fitted.legend,
+    axisPointer: {
+      link: [{ xAxisIndex: [0, 1] }],
+      label: {
+        backgroundColor: th.axis,
+        formatter: (p) => (typeof p.value === "number" ? fmtChartValue(p.value) : p.value),
+      },
+    },
+    grid: [
+      { top: fitted.gridTop, left: 56, right: 56, height: "52%" },
+      { top: "74%", left: 56, right: 56, height: "18%" },
+    ],
+    xAxis: [
+      {
+        type: "category",
+        data: s.dates,
+        gridIndex: 0,
+        ...axisCommon(),
+        splitLine: { show: false },
+        axisLabel: { show: false },
+      },
+      {
+        type: "category",
+        data: s.dates,
+        gridIndex: 1,
+        ...axisCommon(),
+        splitLine: { show: false },
+      },
+    ],
+    yAxis: [
+      { type: "value", name: "Vol", nameLocation: "middle", nameGap: 36, gridIndex: 0, ...axisCommon() },
+      { type: "value", name: "%", nameLocation: "middle", nameGap: 36, gridIndex: 0, ...axisCommon() },
+      { type: "value", name: subAxisName, gridIndex: 1, ...axisCommon(), ...paddedExtent(subSeries) },
+    ],
+    series: [
+      ...hintSeriesStub(mainHint),
+      {
+        name: legendVol,
+        type: "line",
+        xAxisIndex: 0,
+        yAxisIndex: 0,
+        data: s.vol,
+        showSymbol: false,
+        lineStyle: { color: th.linePrimary, width: th.lineWidthPrimary },
+        itemStyle: { color: th.linePrimary },
+        z: 3,
+        ...(extra ? strategyMarkExtras(s.dates, (idx) => s.vol[idx], extra, th) : {}),
+      },
+      {
+        name: legendRet,
+        type: "line",
+        xAxisIndex: 0,
+        yAxisIndex: 1,
+        data: s.underlying_return_pct,
+        showSymbol: false,
+        lineStyle: { color: th.lineSecondary, width: th.lineWidthSecondary },
+        itemStyle: { color: th.lineSecondary },
+        z: 2,
+      },
+      ...divSeries,
+      {
+        name: legendSub,
+        type: "line",
+        xAxisIndex: 1,
+        yAxisIndex: 2,
+        data: subSeries,
+        showSymbol: false,
+        lineStyle: { color: th.lineTertiary, width: th.lineWidthTertiary },
+        itemStyle: { color: th.lineTertiary },
+        areaStyle: { color: th.accentSoft },
+        z: 1,
+      },
+    ],
+  }, { notMerge: true });
+  if (main) {
+    registerLegendFit(main, th, mainHint, seriesNames, (gridTop) => [
+      { top: gridTop, left: 56, right: 56, height: "52%" },
+      { top: "74%", left: 56, right: 56, height: "18%" },
+    ]);
+  }
+  bindLegendHintLock(main, mainHint);
+
+  renderCandles(uChart, s.dates, s.underlying_ohlc, s.underlying_ohlc_available, tm("detail.chartUnderlyingK"), extra);
+  renderCandles(vChart, s.dates, s.vol_ohlc, s.vol_ohlc_available, tm("detail.chartVolK"), extra);
+  renderMarginChart(s);
+
+  footnote("fn-main", s.source, s.as_of, false);
+  footnote("fn-u", s.source, s.as_of, !s.underlying_ohlc_available);
+  footnote("fn-v", s.source, s.as_of, !s.vol_ohlc_available);
+  if (document.getElementById("fn-margin")) {
+    footnote("fn-margin", s.margin_source || s.source, s.as_of, false);
+  }
+
+  renderOverlayNote(s);
+  requestAnimationFrame(() => {
+    resizeDetailCharts();
+    requestAnimationFrame(resizeDetailCharts);
+  });
+}

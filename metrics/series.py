@@ -6,6 +6,7 @@ import pandas as pd
 
 from config import Settings
 from metrics.divergence import detect_divergence
+from metrics.realized_vol import realized_vol_annualized
 from metrics.strategy1 import slice_strategy1, compute_strategy1, close_atr
 
 
@@ -100,15 +101,16 @@ def build_series_payload(
     base = float(window["underlying_close"].iloc[0])
     ret_pct = (window["underlying_close"] / base - 1.0) * 100.0
     atr_n = int(settings.strategy1.atr_n)
+    rv_n = int(settings.realized_vol_window)
     n = len(window)
-    warm_n = n + atr_n + 1
+    warm_n = n + max(atr_n, rv_n) + 1
     if len(bars) > n:
         warm = bars.iloc[-warm_n:].copy()
     else:
         warm = bars.copy()
-    atr_s = close_atr(warm["underlying_close"].astype(float), atr_n)
-    atr = atr_s.iloc[-n:]
-    atr_list = _tolist(pd.Series(atr).reset_index(drop=True))
+    close_warm = warm["underlying_close"].astype(float)
+    atr_list = _tolist(pd.Series(close_atr(close_warm, atr_n).iloc[-n:]).reset_index(drop=True))
+    rv_list = _tolist(pd.Series(realized_vol_annualized(close_warm, rv_n).iloc[-n:]).reset_index(drop=True))
 
     markers: list[dict] = []
     if len(window) >= 6:
@@ -139,7 +141,7 @@ def build_series_payload(
         "dates": [d.strftime("%Y-%m-%d") for d in window["date"]],
         "vol": _tolist(window["vol_close"]),
         "underlying_return_pct": _tolist(ret_pct),
-        "realized_vol_pct": atr_list,
+        "realized_vol_pct": rv_list,
         "atr": atr_list,
         "divergence_markers": markers,
         "underlying_ohlc": _ohlc_block(window, "underlying"),

@@ -1,0 +1,518 @@
+/** i18n, API, auth, theme, header chrome. */
+import {
+  LANGS, MACRO_TABS, DEFAULT_MARKET_ID, THEME_KEY, TOKEN_KEY,
+  appState, hub,
+} from "./state.js";
+
+let authMenuOutsideBound = false;
+
+export function detectLang() {
+  /** 优先 localStorage，否则按浏览器语言。 */
+  const stored = localStorage.getItem("web4_board_lang");
+  if (stored && LANGS.some((l) => l.id === stored)) return stored;
+  const nav = (navigator.language || "en").toLowerCase();
+  if (nav.startsWith("zh-tw") || nav.startsWith("zh-hk") || nav.includes("hant")) return "zh-TW";
+  if (nav === "zh" || nav.startsWith("zh-cn") || nav.startsWith("zh-hans")) return "zh-CN";
+  if (nav.startsWith("ja")) return "ja";
+  if (nav.startsWith("ko")) return "ko";
+  return "en";
+}
+
+export function lookup(obj, key) {
+  const parts = key.split(".");
+  let acc = obj;
+  for (let i = 0; i < parts.length; i += 1) {
+    if (acc && acc[parts.slice(i).join(".")] !== undefined) {
+      return acc[parts.slice(i).join(".")];
+    }
+    if (!acc || acc[parts[i]] === undefined) return undefined;
+    acc = acc[parts[i]];
+  }
+  return acc;
+}
+
+export function t(key, params = {}) {
+  /** 取当前语言包文案，支持 {name} 插值。 */
+  let text = lookup(appState.i18n, key);
+  if (text === undefined) text = key;
+  return String(text).replace(/\{(\w+)\}/g, (_, name) => (
+    params[name] !== undefined && params[name] !== null ? String(params[name]) : ""
+  ));
+}
+
+export function marketPair(id) {
+  /** 当前市场的标的名 / 波动率名。 */
+  return {
+    underlying: t(`marketNames.${id}.underlying`),
+    vol: t(`marketNames.${id}.vol`),
+  };
+}
+
+export function tm(key, extra = {}) {
+  /** 带上当前详情页标的/波动率名的 t()。 */
+  const id = appState.detailCache && appState.detailCache.id;
+  const pair = id ? marketPair(id) : {};
+  return t(key, { ...pair, ...extra });
+}
+
+export async function loadI18n(id) {
+  /** 加载 /i18n/{id}.json 并更新 document.lang。 */
+  const res = await fetch(`/i18n/${id}.json`, { cache: "no-store" });
+  if (!res.ok) throw new Error(`i18n ${id} ${res.status}`);
+  appState.i18n = await res.json();
+  appState.lang = id;
+  document.documentElement.lang = id;
+  document.title = t("meta.title");
+  const skip = document.getElementById("skip-link");
+  if (skip) skip.textContent = t("nav.skip");
+}
+
+export function authHeaders(extra = {}) {
+  /** 若已登录则附带 Bearer JWT。 */
+  const token = localStorage.getItem(TOKEN_KEY);
+  const headers = { ...extra };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  return headers;
+}
+
+export function isAdmin() {
+  return appState.currentUser && appState.currentUser.role === "admin";
+}
+
+export async function api(path) {
+  /** GET JSON；非 2xx 抛错。 */
+  const res = await fetch(path, { credentials: "include", cache: "no-store", headers: authHeaders() });
+  if (!res.ok) throw new Error(`${path} -> ${res.status}`);
+  return res.json();
+}
+
+export function showToast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.hidden = false;
+  setTimeout(() => { el.hidden = true; }, 2500);
+}
+
+export function parseBjMs(value) {
+  if (!value) return null;
+  const ms = Date.parse(String(value).replace(" ", "T") + "+08:00");
+  return Number.isNaN(ms) ? null : ms;
+}
+
+export function latestMarketAsOf(markets) {
+  const dates = (markets || []).map((m) => m.as_of).filter(Boolean).sort();
+  return dates.length ? dates[dates.length - 1] : "—";
+}
+
+export function parseHash() {
+  /** #/ 波动率首页；#/m/{id} 市场详情；#/macro/{tab}；#/macro/i/{id}。 */
+  const raw = (location.hash || "#/").replace(/^#/, "");
+  const parts = raw.split("/").filter(Boolean);
+  if (parts[0] === "m" && parts[1]) return { view: "market", id: parts[1] };
+  if (parts[0] === "macro" && parts[1] === "i" && parts[2]) {
+    return { view: "macro-detail", id: parts[2] };
+  }
+  if (parts[0] === "macro" && parts[1] && MACRO_TABS.includes(parts[1])) {
+    return { view: "macro", tab: parts[1] };
+  }
+  return { view: "home" };
+}
+
+export function renderTabs(route) {
+  const nav = document.getElementById("board-tabs");
+  if (!nav) return;
+  const items = [
+    {
+      id: "risk",
+      href: `#/m/${DEFAULT_MARKET_ID}`,
+      active: route.view === "home" || route.view === "market",
+    },
+    ...MACRO_TABS.map((tab) => ({
+      id: tab,
+      href: `#/macro/${tab}`,
+      active: route.view === "macro" && route.tab === tab,
+    })),
+  ];
+  nav.innerHTML = items.map((item) => (
+    `<a class="board-tab${item.active ? " active" : ""}" href="${item.href}">${t(`tabs.${item.id}`)}</a>`
+  )).join("");
+}
+
+export function marketShortName(id) {
+  return t(`marketNames.${id}.underlying`);
+}
+
+export function isCnMarginMarket(id) {
+  return id === "cn_50etf_qvix" || id === "cn_300etf_qvix";
+}
+
+export function fmtNum(v, digits = 2) {
+  if (v == null || Number.isNaN(v)) return "—";
+  return Number(v).toFixed(digits);
+}
+
+export function fmtPct(v) {
+  if (v == null || Number.isNaN(v)) return "—";
+  return `${v >= 0 ? "+" : ""}${v.toFixed(1)}%`;
+}
+
+export function signedClass(v) {
+  if (v == null) return "";
+  if (v > 0) return "pos";
+  if (v < 0) return "neg";
+  return "";
+}
+
+export function subtabEqualHtml(inner) {
+  return `<div class="summary-strip market-subtabs"><div class="subtab-equal-row">${inner}</div></div>`;
+}
+
+export function syncStickyOffsets() {
+  const header = document.querySelector(".header");
+  if (!header) return;
+  document.documentElement.style.setProperty(
+    "--header-sticky-offset",
+    `${Math.ceil(header.getBoundingClientRect().height)}px`,
+  );
+}
+
+export function stickyChromeHeight() {
+  const header = document.querySelector(".header");
+  const headerH = header ? header.getBoundingClientRect().height : 0;
+  const subtabs = document.querySelector(".macro-panel .subtab-strip.sticky-subtabs");
+  if (!subtabs) return headerH;
+  const style = window.getComputedStyle(subtabs);
+  if (style.position !== "sticky" && style.position !== "fixed") return headerH;
+  return headerH + subtabs.getBoundingClientRect().height;
+}
+
+export function scrollMacroChartIntoView(el) {
+  if (!el) return;
+  const stickyH = stickyChromeHeight();
+  const rect = el.getBoundingClientRect();
+  const viewH = Math.max(window.innerHeight - stickyH, 1);
+  const topGap = rect.height >= viewH
+    ? stickyH + 8
+    : stickyH + (viewH - rect.height) / 2;
+  const top = window.scrollY + rect.top - topGap;
+  window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+}
+
+export function scrollActiveSubtabIntoView() {
+  const active = document.querySelector(".summary-strip.market-subtabs .summary-chip.active");
+  if (!active) return;
+  active.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
+}
+
+export function currentTheme() {
+  const stored = localStorage.getItem(THEME_KEY);
+  if (stored === "light" || stored === "dark") return stored;
+  return document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+}
+
+export function applyTheme(theme) {
+  const next = theme === "dark" ? "dark" : "light";
+  document.documentElement.setAttribute("data-theme", next);
+  localStorage.setItem(THEME_KEY, next);
+}
+
+export function renderThemeToggle() {
+  const el = document.getElementById("theme-toggle");
+  if (!el) return;
+  const theme = currentTheme();
+  el.setAttribute("aria-label", t("theme.label"));
+  el.innerHTML = `
+    <button type="button" data-theme-opt="light" class="${theme === "light" ? "active" : ""}">${t("theme.light")}</button>
+    <button type="button" data-theme-opt="dark" class="${theme === "dark" ? "active" : ""}">${t("theme.dark")}</button>`;
+  el.querySelectorAll("button").forEach((btn) => {
+    btn.onclick = () => {
+      applyTheme(btn.dataset.themeOpt);
+      renderThemeToggle();
+      if (parseHash().view === "market" && appState.detailCache) hub.loadSeries();
+    };
+  });
+}
+
+export function renderLangSelect() {
+  const sel = document.getElementById("lang-select");
+  sel.innerHTML = LANGS.map((item) => (
+    `<option value="${item.id}"${item.id === appState.lang ? " selected" : ""}>${item.label}</option>`
+  )).join("");
+  sel.onchange = () => hub.setLang(sel.value);
+}
+
+export function userInitial(email) {
+  const local = String(email || "?").split("@")[0];
+  const ch = [...local].find((c) => /[a-zA-Z0-9\u4e00-\u9fff]/.test(c));
+  return (ch || "?").toUpperCase();
+}
+
+export function bindAuthMenuOutsideClose() {
+  if (authMenuOutsideBound) return;
+  authMenuOutsideBound = true;
+  document.addEventListener("click", (e) => {
+    const root = document.getElementById("auth-account");
+    const menu = document.getElementById("auth-menu");
+    const btn = document.getElementById("auth-user-btn");
+    if (!menu || menu.hidden) return;
+    if (root && root.contains(e.target)) return;
+    menu.hidden = true;
+    if (btn) btn.setAttribute("aria-expanded", "false");
+  });
+}
+
+export function renderAccount() {
+  const el = document.getElementById("auth-account");
+  if (!el) return;
+  if (!appState.currentUser) {
+    el.innerHTML = `<button type="button" class="auth-btn" id="auth-open-login">${t("auth.login")}</button>`;
+    document.getElementById("auth-open-login").onclick = () => openAuthModal("login");
+    return;
+  }
+  const email = appState.currentUser.email || "";
+  const initial = userInitial(email);
+  el.innerHTML = `
+    <button type="button" class="auth-avatar-btn" id="auth-user-btn" aria-label="${email}" title="${email}" aria-expanded="false" aria-haspopup="true">
+      <span class="auth-avatar" aria-hidden="true">${initial}</span>
+    </button>
+    <div class="auth-dropdown" id="auth-menu" hidden>
+      <div class="auth-dropdown-email">${email}</div>
+      <button type="button" id="auth-logout">${t("auth.logout")}</button>
+    </div>`;
+  const btn = document.getElementById("auth-user-btn");
+  const menu = document.getElementById("auth-menu");
+  btn.onclick = () => {
+    menu.hidden = !menu.hidden;
+    btn.setAttribute("aria-expanded", menu.hidden ? "false" : "true");
+  };
+  document.getElementById("auth-logout").onclick = () => {
+    localStorage.removeItem(TOKEN_KEY);
+    appState.currentUser = null;
+    hub.render();
+  };
+  bindAuthMenuOutsideClose();
+}
+
+export function setAuthError(msg) {
+  const el = document.getElementById("auth-error");
+  if (!msg) {
+    el.hidden = true;
+    el.textContent = "";
+    return;
+  }
+  el.hidden = false;
+  el.textContent = msg;
+}
+
+export function setAuthMsg(msg) {
+  const el = document.getElementById("auth-msg");
+  if (!msg) {
+    el.hidden = true;
+    el.textContent = "";
+    return;
+  }
+  el.hidden = false;
+  el.textContent = msg;
+}
+
+export function openAuthModal(mode) {
+  /** 打开登录弹层；mode: login | register | forgot | reset。 */
+  appState.authMode = mode;
+  const modal = document.getElementById("auth-modal");
+  modal.hidden = false;
+  setAuthError("");
+  setAuthMsg("");
+  const titleKey = {
+    login: "auth.login",
+    register: "auth.register",
+    forgot: "auth.forgot",
+    reset: "auth.reset",
+  }[mode];
+  document.getElementById("auth-title").textContent = t(titleKey);
+  document.getElementById("auth-email-label").textContent = t("auth.email");
+  document.getElementById("auth-password-label").textContent = mode === "reset"
+    ? t("auth.newPassword")
+    : t("auth.password");
+  document.getElementById("auth-token-label").textContent = t("auth.token");
+  document.getElementById("auth-submit").textContent = t("auth.submit");
+  document.getElementById("auth-to-register").textContent = t("auth.register");
+  document.getElementById("auth-to-login").textContent = t("auth.login");
+  document.getElementById("auth-to-forgot").textContent = t("auth.forgot");
+  document.getElementById("auth-to-register").hidden = mode === "register";
+  document.getElementById("auth-to-login").hidden = mode === "login";
+  document.getElementById("auth-to-forgot").hidden = mode === "forgot";
+  document.getElementById("auth-token-row").hidden = mode !== "reset";
+  document.getElementById("auth-password-row").hidden = mode === "forgot";
+  document.getElementById("auth-password").required = mode !== "forgot";
+  document.getElementById("auth-token").required = mode === "reset";
+  if (mode !== "reset") document.getElementById("auth-token").value = "";
+  if (mode !== "reset") document.getElementById("auth-password").value = "";
+}
+
+export function closeAuthModal() {
+  document.getElementById("auth-modal").hidden = true;
+}
+
+export async function submitAuth(event) {
+  /** 登录 / 注册 / 忘记密码 / 重置密码。 */
+  event.preventDefault();
+  setAuthError("");
+  setAuthMsg("");
+  const email = document.getElementById("auth-email").value.trim();
+  const password = document.getElementById("auth-password").value;
+  const token = document.getElementById("auth-token").value.trim();
+  try {
+    if (appState.authMode === "forgot") {
+      const res = await fetch("/api/auth/forgot", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setAuthError(body.detail || t("auth.error"));
+        return;
+      }
+      if (body.reset_token) {
+        document.getElementById("auth-token").value = body.reset_token;
+        openAuthModal("reset");
+        setAuthMsg(t("auth.resetTokenHint"));
+      } else {
+        setAuthMsg(t("auth.forgotNoMail"));
+      }
+      return;
+    }
+    if (appState.authMode === "reset") {
+      const res = await fetch("/api/auth/reset", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, token, password }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setAuthError(typeof body.detail === "string" ? body.detail : t("auth.error"));
+        return;
+      }
+      localStorage.removeItem(TOKEN_KEY);
+      appState.currentUser = null;
+      openAuthModal("login");
+      setAuthMsg(t("auth.resetOk"));
+      return;
+    }
+    const path = appState.authMode === "register" ? "/api/auth/register" : "/api/auth/login";
+    const res = await fetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const detail = body.detail;
+      setAuthError(typeof detail === "string" ? detail : t("auth.error"));
+      return;
+    }
+    localStorage.setItem(TOKEN_KEY, body.token);
+    appState.currentUser = body.user;
+    closeAuthModal();
+    hub.render();
+  } catch (err) {
+    setAuthError(t("auth.error"));
+  }
+}
+
+export async function restoreSession() {
+  /** 用 localStorage 中的 JWT 调 /api/auth/me。 */
+  const token = localStorage.getItem(TOKEN_KEY);
+  if (!token) {
+    appState.currentUser = null;
+    return;
+  }
+  const res = await fetch("/api/auth/me", { headers: authHeaders(), cache: "no-store" });
+  if (!res.ok) {
+    localStorage.removeItem(TOKEN_KEY);
+    appState.currentUser = null;
+    return;
+  }
+  appState.currentUser = await res.json();
+}
+
+export function bindAuthModal() {
+  document.getElementById("auth-close").onclick = closeAuthModal;
+  document.getElementById("auth-to-register").onclick = () => openAuthModal("register");
+  document.getElementById("auth-to-login").onclick = () => openAuthModal("login");
+  document.getElementById("auth-to-forgot").onclick = () => openAuthModal("forgot");
+  document.getElementById("auth-form").onsubmit = submitAuth;
+  document.getElementById("auth-modal").addEventListener("click", (e) => {
+    if (e.target.id === "auth-modal") closeAuthModal();
+  });
+}
+
+export function renderRefreshMenu() {
+  const menu = document.getElementById("refresh-menu");
+  if (!menu) return;
+  menu.hidden = !isAdmin();
+  const btn = document.getElementById("refresh-menu-btn");
+  if (!btn) return;
+  btn.textContent = `${t("refresh.menu")} ▾`;
+  btn.title = t("refresh.menu");
+  menu.querySelector('[data-action="combined"]').textContent = t("refresh.combined");
+  menu.querySelector('[data-action="vol"]').textContent = t("refresh.vol");
+  menu.querySelector('[data-action="macro"]').textContent = t("refresh.macro");
+}
+
+export function macroTabRefreshBtn(tab) {
+  if (!isAdmin()) return "";
+  return `<button type="button" class="btn-refresh tab-refresh" data-tab="${tab}" title="${t("refresh.tab")}">↻ ${t("refresh.tab")}</button>`;
+}
+
+export function riskTabRefreshBtn() {
+  if (!isAdmin()) return "";
+  return `<button type="button" class="btn-refresh tab-refresh risk-tab-refresh" title="${t("refresh.tab")}">↻ ${t("refresh.tab")}</button>`;
+}
+
+export function renderHeader() {
+  /** 页头：标题、五主 tab、管理员刷新按钮；页脚放更新/缓存时间。 */
+  document.getElementById("site-title").textContent = t("meta.title");
+  document.getElementById("disclaimer").textContent = t("detail.disclaimer");
+  renderLangSelect();
+  renderAccount();
+  renderThemeToggle();
+  const route = parseHash();
+  renderTabs(route);
+  renderRefreshMenu();
+  renderPageMeta(route);
+  syncStickyOffsets();
+}
+
+export function renderPageMeta(route) {
+  const el = document.getElementById("page-meta");
+  if (!el) return;
+  if (!appState.summaryCache) {
+    el.textContent = "";
+    return;
+  }
+  const parts = [
+    t("home.dataUpdated", { time: latestMarketAsOf(appState.summaryCache.markets) }),
+    t("home.cacheGenerated", { time: appState.summaryCache.generated_at_bj || "—" }),
+  ];
+  const onMacro = route.view === "macro";
+  if (onMacro && appState.macroSummaryCache?.generated_at_bj) {
+    parts.push(t("macro.cacheGenerated", { time: appState.macroSummaryCache.generated_at_bj }));
+  }
+  el.textContent = parts.join(" · ");
+}
+
+export function setRefreshUiBusy(busy, text, { showBanner = true } = {}) {
+  document.querySelectorAll(".btn-refresh, .card-refresh, .row-refresh, .tab-refresh").forEach((el) => {
+    el.disabled = busy;
+    el.classList.toggle("loading", busy && el.classList.contains("btn-refresh"));
+  });
+  const banner = document.getElementById("refresh-banner");
+  if (text && showBanner) {
+    banner.hidden = false;
+    banner.textContent = text;
+  } else {
+    banner.hidden = true;
+    banner.textContent = "";
+  }
+}

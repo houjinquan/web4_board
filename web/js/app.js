@@ -1,0 +1,394 @@
+/** Board entry: hash routing, refresh polling, boot. */
+import {
+  DEFAULT_MARKET_ID, FAMILY_TAB, REFRESH_STALE_MS, appState, hub,
+} from "./state.js";
+import {
+  t, api, authHeaders, parseHash, renderHeader, bindAuthModal, restoreSession,
+  detectLang, loadI18n, showToast, parseBjMs, setRefreshUiBusy, syncStickyOffsets,
+  renderRefreshMenu,
+} from "./core.js";
+import { disposeCharts, refitAllLegendCharts } from "./charts.js";
+import { renderHome, renderMarketDetail, loadSeries } from "./risk.js";
+import { redirectMacroDetail, renderMacroTable } from "./macro.js";
+
+async function postRefresh(scope, marketId) {
+  /** 管理员触发全部或单市场刷新。 */
+  const body = scope === "all" ? { scope: "all" } : { scope: "market", market_id: marketId };
+  const res = await fetch("/api/refresh", {
+    method: "POST",
+    credentials: "include",
+    cache: "no-store",
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify(body),
+  });
+  return res;
+}
+
+async function getRefreshStatus() {
+  return api("/api/refresh/status");
+}
+
+async function postMacroRefresh(tab) {
+  const body = tab ? { tab } : {};
+  return fetch("/api/macro/refresh", {
+    method: "POST",
+    credentials: "include",
+    cache: "no-store",
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify(body),
+  });
+}
+
+async function getMacroRefreshStatus() {
+  return api("/api/macro/refresh/status");
+}
+
+async function pollMacroRefreshUntilDone({ showBanner = true } = {}) {
+  try {
+    const status = await getMacroRefreshStatus();
+    const start = parseBjMs(status && status.started_at_bj) ?? appState.macroRefreshPollStartedAt;
+    if (status.state === "running" && start != null && Date.now() - start >= REFRESH_STALE_MS) {
+      return { ...status, state: "failed", error: "timeout" };
+    }
+    if (status.state === "running") {
+      setRefreshUiBusy(true, t("refresh.running", {
+        done: status.progress?.done ?? 0,
+        total: status.progress?.total ?? 0,
+      }), { showBanner });
+    }
+    if (status.state === "done" || status.state === "failed" || status.state === "idle") {
+      return status;
+    }
+    return new Promise((resolve) => {
+      appState.macroRefreshPollTimer = setTimeout(async () => {
+        resolve(await pollMacroRefreshUntilDone({ showBanner }));
+      }, 2000);
+    });
+  } catch (err) {
+    return { state: "failed", error: err && err.message ? err.message : String(err) };
+  }
+}
+
+async function startMacroRefresh(tab, { quietBanner = false } = {}) {
+  if (appState.macroRefreshPollTimer) clearTimeout(appState.macroRefreshPollTimer);
+  appState.macroRefreshPollStartedAt = Date.now();
+  setRefreshUiBusy(true, quietBanner ? "" : t("refresh.running", { done: 0, total: 1 }), { showBanner: !quietBanner });
+  const res = await postMacroRefresh(tab);
+  if (res.status === 401 || res.status === 403) {
+    setRefreshUiBusy(false, "");
+    appState.macroRefreshPollStartedAt = null;
+    showToast(t("auth.needAdmin"));
+    return { state: "failed", error: "auth" };
+  }
+  if (res.status === 409) {
+    showToast(t("refresh.busy"));
+    setRefreshUiBusy(false, "");
+    appState.macroRefreshPollStartedAt = null;
+    return { state: "failed", error: "busy" };
+  }
+  if (!res.ok && res.status !== 202) {
+    setRefreshUiBusy(false, "");
+    appState.macroRefreshPollStartedAt = null;
+    showToast(t("refresh.failed", { error: res.status }));
+    return { state: "failed", error: String(res.status) };
+  }
+  const final = await pollMacroRefreshUntilDone({ showBanner: !quietBanner });
+  setRefreshUiBusy(false, "");
+  appState.macroRefreshPollStartedAt = null;
+  if (final.state === "done") {
+    try {
+      appState.macroSummaryCache = await api("/api/macro/summary");
+    } catch (err) {
+      console.error(err);
+    }
+    appState.macroDetailCache = null;
+    appState.macroFamilyCache = {};
+    await routeTo();
+    showToast(t("refresh.done"));
+  } else if (final.state === "failed") {
+    toastRefreshFinal(final);
+  }
+  return final;
+}
+
+async function startCombinedRefresh() {
+  const volFinal = await startRefresh("all", null, { quiet: true });
+  if (volFinal.state !== "done") {
+    toastRefreshFinal(volFinal);
+    return;
+  }
+  await startMacroRefresh();
+}
+
+function isRefreshTimedOut(status) {
+  const start = parseBjMs(status && status.started_at_bj) ?? appState.refreshPollStartedAt;
+  if (start == null) return false;
+  return Date.now() - start >= REFRESH_STALE_MS;
+}
+
+function toastRefreshFinal(final) {
+  if (final.state === "failed") {
+    showToast(final.error === "timeout" ? t("refresh.timeout") : t("refresh.failed", {
+      error: final.error || "unknown",
+    }));
+  }
+}
+
+async function pollRefreshUntilDone({ showBanner = true } = {}) {
+  /** 每 2 秒轮询 /api/refresh/status，直到 done/failed/idle，或超时/出错。 */
+  try {
+    const status = await getRefreshStatus();
+    if (status.state === "running" && isRefreshTimedOut(status)) {
+      return { ...status, state: "failed", error: "timeout" };
+    }
+    if (status.state === "running") {
+      setRefreshUiBusy(true, t("refresh.running", {
+        done: status.progress?.done ?? 0,
+        total: status.progress?.total ?? 0,
+      }), { showBanner });
+    }
+    if (status.state === "done" || status.state === "failed" || status.state === "idle") {
+      return status;
+    }
+    return new Promise((resolve) => {
+      appState.refreshPollTimer = setTimeout(async () => {
+        resolve(await pollRefreshUntilDone({ showBanner }));
+      }, 2000);
+    });
+  } catch (err) {
+    return { state: "failed", error: err && err.message ? err.message : String(err) };
+  }
+}
+
+async function reloadAfterRefresh(scope, marketId) {
+  appState.summaryCache = await api("/api/summary");
+  if (scope === "all") {
+    try {
+      appState.macroSummaryCache = await api("/api/macro/summary");
+      appState.macroDetailCache = null;
+      appState.macroFamilyCache = {};
+    } catch (err) {
+      console.error(err);
+    }
+  }
+  renderHeader();
+  const route = parseHash();
+  if (route.view === "home") {
+    renderHome();
+  } else if (route.view === "market" && route.id) {
+    if (scope === "all" || route.id === marketId) {
+      appState.detailCache = await api(`/api/markets/${route.id}`);
+      renderMarketDetail();
+      await loadSeries();
+    }
+  } else if (scope === "all" && (route.view === "macro" || route.view === "macro-detail")) {
+    await routeTo();
+  }
+}
+
+async function startRefresh(scope, marketId, { quiet = false, quietBanner = false } = {}) {
+  /** 点刷新：409 表示已有任务；完成后重拉 summary/详情。 */
+  if (appState.refreshPollTimer) clearTimeout(appState.refreshPollTimer);
+  appState.refreshPollStartedAt = Date.now();
+  const showBanner = !quietBanner;
+  setRefreshUiBusy(
+    true,
+    showBanner ? t("refresh.running", { done: 0, total: scope === "all" ? 7 : 1 }) : "",
+    { showBanner },
+  );
+  const res = await postRefresh(scope, marketId);
+  if (res.status === 401 || res.status === 403) {
+    setRefreshUiBusy(false, "");
+    appState.refreshPollStartedAt = null;
+    if (!quiet) showToast(t("auth.needAdmin"));
+    return { state: "failed", error: "auth" };
+  }
+  if (res.status === 409) {
+    if (!quiet) showToast(t("refresh.busy"));
+    setRefreshUiBusy(false, "");
+    appState.refreshPollStartedAt = null;
+    return { state: "failed", error: "busy" };
+  }
+  if (!res.ok && res.status !== 202) {
+    setRefreshUiBusy(false, "");
+    appState.refreshPollStartedAt = null;
+    if (!quiet) showToast(t("refresh.failed", { error: res.status }));
+    return { state: "failed", error: String(res.status) };
+  }
+  const final = await pollRefreshUntilDone({ showBanner });
+  setRefreshUiBusy(false, "");
+  appState.refreshPollStartedAt = null;
+  if (final.state === "done") {
+    await reloadAfterRefresh(scope, marketId);
+    if (!quiet) showToast(t("refresh.done"));
+  } else if (final.state === "failed" && !quiet) {
+    toastRefreshFinal(final);
+  }
+  return final;
+}
+
+function bindRefreshMenu() {
+  const btn = document.getElementById("refresh-menu-btn");
+  const dropdown = document.getElementById("refresh-dropdown");
+  if (!btn || !dropdown || btn.dataset.bound) return;
+  btn.dataset.bound = "1";
+  btn.onclick = (e) => {
+    e.stopPropagation();
+    const open = dropdown.hidden;
+    dropdown.hidden = !open;
+    btn.setAttribute("aria-expanded", String(open));
+  };
+  dropdown.querySelectorAll(".refresh-dropdown-item").forEach((item) => {
+    item.onclick = (e) => {
+      e.stopPropagation();
+      dropdown.hidden = true;
+      btn.setAttribute("aria-expanded", "false");
+      const action = item.dataset.action;
+      if (action === "combined") startCombinedRefresh();
+      else if (action === "vol") startRefresh("all");
+      else if (action === "macro") startMacroRefresh();
+    };
+  });
+  document.addEventListener("click", () => {
+    dropdown.hidden = true;
+    btn.setAttribute("aria-expanded", "false");
+  });
+}
+
+function render() {
+  /** 按 hash 画首页、宏观或市场详情（不重新请求）。 */
+  disposeCharts();
+  renderHeader();
+  const route = parseHash();
+  if (route.view === "market") renderMarketDetail();
+  else if (route.view === "macro") renderMacroTable(route.tab);
+  else if (route.view === "macro-detail") redirectMacroDetail(route.id);
+  else renderHome();
+}
+
+function boardKey(route) {
+  if (route.view === "market" || route.view === "home") return "sentiment";
+  if (route.view === "macro") return `macro:${route.tab || ""}`;
+  return "";
+}
+
+async function setLang(id) {
+  if (id === appState.lang) return;
+  await loadI18n(id);
+  localStorage.setItem("web4_board_lang", id);
+  render();
+}
+
+async function init() {
+  /** 启动：语言、会话、summary；若刷新正在跑则继续轮询。 */
+  appState.lang = detectLang();
+  await loadI18n(appState.lang);
+  bindAuthModal();
+  await restoreSession();
+  bindRefreshMenu();
+  renderRefreshMenu();
+  renderHeader();
+  document.getElementById("app").innerHTML = `
+    <section class="board-panel">
+      <div class="summary-strip">${"<div class='skeleton-card'></div>".repeat(4)}</div>
+      <div class="split-panel">
+        <div class="split-chart"><div class="skeleton-card skeleton-chart"></div></div>
+        <div class="split-table"><div class="skeleton-card skeleton-table"></div></div>
+      </div>
+    </section>`;
+  try {
+    appState.summaryCache = await api("/api/summary");
+  } catch (err) {
+    const meta = document.getElementById("page-meta");
+    if (meta) meta.textContent = t("detail.errorMissing");
+    console.error(err);
+    renderHeader();
+    return;
+  }
+  const st = await getRefreshStatus();
+  if (st.state === "running") {
+    appState.refreshPollStartedAt = parseBjMs(st.started_at_bj) || Date.now();
+    pollRefreshUntilDone().then(async (final) => {
+      setRefreshUiBusy(false, "");
+      appState.refreshPollStartedAt = null;
+      if (final.state === "done") {
+        await reloadAfterRefresh(st.scope, st.market_id);
+        showToast(t("refresh.done"));
+      } else if (final.state === "failed") {
+        toastRefreshFinal(final);
+      }
+    }).catch(() => {
+      setRefreshUiBusy(false, "");
+      appState.refreshPollStartedAt = null;
+    });
+  }
+  await routeTo();
+}
+
+async function routeTo() {
+  /** hash 变化时拉详情 cache 再 render。 */
+  const route = parseHash();
+  const key = boardKey(route);
+  if (key && key !== appState.lastBoardKey) {
+    appState.riskChartCollapsed = false;
+    appState.macroChartCollapsed = false;
+    appState.lastBoardKey = key;
+  }
+  if (route.view === "market") {
+    try {
+      if (!appState.detailCache || appState.detailCache.id !== route.id) {
+        appState.selectedRange = "6M";
+        appState.detailCache = await api(`/api/markets/${route.id}`);
+      }
+    } catch (err) {
+      console.error(err);
+      appState.detailCache = null;
+    }
+  } else if (route.view === "macro") {
+    appState.detailCache = null;
+    appState.macroDetailCache = null;
+    const prevTab = appState.macroFocusId && FAMILY_TAB[appState.macroFocusId];
+    if (prevTab && prevTab !== route.tab) {
+      appState.macroFocusId = null;
+      appState.macroScrollSeries = null;
+      appState.macroPendingScroll = false;
+    }
+    if (!appState.macroSummaryCache) {
+      try {
+        appState.macroSummaryCache = await api("/api/macro/summary");
+      } catch (err) {
+        console.error(err);
+        appState.macroSummaryCache = null;
+      }
+    }
+  } else if (route.view === "macro-detail") {
+    appState.detailCache = null;
+    redirectMacroDetail(route.id);
+    return;
+  } else {
+    location.replace(`#/m/${DEFAULT_MARKET_ID}`);
+    return;
+  }
+  render();
+}
+
+hub.render = render;
+hub.routeTo = routeTo;
+hub.loadSeries = loadSeries;
+hub.setLang = setLang;
+hub.startRefresh = startRefresh;
+hub.startMacroRefresh = startMacroRefresh;
+hub.startCombinedRefresh = startCombinedRefresh;
+
+window.addEventListener("hashchange", () => { routeTo(); });
+window.addEventListener("resize", () => {
+  syncStickyOffsets();
+  appState.charts.forEach((c) => c.resize());
+  refitAllLegendCharts();
+});
+
+init().catch((err) => {
+  console.error(err);
+  const meta = document.getElementById("page-meta");
+  if (meta) meta.textContent = "Failed to load.";
+});

@@ -134,7 +134,13 @@ web4_board/
 │   └── set_password.py  应急改密（不发信）
 ├── web/                 静态前端（FastAPI StaticFiles 挂载）
 │   ├── index.html       壳：页头、hash 路由容器、登录弹层
-│   ├── app.js           请求 API、ECharts、i18n、刷新轮询
+│   ├── js/              ES modules（无构建）
+│   │   ├── app.js       入口：hash 路由、刷新轮询、启动
+│   │   ├── state.js     共享状态与常量
+│   │   ├── core.js      i18n、API、鉴权、主题、页头
+│   │   ├── charts.js    ECharts 主题/图例/实例
+│   │   ├── risk.js      波动率看板、K 线、策略 overlay
+│   │   └── macro.js     宏观四 tab
 │   ├── styles.css
 │   └── i18n/            zh-CN / zh-TW / en / ja / ko
 ├── data/                运行时数据（不同步 auth.sqlite）

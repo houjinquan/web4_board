@@ -216,3 +216,31 @@ def test_missing_vol_is_none():
     assert full["cells"][-1] == "none"
     if full["short"]["positions"][-2] == "short":
         assert full["short"]["positions"][-1] == "short"
+
+
+def test_compute_strategy1_exposes_daily_pcl():
+    close = [100.0] * 16 + [110.0]
+    vol = [20.0] * 16 + [28.0]
+    full = compute_strategy1(_bars(close, vol), _s())
+    daily = full["daily"]
+    n = len(full["dates"])
+    assert len(daily["cell"]) == n
+    assert daily["cell"] == full["cells"]
+    for key in ("price_state", "price_coil", "price_atr_up", "vol_atr_up", "l_pct"):
+        assert len(daily[key]) == n, key
+    assert daily["price_atr_up"][-1] is True
+    assert daily["vol_atr_up"][-1] is True
+    assert daily["cell"][-1] == "stop"
+
+
+def test_slice_strategy1_daily_aligns_to_window():
+    n = 40
+    close = [100.0 + (i % 5) for i in range(n)]
+    vol = [20.0 + (i % 3) * 0.2 for i in range(n)]
+    full = compute_strategy1(_bars(close, vol), _s())
+    window = full["dates"][-10:]
+    sliced = slice_strategy1(full, window)
+    assert len(sliced["daily"]["cell"]) == 10
+    assert sliced["daily"]["cell"] == full["cells"][-10:]
+    assert sliced["daily"]["price_state"] == full["daily"]["price_state"][-10:]
+    assert sliced["daily"]["l_pct"] == full["daily"]["l_pct"][-10:]

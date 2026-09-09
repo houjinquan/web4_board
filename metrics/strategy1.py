@@ -11,6 +11,26 @@ from config import Settings
 
 CELLS = ("cover", "stop", "hold", "build", "none")
 BOOKS = ("short", "long", "ls")
+DAILY_KEYS = (
+    "cell",
+    "price_state",
+    "price_coil",
+    "price_atr_up",
+    "vol_atr_up",
+    "l_pct",
+)
+
+
+def _nullable_bools(series: pd.Series) -> list[bool | None]:
+    return [None if pd.isna(v) else bool(v) for v in series]
+
+
+def _nullable_floats(series: pd.Series) -> list[float | None]:
+    return [None if pd.isna(v) else float(v) for v in series]
+
+
+def _empty_daily() -> dict[str, list]:
+    return {k: [] for k in DAILY_KEYS}
 
 
 def close_atr(close: pd.Series, n: int) -> pd.Series:
@@ -235,8 +255,10 @@ def compute_strategy1(bars: pd.DataFrame, settings: Settings) -> dict[str, Any]:
     l_pct = _trailing_percentile(vol_s, st.percentile_years, st.min_percentile_samples)
     p_atr = close_atr(close, st.atr_n)
     v_atr = close_atr(vol, st.atr_n)
-    price_atr_up = close.diff() > p_atr
-    vol_atr_up = vol.diff() > v_atr
+    p_diff = close.diff()
+    v_diff = vol.diff()
+    price_atr_up = (p_diff > p_atr).where(p_atr.notna() & p_diff.notna())
+    vol_atr_up = (v_diff > v_atr).where(v_atr.notna() & v_diff.notna())
 
     price_state = _sticky_states(close, upper, lower)
     cells = _classify_cells(price_state, width_pct, l_pct, price_atr_up, vol_atr_up, st)
@@ -249,7 +271,27 @@ def compute_strategy1(bars: pd.DataFrame, settings: Settings) -> dict[str, Any]:
             vn += 1
         warmup[i] = vn <= st.warmup_bars
 
-    out: dict[str, Any] = {"dates": dates, "cells": cells, "warmup": warmup}
+    price_coil: list[bool | None] = []
+    for i, ps in enumerate(price_state):
+        w = width_pct.iloc[i]
+        if ps is None or pd.isna(w):
+            price_coil.append(None)
+        else:
+            price_coil.append(ps == "range" and float(w) <= st.width_pct_max)
+
+    out: dict[str, Any] = {
+        "dates": dates,
+        "cells": cells,
+        "warmup": warmup,
+        "daily": {
+            "cell": cells,
+            "price_state": price_state,
+            "price_coil": price_coil,
+            "price_atr_up": _nullable_bools(price_atr_up),
+            "vol_atr_up": _nullable_bools(vol_atr_up),
+            "l_pct": _nullable_floats(l_pct),
+        },
+    }
     ls_book = _run_book(cells, dates, valid, st.warmup_bars)
     out["ls"] = {
         "markers": ls_book["markers"],
@@ -271,9 +313,22 @@ def _empty_book() -> dict[str, Any]:
     }
 
 
+def _slice_daily(full: dict[str, Any], dates: list[str]) -> dict[str, list]:
+    src = full.get("daily") or {}
+    lookup = {d: i for i, d in enumerate(full.get("dates") or [])}
+    idxs = [lookup[d] for d in dates if d in lookup]
+    out: dict[str, list] = {}
+    for key in DAILY_KEYS:
+        arr = src.get(key) or []
+        out[key] = [arr[i] if i < len(arr) else None for i in idxs]
+    return out
+
+
 def slice_strategy1(full: dict[str, Any], dates: list[str]) -> dict[str, Any]:
     if not dates:
-        return {k: _empty_book() for k in BOOKS}
+        empty = {k: _empty_book() for k in BOOKS}
+        empty["daily"] = _empty_daily()
+        return empty
     date_set = set(dates)
     lo, hi = dates[0], dates[-1]
     lookup = {d: i for i, d in enumerate(full["dates"])}
@@ -302,4 +357,6 @@ def slice_strategy1(full: dict[str, Any], dates: list[str]) -> dict[str, Any]:
             "warmup": bool(full["warmup"][idx]),
         }
 
-    return {k: one(full[k]) for k in BOOKS}
+    out = {k: one(full[k]) for k in BOOKS}
+    out["daily"] = _slice_daily(full, dates)
+    return out

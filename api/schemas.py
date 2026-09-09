@@ -104,6 +104,7 @@ class SeriesResponse(BaseModel):
     strategy1_markers: list[dict[str, Any]] = Field(default_factory=list)
     strategy1_holds: list[dict[str, Any]] = Field(default_factory=list)
     strategy1_status: dict[str, Any] = Field(default_factory=dict)
+    strategy1_daily: dict[str, Any] = Field(default_factory=dict)
 
 
 class RefreshProgressModel(BaseModel):

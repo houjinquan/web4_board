@@ -1,6 +1,8 @@
 import pandas as pd
+import pytest
 
 from config import load_settings
+from metrics.realized_vol import realized_vol_annualized
 from metrics.series import build_series_payload
 
 
@@ -85,7 +87,26 @@ def test_atr_uses_history_before_window():
     assert len(p6["dates"]) == s.range_trading_days["6M"]
     assert p6["atr"][0] is not None
     assert all(v is not None for v in p6["atr"])
-    assert p6["atr"] == p6["realized_vol_pct"]
+    assert p6["realized_vol_pct"][0] is not None
+    assert p6["atr"] != p6["realized_vol_pct"]
+
+
+def test_realized_vol_uses_history_before_window():
+    n = 200
+    bars = pd.DataFrame(
+        {
+            "date": pd.date_range("2025-01-01", periods=n, freq="B"),
+            "underlying_close": [100.0 + (i % 7) * 0.4 for i in range(n)],
+            "vol_close": [15.0] * n,
+            "source": ["t"] * n,
+        }
+    )
+    s = load_settings()
+    p6 = build_series_payload(bars, "6M", s)
+    assert len(p6["realized_vol_pct"]) == len(p6["dates"])
+    assert all(v is not None for v in p6["realized_vol_pct"])
+    expected = realized_vol_annualized(bars["underlying_close"].astype(float), s.realized_vol_window)
+    assert p6["realized_vol_pct"][-1] == pytest.approx(float(expected.iloc[-1]))
 
 
 def test_series_payload_includes_strategy1():
@@ -97,8 +118,9 @@ def test_series_payload_includes_strategy1():
     })
     payload = build_series_payload(bars, "3M", load_settings())
     s1 = payload["strategy1"]
-    assert set(s1) == {"short", "long", "ls"}
-    for book in s1.values():
+    assert set(s1) == {"short", "long", "ls", "daily"}
+    assert len(s1["daily"]["cell"]) == len(payload["dates"])
+    for book in (s1["short"], s1["long"], s1["ls"]):
         assert "markers" in book and "holds" in book
         assert book["position"] in {"flat", "long", "short"}
         assert book["cell"] in {"cover", "stop", "hold", "build", "none"}
