@@ -158,3 +158,27 @@ def test_refresh_status_heals_stale_running(tmp_path):
     r = client.get("/api/refresh/status")
     assert r.status_code == 200
     assert r.json()["state"] == "idle"
+
+
+def test_series_strategy1_tr_overlay_and_atr_close(tmp_path):
+    _seed(tmp_path)
+    client = TestClient(create_app(data_dir=tmp_path))
+    body = client.get("/api/markets/us_spx_vix/series?range=3M").json()
+    assert "atr_close" in body
+    assert body["strategy1_markers"] == []
+    a = client.get(
+        "/api/markets/us_spx_vix/series?range=3M&overlays=strategy1_ls_a"
+    ).json()
+    assert a["strategy1_status"]["overlay"] == "strategy1_ls_a"
+    assert a["strategy1_status"]["position"] in {"flat", "long", "short"}
+    assert a["strategy1_status"]["cell"] in {"cover", "stop", "hold", "build", "none"}
+    close_ls = client.get(
+        "/api/markets/us_spx_vix/series?range=3M&overlays=strategy1_ls"
+    ).json()
+    assert close_ls["strategy1_status"]["overlay"] == "strategy1_ls"
+    junk = client.get(
+        "/api/markets/us_spx_vix/series?range=3M&overlays=strategy1_ls_a,not_a_token"
+    )
+    assert junk.status_code == 200
+    assert junk.json()["strategy1_status"]["overlay"] == "strategy1_ls_a"
+

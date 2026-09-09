@@ -90,6 +90,7 @@ class SeriesResponse(BaseModel):
     underlying_return_pct: list[float | None]
     realized_vol_pct: list[float | None]
     atr: list[float | None] = Field(default_factory=list)
+    atr_close: list[float | None] = Field(default_factory=list)
     divergence_markers: list[dict[str, Any]]
     source: str = ""
     as_of: str | None = None

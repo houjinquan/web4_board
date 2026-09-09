@@ -128,20 +128,24 @@ def market_series(
     if "divergence" not in tokens:
         markers = []
     book_map = {
-        "strategy1_short": "short",
-        "strategy1_long": "long",
-        "strategy1_ls": "ls",
+        "strategy1_short": ("strategy1", "short"),
+        "strategy1_long": ("strategy1", "long"),
+        "strategy1_ls": ("strategy1", "ls"),
+        "strategy1_short_a": ("strategy1_tr", "short"),
+        "strategy1_long_a": ("strategy1_tr", "long"),
+        "strategy1_ls_a": ("strategy1_tr", "ls"),
     }
-    s1 = series.get("strategy1") or {}
     s1_markers: list = []
     s1_holds: list = []
     s1_status: dict = {}
     s1_daily: dict = {}
     for tok in tokens:
-        key = book_map.get(tok)
-        if not key:
+        mapped = book_map.get(tok)
+        if not mapped:
             continue
-        book = s1.get(key) or {}
+        blob_key, book_key = mapped
+        blob = series.get(blob_key) or {}
+        book = blob.get(book_key) or {}
         s1_markers = book.get("markers") or []
         s1_holds = book.get("holds") or []
         s1_status = {
@@ -150,15 +154,16 @@ def market_series(
             "cell": book.get("cell") or "none",
             "warmup": bool(book.get("warmup")),
         }
-        s1_daily = s1.get("daily") or {}
+        s1_daily = blob.get("daily") or {}
         break
     return SeriesResponse(
         range=range,
         dates=series["dates"],
         vol=series["vol"],
         underlying_return_pct=series["underlying_return_pct"],
-        realized_vol_pct=series.get("realized_vol_pct") or series.get("atr") or [],
-        atr=series.get("atr") or series.get("realized_vol_pct") or [],
+        realized_vol_pct=series.get("realized_vol_pct") or [],
+        atr=series.get("atr") or [],
+        atr_close=series.get("atr_close") or [],
         divergence_markers=markers,
         source=payload.get("source", ""),
         as_of=payload.get("as_of"),
