@@ -168,35 +168,53 @@ def test_long_book_cover_is_open():
     assert full["long"]["positions"][-1] == "long"
 
 
-def test_long_close_opens_short_same_bar():
+def test_flat_hold_and_stop_do_not_enter():
+    close = [100.0] * 16 + [80.0] * 4
+    vol = [20.0] * 16 + [18.0] * 4
+    full = compute_strategy1(_bars(close, vol), _s())
+    assert full["cells"][-1] in {"hold", "none"}
+    assert full["short"]["positions"][-1] == "flat"
+    assert full["long"]["positions"][-1] == "flat"
+    assert full["ls"]["positions"][-1] == "flat"
+
+
+def test_long_hold_closes_without_opening_short():
     close = [100.0] * 12 + [80.0, 80.0, 80.0] + [80.0] * 10
     vol = [30.0] * 12 + [10.0, 10.0, 40.0] + [20.0] * 10
     full = compute_strategy1(_bars(close, vol), _s())
     long_closes = [m for m in full["long"]["markers"] if m["kind"] == "close"]
-    short_opens = [m for m in full["short"]["markers"] if m["kind"] == "open"]
     assert long_closes
-    close_dates = {m["date"] for m in long_closes}
-    open_dates = {m["date"] for m in short_opens}
-    assert close_dates <= open_dates
     for m in long_closes:
-        pair = next(x for x in short_opens if x["date"] == m["date"])
-        assert pair["side"] == "sell"
+        if m["cell"] == "hold":
+            idx = full["dates"].index(m["date"])
+            assert full["short"]["positions"][idx] == "flat"
+            assert full["ls"]["positions"][idx] == "short"
+            ls = [x for x in full["ls"]["markers"] if x["date"] == m["date"]]
+            assert ls and ls[0]["kind"] == "reverse" and ls[0]["side"] == "sell"
 
 
-def test_short_close_opens_long_same_bar():
+def test_short_stop_closes_without_opening_long():
+    close, vol = _coil_close_vol(high_l=False)
+    close2 = list(close) + [100.0, 112.0]
+    vol2 = list(vol) + [16.0, 28.0]
+    full = compute_strategy1(_bars(close2, vol2), _s())
+    assert full["cells"][-1] == "stop"
+    assert full["short"]["positions"][-1] == "flat"
+    assert full["long"]["positions"][-1] == "flat"
+    assert full["ls"]["positions"][-1] == "long"
+    revs = [m for m in full["ls"]["markers"] if m["date"] == full["dates"][-1]]
+    assert revs and revs[0]["kind"] == "reverse" and revs[0]["side"] == "buy"
+
+
+def test_cover_opens_long_and_closes_short_independently():
     close, vol = _coil_close_vol(high_l=False)
     close2 = list(close) + [70.0, 70.0, 70.0]
     vol2 = list(vol) + [15.0, 15.0, 50.0]
     full = compute_strategy1(_bars(close2, vol2), _s())
-    short_closes = [m for m in full["short"]["markers"] if m["kind"] == "close"]
-    long_opens = [m for m in full["long"]["markers"] if m["kind"] == "open"]
-    assert short_closes
-    close_dates = {m["date"] for m in short_closes}
-    open_dates = {m["date"] for m in long_opens}
-    assert close_dates <= open_dates
-    for m in short_closes:
-        pair = next(x for x in long_opens if x["date"] == m["date"])
-        assert pair["side"] == "buy"
+    assert full["cells"][-1] == "cover"
+    assert full["short"]["positions"][-1] == "flat"
+    assert full["long"]["positions"][-1] == "long"
+    assert full["ls"]["positions"][-1] == "long"
 
 
 def test_ls_reverse_same_bar():

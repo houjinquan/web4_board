@@ -142,7 +142,23 @@ def _classify_cells(
     return cells
 
 
-def _transition(old: str, cell: str) -> tuple[str, dict[str, str] | None]:
+def _transition(old: str, cell: str, book: str) -> tuple[str, dict[str, str] | None]:
+    if book == "short":
+        if old == "flat" and cell == "build":
+            return "short", {"side": "sell", "kind": "open", "cell": cell}
+        if old == "short" and cell in {"cover", "stop"}:
+            return "flat", {"side": "buy", "kind": "close", "cell": cell}
+        if old == "short":
+            return "short", None
+        return "flat", None
+    if book == "long":
+        if old == "flat" and cell == "cover":
+            return "long", {"side": "buy", "kind": "open", "cell": cell}
+        if old == "long" and cell in {"build", "hold"}:
+            return "flat", {"side": "sell", "kind": "close", "cell": cell}
+        if old == "long":
+            return "long", None
+        return "flat", None
     if old == "flat" and cell == "build":
         return "short", {"side": "sell", "kind": "open", "cell": cell}
     if old == "flat" and cell == "cover":
@@ -182,6 +198,7 @@ def _run_book(
     dates: list[str],
     valid: list[bool],
     warmup_bars: int,
+    book: str,
 ) -> dict[str, Any]:
     pos = "flat"
     positions: list[str] = []
@@ -195,48 +212,11 @@ def _run_book(
             pos = "flat"
             positions.append(pos)
             continue
-        new, marker = _transition(pos, cell)
+        new, marker = _transition(pos, cell, book)
         pos = new
         positions.append(pos)
         if marker:
             markers.append({"date": dates[i], **marker})
-    return {
-        "markers": markers,
-        "holds": _holds_from_positions(dates, positions),
-        "positions": positions,
-    }
-
-
-def _project_side(
-    ls_positions: list[str],
-    dates: list[str],
-    cells: list[str],
-    side: str,
-) -> dict[str, Any]:
-    """从多空账投影只多/只空：对方平仓日即本账开仓日。"""
-    positions = [side if p == side else "flat" for p in ls_positions]
-    markers: list[dict[str, str]] = []
-    prev = "flat"
-    for i, pos in enumerate(positions):
-        if prev == "flat" and pos == side:
-            markers.append(
-                {
-                    "date": dates[i],
-                    "side": "buy" if side == "long" else "sell",
-                    "kind": "open",
-                    "cell": cells[i],
-                }
-            )
-        elif prev == side and pos == "flat":
-            markers.append(
-                {
-                    "date": dates[i],
-                    "side": "sell" if side == "long" else "buy",
-                    "kind": "close",
-                    "cell": cells[i],
-                }
-            )
-        prev = pos
     return {
         "markers": markers,
         "holds": _holds_from_positions(dates, positions),
@@ -327,14 +307,13 @@ def compute_strategy1(
             "l_pct": _nullable_floats(l_pct),
         },
     }
-    ls_book = _run_book(cells, dates, valid, st.warmup_bars)
-    out["ls"] = {
-        "markers": ls_book["markers"],
-        "holds": ls_book["holds"],
-        "positions": ls_book["positions"],
-    }
-    out["long"] = _project_side(ls_book["positions"], dates, cells, "long")
-    out["short"] = _project_side(ls_book["positions"], dates, cells, "short")
+    for book in BOOKS:
+        ran = _run_book(cells, dates, valid, st.warmup_bars, book)
+        out[book] = {
+            "markers": ran["markers"],
+            "holds": ran["holds"],
+            "positions": ran["positions"],
+        }
     return out
 
 
