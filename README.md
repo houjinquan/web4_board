@@ -195,6 +195,30 @@ set WEB4_FRED_API_KEY=24612c7c2f20144b13f7865c3d0840eb
 conda run -n web4_vi python -m jobs.backfill_all
 ```
 
+## 标的 OHLC 审计与修复
+
+先统计缺 open/high/low 的坏行（只看标的，不含波动率指数）：
+
+```bash
+conda run -n web4_vi python -m jobs.audit_ohlc
+conda run -n web4_vi python -m jobs.audit_ohlc --market hk_hscei_vhscei
+```
+
+报告写入 `data/cache/ohlc_audit.json`。按报告选择修复范围（全窗重拉 + 字段级合并，不删 parquet）：
+
+```bash
+conda run -n web4_vi python -m jobs.repair_ohlc --market hk_hscei_vhscei
+conda run -n web4_vi python -m jobs.repair_ohlc --all
+```
+
+修复后再次 `audit_ohlc` 验收：全历史覆盖率 ≥99%，近 1Y =100%。本命令 **不会** 自动 sync；确认后再手动：
+
+```bash
+conda run -n web4_vi python -m scripts.sync_to_aliyun
+```
+
+日常增量写入使用字段级合并，避免 close-only 覆盖完整 OHLC；overlap 内仍有坏行会自动升一次 backfill。
+
 ## 定时刷新（本机）
 
 ```bash
