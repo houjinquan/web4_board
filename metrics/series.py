@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 
 from config import Settings
@@ -12,6 +13,20 @@ from metrics.strategy1 import slice_strategy1, compute_strategy1, close_atr, tru
 
 def _tolist(series: pd.Series) -> list[float | None]:
     return [None if pd.isna(v) else float(v) for v in series]
+
+
+def _volume_list(df: pd.DataFrame) -> list[float | None]:
+    n = len(df)
+    if n == 0 or "underlying_volume" not in df.columns:
+        return [None] * n
+    out: list[float | None] = []
+    for v in df["underlying_volume"]:
+        if v is None or pd.isna(v):
+            out.append(None)
+            continue
+        fv = float(v)
+        out.append(None if (not np.isfinite(fv) or fv <= 0) else fv)
+    return out
 
 
 def _ohlc_available(df: pd.DataFrame, prefix: str) -> bool:
@@ -85,6 +100,7 @@ def build_series_payload(
         return {
             "dates": [],
             "vol": [],
+            "underlying_volume": [],
             "underlying_return_pct": [],
             "realized_vol_pct": [],
             "atr": [],
@@ -151,6 +167,7 @@ def build_series_payload(
     return {
         "dates": dates,
         "vol": _tolist(window["vol_close"]),
+        "underlying_volume": _volume_list(window),
         "underlying_return_pct": _tolist(ret_pct),
         "realized_vol_pct": rv_list,
         "atr": atr_list,

@@ -1,3 +1,5 @@
+import json
+
 import pandas as pd
 from fastapi.testclient import TestClient
 
@@ -44,8 +46,22 @@ def test_series_has_realized_vol(tmp_path):
     r = client.get("/api/markets/us_spx_vix/series?range=3M")
     body = r.json()
     assert "realized_vol_pct" in body
+    assert "underlying_volume" in body
+    assert isinstance(body["underlying_volume"], list)
     assert "atr" in body
     assert "divergence_markers" in body
+
+
+def test_series_volume_missing_key_is_empty_list(tmp_path):
+    _seed(tmp_path)
+    path = tmp_path / "cache" / "markets" / "us_spx_vix.json"
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    for block in payload["series_by_range"].values():
+        block.pop("underlying_volume", None)
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    client = TestClient(create_app(data_dir=tmp_path))
+    body = client.get("/api/markets/us_spx_vix/series?range=3M").json()
+    assert body["underlying_volume"] == []
 
 
 def test_summary_has_job_group_and_regime(tmp_path):

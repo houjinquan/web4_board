@@ -163,3 +163,28 @@ def test_series_payload_includes_strategy1():
         assert "markers" in book and "holds" in book
         assert book["position"] in {"flat", "long", "short"}
         assert book["cell"] in {"cover", "stop", "hold", "build", "none"}
+
+
+def test_payload_underlying_volume_nulls_zero_and_missing():
+    n = 10
+    bars = pd.DataFrame(
+        {
+            "date": pd.date_range("2026-05-01", periods=n, freq="B"),
+            "underlying_close": [100.0 + i for i in range(n)],
+            "vol_close": [20.0] * n,
+            "underlying_volume": [100.0, 0.0, pd.NA, 50.0, -1.0, 1.0, 2.0, 3.0, 4.0, 5.0],
+            "source": ["t"] * n,
+        }
+    )
+    payload = build_series_payload(bars, "1M", load_settings())
+    vol = payload["underlying_volume"]
+    assert len(vol) == len(payload["dates"])
+    assert vol[0] == pytest.approx(100.0)
+    assert vol[1] is None
+    assert vol[2] is None
+    assert vol[3] == pytest.approx(50.0)
+    assert vol[4] is None
+
+    bare = bars.drop(columns=["underlying_volume"])
+    empty = build_series_payload(bare, "1M", load_settings())
+    assert empty["underlying_volume"] == [None] * len(empty["dates"])

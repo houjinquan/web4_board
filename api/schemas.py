@@ -87,6 +87,7 @@ class SeriesResponse(BaseModel):
     range: str
     dates: list[str]
     vol: list[float | None]
+    underlying_volume: list[float | None] = Field(default_factory=list)
     underlying_return_pct: list[float | None]
     realized_vol_pct: list[float | None]
     atr: list[float | None] = Field(default_factory=list)

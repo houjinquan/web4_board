@@ -160,6 +160,7 @@ def market_series(
         range=range,
         dates=series["dates"],
         vol=series["vol"],
+        underlying_volume=series.get("underlying_volume") or [],
         underlying_return_pct=series["underlying_return_pct"],
         realized_vol_pct=series.get("realized_vol_pct") or [],
         atr=series.get("atr") or [],
