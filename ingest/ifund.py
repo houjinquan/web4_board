@@ -71,9 +71,10 @@ def _as_dataframe(raw: Any) -> pd.DataFrame:
 
 
 def ohlc_frame_from_ifund(raw: pd.DataFrame) -> pd.DataFrame:
-    """把 THS_DS 宽表规范成 date/open/high/low/close。"""
+    """把 THS_DS 宽表规范成 date/open/high/low/close[/volume]。"""
+    empty_cols = ["date", "open", "high", "low", "close", "volume"]
     if raw is None or raw.empty:
-        return pd.DataFrame(columns=["date", "open", "high", "low", "close"])
+        return pd.DataFrame(columns=empty_cols)
     df = raw.copy()
     date_col = _pick_col(df, "time", "date", "thstime")
     open_col = _pick_col(df, "ths_open_price_index", "open_price", "open", "开盘价")
@@ -82,8 +83,9 @@ def ohlc_frame_from_ifund(raw: pd.DataFrame) -> pd.DataFrame:
     close_col = _pick_col(
         df, "ths_close_price_index", "close_price", "close", "收盘价"
     )
+    vol_col = _pick_col(df, "ths_vol_index", "vol", "volume", "成交量")
     if date_col is None or close_col is None:
-        return pd.DataFrame(columns=["date", "open", "high", "low", "close"])
+        return pd.DataFrame(columns=empty_cols)
     out = pd.DataFrame(
         {
             "date": pd.to_datetime(df[date_col]).dt.normalize(),
@@ -91,6 +93,7 @@ def ohlc_frame_from_ifund(raw: pd.DataFrame) -> pd.DataFrame:
             "high": pd.to_numeric(df[high_col], errors="coerce") if high_col else pd.NA,
             "low": pd.to_numeric(df[low_col], errors="coerce") if low_col else pd.NA,
             "close": pd.to_numeric(df[close_col], errors="coerce"),
+            "volume": pd.to_numeric(df[vol_col], errors="coerce") if vol_col else pd.NA,
         }
     )
     return out.dropna(subset=["close"]).sort_values("date").reset_index(drop=True)
@@ -173,9 +176,10 @@ def fetch_ifund_spx_vix_pair(start: str, end: str | None = None) -> IngestResult
                 "high": "underlying_high",
                 "low": "underlying_low",
                 "close": "underlying_close",
+                "volume": "underlying_volume",
             }
         ).set_index("date")
-        v = vix.rename(
+        v = vix.drop(columns=["volume"], errors="ignore").rename(
             columns={
                 "open": "vol_open",
                 "high": "vol_high",

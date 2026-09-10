@@ -30,8 +30,23 @@ def test_ohlc_frame_from_ifund_index_columns():
         }
     )
     out = ohlc_frame_from_ifund(raw)
-    assert list(out.columns) == ["date", "open", "high", "low", "close"]
+    assert list(out.columns) == ["date", "open", "high", "low", "close", "volume"]
     assert out.iloc[-1]["close"] == 102.0
+
+
+def test_ohlc_frame_from_ifund_keeps_volume():
+    raw = pd.DataFrame(
+        {
+            "time": ["2026-08-03"],
+            "ths_open_price_index": [100.0],
+            "ths_high_price_index": [102.0],
+            "ths_low_index": [99.0],
+            "ths_close_price_index": [101.0],
+            "ths_vol_index": [12345.0],
+        }
+    )
+    out = ohlc_frame_from_ifund(raw)
+    assert out.iloc[0]["volume"] == 12345.0
 
 
 def test_ohlc_frame_from_ifund_vix_columns():

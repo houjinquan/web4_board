@@ -71,11 +71,20 @@ def fetch_etf_history(etf_symbol: str, start: str) -> tuple[pd.DataFrame, str]:
                 rename["low"] = "underlying_low"
             elif "最低" in etf.columns:
                 rename["最低"] = "underlying_low"
+            if "volume" in etf.columns:
+                rename["volume"] = "underlying_volume"
+            elif "成交量" in etf.columns:
+                rename["成交量"] = "underlying_volume"
             if "underlying_close" not in rename.values():
                 continue
             out = etf.rename(columns=rename)
             keep = ["date", "underlying_close"]
-            for col in ("underlying_open", "underlying_high", "underlying_low"):
+            for col in (
+                "underlying_open",
+                "underlying_high",
+                "underlying_low",
+                "underlying_volume",
+            ):
                 if col in out.columns:
                     keep.append(col)
             out = out[keep]

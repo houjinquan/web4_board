@@ -76,3 +76,26 @@ def test_fetch_cn_pair_keeps_qvix_ohlc(monkeypatch):
     assert row["vol_high"] == 19.0
     assert row["vol_low"] == 17.5
     assert row["vol_close"] == 18.5
+
+
+def test_fetch_etf_history_maps_volume(monkeypatch):
+    from ingest.akshare_cn import fetch_etf_history
+
+    raw = pd.DataFrame(
+        {
+            "日期": ["2026-08-03"],
+            "开盘": [1.0],
+            "最高": [1.2],
+            "最低": [0.9],
+            "收盘": [1.1],
+            "成交量": [888.0],
+        }
+    )
+    monkeypatch.setattr("ingest.akshare_cn._fetch_etf_em", lambda *a, **k: raw)
+    monkeypatch.setattr(
+        "ingest.akshare_cn._fetch_etf_sina",
+        lambda *a, **k: (_ for _ in ()).throw(RuntimeError("skip")),
+    )
+    df, src = fetch_etf_history("510050", "2026-01-01")
+    assert src == "akshare_em"
+    assert df.iloc[0]["underlying_volume"] == 888.0

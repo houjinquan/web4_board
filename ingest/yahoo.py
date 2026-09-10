@@ -9,8 +9,8 @@ import yfinance as yf
 
 from ingest.base import IngestResult
 
-_OHLC_FIELDS = ("Open", "High", "Low", "Close")
-_OHLC_OUT = ("open", "high", "low", "close")
+_OHLC_FIELDS = ("Open", "High", "Low", "Close", "Volume")
+_OHLC_OUT = ("open", "high", "low", "close", "volume")
 
 
 def _pick_col(raw: pd.DataFrame, field: str, symbol: str) -> pd.Series | None:
@@ -85,9 +85,10 @@ def fetch_yahoo_pair(
                 "high": "underlying_high",
                 "low": "underlying_low",
                 "close": "underlying_close",
+                "volume": "underlying_volume",
             }
         )
-        v = v.rename(
+        v = v.drop(columns=["volume"], errors="ignore").rename(
             columns={
                 "open": "vol_open",
                 "high": "vol_high",

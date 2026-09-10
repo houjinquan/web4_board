@@ -31,12 +31,15 @@ def rename_ohlc_prefix(df: pd.DataFrame, prefix: str) -> pd.DataFrame:
         "high": f"{prefix}_high",
         "low": f"{prefix}_low",
         "close": f"{prefix}_close",
+        "volume": f"{prefix}_volume",
     }
     out = out.rename(columns={k: v for k, v in mapping.items() if k in out.columns})
     keep = ["date", f"{prefix}_close"]
     for col in (f"{prefix}_open", f"{prefix}_high", f"{prefix}_low"):
         if col in out.columns:
             keep.append(col)
+    if prefix == "underlying" and f"{prefix}_volume" in out.columns:
+        keep.append(f"{prefix}_volume")
     return out[keep]
 
 
