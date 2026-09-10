@@ -86,11 +86,17 @@ def merge_underlying_vol(
     forward_fill_limit: int = 3,
 ) -> pd.DataFrame:
     """按标的交易日左连接波动率；vol 可有限向前填充。不因 vol 独有日期 invent 标的行。"""
+    from storage.parquet_store import compose_source
+
     u = underlying.copy()
     v = vol.copy()
     u["date"] = pd.to_datetime(u["date"]).dt.normalize()
     v["date"] = pd.to_datetime(v["date"]).dt.normalize()
-    u_keep = [c for c in u.columns if c == "date" or c.startswith("underlying_")]
+    u_keep = [
+        c
+        for c in u.columns
+        if c == "date" or c.startswith("underlying_")
+    ]
     v_keep = [c for c in v.columns if c == "date" or c.startswith("vol_")]
     merged = pd.merge(u[u_keep], v[v_keep], on="date", how="left")
     merged = merged.sort_values("date")
@@ -99,5 +105,12 @@ def merge_underlying_vol(
         if col in merged.columns:
             merged[col] = merged[col].ffill(limit=forward_fill_limit)
     merged = merged.dropna(subset=["underlying_close", "vol_close"])
-    merged["source"] = source
+    if "underlying_source" not in merged.columns:
+        merged["underlying_source"] = pd.NA
+    merged["underlying_source"] = merged["underlying_source"].fillna("yahoo")
+    merged["vol_source"] = source
+    merged["source"] = [
+        compose_source(u_s, v_s, source)
+        for u_s, v_s in zip(merged["underlying_source"], merged["vol_source"])
+    ]
     return merged.reset_index(drop=True)

@@ -127,7 +127,9 @@ def fetch_cn_qvix_pair(
                 keep.append(col)
         qvix = qvix[keep]
         merged = pd.merge(etf, qvix, on="date", how="inner").sort_values("date")
-        merged["source"] = f"akshare+{etf_source}"
+        merged["underlying_source"] = etf_source
+        merged["vol_source"] = "akshare"
+        merged["source"] = f"{etf_source}|akshare"
         latest = {
             "underlying_close": float(merged["underlying_close"].iloc[-1]),
             "vol_close": float(merged["vol_close"].iloc[-1]),

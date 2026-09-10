@@ -301,6 +301,35 @@ def test_underlying_bad_mask_and_coverages():
     assert ohlc_coverage_since(df, pd.Timestamp("2026-01-01")) == 0.0
 
 
+def test_merge_preserves_underlying_source():
+    from storage.parquet_store import merge_bars_frames
+
+    existing = pd.DataFrame(
+        {
+            "date": pd.to_datetime(["2026-06-26"]),
+            "underlying_close": [1.0],
+            "vol_close": [2.0],
+            "underlying_source": ["yahoo"],
+            "vol_source": ["yahoo"],
+            "source": ["yahoo|yahoo"],
+        }
+    )
+    incoming = pd.DataFrame(
+        {
+            "date": pd.to_datetime(["2026-06-26"]),
+            "underlying_close": [1.1],
+            "vol_close": [2.1],
+            "underlying_source": [pd.NA],
+            "vol_source": ["investing_api:x"],
+            "source": ["investing_api:x"],
+        }
+    )
+    row = merge_bars_frames(existing, incoming).iloc[0]
+    assert row["underlying_source"] == "yahoo"
+    assert row["vol_source"] == "investing_api:x"
+    assert row["source"] == "yahoo|investing_api:x"
+
+
 def test_drop_underlying_bad_rows(tmp_path):
     from storage.parquet_store import drop_underlying_bad_rows
 

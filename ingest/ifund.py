@@ -192,7 +192,9 @@ def fetch_ifund_spx_vix_pair(start: str, end: str | None = None) -> IngestResult
             return IngestResult(
                 pd.DataFrame(), None, "ifund", False, "no overlapping ifund dates"
             )
-        df["source"] = "ifund"
+        df["underlying_source"] = "ifund"
+        df["vol_source"] = "ifund"
+        df["source"] = "ifund|ifund"
         latest = {
             "underlying_close": float(df["underlying_close"].iloc[-1]),
             "vol_close": float(df["vol_close"].iloc[-1]),

@@ -97,7 +97,9 @@ def fetch_yahoo_pair(
             }
         )
         df = u.join(v, how="inner").reset_index()
-        df["source"] = "yahoo"
+        df["underlying_source"] = "yahoo"
+        df["vol_source"] = "yahoo"
+        df["source"] = "yahoo|yahoo"
         latest = {
             "underlying_close": float(df["underlying_close"].iloc[-1]),
             "vol_close": float(df["vol_close"].iloc[-1]),

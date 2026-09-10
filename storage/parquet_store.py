@@ -20,14 +20,28 @@ OPTIONAL_OHLC = (
     "vol_low",
 )
 OPTIONAL_VOLUME = ("underlying_volume",)
+OPTIONAL_SOURCE = ("underlying_source", "vol_source")
 
 
 def _ensure_optional_columns(df: pd.DataFrame) -> pd.DataFrame:
     out = df.copy()
-    for col in (*OPTIONAL_OHLC, *OPTIONAL_VOLUME):
+    for col in (*OPTIONAL_OHLC, *OPTIONAL_VOLUME, *OPTIONAL_SOURCE):
         if col not in out.columns:
             out[col] = pd.NA
     return out
+
+
+def compose_source(u_src, v_src, fallback: str = "") -> str:
+    """展示用 source：两侧都有则 underlying|vol。"""
+    u_ok = not pd.isna(u_src) and str(u_src).strip() != ""
+    v_ok = not pd.isna(v_src) and str(v_src).strip() != ""
+    if u_ok and v_ok:
+        return f"{u_src}|{v_src}"
+    if u_ok:
+        return str(u_src)
+    if v_ok:
+        return str(v_src)
+    return str(fallback) if fallback is not None else ""
 
 
 def _ensure_ohlc(df: pd.DataFrame) -> pd.DataFrame:
@@ -175,7 +189,15 @@ def merge_bars_frames(existing: pd.DataFrame, incoming: pd.DataFrame) -> pd.Data
             rec[col] = _prefer_close(o[col], n[col])
             if not pd.isna(n[col]):
                 adopted = True
-        rec["source"] = n["source"] if adopted else o["source"]
+        for col in OPTIONAL_SOURCE:
+            val = _prefer_optional(o[col], n[col])
+            rec[col] = val
+            if not pd.isna(n[col]) and (pd.isna(o[col]) or val == n[col]):
+                adopted = True
+        fallback = n["source"] if adopted else o["source"]
+        rec["source"] = compose_source(
+            rec["underlying_source"], rec["vol_source"], fallback
+        )
         records.append(rec)
     return pd.DataFrame(records).sort_values("date").reset_index(drop=True)
 

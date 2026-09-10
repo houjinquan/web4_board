@@ -92,10 +92,16 @@ def fetch_market_bars(
             if u_df.empty:
                 return pair
             underlying_df = pd.DataFrame(
-                {"date": u_df.index, "underlying_close": u_df.values}
+                {
+                    "date": u_df.index,
+                    "underlying_close": u_df.values,
+                    "underlying_source": "yahoo",
+                }
             )
         else:
             underlying_df = rename_ohlc_prefix(u_ohlc, "underlying")
+        if "underlying_source" not in underlying_df.columns:
+            underlying_df["underlying_source"] = "yahoo"
         vol_result = fetch_vol_for_market(
             v.symbol, list(market.vol_fallbacks), start
         )
