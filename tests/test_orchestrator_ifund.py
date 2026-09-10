@@ -211,13 +211,17 @@ def test_refresh_market_backfills_when_ohlc_missing(tmp_path, monkeypatch):
 
 def test_refresh_market_stays_intraday_when_ohlc_complete(tmp_path, monkeypatch):
     last = date.today() - timedelta(days=1)
-    upsert_bars("us_spx_vix", _bars("yahoo").assign(date=pd.to_datetime([last.isoformat()])), tmp_path)
-    seen: dict[str, str] = {}
+    upsert_bars(
+        "us_spx_vix",
+        _bars("yahoo").assign(date=pd.to_datetime([last.isoformat()])),
+        tmp_path,
+    )
+    modes: list[str] = []
 
     def fake_fetch(market, settings, mode="intraday", data_dir=None):
-        seen["mode"] = mode
+        modes.append(mode)
         return IngestResult(
-            _bars("yahoo"),
+            _bars("yahoo").assign(date=pd.to_datetime([last.isoformat()])),
             {"underlying_close": 100.5, "vol_close": 15.2},
             "yahoo",
             True,
@@ -231,7 +235,69 @@ def test_refresh_market_stays_intraday_when_ohlc_complete(tmp_path, monkeypatch)
     monkeypatch.setattr("ingest.orchestrator.write_market_cache", lambda *a, **k: None)
     market = get_market("us_spx_vix")
     assert refresh_market(market, tmp_path, load_settings(), mode="intraday")
-    assert seen["mode"] == "intraday"
+    assert modes == ["intraday"]
+
+
+def test_refresh_market_backfills_when_overlap_still_bad(tmp_path, monkeypatch):
+    last = date.today() - timedelta(days=1)
+    upsert_bars(
+        "us_spx_vix",
+        pd.DataFrame(
+            {
+                "date": pd.to_datetime([last.isoformat()]),
+                "underlying_close": [90.0],
+                "vol_close": [10.0],
+                "source": ["yahoo"],
+            }
+        ),
+        tmp_path,
+    )
+    modes: list[str] = []
+
+    def fake_fetch(market, settings, mode="intraday", data_dir=None):
+        modes.append(mode)
+        if mode == "intraday":
+            bars = pd.DataFrame(
+                {
+                    "date": pd.to_datetime([last.isoformat()]),
+                    "underlying_close": [91.0],
+                    "vol_close": [11.0],
+                    "source": ["yahoo"],
+                }
+            )
+        else:
+            bars = pd.DataFrame(
+                {
+                    "date": pd.to_datetime([last.isoformat()]),
+                    "underlying_open": [90.0],
+                    "underlying_high": [92.0],
+                    "underlying_low": [89.0],
+                    "underlying_close": [91.0],
+                    "vol_close": [11.0],
+                    "source": ["yahoo"],
+                }
+            )
+        return IngestResult(
+            bars,
+            {"underlying_close": 91.0, "vol_close": 11.0},
+            "yahoo",
+            True,
+        )
+
+    monkeypatch.setattr("ingest.orchestrator.fetch_market_bars", fake_fetch)
+    monkeypatch.setattr("ingest.orchestrator.needs_ohlc_backfill", lambda df: False)
+    monkeypatch.setattr(
+        "ingest.orchestrator.rebuild_market_cache",
+        lambda *a, **k: {"market_id": "us_spx_vix"},
+    )
+    monkeypatch.setattr("ingest.orchestrator.write_market_cache", lambda *a, **k: None)
+    market = get_market("us_spx_vix")
+    assert refresh_market(market, tmp_path, load_settings(), mode="intraday")
+    assert modes == ["intraday", "backfill"]
+    from storage.parquet_store import read_bars
+
+    out = read_bars("us_spx_vix", tmp_path)
+    assert out.iloc[0]["underlying_high"] == 92.0
 
 
 def test_refresh_margin_overlay_uses_overlap_start(tmp_path, monkeypatch):

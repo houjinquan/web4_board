@@ -16,7 +16,13 @@ from ingest.vol_indices import fetch_vol_for_market, merge_underlying_vol, renam
 from ingest.yahoo import fetch_yahoo_ohlc, fetch_yahoo_pair, fetch_yahoo_series
 from metrics.build_cache import rebuild_market_cache, write_market_cache
 from storage.margin_store import last_margin_date, upsert_margin_ratio
-from storage.parquet_store import incremental_start, needs_ohlc_backfill, read_bars, upsert_bars
+from storage.parquet_store import (
+    incremental_start,
+    needs_ohlc_backfill,
+    read_bars,
+    underlying_bad_mask,
+    upsert_bars,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -95,6 +101,16 @@ def fetch_market_bars(
     )
 
 
+def _overlap_has_underlying_bad(bars: pd.DataFrame, settings: Settings) -> bool:
+    if bars.empty:
+        return False
+    overlap = max(int(settings.ingest_overlap_days), 0)
+    last = pd.Timestamp(bars["date"].max()).normalize()
+    since = last - pd.Timedelta(days=overlap)
+    window = bars[bars["date"] >= since]
+    return bool(underlying_bad_mask(window).any())
+
+
 def refresh_market(
     market: MarketConfig,
     data_dir: Path,
@@ -123,6 +139,19 @@ def refresh_market(
         return False
 
     upsert_bars(market.id, result.bars, data_dir)
+    if fetch_mode != "backfill":
+        after = read_bars(market.id, data_dir)
+        if _overlap_has_underlying_bad(after, settings):
+            logger.info(
+                "overlap still has underlying OHLC gaps for %s; backfilling",
+                market.id,
+            )
+            bf = fetch_market_bars(
+                market, settings, mode="backfill", data_dir=data_dir
+            )
+            if bf.ok and not bf.bars.empty:
+                upsert_bars(market.id, bf.bars, data_dir)
+                result = bf
     cache = rebuild_market_cache(
         market.id,
         data_dir,
