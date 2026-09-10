@@ -73,6 +73,9 @@
     "candleClose": "收盘",
     "candleChange": "涨幅",
     "legendVolume": "成交量",
+    "legendVolumeMa10": "量 MA10",
+    "legendVolumeMa20": "量 MA20",
+    "legendDonchian": "Donchian 盒",
     "footnote": "数据来源：{source} · 更新日期：{as_of}",
     "ohlcFallback": "该序列仅有收盘，已降级为折线",
     "disclaimer": "个人研究，不构成投资建议。",
@@ -200,7 +203,12 @@
       "lCover": "L: {n}（≥90 平）",
       "lHold": "L: {n}（<80 可持/可建）",
       "lMid": "L: {n}（80–90 非持非平非建）",
-      "lMissing": "L: —"
+      "lMissing": "L: —",
+      "pulseClose": "|ΔC|={left}{op}收盘ATR {right}",
+      "pulseTr": "TR={left}{op}标准ATR {right}",
+      "pulseCloseVol": "|ΔV|={left}{op}收盘ATR {right}",
+      "pulseTrVol": "TR={left}{op}标准ATR {right}",
+      "box": "盒: 上 {upper} / 下 {lower}"
     },
     "note": "{name} · {position} · 当日：{cell}",
     "warmup": "{name} · {position} · 样本不足"

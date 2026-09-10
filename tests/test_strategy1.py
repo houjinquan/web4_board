@@ -288,6 +288,20 @@ def test_missing_vol_is_none():
         assert full["short"]["positions"][-1] == "short"
 
 
+GEOM_KEYS = (
+    "price_abs_diff",
+    "price_close_atr",
+    "price_tr",
+    "price_true_atr",
+    "vol_abs_diff",
+    "vol_close_atr",
+    "vol_tr",
+    "vol_true_atr",
+    "donchian_upper",
+    "donchian_lower",
+)
+
+
 def test_compute_strategy1_exposes_daily_pcl():
     close = [100.0] * 16 + [110.0]
     vol = [20.0] * 16 + [28.0]
@@ -296,11 +310,31 @@ def test_compute_strategy1_exposes_daily_pcl():
     n = len(full["dates"])
     assert len(daily["cell"]) == n
     assert daily["cell"] == full["cells"]
-    for key in ("price_state", "price_coil", "price_atr_up", "vol_atr_up", "l_pct"):
+    for key in ("price_state", "price_coil", "price_atr_up", "vol_atr_up", "l_pct", *GEOM_KEYS):
         assert len(daily[key]) == n, key
     assert daily["price_atr_up"][-1] is True
     assert daily["vol_atr_up"][-1] is True
     assert daily["cell"][-1] == "stop"
+    assert daily["price_abs_diff"][-1] == pytest.approx(10.0)
+    assert daily["vol_abs_diff"][-1] == pytest.approx(8.0)
+    assert daily["price_tr"][-1] == pytest.approx(10.0)
+    assert daily["donchian_upper"][-1] is not None
+    assert daily["donchian_lower"][-1] is not None
+
+
+def test_close_and_tr_daily_geometry_match():
+    close = [100.0 + i * 5.0 for i in range(16)] + [176.0]
+    high = [c for c in close[:-1]] + [200.0]
+    low = list(close)
+    vol = [20.0 + i * 1.0 for i in range(16)] + [36.0]
+    vol_high = [v for v in vol[:-1]] + [50.0]
+    vol_low = list(vol)
+    bars = _bars(close, vol, high, low, vol_high, vol_low)
+    close_book = compute_strategy1(bars, _s(), atr_kind="close")
+    tr_book = compute_strategy1(bars, _s(), atr_kind="tr")
+    for key in GEOM_KEYS:
+        assert close_book["daily"][key] == tr_book["daily"][key], key
+    assert close_book["daily"]["price_atr_up"] != tr_book["daily"]["price_atr_up"]
 
 
 def test_slice_strategy1_daily_aligns_to_window():
@@ -314,6 +348,8 @@ def test_slice_strategy1_daily_aligns_to_window():
     assert sliced["daily"]["cell"] == full["cells"][-10:]
     assert sliced["daily"]["price_state"] == full["daily"]["price_state"][-10:]
     assert sliced["daily"]["l_pct"] == full["daily"]["l_pct"][-10:]
+    for key in GEOM_KEYS:
+        assert sliced["daily"][key] == full["daily"][key][-10:], key
 
 
 def test_compute_rejects_bad_atr_kind():

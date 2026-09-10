@@ -56,6 +56,67 @@ export function fmtChartValue(v) {
   return Number(v).toFixed(2);
 }
 
+/** Compact axis/tooltip: 999, 1.23K, 3.36M, 1.2B */
+export function fmtCompactNumber(v) {
+  if (v == null || Number.isNaN(Number(v))) return "—";
+  const n = Math.abs(Number(v));
+  const sign = Number(v) < 0 ? "-" : "";
+  const trim = (x) => {
+    const s = x >= 100 ? x.toFixed(0) : x >= 10 ? x.toFixed(1) : x.toFixed(2);
+    return s.replace(/\.0+$/, "").replace(/(\.\d*?)0+$/, "$1");
+  };
+  if (n >= 1e9) return `${sign}${trim(n / 1e9)}B`;
+  if (n >= 1e6) return `${sign}${trim(n / 1e6)}M`;
+  if (n >= 1e3) return `${sign}${trim(n / 1e3)}K`;
+  return `${sign}${trim(n)}`;
+}
+
+let zoomSyncLock = false;
+
+export function detailInsideDataZoom(xAxisIndex = 0) {
+  return [{
+    type: "inside",
+    xAxisIndex,
+    filterMode: "filter",
+    zoomOnMouseWheel: true,
+    moveOnMouseMove: false,
+    moveOnMouseWheel: false,
+    minValueSpan: 20,
+  }];
+}
+
+export function resetDetailZoom(chartList) {
+  (chartList || []).filter(Boolean).forEach((c) => {
+    c.dispatchAction({ type: "dataZoom", start: 0, end: 100 });
+  });
+}
+
+export function bindDetailZoomLink(chartList) {
+  const charts = (chartList || []).filter(Boolean);
+  charts.forEach((chart) => {
+    chart.off("datazoom");
+    chart.on("datazoom", (e) => {
+      if (zoomSyncLock) return;
+      const batch = e.batch ? e.batch[0] : e;
+      const start = batch.start;
+      const end = batch.end;
+      if (start == null || end == null) return;
+      zoomSyncLock = true;
+      try {
+        charts.forEach((other) => {
+          if (other === chart) return;
+          other.dispatchAction({ type: "dataZoom", start, end });
+        });
+      } finally {
+        zoomSyncLock = false;
+      }
+    });
+    const zr = chart.getZr();
+    zr.off("dblclick");
+    zr.on("dblclick", () => resetDetailZoom(charts));
+  });
+}
+
 export function tooltipCommon(th) {
   return {
     trigger: "axis",
@@ -65,6 +126,8 @@ export function tooltipCommon(th) {
     borderWidth: 1,
     padding: [8, 12],
     textStyle: { color: th.text, fontSize: 12 },
+    /* ~60% of prior content-width strategy tooltips; allow wrap */
+    extraCssText: "max-width: 16.5rem; white-space: normal; word-break: break-word;",
     valueFormatter: fmtChartValue,
     axisPointer: {
       type: "cross",

@@ -8,11 +8,11 @@ import {
   riskTabRefreshBtn,
 } from "./core.js";
 import {
-  disposeCharts, chartTheme, fmtChartValue, tooltipCommon, tooltipSeriesValue,
+  disposeCharts, chartTheme, fmtChartValue, fmtCompactNumber, tooltipCommon, tooltipSeriesValue,
   orderedAxisTooltip, overviewBarTooltip, barRadiusForValue, axisCommon,
   chartGrid, fitLegendRowWithHint, registerLegendFit, hintSeriesStub,
   bindLegendHintLock, resizeDetailCharts, footnote, ensureChart,
-  syncSplitOverviewCharts,
+  syncSplitOverviewCharts, detailInsideDataZoom, bindDetailZoomLink, resetDetailZoom,
 } from "./charts.js";
 
 const echarts = window.echarts;
@@ -329,13 +329,13 @@ export function marketDetailChartsHtml(marketId) {
       <section class="chart-section">
         <div class="chart-wrap">
           ${chartToolbarHtml({ range: true, overlay: true, refresh: true, subplot: true })}
-          <div id="chart-main" class="chart combined"></div>
+          <div id="chart-main" class="chart combined detail-primary"></div>
         </div>
         <p id="divergence-note" class="divergence-note"></p>
         <p class="footnote" id="fn-main"></p>
         <div class="chart-wrap">
           ${chartToolbarHtml({ overlay: true })}
-          <div id="chart-u" class="chart kline"></div>
+          <div id="chart-u" class="chart kline detail-primary"></div>
         </div>
         <p class="footnote" id="fn-u"></p>
         <div class="chart-wrap">
@@ -487,6 +487,10 @@ export function bindRangePills() {
   syncRangePillsUI();
   document.querySelectorAll(".chart-toolbar .range-pills button[data-range]").forEach((btn) => {
     btn.onclick = () => {
+      if (btn.dataset.range === appState.selectedRange) {
+        resetDetailZoom(appState.detailChartTrio);
+        return;
+      }
       if (appState.detailCache) {
         applyHeroPctWindow(appState.detailCache, btn.dataset.range, { reload: true });
       } else {
@@ -567,6 +571,29 @@ export function markerKindLabel(kind) {
   return t("strategy1.kind.open");
 }
 
+export function pulseOp(left, right) {
+  if (left == null || right == null || Number.isNaN(Number(left)) || Number.isNaN(Number(right))) {
+    return null;
+  }
+  return Number(left) > Number(right) ? ">" : "≤";
+}
+
+export function formatPulsePair(left, right, closeTplKey, trTplKey, left2, right2) {
+  if (
+    left == null && right == null && left2 == null && right2 == null
+  ) {
+    return "";
+  }
+  const bits = [];
+  const op1 = pulseOp(left, right);
+  if (op1 == null) bits.push(t("strategy1.pcl.dash"));
+  else bits.push(t(closeTplKey, { left: fmtChartValue(left), right: fmtChartValue(right), op: op1 }));
+  const op2 = pulseOp(left2, right2);
+  if (op2 == null) bits.push(t("strategy1.pcl.dash"));
+  else bits.push(t(trTplKey, { left: fmtChartValue(left2), right: fmtChartValue(right2), op: op2 }));
+  return bits.join("<br/>");
+}
+
 export function formatPLine(state, coil, pulse) {
   if (state == null) return t("strategy1.pcl.pMissing");
   let head = t("strategy1.pcl.dash");
@@ -619,9 +646,37 @@ export function strategyPclHtml(date, extra, { includeSignal = false } = {}) {
       cell: t(`strategy1.cell.${cell}`),
     }));
   }
-  lines.push(formatPLine(daily.price_state?.[i], daily.price_coil?.[i], daily.price_atr_up?.[i]));
-  lines.push(formatCLine(daily.vol_atr_up?.[i]));
+  let pLine = formatPLine(daily.price_state?.[i], daily.price_coil?.[i], daily.price_atr_up?.[i]);
+  lines.push(pLine);
+  const pTail = formatPulsePair(
+    daily.price_abs_diff?.[i],
+    daily.price_close_atr?.[i],
+    "strategy1.pcl.pulseClose",
+    "strategy1.pcl.pulseTr",
+    daily.price_tr?.[i],
+    daily.price_true_atr?.[i],
+  );
+  if (pTail) lines.push(pTail);
+  let cLine = formatCLine(daily.vol_atr_up?.[i]);
+  lines.push(cLine);
+  const cTail = formatPulsePair(
+    daily.vol_abs_diff?.[i],
+    daily.vol_close_atr?.[i],
+    "strategy1.pcl.pulseCloseVol",
+    "strategy1.pcl.pulseTrVol",
+    daily.vol_tr?.[i],
+    daily.vol_true_atr?.[i],
+  );
+  if (cTail) lines.push(cTail);
   lines.push(formatLLine(daily.l_pct?.[i]));
+  if (daily.donchian_upper || daily.donchian_lower) {
+    const up = daily.donchian_upper?.[i];
+    const lo = daily.donchian_lower?.[i];
+    lines.push(t("strategy1.pcl.box", {
+      upper: up == null ? t("strategy1.pcl.dash") : fmtChartValue(up),
+      lower: lo == null ? t("strategy1.pcl.dash") : fmtChartValue(lo),
+    }));
+  }
   return lines.join("<br/>");
 }
 
@@ -634,21 +689,33 @@ export function candleOhlc(p) {
   return { open: raw[1], close: raw[2], low: raw[3], high: raw[4] };
 }
 
-export function candleAxisTooltip(th, extra, closes, dates) {
+export function candleAxisTooltip(th, extra, closes, dates, compactNames = []) {
+  const compact = new Set(compactNames.filter(Boolean));
   const cfg = tooltipCommon(th);
   cfg.formatter = (params) => {
     const list = Array.isArray(params) ? params : [params];
-    const p = list.find((x) => x.seriesType === "candlestick" || x.seriesType === "line") || list[0];
-    if (!p) return "";
-    const date = p.axisValueLabel || p.axisValue || "";
+    const date = list[0]?.axisValueLabel || list[0]?.axisValue || "";
     const rows = [`<div>${date}</div>`];
-    const ohlc = p.seriesType === "candlestick" ? candleOhlc(p) : null;
-    if (ohlc) {
-      const i = (dates || extra?.dates || []).indexOf(date);
-      rows.push(`${t("detail.candleClose")} ${fmtChartValue(ohlc.close)}`);
-      rows.push(`${t("detail.candleChange")} ${formatChangePct(closeChangePct(closes, i))}`);
-    } else {
-      rows.push(`${p.marker || ""} ${p.seriesName}&nbsp;&nbsp;<b>${tooltipSeriesValue(p)}</b>`);
+    const candle = list.find((x) => x.seriesType === "candlestick");
+    if (candle) {
+      const ohlc = candleOhlc(candle);
+      if (ohlc) {
+        const i = (dates || extra?.dates || []).indexOf(date);
+        rows.push(`${t("detail.candleClose")} ${fmtChartValue(ohlc.close)}`);
+        rows.push(`${t("detail.candleChange")} ${formatChangePct(closeChangePct(closes, i))}`);
+      }
+    }
+    const seen = new Set();
+    for (const p of list) {
+      if (p.seriesType === "candlestick") continue;
+      const name = p.seriesName;
+      if (!name || seen.has(name)) continue;
+      seen.add(name);
+      const raw = Array.isArray(p.value) ? p.value[p.value.length - 1] : p.value;
+      if (raw == null || (typeof raw === "object" && raw.value == null)) continue;
+      const val = typeof raw === "object" && raw.value != null ? raw.value : raw;
+      const shown = compact.has(name) ? fmtCompactNumber(val) : fmtChartValue(val);
+      rows.push(`${p.marker || ""} ${name}&nbsp;&nbsp;<b>${shown}</b>`);
     }
     const pcl = extra ? strategyPclHtml(date, extra, { includeSignal: true }) : "";
     if (pcl) rows.push(pcl);
@@ -684,7 +751,7 @@ export function strategyMarkExtras(dates, yForIndex, extra, th) {
   return {
     markArea: {
       silent: true,
-      z: 0,
+      z: 6,
       itemStyle: { color: "rgba(128,128,128,0.16)" },
       data: holdMarkArea(extra.holds),
     },
@@ -758,6 +825,25 @@ export function hasEffectiveVolume(vol) {
   return (vol || []).some((v) => v != null && Number(v) > 0);
 }
 
+export function volumeSma(vol, n) {
+  const out = new Array((vol || []).length).fill(null);
+  for (let i = 0; i < out.length; i++) {
+    if (i + 1 < n) continue;
+    let sum = 0;
+    let ok = true;
+    for (let j = i - n + 1; j <= i; j++) {
+      const v = vol[j];
+      if (v == null || !(Number(v) > 0)) {
+        ok = false;
+        break;
+      }
+      sum += Number(v);
+    }
+    if (ok) out[i] = sum / n;
+  }
+  return out;
+}
+
 function volumeBarColor(th, ohlc, available, i) {
   if (available && ohlc?.close && ohlc?.open
       && ohlc.close[i] != null && ohlc.open[i] != null) {
@@ -767,6 +853,72 @@ function volumeBarColor(th, ohlc, available, i) {
   const pct = closeChangePct(closes, i);
   if (pct == null) return th.muted;
   return pct >= 0 ? th.up : th.down;
+}
+
+export function donchianChannelSeries(dates, extra, th) {
+  const upperArr = extra?.daily?.donchian_upper;
+  const lowerArr = extra?.daily?.donchian_lower;
+  if (!upperArr || !lowerArr) return [];
+  const name = t("detail.legendDonchian");
+  const lineColor = "rgba(37,99,235,0.55)";
+  const fillColor = "rgba(37,99,235,0.08)";
+  const lower = dates.map((_, i) => {
+    const u = upperArr[i];
+    const lo = lowerArr[i];
+    if (u == null || lo == null) return null;
+    return Number(lo);
+  });
+  const band = dates.map((_, i) => {
+    const u = upperArr[i];
+    const lo = lowerArr[i];
+    if (u == null || lo == null) return null;
+    return Number(u) - Number(lo);
+  });
+  const upper = dates.map((_, i) => {
+    const u = upperArr[i];
+    const lo = lowerArr[i];
+    if (u == null || lo == null) return null;
+    return Number(u);
+  });
+  return [
+    {
+      name,
+      type: "line",
+      data: lower,
+      xAxisIndex: 0,
+      yAxisIndex: 0,
+      showSymbol: false,
+      lineStyle: { width: 1, color: lineColor },
+      stack: "donchian",
+      z: 1,
+      emphasis: { disabled: true },
+    },
+    {
+      name,
+      type: "line",
+      data: band,
+      xAxisIndex: 0,
+      yAxisIndex: 0,
+      showSymbol: false,
+      lineStyle: { width: 0, opacity: 0 },
+      areaStyle: { color: fillColor },
+      stack: "donchian",
+      z: 1,
+      tooltip: { show: false },
+      emphasis: { disabled: true },
+    },
+    {
+      name,
+      type: "line",
+      data: upper,
+      xAxisIndex: 0,
+      yAxisIndex: 0,
+      showSymbol: false,
+      lineStyle: { width: 1, color: lineColor },
+      z: 2,
+      emphasis: { disabled: true },
+    },
+  ];
 }
 
 export function renderCandles(chart, dates, ohlc, available, name, extra, volume) {
@@ -783,6 +935,7 @@ export function renderCandles(chart, dates, ohlc, available, name, extra, volume
   const candleData = available && ohlc
     ? dates.map((_, i) => [ohlc.open?.[i], ohlc.close?.[i], ohlc.low?.[i], ohlc.high?.[i]])
     : (ohlc?.close || []);
+  const donchian = volume !== undefined ? donchianChannelSeries(dates, extra, th) : [];
   const mainSeries = available && ohlc
     ? {
         name,
@@ -795,6 +948,7 @@ export function renderCandles(chart, dates, ohlc, available, name, extra, volume
           borderColor0: th.down,
           borderWidth: 1.5,
         },
+        z: 4,
         ...marks,
       }
     : {
@@ -804,25 +958,73 @@ export function renderCandles(chart, dates, ohlc, available, name, extra, volume
         showSymbol: false,
         lineStyle: { color: th.linePrimary, width: th.lineWidthPrimary },
         itemStyle: { color: th.linePrimary },
+        z: 4,
         ...marks,
       };
+  const legendVol = t("detail.legendVolume");
+  const legendMa10 = t("detail.legendVolumeMa10");
+  const legendMa20 = t("detail.legendVolumeMa20");
   const volumeSeries = showVol
-    ? [{
-        name: t("detail.legendVolume"),
-        type: "bar",
-        xAxisIndex: 1,
-        yAxisIndex: 1,
-        data: dates.map((_, i) => {
-          const v = volume[i];
-          if (v == null || !(Number(v) > 0)) return null;
-          return { value: v, itemStyle: { color: volumeBarColor(th, ohlc, available, i) } };
-        }),
-      }]
+    ? [
+        {
+          name: legendVol,
+          type: "bar",
+          xAxisIndex: 1,
+          yAxisIndex: 1,
+          data: dates.map((_, i) => {
+            const v = volume[i];
+            if (v == null || !(Number(v) > 0)) return null;
+            return { value: v, itemStyle: { color: volumeBarColor(th, ohlc, available, i) } };
+          }),
+        },
+        {
+          name: legendMa10,
+          type: "line",
+          xAxisIndex: 1,
+          yAxisIndex: 1,
+          data: volumeSma(volume, 10),
+          showSymbol: false,
+          lineStyle: { color: th.lineSecondary, width: th.lineWidthSecondary },
+          itemStyle: { color: th.lineSecondary },
+        },
+        {
+          name: legendMa20,
+          type: "line",
+          xAxisIndex: 1,
+          yAxisIndex: 1,
+          data: volumeSma(volume, 20),
+          showSymbol: false,
+          lineStyle: { color: th.lineTertiary, width: th.lineWidthTertiary },
+          itemStyle: { color: th.lineTertiary },
+        },
+      ]
     : [];
+  const legendData = [];
+  if (donchian.length) legendData.push(t("detail.legendDonchian"));
+  if (showVol) legendData.push(legendVol, legendMa10, legendMa20);
+  const volAxisLabel = {
+    color: th.axis,
+    fontSize: 11,
+    formatter: (v) => fmtCompactNumber(v),
+  };
   const option = {
     backgroundColor: th.chartBg,
     title: titleOpt,
-    tooltip: candleAxisTooltip(th, extra, ohlc?.close || [], dates),
+    legend: legendData.length
+      ? {
+          data: legendData,
+          top: 28,
+          textStyle: { color: th.text, fontSize: 11 },
+        }
+      : undefined,
+    tooltip: candleAxisTooltip(
+      th,
+      extra,
+      ohlc?.close || [],
+      dates,
+      showVol ? [legendVol, legendMa10, legendMa20] : [],
+    ),
+    dataZoom: detailInsideDataZoom(showVol ? [0, 1] : 0),
     xAxis: showVol
       ? [
           { type: "category", data: dates, gridIndex: 0, ...axisCommon(), splitLine: { show: false }, axisLabel: { show: false } },
@@ -832,17 +1034,24 @@ export function renderCandles(chart, dates, ohlc, available, name, extra, volume
     yAxis: showVol
       ? [
           { type: "value", scale: true, gridIndex: 0, ...axisCommon() },
-          { type: "value", scale: true, gridIndex: 1, splitNumber: 2, ...axisCommon() },
+          {
+            type: "value",
+            scale: true,
+            gridIndex: 1,
+            splitNumber: 2,
+            ...axisCommon(),
+            axisLabel: volAxisLabel,
+          },
         ]
       : { type: "value", scale: true, ...axisCommon() },
     grid: showVol
       ? [
-          { top: 40, left: 56, right: 56, height: "52%" },
+          { top: legendData.length ? 52 : 40, left: 56, right: 56, height: "52%" },
           { top: "74%", left: 56, right: 56, height: "18%" },
         ]
-      : { ...chartGrid(), top: 40 },
+      : { ...chartGrid(), top: legendData.length ? 52 : 40 },
     axisPointer: showVol ? { link: [{ xAxisIndex: [0, 1] }] } : undefined,
-    series: [mainSeries, ...volumeSeries],
+    series: [...donchian, mainSeries, ...volumeSeries],
   };
   chart.setOption(option, { notMerge: true });
 }
@@ -975,6 +1184,7 @@ export async function loadSeries() {
         : "",
     ),
     legend: fitted.legend,
+    dataZoom: detailInsideDataZoom([0, 1]),
     axisPointer: {
       link: [{ xAxisIndex: [0, 1] }],
       label: {
@@ -1064,6 +1274,9 @@ export async function loadSeries() {
   renderCandles(uChart, s.dates, s.underlying_ohlc, s.underlying_ohlc_available, tm("detail.chartUnderlyingK"), extra, s.underlying_volume || []);
   renderCandles(vChart, s.dates, s.vol_ohlc, s.vol_ohlc_available, tm("detail.chartVolK"), extra);
   renderMarginChart(s);
+
+  appState.detailChartTrio = [main, uChart, vChart].filter(Boolean);
+  bindDetailZoomLink(appState.detailChartTrio);
 
   footnote("fn-main", s.source, s.as_of, false);
   footnote("fn-u", s.source, s.as_of, !s.underlying_ohlc_available);

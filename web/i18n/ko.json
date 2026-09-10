@@ -73,6 +73,9 @@
     "candleClose": "종가",
     "candleChange": "등락률",
     "legendVolume": "거래량",
+    "legendVolumeMa10": "거래량 MA10",
+    "legendVolumeMa20": "거래량 MA20",
+    "legendDonchian": "Donchian 박스",
     "footnote": "출처: {source} · 업데이트: {as_of}",
     "ohlcFallback": "종가만 있어 선으로 표시합니다.",
     "disclaimer": "개인 연구용이며 투자 자문이 아닙니다.",
@@ -200,7 +203,12 @@
       "lCover": "L: {n}（≥90 청산）",
       "lHold": "L: {n}（<80 보유/개시 가능）",
       "lMid": "L: {n}（80–90 비보유·비청산·비개시）",
-      "lMissing": "L: —"
+      "lMissing": "L: —",
+      "pulseClose": "|ΔC|={left}{op}종가ATR {right}",
+      "pulseTr": "TR={left}{op}표준ATR {right}",
+      "pulseCloseVol": "|ΔV|={left}{op}종가ATR {right}",
+      "pulseTrVol": "TR={left}{op}표준ATR {right}",
+      "box": "박스: 상 {upper} / 하 {lower}"
     },
     "note": "{name} · {position} · 당일：{cell}",
     "warmup": "{name} · {position} · 표본 부족"

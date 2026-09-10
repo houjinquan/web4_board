@@ -73,6 +73,9 @@
     "candleClose": "Close",
     "candleChange": "Change",
     "legendVolume": "Volume",
+    "legendVolumeMa10": "Vol MA10",
+    "legendVolumeMa20": "Vol MA20",
+    "legendDonchian": "Donchian box",
     "footnote": "Source: {source} · Updated: {as_of}",
     "ohlcFallback": "Only closes are available; shown as a line.",
     "disclaimer": "Personal research only. Not investment advice.",
@@ -200,7 +203,12 @@
       "lCover": "L: {n} (≥90 cover)",
       "lHold": "L: {n} (<80 hold/build)",
       "lMid": "L: {n} (80–90 neither)",
-      "lMissing": "L: —"
+      "lMissing": "L: —",
+      "pulseClose": "|ΔC|={left}{op}closeATR {right}",
+      "pulseTr": "TR={left}{op}stdATR {right}",
+      "pulseCloseVol": "|ΔV|={left}{op}closeATR {right}",
+      "pulseTrVol": "TR={left}{op}stdATR {right}",
+      "box": "Box: up {upper} / down {lower}"
     },
     "note": "{name} · {position} · {cell}",
     "warmup": "{name} · {position} · sample too short"

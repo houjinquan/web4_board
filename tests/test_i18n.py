@@ -77,6 +77,27 @@ def test_strategy1_day_and_note_have_no_action_placeholder():
     assert packs["zh-CN"]["detail"]["legendVolume"] == "成交量"
 
 
+def test_detail_ui_polish_i18n_keys():
+    packs = {
+        lang: json.loads((I18N / f"{lang}.json").read_text(encoding="utf-8"))
+        for lang in LANGS
+    }
+    for lang, pack in packs.items():
+        d = pack["detail"]
+        assert "legendVolumeMa10" in d, lang
+        assert "legendVolumeMa20" in d, lang
+        assert "legendDonchian" in d, lang
+        pcl = pack["strategy1"]["pcl"]
+        assert "pulseClose" in pcl, lang
+        assert "pulseTr" in pcl, lang
+        assert "pulseCloseVol" in pcl, lang
+        assert "pulseTrVol" in pcl, lang
+        assert "box" in pcl, lang
+        assert "{left}" in pcl["pulseClose"] and "{right}" in pcl["pulseClose"]
+        assert "{op}" in pcl["pulseClose"]
+        assert "{upper}" in pcl["box"] and "{lower}" in pcl["box"]
+
+
 def test_overlay_codes_are_identical_across_langs():
     packs = {
         lang: json.loads((I18N / f"{lang}.json").read_text(encoding="utf-8"))
@@ -206,7 +227,8 @@ def test_strategy1_align_ui_frontend_contracts():
     assert "underlying_return_pct[idx]" in text
     assert "tooltip: { show: false }" in text
     assert "closeChangePct(extra?.closes" not in risk
-    assert "candleAxisTooltip(th, extra, ohlc?.close || [], dates)" in risk
+    assert "candleAxisTooltip(" in risk
+    assert "ohlc?.close || []" in risk
     mark_extras = re.search(
         r"export function strategyMarkExtras[\s\S]*?(?=\nexport function candleYForIndex)",
         risk,
@@ -226,6 +248,49 @@ def test_volume_subplot_only_on_underlying_chart():
     vcall = re.search(r"renderCandles\(vChart[\s\S]*?\);", risk)
     assert vcall
     assert "underlying_volume" not in vcall.group(0)
+
+
+def test_detail_ui_polish_pcl_contracts():
+    risk = (JS_DIR / "risk.js").read_text(encoding="utf-8")
+    assert "function formatPulsePair" in risk
+    assert "strategy1.pcl.pulseClose" in risk
+    assert "strategy1.pcl.pulseTr" in risk
+    assert "strategy1.pcl.box" in risk
+    assert "price_abs_diff" in risk
+    assert "donchian_upper" in risk
+
+
+def test_volume_ma_and_compact_contracts():
+    charts = (JS_DIR / "charts.js").read_text(encoding="utf-8")
+    risk = (JS_DIR / "risk.js").read_text(encoding="utf-8")
+    assert "export function fmtCompactNumber" in charts
+    assert "1e6" in charts and "1e9" in charts
+    assert "function volumeSma" in risk
+    assert "detail.legendVolumeMa10" in risk
+    assert "detail.legendVolumeMa20" in risk
+    assert "fmtCompactNumber" in risk
+
+
+def test_donchian_channel_contracts():
+    risk = (JS_DIR / "risk.js").read_text(encoding="utf-8")
+    assert "detail.legendDonchian" in risk
+    assert "donchian_upper" in risk
+    assert "rgba(37,99,235" in risk
+    assert "holdMarkArea" in risk
+    assert "function donchianChannelSeries" in risk
+    assert "volume !== undefined ? donchianChannelSeries" in risk
+
+
+def test_detail_zoom_link_contracts():
+    charts = (JS_DIR / "charts.js").read_text(encoding="utf-8")
+    risk = (JS_DIR / "risk.js").read_text(encoding="utf-8")
+    assert "export function detailInsideDataZoom" in charts
+    assert "export function bindDetailZoomLink" in charts
+    assert "export function resetDetailZoom" in charts
+    assert "minValueSpan" in charts
+    assert "bindDetailZoomLink" in risk
+    assert "dblclick" in charts
+    assert "detailChartTrio" in risk
 
 
 SHARED_STATE_NAMES = [

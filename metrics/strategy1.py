@@ -18,6 +18,16 @@ DAILY_KEYS = (
     "price_atr_up",
     "vol_atr_up",
     "l_pct",
+    "price_abs_diff",
+    "price_close_atr",
+    "price_tr",
+    "price_true_atr",
+    "vol_abs_diff",
+    "vol_close_atr",
+    "vol_tr",
+    "vol_true_atr",
+    "donchian_upper",
+    "donchian_lower",
 )
 
 
@@ -260,22 +270,24 @@ def compute_strategy1(
 
     p_diff = close.diff()
     v_diff = vol.diff()
+    p_abs = p_diff.abs()
+    v_abs = v_diff.abs()
+    p_tr_all = true_range(high, low, close)
+    v_tr_all = true_range(v_high, v_low, vol)
+    p_close_atr = close_atr(close, st.atr_n)
+    v_close_atr = close_atr(vol, st.atr_n)
+    p_true_atr = true_atr(high, low, close, st.atr_n)
+    v_true_atr = true_atr(v_high, v_low, vol, st.atr_n)
     if atr_kind == "tr":
-        p_tr = true_range(high, low, close)
-        v_tr = true_range(v_high, v_low, vol)
-        p_atr = true_atr(high, low, close, st.atr_n)
-        v_atr = true_atr(v_high, v_low, vol, st.atr_n)
-        price_atr_up = ((p_tr > p_atr) & (p_diff > 0)).where(
-            p_atr.notna() & p_tr.notna() & p_diff.notna()
+        price_atr_up = ((p_tr_all > p_true_atr) & (p_diff > 0)).where(
+            p_true_atr.notna() & p_tr_all.notna() & p_diff.notna()
         )
-        vol_atr_up = ((v_tr > v_atr) & (v_diff > 0)).where(
-            v_atr.notna() & v_tr.notna() & v_diff.notna()
+        vol_atr_up = ((v_tr_all > v_true_atr) & (v_diff > 0)).where(
+            v_true_atr.notna() & v_tr_all.notna() & v_diff.notna()
         )
     else:
-        p_atr = close_atr(close, st.atr_n)
-        v_atr = close_atr(vol, st.atr_n)
-        price_atr_up = (p_diff > p_atr).where(p_atr.notna() & p_diff.notna())
-        vol_atr_up = (v_diff > v_atr).where(v_atr.notna() & v_diff.notna())
+        price_atr_up = (p_diff > p_close_atr).where(p_close_atr.notna() & p_diff.notna())
+        vol_atr_up = (v_diff > v_close_atr).where(v_close_atr.notna() & v_diff.notna())
 
     price_state = _sticky_states(close, upper, lower)
     cells = _classify_cells(price_state, width_pct, l_pct, price_atr_up, vol_atr_up, st)
@@ -307,6 +319,16 @@ def compute_strategy1(
             "price_atr_up": _nullable_bools(price_atr_up),
             "vol_atr_up": _nullable_bools(vol_atr_up),
             "l_pct": _nullable_floats(l_pct),
+            "price_abs_diff": _nullable_floats(p_abs),
+            "price_close_atr": _nullable_floats(p_close_atr),
+            "price_tr": _nullable_floats(p_tr_all),
+            "price_true_atr": _nullable_floats(p_true_atr),
+            "vol_abs_diff": _nullable_floats(v_abs),
+            "vol_close_atr": _nullable_floats(v_close_atr),
+            "vol_tr": _nullable_floats(v_tr_all),
+            "vol_true_atr": _nullable_floats(v_true_atr),
+            "donchian_upper": _nullable_floats(upper),
+            "donchian_lower": _nullable_floats(lower),
         },
     }
     for book in BOOKS:

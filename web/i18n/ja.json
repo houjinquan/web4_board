@@ -73,6 +73,9 @@
     "candleClose": "終値",
     "candleChange": "騰落率",
     "legendVolume": "出来高",
+    "legendVolumeMa10": "出来高 MA10",
+    "legendVolumeMa20": "出来高 MA20",
+    "legendDonchian": "Donchian ボックス",
     "footnote": "出典：{source} · 更新日：{as_of}",
     "ohlcFallback": "終値のみのため折れ線で表示",
     "disclaimer": "個人研究用であり、投資助言ではありません。",
@@ -200,7 +203,12 @@
       "lCover": "L: {n}（≥90 返済）",
       "lHold": "L: {n}（<80 保有/建て可）",
       "lMid": "L: {n}（80–90 非保有非返済非建て）",
-      "lMissing": "L: —"
+      "lMissing": "L: —",
+      "pulseClose": "|ΔC|={left}{op}終値ATR {right}",
+      "pulseTr": "TR={left}{op}標準ATR {right}",
+      "pulseCloseVol": "|ΔV|={left}{op}終値ATR {right}",
+      "pulseTrVol": "TR={left}{op}標準ATR {right}",
+      "box": "箱: 上 {upper} / 下 {lower}"
     },
     "note": "{name} · {position} · 当日：{cell}",
     "warmup": "{name} · {position} · サンプル不足"

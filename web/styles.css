@@ -75,6 +75,7 @@
   --board-rail-inset: 0.85rem;
   /* 情绪页「全球市场」右表自然高度（1 表头 + 7 行完整可见 + 卡片内边距）。各 tab 摘要左右栏共用，禁止 JS 再按内容回写。 */
   --summary-split-height: 16rem;
+  --detail-primary-chart-h: 360px;
 }
 
 [data-theme="dark"] {
@@ -1456,6 +1457,10 @@ button.hero-metric.active .value {
 .chart { width: 100%; height: 320px; padding: 0 0.25rem 0.35rem; }
 .chart.combined { height: 460px; }
 .chart.kline { height: 260px; }
+/* 详情主图 + 标的 K：同一高度（低于原先 460，避免主图过高） */
+.chart.detail-primary {
+  height: var(--detail-primary-chart-h, 360px);
+}
 
 .range-pills {
   display: inline-flex;

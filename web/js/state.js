@@ -101,6 +101,7 @@ export const appState = {
   macroComboOption: null,
   macroComboSeriesNames: {},
   macroComboEmphasizeTimer: null,
+  detailChartTrio: [],
 };
 
 export const hub = {
