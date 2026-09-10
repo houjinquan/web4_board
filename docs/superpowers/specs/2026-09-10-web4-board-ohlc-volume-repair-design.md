@@ -1,7 +1,8 @@
 # Web4 Board — 标的 OHLC 缺测修复与成交量入库
 
 **日期:** 2026-09-10  
-**状态:** 已确认（grill-me 2026-09-10）  
+**状态:** 已确认（grill-me 2026-09-10）；实现计划见 `docs/superpowers/plans/2026-09-10-web4-board-ohlc-volume-repair.md`  
+
 **仓库路径:** `web4_project/web4_board`  
 **运行环境:** conda `web4_vi`
 
