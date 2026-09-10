@@ -127,7 +127,7 @@ def _classify_cells(
         cover = ps == "down" and l_ok and float(l) >= st.l_climax
         stop = pau and vau
         coil = ps == "range" and w_ok and float(w) <= st.width_pct_max
-        build = coil and vau
+        build = coil and vau and l_ok and float(l) < st.l_hold_max
         hold = ps in {"range", "down"} and l_ok and float(l) < st.l_hold_max
         if cover:
             cells.append("cover")

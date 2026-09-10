@@ -49,6 +49,18 @@ def _bars(close, vol, high=None, low=None, vol_high=None, vol_low=None):
     return df
 
 
+def _coil_close_vol(*, high_l: bool):
+    close = []
+    for i in range(12):
+        close.append(80.0 if i % 2 == 0 else 120.0)
+    close.extend([100.0] * 8)
+    if high_l:
+        vol = [15.0] * 19 + [25.0]
+    else:
+        vol = [40.0] * 5 + [15.0] * 14 + [25.0]
+    return close, vol
+
+
 def test_close_atr_excludes_today():
     s = pd.Series([10.0, 11.0, 12.0, 16.0])
     atr = close_atr(s, 2)
@@ -105,13 +117,17 @@ def test_cover_beats_hold():
 
 
 def test_build_beats_hold_when_coil_and_vol_atr():
-    close = []
-    for i in range(12):
-        close.append(80.0 if i % 2 == 0 else 120.0)
-    close.extend([100.0] * 8)
-    vol = [15.0] * 19 + [25.0]
+    close, vol = _coil_close_vol(high_l=False)
     full = compute_strategy1(_bars(close, vol), _s())
     assert full["cells"][-1] == "build"
+    assert full["daily"]["l_pct"][-1] < 80
+
+
+def test_high_l_coil_vol_pulse_is_not_build():
+    close, vol = _coil_close_vol(high_l=True)
+    full = compute_strategy1(_bars(close, vol), _s())
+    assert full["cells"][-1] != "build"
+    assert full["cells"][-1] != "hold"
 
 
 def test_wide_range_vol_atr_is_hold_not_build():
@@ -132,11 +148,7 @@ def test_stop_on_dual_close_atr():
 
 
 def test_short_book_open_cover():
-    close = []
-    for i in range(12):
-        close.append(80.0 if i % 2 == 0 else 120.0)
-    close.extend([100.0] * 8)
-    vol = [15.0] * 19 + [25.0]
+    close, vol = _coil_close_vol(high_l=False)
     close2 = list(close) + [70.0, 70.0, 70.0]
     vol2 = list(vol) + [15.0, 15.0, 50.0]
     full = compute_strategy1(_bars(close2, vol2), _s())
@@ -172,11 +184,7 @@ def test_long_close_opens_short_same_bar():
 
 
 def test_short_close_opens_long_same_bar():
-    close = []
-    for i in range(12):
-        close.append(80.0 if i % 2 == 0 else 120.0)
-    close.extend([100.0] * 8)
-    vol = [15.0] * 19 + [25.0]
+    close, vol = _coil_close_vol(high_l=False)
     close2 = list(close) + [70.0, 70.0, 70.0]
     vol2 = list(vol) + [15.0, 15.0, 50.0]
     full = compute_strategy1(_bars(close2, vol2), _s())
@@ -192,11 +200,7 @@ def test_short_close_opens_long_same_bar():
 
 
 def test_ls_reverse_same_bar():
-    close = []
-    for i in range(12):
-        close.append(80.0 if i % 2 == 0 else 120.0)
-    close.extend([100.0] * 8)
-    vol = [15.0] * 19 + [25.0]
+    close, vol = _coil_close_vol(high_l=False)
     close2 = list(close) + [70.0, 70.0, 70.0]
     vol2 = list(vol) + [15.0, 15.0, 50.0]
     full = compute_strategy1(_bars(close2, vol2), _s())
@@ -219,11 +223,7 @@ def test_warmup_blocks_entries():
 
 
 def test_slice_intersects_holds():
-    close = []
-    for i in range(12):
-        close.append(80.0 if i % 2 == 0 else 120.0)
-    close.extend([100.0] * 8)
-    vol = [15.0] * 19 + [25.0]
+    close, vol = _coil_close_vol(high_l=False)
     close2 = list(close) + [100.0] * 6
     vol2 = list(vol) + [16.0] * 6
     full = compute_strategy1(_bars(close2, vol2), _s())
@@ -238,11 +238,7 @@ def test_slice_intersects_holds():
 
 
 def test_missing_vol_is_none():
-    close = []
-    for i in range(12):
-        close.append(80.0 if i % 2 == 0 else 120.0)
-    close.extend([100.0] * 8)
-    vol = [15.0] * 19 + [25.0]
+    close, vol = _coil_close_vol(high_l=False)
     df = _bars(close + [100.0], vol + [16.0])
     df.loc[df.index[-1], "vol_close"] = np.nan
     full = compute_strategy1(df, _s())
