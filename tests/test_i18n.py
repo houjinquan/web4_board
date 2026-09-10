@@ -205,6 +205,20 @@ def test_strategy1_align_ui_frontend_contracts():
     assert "tooltip: { show: false }" in text or "show: false" in text
 
 
+def test_volume_subplot_only_on_underlying_chart():
+    risk = (JS_DIR / "risk.js").read_text(encoding="utf-8")
+    assert "function hasEffectiveVolume" in risk
+    assert "detail.legendVolume" in risk
+    assert "renderCandles(uChart" in risk
+    assert "underlying_volume" in risk
+    assert "renderCandles(vChart" in risk
+    # 波动率 K 调用不得把 volume 数组当作第 7 参
+    import re
+    vcall = re.search(r"renderCandles\(vChart[\s\S]*?\);", risk)
+    assert vcall
+    assert "underlying_volume" not in vcall.group(0)
+
+
 SHARED_STATE_NAMES = [
     "i18n",
     "lang",

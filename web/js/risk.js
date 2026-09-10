@@ -754,8 +754,22 @@ export function renderOverlayNote(s) {
   note.style.display = "block";
 }
 
-export function renderCandles(chart, dates, ohlc, available, name, extra) {
-  /** OHLC 覆盖率够则画 K 线，否则退化为收盘折线。 */
+export function hasEffectiveVolume(vol) {
+  return (vol || []).some((v) => v != null && Number(v) > 0);
+}
+
+function volumeBarColor(th, ohlc, available, i) {
+  if (available && ohlc?.close && ohlc?.open
+      && ohlc.close[i] != null && ohlc.open[i] != null) {
+    return Number(ohlc.close[i]) >= Number(ohlc.open[i]) ? th.up : th.down;
+  }
+  const closes = ohlc?.close || [];
+  const pct = closeChangePct(closes, i);
+  if (pct == null) return th.muted;
+  return pct >= 0 ? th.up : th.down;
+}
+
+export function renderCandles(chart, dates, ohlc, available, name, extra, volume) {
   if (!chart) return;
   const th = chartTheme();
   const titleOpt = {
@@ -764,23 +778,16 @@ export function renderCandles(chart, dates, ohlc, available, name, extra) {
     top: 6,
     textStyle: { color: th.text, fontSize: 13, fontWeight: 600 },
   };
-  const gridOpt = { ...chartGrid(), top: 40 };
   const marks = strategyMarkExtras(dates, candleYForIndex(ohlc, available), extra, th);
-  if (available && ohlc) {
-    const data = dates.map((_, i) => [
-      ohlc.open?.[i], ohlc.close?.[i], ohlc.low?.[i], ohlc.high?.[i],
-    ]);
-    chart.setOption({
-      backgroundColor: th.chartBg,
-      title: titleOpt,
-      tooltip: candleAxisTooltip(th, extra),
-      grid: gridOpt,
-      xAxis: { type: "category", data: dates, ...axisCommon(), splitLine: { show: false } },
-      yAxis: { type: "value", scale: true, ...axisCommon() },
-      series: [{
+  const showVol = hasEffectiveVolume(volume);
+  const candleData = available && ohlc
+    ? dates.map((_, i) => [ohlc.open?.[i], ohlc.close?.[i], ohlc.low?.[i], ohlc.high?.[i]])
+    : (ohlc?.close || []);
+  const mainSeries = available && ohlc
+    ? {
         name,
         type: "candlestick",
-        data,
+        data: candleData,
         itemStyle: {
           color: th.up,
           color0: "transparent",
@@ -789,27 +796,55 @@ export function renderCandles(chart, dates, ohlc, available, name, extra) {
           borderWidth: 1.5,
         },
         ...marks,
-      }],
-    }, { notMerge: true });
-    return;
-  }
-  chart.setOption({
+      }
+    : {
+        name,
+        type: "line",
+        data: candleData,
+        showSymbol: false,
+        lineStyle: { color: th.linePrimary, width: th.lineWidthPrimary },
+        itemStyle: { color: th.linePrimary },
+        ...marks,
+      };
+  const volumeSeries = showVol
+    ? [{
+        name: t("detail.legendVolume"),
+        type: "bar",
+        xAxisIndex: 1,
+        yAxisIndex: 1,
+        data: dates.map((_, i) => {
+          const v = volume[i];
+          if (v == null || !(Number(v) > 0)) return null;
+          return { value: v, itemStyle: { color: volumeBarColor(th, ohlc, available, i) } };
+        }),
+      }]
+    : [];
+  const option = {
     backgroundColor: th.chartBg,
     title: titleOpt,
     tooltip: candleAxisTooltip(th, extra),
-    grid: gridOpt,
-    xAxis: { type: "category", data: dates, ...axisCommon(), splitLine: { show: false } },
-    yAxis: { type: "value", scale: true, ...axisCommon() },
-    series: [{
-      name,
-      type: "line",
-      data: ohlc?.close || [],
-      showSymbol: false,
-      lineStyle: { color: th.linePrimary, width: th.lineWidthPrimary },
-      itemStyle: { color: th.linePrimary },
-      ...marks,
-    }],
-  }, { notMerge: true });
+    xAxis: showVol
+      ? [
+          { type: "category", data: dates, gridIndex: 0, ...axisCommon(), splitLine: { show: false }, axisLabel: { show: false } },
+          { type: "category", data: dates, gridIndex: 1, ...axisCommon(), splitLine: { show: false } },
+        ]
+      : { type: "category", data: dates, ...axisCommon(), splitLine: { show: false } },
+    yAxis: showVol
+      ? [
+          { type: "value", scale: true, gridIndex: 0, ...axisCommon() },
+          { type: "value", scale: true, gridIndex: 1, splitNumber: 2, ...axisCommon() },
+        ]
+      : { type: "value", scale: true, ...axisCommon() },
+    grid: showVol
+      ? [
+          { top: 40, left: 56, right: 56, height: "52%" },
+          { top: "74%", left: 56, right: 56, height: "18%" },
+        ]
+      : { ...chartGrid(), top: 40 },
+    axisPointer: showVol ? { link: [{ xAxisIndex: [0, 1] }] } : undefined,
+    series: [mainSeries, ...volumeSeries],
+  };
+  chart.setOption(option, { notMerge: true });
 }
 
 export function renderMarginChart(s) {
@@ -1029,7 +1064,7 @@ export async function loadSeries() {
 
   const extraU = extra ? { ...extra, closes: s.underlying_ohlc?.close || [] } : null;
   const extraV = extra ? { ...extra, closes: s.vol_ohlc?.close || [] } : null;
-  renderCandles(uChart, s.dates, s.underlying_ohlc, s.underlying_ohlc_available, tm("detail.chartUnderlyingK"), extraU);
+  renderCandles(uChart, s.dates, s.underlying_ohlc, s.underlying_ohlc_available, tm("detail.chartUnderlyingK"), extraU, s.underlying_volume || []);
   renderCandles(vChart, s.dates, s.vol_ohlc, s.vol_ohlc_available, tm("detail.chartVolK"), extraV);
   renderMarginChart(s);
 
