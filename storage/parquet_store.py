@@ -1,4 +1,4 @@
-"""市场日线 parquet：date + 标的/波动率收盘（及可选 OHLC）。"""
+"""市场日线 parquet：date + 标的/波动率收盘（及可选 OHLC / 成交量）。"""
 
 from __future__ import annotations
 
@@ -19,14 +19,20 @@ OPTIONAL_OHLC = (
     "vol_high",
     "vol_low",
 )
+OPTIONAL_VOLUME = ("underlying_volume",)
 
 
-def _ensure_ohlc(df: pd.DataFrame) -> pd.DataFrame:
+def _ensure_optional_columns(df: pd.DataFrame) -> pd.DataFrame:
     out = df.copy()
-    for col in OPTIONAL_OHLC:
+    for col in (*OPTIONAL_OHLC, *OPTIONAL_VOLUME):
         if col not in out.columns:
             out[col] = pd.NA
     return out
+
+
+def _ensure_ohlc(df: pd.DataFrame) -> pd.DataFrame:
+    """兼容旧调用名。"""
+    return _ensure_optional_columns(df)
 
 
 def ohlc_row_coverage(df: pd.DataFrame, prefix: str) -> float:
@@ -42,14 +48,136 @@ def ohlc_row_coverage(df: pd.DataFrame, prefix: str) -> float:
     return float(df.loc[has_close, cols].notna().all(axis=1).mean())
 
 
+def underlying_bad_mask(df: pd.DataFrame) -> pd.Series:
+    """有标的收盘但缺 open/high/low 任一。"""
+    work = _ensure_optional_columns(df)
+    has_close = work["underlying_close"].notna()
+    incomplete = (
+        work["underlying_open"].isna()
+        | work["underlying_high"].isna()
+        | work["underlying_low"].isna()
+    )
+    return has_close & incomplete
+
+
+def volume_coverage(df: pd.DataFrame) -> float:
+    """有 close 的行里，有效成交量（非空且 ≠0）比例。"""
+    work = _ensure_optional_columns(df)
+    has_close = work["underlying_close"].notna()
+    n = int(has_close.sum())
+    if n == 0:
+        return 0.0
+    vol = pd.to_numeric(work.loc[has_close, "underlying_volume"], errors="coerce")
+    effective = vol.notna() & (vol != 0)
+    return float(effective.mean())
+
+
+def ohlc_coverage_since(df: pd.DataFrame, since: pd.Timestamp) -> float:
+    work = _ensure_optional_columns(df)
+    sub = work[work["date"] >= pd.Timestamp(since).normalize()]
+    return ohlc_row_coverage(sub, "underlying")
+
+
 def needs_ohlc_backfill(df: pd.DataFrame, min_coverage: float = 0.8) -> bool:
-    """标的或波动率 OHLC 覆盖不足时，刷新应全量回填。"""
+    """标的 OHLC 覆盖不足时，刷新应全量回填（不因 vol close-only 强制）。"""
     if df.empty:
         return False
-    return (
-        ohlc_row_coverage(df, "underlying") < min_coverage
-        or ohlc_row_coverage(df, "vol") < min_coverage
+    return ohlc_row_coverage(df, "underlying") < min_coverage
+
+
+def _is_effective_volume(val) -> bool:
+    if pd.isna(val):
+        return False
+    try:
+        return float(val) != 0.0
+    except (TypeError, ValueError):
+        return False
+
+
+def _prefer_optional(old, new):
+    if pd.isna(new):
+        return old
+    if pd.isna(old):
+        return new
+    return new
+
+
+def _prefer_volume(old, new):
+    if _is_effective_volume(new):
+        return new
+    if _is_effective_volume(old):
+        return old
+    if pd.isna(new):
+        return old
+    return new
+
+
+def _prefer_close(old, new):
+    if pd.isna(new):
+        return old
+    return new
+
+
+def merge_bars_frames(existing: pd.DataFrame, incoming: pd.DataFrame) -> pd.DataFrame:
+    """按 date 字段级合并；incoming 独有日期整行采用。"""
+    if existing.empty:
+        return (
+            _ensure_optional_columns(incoming.copy())
+            .sort_values("date")
+            .reset_index(drop=True)
+        )
+    if incoming.empty:
+        return (
+            _ensure_optional_columns(existing.copy())
+            .sort_values("date")
+            .reset_index(drop=True)
+        )
+
+    left = (
+        _ensure_optional_columns(existing)
+        .drop_duplicates("date", keep="last")
+        .set_index("date")
     )
+    right = (
+        _ensure_optional_columns(incoming)
+        .drop_duplicates("date", keep="last")
+        .set_index("date")
+    )
+    records: list[dict] = []
+    for dt in left.index.union(right.index).sort_values():
+        if dt not in right.index:
+            rec = left.loc[dt].to_dict()
+            rec["date"] = dt
+            records.append(rec)
+            continue
+        if dt not in left.index:
+            rec = right.loc[dt].to_dict()
+            rec["date"] = dt
+            records.append(rec)
+            continue
+        o = left.loc[dt]
+        n = right.loc[dt]
+        rec: dict = {"date": dt}
+        adopted = False
+        for col in OPTIONAL_OHLC:
+            val = _prefer_optional(o[col], n[col])
+            rec[col] = val
+            if not pd.isna(n[col]) and (pd.isna(o[col]) or val == n[col]):
+                adopted = True
+        rec["underlying_volume"] = _prefer_volume(
+            o["underlying_volume"], n["underlying_volume"]
+        )
+        if _is_effective_volume(n["underlying_volume"]) and (
+            rec["underlying_volume"] == n["underlying_volume"]
+        ):
+            adopted = True
+        for col in ("underlying_close", "vol_close"):
+            rec[col] = _prefer_close(o[col], n[col])
+            if not pd.isna(n[col]):
+                adopted = True
+        rec["source"] = n["source"] if adopted else o["source"]
+        records.append(rec)
+    return pd.DataFrame(records).sort_values("date").reset_index(drop=True)
 
 
 def _parquet_path(data_dir: Path, market_id: str) -> Path:
@@ -93,11 +221,11 @@ def read_bars(market_id: str, data_dir: Path) -> pd.DataFrame:
         return pd.DataFrame(columns=list(REQUIRED_COLUMNS))
     df = pd.read_parquet(path)
     df["date"] = pd.to_datetime(df["date"]).dt.normalize()
-    return df.sort_values("date").reset_index(drop=True)
+    return _ensure_optional_columns(df).sort_values("date").reset_index(drop=True)
 
 
 def upsert_bars(market_id: str, df: pd.DataFrame, data_dir: Path) -> None:
-    """按 date 去重，后到的行覆盖同日旧行。"""
+    """按 date 字段级合并写入（空不覆盖非空 OHLC/volume）。"""
     if df.empty:
         return
     incoming = df.copy()
@@ -105,16 +233,9 @@ def upsert_bars(market_id: str, df: pd.DataFrame, data_dir: Path) -> None:
         if col not in incoming.columns:
             raise ValueError(f"Missing column {col}")
     incoming["date"] = pd.to_datetime(incoming["date"]).dt.normalize()
-    incoming = _ensure_ohlc(incoming)
-
+    incoming = _ensure_optional_columns(incoming)
     existing = read_bars(market_id, data_dir)
-    if existing.empty:
-        merged = incoming
-    else:
-        existing = _ensure_ohlc(existing)
-        merged = pd.concat([existing, incoming], ignore_index=True)
-        merged = merged.drop_duplicates(subset=["date"], keep="last")
-    merged = merged.sort_values("date").reset_index(drop=True)
+    merged = merge_bars_frames(existing, incoming)
 
     path = _parquet_path(data_dir, market_id)
     path.parent.mkdir(parents=True, exist_ok=True)
