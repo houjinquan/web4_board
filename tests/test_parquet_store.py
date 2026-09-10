@@ -286,3 +286,28 @@ def test_underlying_bad_mask_and_coverages():
     assert list(mask.astype(bool)) == [False, True]
     assert volume_coverage(df) == 0.5
     assert ohlc_coverage_since(df, pd.Timestamp("2026-01-01")) == 0.0
+
+
+def test_drop_underlying_bad_rows(tmp_path):
+    from storage.parquet_store import drop_underlying_bad_rows
+
+    upsert_bars(
+        "hk_hscei_vhscei",
+        pd.DataFrame(
+            {
+                "date": pd.to_datetime(["2026-06-26", "2026-06-27"]),
+                "underlying_open": [1.0, pd.NA],
+                "underlying_high": [2.0, pd.NA],
+                "underlying_low": [0.5, pd.NA],
+                "underlying_close": [1.5, 7460.84],
+                "vol_close": [10.0, 20.0],
+                "source": ["yahoo", "investing"],
+            }
+        ),
+        tmp_path,
+    )
+    n = drop_underlying_bad_rows("hk_hscei_vhscei", tmp_path)
+    assert n == 1
+    out = read_bars("hk_hscei_vhscei", tmp_path)
+    assert len(out) == 1
+    assert out.iloc[0]["date"] == pd.Timestamp("2026-06-26")

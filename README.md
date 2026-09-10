@@ -217,7 +217,7 @@ conda run -n web4_vi python -m jobs.repair_ohlc --all
 conda run -n web4_vi python -m scripts.sync_to_aliyun
 ```
 
-日常增量写入使用字段级合并，避免 close-only 覆盖完整 OHLC；overlap 内仍有坏行会自动升一次 backfill。
+日常增量写入使用字段级合并，避免 close-only 覆盖完整 OHLC；overlap 内仍有坏行会自动升一次 backfill。`repair_ohlc` 还会删除标的缺 OHLC 的脏行（历史上因波动率周末日期外连 invent 的假日线）。
 
 ## 定时刷新（本机）
 

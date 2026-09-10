@@ -36,6 +36,7 @@ def test_repair_ohlc_calls_backfill_without_sync(tmp_path, monkeypatch):
         return True
 
     monkeypatch.setattr(mod, "refresh_market", fake_refresh)
+    monkeypatch.setattr(mod, "drop_underlying_bad_rows", lambda *a, **k: 0)
     monkeypatch.setattr(mod, "rebuild_summary", lambda *a, **k: {})
     monkeypatch.setattr(mod, "write_summary_cache", lambda *a, **k: None)
 

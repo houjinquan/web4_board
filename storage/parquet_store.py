@@ -240,3 +240,19 @@ def upsert_bars(market_id: str, df: pd.DataFrame, data_dir: Path) -> None:
     path = _parquet_path(data_dir, market_id)
     path.parent.mkdir(parents=True, exist_ok=True)
     merged.to_parquet(path, index=False)
+
+
+def drop_underlying_bad_rows(market_id: str, data_dir: Path) -> int:
+    """删除标的缺 OHLC 的脏行（如 vol 周末外连 invent 的假日），返回删除行数。"""
+    df = read_bars(market_id, data_dir)
+    if df.empty:
+        return 0
+    mask = underlying_bad_mask(df)
+    n = int(mask.sum())
+    if n == 0:
+        return 0
+    cleaned = df.loc[~mask].sort_values("date").reset_index(drop=True)
+    path = _parquet_path(data_dir, market_id)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    cleaned.to_parquet(path, index=False)
+    return n

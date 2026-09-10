@@ -85,17 +85,19 @@ def merge_underlying_vol(
     source: str,
     forward_fill_limit: int = 3,
 ) -> pd.DataFrame:
-    """标的与波动率按日期外连接，vol 收盘可有限向前填充以对齐交易日。"""
+    """按标的交易日左连接波动率；vol 可有限向前填充。不因 vol 独有日期 invent 标的行。"""
     u = underlying.copy()
     v = vol.copy()
     u["date"] = pd.to_datetime(u["date"]).dt.normalize()
     v["date"] = pd.to_datetime(v["date"]).dt.normalize()
     u_keep = [c for c in u.columns if c == "date" or c.startswith("underlying_")]
     v_keep = [c for c in v.columns if c == "date" or c.startswith("vol_")]
-    merged = pd.merge(u[u_keep], v[v_keep], on="date", how="outer")
+    merged = pd.merge(u[u_keep], v[v_keep], on="date", how="left")
     merged = merged.sort_values("date")
     merged["vol_close"] = merged["vol_close"].ffill(limit=forward_fill_limit)
-    merged["underlying_close"] = merged["underlying_close"].ffill(limit=1)
+    for col in ("vol_open", "vol_high", "vol_low"):
+        if col in merged.columns:
+            merged[col] = merged[col].ffill(limit=forward_fill_limit)
     merged = merged.dropna(subset=["underlying_close", "vol_close"])
     merged["source"] = source
     return merged.reset_index(drop=True)

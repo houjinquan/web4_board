@@ -53,3 +53,24 @@ def test_rename_ohlc_prefix_keeps_underlying_volume():
     )
     out = rename_ohlc_prefix(df, "underlying")
     assert out.iloc[0]["underlying_volume"] == 10.0
+
+
+def test_merge_underlying_vol_does_not_invent_weekend_underlying():
+    u = pd.DataFrame(
+        {
+            "date": pd.to_datetime(["2026-06-26"]),
+            "underlying_open": [7500.0],
+            "underlying_high": [7600.0],
+            "underlying_low": [7400.0],
+            "underlying_close": [7460.84],
+        }
+    )
+    v = pd.DataFrame(
+        {
+            "date": pd.to_datetime(["2026-06-26", "2026-06-27"]),
+            "vol_close": [20.0, 21.0],
+        }
+    )
+    out = merge_underlying_vol(u, v, "investing_api:x")
+    assert list(out["date"].dt.strftime("%Y-%m-%d")) == ["2026-06-26"]
+    assert len(out) == 1
