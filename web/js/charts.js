@@ -80,7 +80,7 @@ export function tooltipSeriesValue(p) {
   return fmtChartValue(raw);
 }
 
-export function orderedAxisTooltip(th, seriesOrder, skipNames = []) {
+export function orderedAxisTooltip(th, seriesOrder, skipNames = [], footerHtml) {
   const skip = new Set(skipNames.filter(Boolean));
   const cfg = tooltipCommon(th);
   cfg.order = "seriesAsc";
@@ -102,7 +102,9 @@ export function orderedAxisTooltip(th, seriesOrder, skipNames = []) {
       const p = byName.get(name);
       return `${p.marker} ${name}&nbsp;&nbsp;<b>${tooltipSeriesValue(p)}</b>`;
     });
-    return `<div>${axisLabel}</div>${rows.join("<br/>")}`;
+    const foot = typeof footerHtml === "function" ? footerHtml(axisLabel) : (footerHtml || "");
+    const tail = foot ? `<br/>${foot}` : "";
+    return `<div>${axisLabel}</div>${rows.join("<br/>")}${tail}`;
   };
   return cfg;
 }

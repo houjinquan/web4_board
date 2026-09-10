@@ -187,6 +187,24 @@ def test_app_js_default_range_and_no_stats_table():
     assert 'color0: "transparent"' in text
 
 
+def test_strategy1_align_ui_frontend_contracts():
+    text = _frontend_js()
+    css = (WEB / "styles.css").read_text(encoding="utf-8")
+    assert "--signal-long: #e11d48" in css
+    assert "--signal-short: #0891b2" in css
+    assert "--signal-long: #fb7185" in css
+    assert "--signal-short: #22d3ee" in css
+    assert "function markerActionLines" in text
+    assert "function closeChangePct" in text
+    assert "detail.candleClose" in text
+    assert "detail.candleChange" in text
+    assert "open ${" not in text
+    assert "lowest ${" not in text
+    assert "highest ${" not in text
+    assert "underlying_return_pct[idx]" in text
+    assert "tooltip: { show: false }" in text or "show: false" in text
+
+
 SHARED_STATE_NAMES = [
     "i18n",
     "lang",

@@ -516,6 +516,51 @@ export function cellAction(cell) {
   return "none";
 }
 
+export function closeChangePct(closes, i) {
+  if (!closes || i < 0) return null;
+  const cur = closes[i];
+  if (cur == null || !Number.isFinite(Number(cur))) return null;
+  for (let j = i - 1; j >= 0; j--) {
+    const prev = closes[j];
+    if (prev == null || !Number.isFinite(Number(prev)) || Number(prev) === 0) continue;
+    return (Number(cur) / Number(prev) - 1) * 100;
+  }
+  return null;
+}
+
+export function formatChangePct(pct) {
+  if (pct == null || Number.isNaN(Number(pct))) return t("strategy1.pcl.dash");
+  const n = Number(pct);
+  const sign = n > 0 ? "+" : "";
+  return `${sign}${n.toFixed(2)}%`;
+}
+
+export function markerActionLines(m, overlay) {
+  if (!m) return [];
+  const longS = t("strategy1.signal.long");
+  const shortS = t("strategy1.signal.short");
+  const openS = t("strategy1.kind.open");
+  const closeS = t("strategy1.kind.close");
+  const stopS = t("strategy1.action.stop");
+  const isLs = overlay === "strategy1_ls" || overlay === "strategy1_ls_a";
+  const isLong = overlay === "strategy1_long" || overlay === "strategy1_long_a";
+  if (m.kind === "reverse") {
+    if (m.cell === "cover") return [`${shortS} · ${closeS}`, `${longS} · ${openS}`];
+    if (m.cell === "build") return [`${longS} · ${closeS}`, `${shortS} · ${openS}`];
+    if (m.cell === "stop") return [`${shortS} · ${stopS}`, `${longS} · ${openS}`];
+    if (m.cell === "hold") return [`${longS} · ${stopS}`, `${shortS} · ${openS}`];
+    return [`${m.side === "buy" ? longS : shortS} · ${t("strategy1.kind.reverse")}`];
+  }
+  if (isLs) {
+    const side = m.side === "buy" ? longS : shortS;
+    return [`${side} · ${openS}`];
+  }
+  const book = isLong ? longS : shortS;
+  if (m.kind === "open") return [`${book} · ${openS}`];
+  const loss = m.cell === "stop" || m.cell === "hold";
+  return [`${book} · ${loss ? stopS : closeS}`];
+}
+
 export function markerKindLabel(kind) {
   if (kind === "reverse") return t("strategy1.kind.reverse");
   if (kind === "close") return t("strategy1.kind.close");
@@ -563,8 +608,7 @@ export function strategyPclHtml(date, extra, { includeSignal = false } = {}) {
   if (includeSignal) {
     const m = (extra.markers || []).find((x) => x.date === date);
     if (m) {
-      const side = m.side === "buy" ? t("strategy1.signal.long") : t("strategy1.signal.short");
-      lines.push(`${side} · ${markerKindLabel(m.kind)}`);
+      lines.push(...markerActionLines(m, extra.overlay));
     }
   }
   const cell = daily.cell[i] || "none";
@@ -573,7 +617,6 @@ export function strategyPclHtml(date, extra, { includeSignal = false } = {}) {
   } else {
     lines.push(t("strategy1.pcl.day", {
       cell: t(`strategy1.cell.${cell}`),
-      action: t(`strategy1.action.${cellAction(cell)}`),
     }));
   }
   lines.push(formatPLine(daily.price_state?.[i], daily.price_coil?.[i], daily.price_atr_up?.[i]));
@@ -601,10 +644,9 @@ export function candleAxisTooltip(th, extra) {
     const rows = [`<div>${date}</div>`];
     const ohlc = p.seriesType === "candlestick" ? candleOhlc(p) : null;
     if (ohlc) {
-      rows.push(`open ${fmtChartValue(ohlc.open)}`);
-      rows.push(`close ${fmtChartValue(ohlc.close)}`);
-      rows.push(`lowest ${fmtChartValue(ohlc.low)}`);
-      rows.push(`highest ${fmtChartValue(ohlc.high)}`);
+      const i = extra?.dates?.indexOf(date) ?? -1;
+      rows.push(`${t("detail.candleClose")} ${fmtChartValue(ohlc.close)}`);
+      rows.push(`${t("detail.candleChange")} ${formatChangePct(closeChangePct(extra?.closes, i))}`);
     } else {
       rows.push(`${p.marker || ""} ${p.seriesName}&nbsp;&nbsp;<b>${tooltipSeriesValue(p)}</b>`);
     }
@@ -649,16 +691,7 @@ export function strategyMarkExtras(dates, yForIndex, extra, th) {
     markPoint: {
       z: 8,
       label: { show: false },
-      tooltip: {
-        trigger: "item",
-        formatter: (p) => {
-          const side = p.name === "long" ? t("strategy1.signal.long") : t("strategy1.signal.short");
-          const kind = markerKindLabel(p.data?.kind);
-          const head = `${side} · ${kind}`;
-          const rest = strategyPclHtml(p.data?.date, extra, { includeSignal: false });
-          return rest ? `${head}<br/>${rest}` : head;
-        },
-      },
+      tooltip: { show: false },
       data: markerPoints(dates, yForIndex, extra.markers, th),
     },
   };
@@ -717,7 +750,6 @@ export function renderOverlayNote(s) {
     name,
     position,
     cell: t(`strategy1.cell.${cell}`),
-    action: t(`strategy1.action.${cellAction(cell)}`),
   });
   note.style.display = "block";
 }
@@ -869,10 +901,12 @@ export async function loadSeries() {
   const fitted = fitLegendRowWithHint(th, mainHint, seriesNames, width);
   const extra = isStrategyOverlay(appState.overlay)
     ? {
+      overlay: appState.overlay,
       markers: s.strategy1_markers || [],
       holds: s.strategy1_holds || [],
       daily: s.strategy1_daily || {},
       dates: s.dates,
+      closes: s.underlying_ohlc?.close || [],
     }
     : null;
   const divSeries = appState.overlay === "divergence" && (s.divergence_markers || []).length
@@ -898,7 +932,14 @@ export async function loadSeries() {
       top: 4,
       textStyle: { color: th.text, fontSize: 13, fontWeight: 600 },
     },
-    tooltip: orderedAxisTooltip(th, [legendVol, legendRet, t("detail.overlayDiv"), legendSub], [mainHint]),
+    tooltip: orderedAxisTooltip(
+      th,
+      [legendVol, legendRet, t("detail.overlayDiv"), legendSub],
+      [mainHint],
+      extra
+        ? (date) => strategyPclHtml(date, extra, { includeSignal: true })
+        : "",
+    ),
     legend: fitted.legend,
     axisPointer: {
       link: [{ xAxisIndex: [0, 1] }],
@@ -945,7 +986,6 @@ export async function loadSeries() {
         lineStyle: { color: th.linePrimary, width: th.lineWidthPrimary },
         itemStyle: { color: th.linePrimary },
         z: 3,
-        ...(extra ? strategyMarkExtras(s.dates, (idx) => s.vol[idx], extra, th) : {}),
       },
       {
         name: legendRet,
@@ -957,6 +997,12 @@ export async function loadSeries() {
         lineStyle: { color: th.lineSecondary, width: th.lineWidthSecondary },
         itemStyle: { color: th.lineSecondary },
         z: 2,
+        ...(extra ? strategyMarkExtras(
+          s.dates,
+          (idx) => s.underlying_return_pct[idx],
+          extra,
+          th,
+        ) : {}),
       },
       ...divSeries,
       {
@@ -981,8 +1027,10 @@ export async function loadSeries() {
   }
   bindLegendHintLock(main, mainHint);
 
-  renderCandles(uChart, s.dates, s.underlying_ohlc, s.underlying_ohlc_available, tm("detail.chartUnderlyingK"), extra);
-  renderCandles(vChart, s.dates, s.vol_ohlc, s.vol_ohlc_available, tm("detail.chartVolK"), extra);
+  const extraU = extra ? { ...extra, closes: s.underlying_ohlc?.close || [] } : null;
+  const extraV = extra ? { ...extra, closes: s.vol_ohlc?.close || [] } : null;
+  renderCandles(uChart, s.dates, s.underlying_ohlc, s.underlying_ohlc_available, tm("detail.chartUnderlyingK"), extraU);
+  renderCandles(vChart, s.dates, s.vol_ohlc, s.vol_ohlc_available, tm("detail.chartVolK"), extraV);
   renderMarginChart(s);
 
   footnote("fn-main", s.source, s.as_of, false);
