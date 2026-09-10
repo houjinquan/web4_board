@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -18,6 +19,9 @@ from ingest.orchestrator import refresh_market, refresh_margin_overlay
 from metrics.build_cache import rebuild_market_cache, rebuild_summary, write_market_cache, write_summary_cache
 from scripts.sync_to_aliyun import maybe_auto_sync
 from storage.file_lock import write_json_atomic
+from storage.ohlc_audit import audit_all, warn_if_unhealthy
+
+logger = logging.getLogger(__name__)
 
 
 def _now_bj() -> str:
@@ -122,6 +126,8 @@ def run_refresh_all(data_dir: Path, settings: Settings | None = None) -> None:
         progress_total=total,
     )
     write_summary_cache(data_dir, rebuild_summary(data_dir, settings))
+    for msg in warn_if_unhealthy(audit_all(data_dir)):
+        logger.warning(msg)
     maybe_auto_sync(data_dir)
     write_refresh_status(
         data_dir,

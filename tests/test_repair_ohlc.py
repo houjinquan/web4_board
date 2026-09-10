@@ -1,9 +1,7 @@
 from jobs import repair_ohlc as mod
 
 
-def test_repair_ohlc_calls_backfill_without_sync(tmp_path, monkeypatch):
-    called = {"modes": []}
-
+def _patch_common(tmp_path, monkeypatch, called):
     monkeypatch.setattr(mod, "PROJECT_ROOT", tmp_path)
     monkeypatch.setattr(mod, "_data_dir", lambda: tmp_path)
     (tmp_path / "data").mkdir(parents=True, exist_ok=True)
@@ -38,7 +36,25 @@ def test_repair_ohlc_calls_backfill_without_sync(tmp_path, monkeypatch):
     monkeypatch.setattr(mod, "refresh_market", fake_refresh)
     monkeypatch.setattr(mod, "rebuild_summary", lambda *a, **k: {})
     monkeypatch.setattr(mod, "write_summary_cache", lambda *a, **k: None)
+    monkeypatch.setattr(
+        mod,
+        "maybe_auto_sync",
+        lambda *a, **k: called.__setitem__("sync", called["sync"] + 1),
+    )
 
+
+def test_repair_ohlc_calls_backfill_without_sync(tmp_path, monkeypatch):
+    called = {"modes": [], "sync": 0}
+    _patch_common(tmp_path, monkeypatch, called)
     assert mod.main(["--market", "hk_hscei_vhscei"]) == 0
     assert called["modes"] == ["backfill"]
-    assert not hasattr(mod, "maybe_auto_sync")
+    assert called["sync"] == 0
+
+
+def test_repair_ohlc_sync_flag(tmp_path, monkeypatch):
+    called = {"modes": [], "sync": 0}
+    _patch_common(tmp_path, monkeypatch, called)
+    assert mod.main(["--market", "hk_hscei_vhscei"]) == 0
+    assert called["sync"] == 0
+    assert mod.main(["--market", "hk_hscei_vhscei", "--sync"]) == 0
+    assert called["sync"] == 1

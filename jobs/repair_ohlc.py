@@ -10,6 +10,7 @@ from pathlib import Path
 from config import PROJECT_ROOT, get_market, load_markets, load_settings
 from ingest.orchestrator import refresh_market
 from metrics.build_cache import rebuild_summary, write_summary_cache
+from scripts.sync_to_aliyun import maybe_auto_sync
 from storage.file_lock import RefreshLock
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
@@ -27,6 +28,11 @@ def main(argv: list[str] | None = None) -> int:
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--all", action="store_true", help="repair all markets")
     group.add_argument("--market", help="single market id")
+    parser.add_argument(
+        "--sync",
+        action="store_true",
+        help="scp to Aliyun after repair (default: off)",
+    )
     args = parser.parse_args(argv)
 
     settings = load_settings()
@@ -53,6 +59,8 @@ def main(argv: list[str] | None = None) -> int:
             ok_all = ok_all and ok
 
         write_summary_cache(data_dir, rebuild_summary(data_dir, settings))
+        if args.sync:
+            maybe_auto_sync(data_dir)
         return 0 if ok_all else 1
     finally:
         lock.release()

@@ -29,3 +29,19 @@ def test_audit_market_counts_bad_rows(tmp_path):
     assert report["bad_samples"] == ["2026-06-27"]
     assert report["ohlc_coverage"] == 0.5
     assert 0.0 <= report["volume_coverage"] <= 1.0
+
+
+def test_warn_if_unhealthy_flags_1y_gap():
+    from storage.ohlc_audit import warn_if_unhealthy
+
+    msgs = warn_if_unhealthy(
+        [
+            {
+                "market_id": "hk_hsi_vhsi",
+                "bad_rows": 0,
+                "ohlc_coverage_1y": 0.99,
+                "ohlc_coverage": 1.0,
+            },
+        ]
+    )
+    assert any("hk_hsi_vhsi" in m for m in msgs)

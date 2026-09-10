@@ -209,15 +209,16 @@ conda run -n web4_vi python -m jobs.audit_ohlc --market hk_hscei_vhscei
 ```bash
 conda run -n web4_vi python -m jobs.repair_ohlc --market hk_hscei_vhscei
 conda run -n web4_vi python -m jobs.repair_ohlc --all
+conda run -n web4_vi python -m jobs.repair_ohlc --all --sync   # 可选：修完后 scp 阿里云
 ```
 
-修复后再次 `audit_ohlc` 验收：全历史覆盖率 ≥99%，近 1Y =100%。本命令 **不会** 自动 sync；确认后再手动：
+修复后再次 `audit_ohlc` 验收：全历史覆盖率 ≥99%，近 1Y =100%。默认 **不会** 自动 sync；加 `--sync` 或确认后手动：
 
 ```bash
 conda run -n web4_vi python -m scripts.sync_to_aliyun
 ```
 
-日常增量写入使用字段级合并，避免 close-only 覆盖完整 OHLC；overlap 内仍有坏行会自动升一次 backfill。`repair_ohlc` 还会删除标的缺 OHLC 的脏行（历史上因波动率周末日期外连 invent 的假日线）。
+日常增量：字段级合并；overlap 内标的坏行会触发短窗 **heal**（默认近 90 天重拉，不是立刻 20Y）；标的 OHLC 覆盖率 &lt;80% 仍升全量 backfill。每次 refresh 结束会删除标的缺 OHLC 的脏行，并在日志打出审计 WARNING（不中断刷新）。健康历史上禁止用 Yahoo close-only fallback 覆盖。
 
 ## 定时刷新（本机）
 

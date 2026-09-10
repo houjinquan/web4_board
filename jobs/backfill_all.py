@@ -10,6 +10,7 @@ from ingest.orchestrator import maybe_refresh_margin_for_group, refresh_market, 
 from metrics.build_cache import rebuild_summary, write_summary_cache
 from scripts.sync_to_aliyun import maybe_auto_sync
 from storage.file_lock import RefreshLock
+from storage.ohlc_audit import audit_all, warn_if_unhealthy
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 logger = logging.getLogger(__name__)
@@ -17,6 +18,11 @@ logger = logging.getLogger(__name__)
 
 def _data_dir() -> Path:
     return PROJECT_ROOT / "data"
+
+
+def _log_ohlc_warnings(data_dir: Path) -> None:
+    for msg in warn_if_unhealthy(audit_all(data_dir)):
+        logger.warning(msg)
 
 
 def _run_group(job_group: str, mode: str = "intraday") -> int:
@@ -36,6 +42,7 @@ def _run_group(job_group: str, mode: str = "intraday") -> int:
             logger.info("refresh %s -> %s", market.id, "ok" if ok else "stale/fail")
         summary = rebuild_summary(data_dir, settings)
         write_summary_cache(data_dir, summary)
+        _log_ohlc_warnings(data_dir)
         maybe_auto_sync(data_dir)
         return 0
     finally:
@@ -56,6 +63,7 @@ def main() -> None:
             ok = refresh_market(market, data_dir, settings, mode="backfill")
             logger.info("backfill %s -> %s", market.id, "ok" if ok else "fail")
         write_summary_cache(data_dir, rebuild_summary(data_dir, settings))
+        _log_ohlc_warnings(data_dir)
         maybe_auto_sync(data_dir)
     finally:
         lock.release()

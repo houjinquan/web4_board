@@ -62,3 +62,16 @@ def audit_all(data_dir: Path, market_ids: list[str] | None = None) -> list[dict]
 
     ids = market_ids or [m.id for m in load_markets()]
     return [audit_market(mid, data_dir) for mid in ids]
+
+
+def warn_if_unhealthy(reports: list[dict]) -> list[str]:
+    """坏行或近 1Y OHLC 未满时返回警告文案（不抛错）。"""
+    msgs: list[str] = []
+    for r in reports:
+        bad = int(r.get("bad_rows") or 0)
+        cov_1y = float(r.get("ohlc_coverage_1y") or 0.0)
+        if bad > 0 or cov_1y < 1.0:
+            msgs.append(
+                f"ohlc unhealthy {r.get('market_id')}: bad={bad} ohlc_1y={cov_1y}"
+            )
+    return msgs
