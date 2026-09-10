@@ -1,4 +1,5 @@
 import json
+import re
 from pathlib import Path
 
 I18N = Path(__file__).resolve().parents[1] / "web" / "i18n"
@@ -189,6 +190,7 @@ def test_app_js_default_range_and_no_stats_table():
 
 def test_strategy1_align_ui_frontend_contracts():
     text = _frontend_js()
+    risk = (JS_DIR / "risk.js").read_text(encoding="utf-8")
     css = (WEB / "styles.css").read_text(encoding="utf-8")
     assert "--signal-long: #e11d48" in css
     assert "--signal-short: #0891b2" in css
@@ -202,7 +204,15 @@ def test_strategy1_align_ui_frontend_contracts():
     assert "lowest ${" not in text
     assert "highest ${" not in text
     assert "underlying_return_pct[idx]" in text
-    assert "tooltip: { show: false }" in text or "show: false" in text
+    assert "tooltip: { show: false }" in text
+    assert "closeChangePct(extra?.closes" not in risk
+    assert "candleAxisTooltip(th, extra, ohlc?.close || [], dates)" in risk
+    mark_extras = re.search(
+        r"export function strategyMarkExtras[\s\S]*?(?=\nexport function candleYForIndex)",
+        risk,
+    )
+    assert mark_extras
+    assert 'trigger: "item"' not in mark_extras.group(0)
 
 
 def test_volume_subplot_only_on_underlying_chart():
@@ -213,7 +223,6 @@ def test_volume_subplot_only_on_underlying_chart():
     assert "underlying_volume" in risk
     assert "renderCandles(vChart" in risk
     # 波动率 K 调用不得把 volume 数组当作第 7 参
-    import re
     vcall = re.search(r"renderCandles\(vChart[\s\S]*?\);", risk)
     assert vcall
     assert "underlying_volume" not in vcall.group(0)

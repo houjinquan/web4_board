@@ -634,7 +634,7 @@ export function candleOhlc(p) {
   return { open: raw[1], close: raw[2], low: raw[3], high: raw[4] };
 }
 
-export function candleAxisTooltip(th, extra) {
+export function candleAxisTooltip(th, extra, closes, dates) {
   const cfg = tooltipCommon(th);
   cfg.formatter = (params) => {
     const list = Array.isArray(params) ? params : [params];
@@ -644,9 +644,9 @@ export function candleAxisTooltip(th, extra) {
     const rows = [`<div>${date}</div>`];
     const ohlc = p.seriesType === "candlestick" ? candleOhlc(p) : null;
     if (ohlc) {
-      const i = extra?.dates?.indexOf(date) ?? -1;
+      const i = (dates || extra?.dates || []).indexOf(date);
       rows.push(`${t("detail.candleClose")} ${fmtChartValue(ohlc.close)}`);
-      rows.push(`${t("detail.candleChange")} ${formatChangePct(closeChangePct(extra?.closes, i))}`);
+      rows.push(`${t("detail.candleChange")} ${formatChangePct(closeChangePct(closes, i))}`);
     } else {
       rows.push(`${p.marker || ""} ${p.seriesName}&nbsp;&nbsp;<b>${tooltipSeriesValue(p)}</b>`);
     }
@@ -822,7 +822,7 @@ export function renderCandles(chart, dates, ohlc, available, name, extra, volume
   const option = {
     backgroundColor: th.chartBg,
     title: titleOpt,
-    tooltip: candleAxisTooltip(th, extra),
+    tooltip: candleAxisTooltip(th, extra, ohlc?.close || [], dates),
     xAxis: showVol
       ? [
           { type: "category", data: dates, gridIndex: 0, ...axisCommon(), splitLine: { show: false }, axisLabel: { show: false } },
@@ -941,7 +941,6 @@ export async function loadSeries() {
       holds: s.strategy1_holds || [],
       daily: s.strategy1_daily || {},
       dates: s.dates,
-      closes: s.underlying_ohlc?.close || [],
     }
     : null;
   const divSeries = appState.overlay === "divergence" && (s.divergence_markers || []).length
@@ -1062,10 +1061,8 @@ export async function loadSeries() {
   }
   bindLegendHintLock(main, mainHint);
 
-  const extraU = extra ? { ...extra, closes: s.underlying_ohlc?.close || [] } : null;
-  const extraV = extra ? { ...extra, closes: s.vol_ohlc?.close || [] } : null;
-  renderCandles(uChart, s.dates, s.underlying_ohlc, s.underlying_ohlc_available, tm("detail.chartUnderlyingK"), extraU, s.underlying_volume || []);
-  renderCandles(vChart, s.dates, s.vol_ohlc, s.vol_ohlc_available, tm("detail.chartVolK"), extraV);
+  renderCandles(uChart, s.dates, s.underlying_ohlc, s.underlying_ohlc_available, tm("detail.chartUnderlyingK"), extra, s.underlying_volume || []);
+  renderCandles(vChart, s.dates, s.vol_ohlc, s.vol_ohlc_available, tm("detail.chartVolK"), extra);
   renderMarginChart(s);
 
   footnote("fn-main", s.source, s.as_of, false);

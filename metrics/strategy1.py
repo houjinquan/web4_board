@@ -159,23 +159,25 @@ def _transition(old: str, cell: str, book: str) -> tuple[str, dict[str, str] | N
         if old == "long":
             return "long", None
         return "flat", None
-    if old == "flat" and cell == "build":
-        return "short", {"side": "sell", "kind": "open", "cell": cell}
-    if old == "flat" and cell == "cover":
-        return "long", {"side": "buy", "kind": "open", "cell": cell}
-    if old == "short" and cell == "cover":
-        return "long", {"side": "buy", "kind": "reverse", "cell": cell}
-    if old == "long" and cell == "build":
-        return "short", {"side": "sell", "kind": "reverse", "cell": cell}
-    if old == "short" and cell == "stop":
-        return "long", {"side": "buy", "kind": "reverse", "cell": cell}
-    if old == "long" and cell == "hold":
-        return "short", {"side": "sell", "kind": "reverse", "cell": cell}
-    if old == "short":
-        return "short", None
-    if old == "long":
-        return "long", None
-    return "flat", None
+    if book == "ls":
+        if old == "flat" and cell == "build":
+            return "short", {"side": "sell", "kind": "open", "cell": cell}
+        if old == "flat" and cell == "cover":
+            return "long", {"side": "buy", "kind": "open", "cell": cell}
+        if old == "short" and cell == "cover":
+            return "long", {"side": "buy", "kind": "reverse", "cell": cell}
+        if old == "long" and cell == "build":
+            return "short", {"side": "sell", "kind": "reverse", "cell": cell}
+        if old == "short" and cell == "stop":
+            return "long", {"side": "buy", "kind": "reverse", "cell": cell}
+        if old == "long" and cell == "hold":
+            return "short", {"side": "sell", "kind": "reverse", "cell": cell}
+        if old == "short":
+            return "short", None
+        if old == "long":
+            return "long", None
+        return "flat", None
+    raise ValueError(f"unknown book: {book!r}")
 
 
 def _holds_from_positions(dates: list[str], positions: list[str]) -> list[dict[str, str]]:

@@ -6,6 +6,7 @@ import pytest
 
 from config import load_settings
 from metrics.strategy1 import (
+    _transition,
     close_atr,
     compute_strategy1,
     donchian_upper_lower,
@@ -126,6 +127,10 @@ def test_build_beats_hold_when_coil_and_vol_atr():
 def test_high_l_coil_vol_pulse_is_not_build():
     close, vol = _coil_close_vol(high_l=True)
     full = compute_strategy1(_bars(close, vol), _s())
+    assert full["daily"]["l_pct"][-1] >= 80
+    assert full["daily"]["price_coil"][-1] is True
+    assert full["daily"]["vol_atr_up"][-1] is True
+    assert full["cells"][-1] == "none"
     assert full["cells"][-1] != "build"
     assert full["cells"][-1] != "hold"
 
@@ -238,6 +243,24 @@ def test_warmup_blocks_entries():
     full = compute_strategy1(_bars(close, vol), _s(warmup_bars=5))
     assert full["short"]["positions"] == ["flat"] * 5
     assert full["short"]["markers"] == []
+
+
+def test_insufficient_percentile_samples_cannot_enter_or_exit():
+    close, vol = _coil_close_vol(high_l=False)
+    full = compute_strategy1(
+        _bars(close, vol),
+        _s(min_percentile_samples=len(close) + 1),
+    )
+    assert full["daily"]["l_pct"][-1] is None
+    assert full["cells"][-1] not in {"build", "hold", "cover"}
+    assert full["short"]["positions"][-1] == "flat"
+    assert full["long"]["positions"][-1] == "flat"
+    assert full["ls"]["positions"][-1] == "flat"
+
+
+def test_transition_rejects_unknown_book():
+    with pytest.raises(ValueError, match="unknown book: 'nope'"):
+        _transition("flat", "build", "nope")
 
 
 def test_slice_intersects_holds():
