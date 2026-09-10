@@ -13,8 +13,8 @@
   "strategy1": {
     "donchian_n": 20,
     "atr_n": 20,
-    "percentile_years": 10,
-    "min_percentile_samples": 10,
+    "percentile_years": 3,
+    "min_percentile_samples": 252,
     "warmup_bars": 252,
     "width_pct_max": 40,
     "l_climax": 90,
