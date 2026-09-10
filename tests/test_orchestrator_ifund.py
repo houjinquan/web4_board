@@ -6,7 +6,7 @@ from config import get_market, load_settings
 from ingest.base import IngestResult
 from ingest.orchestrator import fetch_market_bars, refresh_margin_overlay, refresh_market
 from storage.margin_store import upsert_margin_ratio
-from storage.parquet_store import upsert_bars
+from storage.parquet_store import read_bars, underlying_bad_mask, upsert_bars
 
 
 def _bars(source: str) -> pd.DataFrame:
@@ -298,6 +298,46 @@ def test_refresh_market_backfills_when_overlap_still_bad(tmp_path, monkeypatch):
 
     out = read_bars("us_spx_vix", tmp_path)
     assert out.iloc[0]["underlying_high"] == 92.0
+
+
+def test_refresh_market_drops_underlying_bad_rows(tmp_path, monkeypatch):
+    last = date.today() - timedelta(days=1)
+    dirty = last + timedelta(days=1)
+    upsert_bars(
+        "us_spx_vix",
+        pd.DataFrame(
+            {
+                "date": pd.to_datetime([last.isoformat(), dirty.isoformat()]),
+                "underlying_open": [100.0, pd.NA],
+                "underlying_high": [101.0, pd.NA],
+                "underlying_low": [99.0, pd.NA],
+                "underlying_close": [100.5, 100.5],
+                "vol_close": [15.0, 15.0],
+                "source": ["yahoo", "yahoo"],
+            }
+        ),
+        tmp_path,
+    )
+
+    def fake_fetch(market, settings, mode="intraday", data_dir=None):
+        return IngestResult(
+            _bars("yahoo").assign(date=pd.to_datetime([last.isoformat()])),
+            {"underlying_close": 100.5, "vol_close": 15.2},
+            "yahoo",
+            True,
+        )
+
+    monkeypatch.setattr("ingest.orchestrator.fetch_market_bars", fake_fetch)
+    monkeypatch.setattr("ingest.orchestrator.needs_ohlc_backfill", lambda df: False)
+    monkeypatch.setattr(
+        "ingest.orchestrator.rebuild_market_cache",
+        lambda *a, **k: {"market_id": "us_spx_vix"},
+    )
+    monkeypatch.setattr("ingest.orchestrator.write_market_cache", lambda *a, **k: None)
+    market = get_market("us_spx_vix")
+    assert refresh_market(market, tmp_path, load_settings(), mode="intraday")
+    out = read_bars("us_spx_vix", tmp_path)
+    assert int(underlying_bad_mask(out).sum()) == 0
 
 
 def test_refresh_margin_overlay_uses_overlap_start(tmp_path, monkeypatch):

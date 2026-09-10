@@ -36,10 +36,9 @@ def test_repair_ohlc_calls_backfill_without_sync(tmp_path, monkeypatch):
         return True
 
     monkeypatch.setattr(mod, "refresh_market", fake_refresh)
-    monkeypatch.setattr(mod, "drop_underlying_bad_rows", lambda *a, **k: 0)
     monkeypatch.setattr(mod, "rebuild_summary", lambda *a, **k: {})
     monkeypatch.setattr(mod, "write_summary_cache", lambda *a, **k: None)
 
     assert mod.main(["--market", "hk_hscei_vhscei"]) == 0
     assert called["modes"] == ["backfill"]
-    assert "maybe_auto_sync" not in dir(mod) or not hasattr(mod, "maybe_auto_sync")
+    assert not hasattr(mod, "maybe_auto_sync")

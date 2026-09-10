@@ -17,6 +17,7 @@ from ingest.yahoo import fetch_yahoo_ohlc, fetch_yahoo_pair, fetch_yahoo_series
 from metrics.build_cache import rebuild_market_cache, write_market_cache
 from storage.margin_store import last_margin_date, upsert_margin_ratio
 from storage.parquet_store import (
+    drop_underlying_bad_rows,
     incremental_start,
     needs_ohlc_backfill,
     read_bars,
@@ -152,6 +153,9 @@ def refresh_market(
             if bf.ok and not bf.bars.empty:
                 upsert_bars(market.id, bf.bars, data_dir)
                 result = bf
+    dropped = drop_underlying_bad_rows(market.id, data_dir)
+    if dropped:
+        logger.info("dropped %s underlying-incomplete rows for %s", dropped, market.id)
     cache = rebuild_market_cache(
         market.id,
         data_dir,
