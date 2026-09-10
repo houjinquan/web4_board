@@ -70,6 +70,9 @@
     "legendRv": "20日标准 ATR",
     "legendCloseAtr": "20日收盘 ATR",
     "legendRealizedVol": "20日已实现波动率%",
+    "candleClose": "收盘",
+    "candleChange": "涨幅",
+    "legendVolume": "成交量",
     "footnote": "数据来源：{source} · 更新日期：{as_of}",
     "ohlcFallback": "该序列仅有收盘，已降级为折线",
     "disclaimer": "个人研究，不构成投资建议。",
@@ -178,7 +181,7 @@
     "kind": { "open": "开", "close": "平", "reverse": "反手" },
     "pcl": {
       "dash": "—",
-      "day": "当日：{cell}（{action}）",
+      "day": "当日：{cell}",
       "dayNone": "当日：none",
       "pLine": "P: {body}",
       "pMissing": "P: —",
@@ -195,11 +198,11 @@
       "volPulse": "有波动率脉冲",
       "noVolPulse": "无波动率脉冲",
       "lCover": "L: {n}（≥90 平）",
-      "lHold": "L: {n}（<80 可持）",
-      "lMid": "L: {n}（80–90 非持非平）",
+      "lHold": "L: {n}（<80 可持/可建）",
+      "lMid": "L: {n}（80–90 非持非平非建）",
       "lMissing": "L: —"
     },
-    "note": "{name} · {position} · 当日：{cell}（{action}）",
+    "note": "{name} · {position} · 当日：{cell}",
     "warmup": "{name} · {position} · 样本不足"
   },
   "refresh": {

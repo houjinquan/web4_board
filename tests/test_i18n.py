@@ -44,6 +44,9 @@ def test_i18n_files_share_keys():
     assert "detail.legendCloseAtr" in base
     assert "detail.subplotLabel" in base
     assert "detail.legendRealizedVol" in base
+    assert "detail.candleClose" in base
+    assert "detail.candleChange" in base
+    assert "detail.legendVolume" in base
     assert "strategy1.action.none" in base
     assert "strategy1.signal.long" in base
     assert "strategy1.signal.short" in base
@@ -51,6 +54,26 @@ def test_i18n_files_share_keys():
     assert "strategy1.pcl.day" in base
     for lang in LANGS[1:]:
         assert set(_flatten(packs[lang])) == base, lang
+
+
+def test_strategy1_day_and_note_have_no_action_placeholder():
+    packs = {
+        lang: json.loads((I18N / f"{lang}.json").read_text(encoding="utf-8"))
+        for lang in LANGS
+    }
+    for lang, pack in packs.items():
+        day = pack["strategy1"]["pcl"]["day"]
+        note = pack["strategy1"]["note"]
+        assert "{action}" not in day, lang
+        assert "{action}" not in note, lang
+        assert "{cell}" in day and "{cell}" in note
+    assert packs["zh-CN"]["strategy1"]["pcl"]["day"] == "当日：{cell}"
+    assert packs["zh-CN"]["strategy1"]["note"] == "{name} · {position} · 当日：{cell}"
+    assert packs["zh-CN"]["strategy1"]["pcl"]["lHold"] == "L: {n}（<80 可持/可建）"
+    assert packs["zh-CN"]["strategy1"]["pcl"]["lMid"] == "L: {n}（80–90 非持非平非建）"
+    assert packs["zh-CN"]["detail"]["candleClose"] == "收盘"
+    assert packs["zh-CN"]["detail"]["candleChange"] == "涨幅"
+    assert packs["zh-CN"]["detail"]["legendVolume"] == "成交量"
 
 
 def test_overlay_codes_are_identical_across_langs():

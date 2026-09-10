@@ -70,6 +70,9 @@
     "legendRv": "20-day standard ATR",
     "legendCloseAtr": "20-day close ATR",
     "legendRealizedVol": "20-day realized vol %",
+    "candleClose": "Close",
+    "candleChange": "Change",
+    "legendVolume": "Volume",
     "footnote": "Source: {source} · Updated: {as_of}",
     "ohlcFallback": "Only closes are available; shown as a line.",
     "disclaimer": "Personal research only. Not investment advice.",
@@ -178,7 +181,7 @@
     "kind": { "open": "Open", "close": "Close", "reverse": "Reverse" },
     "pcl": {
       "dash": "—",
-      "day": "Day: {cell} ({action})",
+      "day": "Day: {cell}",
       "dayNone": "Day: none",
       "pLine": "P: {body}",
       "pMissing": "P: —",
@@ -195,11 +198,11 @@
       "volPulse": "Vol pulse",
       "noVolPulse": "No vol pulse",
       "lCover": "L: {n} (≥90 cover)",
-      "lHold": "L: {n} (<80 hold)",
+      "lHold": "L: {n} (<80 hold/build)",
       "lMid": "L: {n} (80–90 neither)",
       "lMissing": "L: —"
     },
-    "note": "{name} · {position} · {cell} ({action})",
+    "note": "{name} · {position} · {cell}",
     "warmup": "{name} · {position} · sample too short"
   },
   "refresh": {

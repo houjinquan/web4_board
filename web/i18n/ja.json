@@ -70,6 +70,9 @@
     "legendRv": "20日標準 ATR",
     "legendCloseAtr": "20日終値 ATR",
     "legendRealizedVol": "20日実現ボラティリティ%",
+    "candleClose": "終値",
+    "candleChange": "騰落率",
+    "legendVolume": "出来高",
     "footnote": "出典：{source} · 更新日：{as_of}",
     "ohlcFallback": "終値のみのため折れ線で表示",
     "disclaimer": "個人研究用であり、投資助言ではありません。",
@@ -178,7 +181,7 @@
     "kind": { "open": "建て", "close": "返済", "reverse": "反対売買" },
     "pcl": {
       "dash": "—",
-      "day": "当日：{cell}（{action}）",
+      "day": "当日：{cell}",
       "dayNone": "当日：none",
       "pLine": "P: {body}",
       "pMissing": "P: —",
@@ -195,11 +198,11 @@
       "volPulse": "ボラパルスあり",
       "noVolPulse": "ボラパルスなし",
       "lCover": "L: {n}（≥90 返済）",
-      "lHold": "L: {n}（<80 保有可）",
-      "lMid": "L: {n}（80–90 非保有非返済）",
+      "lHold": "L: {n}（<80 保有/建て可）",
+      "lMid": "L: {n}（80–90 非保有非返済非建て）",
       "lMissing": "L: —"
     },
-    "note": "{name} · {position} · 当日：{cell}（{action}）",
+    "note": "{name} · {position} · 当日：{cell}",
     "warmup": "{name} · {position} · サンプル不足"
   },
   "refresh": {

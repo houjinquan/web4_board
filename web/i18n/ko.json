@@ -70,6 +70,9 @@
     "legendRv": "20일 표준 ATR",
     "legendCloseAtr": "20일 종가 ATR",
     "legendRealizedVol": "20일 실현변동성%",
+    "candleClose": "종가",
+    "candleChange": "등락률",
+    "legendVolume": "거래량",
     "footnote": "출처: {source} · 업데이트: {as_of}",
     "ohlcFallback": "종가만 있어 선으로 표시합니다.",
     "disclaimer": "개인 연구용이며 투자 자문이 아닙니다.",
@@ -178,7 +181,7 @@
     "kind": { "open": "개시", "close": "청산", "reverse": "반전" },
     "pcl": {
       "dash": "—",
-      "day": "당일：{cell}（{action}）",
+      "day": "당일：{cell}",
       "dayNone": "당일：none",
       "pLine": "P: {body}",
       "pMissing": "P: —",
@@ -195,11 +198,11 @@
       "volPulse": "변동성 펄스",
       "noVolPulse": "변동성 펄스 없음",
       "lCover": "L: {n}（≥90 청산）",
-      "lHold": "L: {n}（<80 보유 가능）",
-      "lMid": "L: {n}（80–90 비보유·비청산）",
+      "lHold": "L: {n}（<80 보유/개시 가능）",
+      "lMid": "L: {n}（80–90 비보유·비청산·비개시）",
       "lMissing": "L: —"
     },
-    "note": "{name} · {position} · 당일：{cell}（{action}）",
+    "note": "{name} · {position} · 당일：{cell}",
     "warmup": "{name} · {position} · 표본 부족"
   },
   "refresh": {
