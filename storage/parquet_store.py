@@ -214,6 +214,23 @@ def incremental_start(
     return max(inc_start, full_start).isoformat()
 
 
+def heal_start(
+    data_dir: Path,
+    market_id: str,
+    settings: Settings | None = None,
+) -> str:
+    """短窗自愈起点：last − lookback，不低于全量地板。"""
+    settings = settings or load_settings()
+    end = date.today()
+    floor = end - timedelta(days=365 * settings.backfill_years)
+    last = last_bar_date(market_id, data_dir)
+    if last is None:
+        return floor.isoformat()
+    lookback = max(int(settings.ohlc_heal_lookback_days), int(settings.ingest_overlap_days))
+    start = last.date() - timedelta(days=lookback)
+    return max(start, floor).isoformat()
+
+
 def read_bars(market_id: str, data_dir: Path) -> pd.DataFrame:
     """读 data/parquet/{market_id}.parquet；不存在返回空表。"""
     path = _parquet_path(data_dir, market_id)

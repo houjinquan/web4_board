@@ -153,6 +153,19 @@ def test_needs_ohlc_backfill_when_underlying_incomplete_even_if_vol_ok():
     assert needs_ohlc_backfill(df) is True
 
 
+def test_heal_start_uses_lookback(tmp_path):
+    from storage.parquet_store import heal_start
+
+    today = date.today()
+    last = today - timedelta(days=10)
+    upsert_bars("us_spx_vix", _sample_bars(last.isoformat()), tmp_path)
+    settings = load_settings()
+    start = heal_start(tmp_path, "us_spx_vix", settings)
+    expected = (last - timedelta(days=settings.ohlc_heal_lookback_days)).isoformat()
+    floor = (today - timedelta(days=365 * settings.backfill_years)).isoformat()
+    assert start == max(expected, floor)
+
+
 def test_incremental_start_force_full_ignores_existing(tmp_path):
     today = date.today()
     upsert_bars("us_spx_vix", _sample_bars((today - timedelta(days=2)).isoformat()), tmp_path)

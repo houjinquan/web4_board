@@ -238,7 +238,7 @@ def test_refresh_market_stays_intraday_when_ohlc_complete(tmp_path, monkeypatch)
     assert modes == ["intraday"]
 
 
-def test_refresh_market_backfills_when_overlap_still_bad(tmp_path, monkeypatch):
+def test_refresh_overlap_bad_uses_heal_not_backfill(tmp_path, monkeypatch):
     last = date.today() - timedelta(days=1)
     upsert_bars(
         "us_spx_vix",
@@ -293,9 +293,7 @@ def test_refresh_market_backfills_when_overlap_still_bad(tmp_path, monkeypatch):
     monkeypatch.setattr("ingest.orchestrator.write_market_cache", lambda *a, **k: None)
     market = get_market("us_spx_vix")
     assert refresh_market(market, tmp_path, load_settings(), mode="intraday")
-    assert modes == ["intraday", "backfill"]
-    from storage.parquet_store import read_bars
-
+    assert modes == ["intraday", "heal"]
     out = read_bars("us_spx_vix", tmp_path)
     assert out.iloc[0]["underlying_high"] == 92.0
 
@@ -338,6 +336,36 @@ def test_refresh_market_drops_underlying_bad_rows(tmp_path, monkeypatch):
     assert refresh_market(market, tmp_path, load_settings(), mode="intraday")
     out = read_bars("us_spx_vix", tmp_path)
     assert int(underlying_bad_mask(out).sum()) == 0
+
+
+def test_yahoo_fallback_skips_close_only_when_history_complete(tmp_path, monkeypatch):
+    last = date.today() - timedelta(days=1)
+    upsert_bars(
+        "hk_hsi_vhsi",
+        _bars("yahoo").assign(date=pd.to_datetime([last.isoformat()])),
+        tmp_path,
+    )
+    market = get_market("hk_hsi_vhsi")
+
+    monkeypatch.setattr(
+        "ingest.orchestrator.fetch_yahoo_pair",
+        lambda *a, **k: IngestResult(pd.DataFrame(), None, "yahoo", False, "pair fail"),
+    )
+    monkeypatch.setattr(
+        "ingest.orchestrator.fetch_yahoo_ohlc", lambda *a, **k: pd.DataFrame()
+    )
+    series_called = {"n": 0}
+
+    def boom_series(*a, **k):
+        series_called["n"] += 1
+        return pd.Series([1.0], index=pd.to_datetime([last.isoformat()]))
+
+    monkeypatch.setattr("ingest.orchestrator.fetch_yahoo_series", boom_series)
+    result = fetch_market_bars(
+        market, load_settings(), mode="intraday", data_dir=tmp_path
+    )
+    assert not result.ok
+    assert series_called["n"] == 0
 
 
 def test_refresh_margin_overlay_uses_overlap_start(tmp_path, monkeypatch):

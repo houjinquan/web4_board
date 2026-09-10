@@ -88,6 +88,7 @@ class Settings:
     default_range: str
     backfill_years: int
     ingest_overlap_days: int
+    ohlc_heal_lookback_days: int
     stats_windows: dict[str, dict[str, int]]
     strategy1: Strategy1Settings
 
@@ -238,6 +239,7 @@ def load_settings(config_dir: Path | None = None) -> Settings:
         default_range=raw["default_range"],
         backfill_years=raw["backfill_years"],
         ingest_overlap_days=int(raw.get("ingest_overlap_days", 5)),
+        ohlc_heal_lookback_days=int(raw.get("ohlc_heal_lookback_days", 90)),
         stats_windows=raw["stats_windows"],
         strategy1=Strategy1Settings(
             donchian_n=int(s1["donchian_n"]),

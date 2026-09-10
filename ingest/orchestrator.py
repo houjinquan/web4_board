@@ -18,6 +18,7 @@ from metrics.build_cache import rebuild_market_cache, write_market_cache
 from storage.margin_store import last_margin_date, upsert_margin_ratio
 from storage.parquet_store import (
     drop_underlying_bad_rows,
+    heal_start,
     incremental_start,
     needs_ohlc_backfill,
     read_bars,
@@ -35,7 +36,9 @@ def _fetch_start(
     market_id: str | None = None,
     last: pd.Timestamp | None = None,
 ) -> str:
-    """intraday：按 parquet 最晚日期 + overlap 增量；backfill 或空表：全量。"""
+    """intraday：overlap 增量；heal：短窗；backfill 或空表：全量。"""
+    if mode == "heal" and data_dir is not None and market_id:
+        return heal_start(data_dir, market_id, settings)
     force_full = mode == "backfill"
     ids = (market_id,) if data_dir is not None and market_id else ()
     return incremental_start(
@@ -72,6 +75,19 @@ def fetch_market_bars(
         # vol fallback chain
         u_ohlc = fetch_yahoo_ohlc(u.symbol, start)
         if u_ohlc.empty:
+            existing = (
+                read_bars(market.id, data_dir)
+                if data_dir is not None
+                else pd.DataFrame()
+            )
+            if not existing.empty and not needs_ohlc_backfill(existing):
+                return IngestResult(
+                    pd.DataFrame(),
+                    None,
+                    "yahoo",
+                    False,
+                    "yahoo OHLC empty; refusing close-only overwrite",
+                )
             u_df = fetch_yahoo_series(u.symbol, start)
             if u_df.empty:
                 return pair
@@ -144,11 +160,11 @@ def refresh_market(
         after = read_bars(market.id, data_dir)
         if _overlap_has_underlying_bad(after, settings):
             logger.info(
-                "overlap still has underlying OHLC gaps for %s; backfilling",
+                "overlap still has underlying OHLC gaps for %s; healing",
                 market.id,
             )
             bf = fetch_market_bars(
-                market, settings, mode="backfill", data_dir=data_dir
+                market, settings, mode="heal", data_dir=data_dir
             )
             if bf.ok and not bf.bars.empty:
                 upsert_bars(market.id, bf.bars, data_dir)

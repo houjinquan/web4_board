@@ -41,6 +41,7 @@
   "default_range": "3M",
   "backfill_years": 20,
   "ingest_overlap_days": 5,
+  "ohlc_heal_lookback_days": 90,
   "stats_windows": {
     "10Y": {"years": 10},
     "5Y": {"years": 5},
