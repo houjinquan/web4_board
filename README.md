@@ -309,6 +309,26 @@ conda run -n web4_vi python -m scripts.sync_to_aliyun
 conda run -n web4_vi python -m scripts.sync_to_aliyun --host aliyun --remote-root /opt/projects/web4_board
 ```
 
+## 策略1（价格×波动率四格）
+
+同一条格子序列驱动只空 / 只多 / 多空（动作不同）：
+
+| 叙事 | 格子（空） | 格子（多） |
+|------|------------|------------|
+| 经典大底 | 平 `cover` | 开 |
+| 空头屠宰场 | 损 `stop` | 持 |
+| 暗度陈仓 | 建 `build` | 平 |
+| 钝刀割肉 | 持 `hold` | 损 |
+
+**门槛（摘要）：**  
+- cover：`down` + 价格向下脉冲 + 波动率向上脉冲 + `(L1≥90 ∨ L3≥80)`  
+- stop：价格向上 + 波动率向上，且非 `(L1≤10 ∨ L3≤20)`  
+- build：横盘 coil（W 缺也可）+ 波动率向上 + `(L1≤80 ∨ L3≤70)`  
+- hold：`range|down` + `(L1≤90 ∨ L3≤80)`
+
+**脉冲：** 收盘账：上 `Δ>ATR`，下 `Δ<−ATR`。标准账：上 `TR>ATR ∧ Δ>0`，下 `TR>ATR ∧ Δ<0`。  
+L1/L3 为 vol 近 1y/3y 分位；W 近 3y，收敛阈值 70。改门槛后需 `rebuild` market cache。
+
 ## 市场对
 
 | id | 标的 | Vol | 主数据源 |
