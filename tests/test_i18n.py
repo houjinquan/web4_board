@@ -265,13 +265,15 @@ def test_strategy1_w_pct_i18n_keys():
         lang: json.loads((I18N / f"{lang}.json").read_text(encoding="utf-8"))
         for lang in LANGS
     }
-    assert packs["zh-CN"]["strategy1"]["pcl"]["wCoil"] == "W: {n}（≤40 可收敛建）"
-    assert packs["zh-CN"]["strategy1"]["pcl"]["wWide"] == "W: {n}（>40 未收敛）"
+    assert packs["zh-CN"]["strategy1"]["pcl"]["wCoil"] == "W: {n}（≤70 可收敛建）"
+    assert packs["zh-CN"]["strategy1"]["pcl"]["wWide"] == "W: {n}（>70 未收敛）"
     assert packs["zh-CN"]["strategy1"]["pcl"]["wMissing"] == "W: —"
     for lang, pack in packs.items():
         pcl = pack["strategy1"]["pcl"]
         assert "wCoil" in pcl and "{n}" in pcl["wCoil"], lang
         assert "wWide" in pcl and "{n}" in pcl["wWide"], lang
+        assert "≤70" in pcl["wCoil"], lang
+        assert ">70" in pcl["wWide"], lang
         assert pcl["wMissing"].startswith("W:"), lang
 
 
@@ -283,6 +285,7 @@ def test_strategy1_w_line_frontend_contracts():
     assert "strategy1.pcl.wMissing" in risk
     assert "formatLLine(daily.l_pct" in risk
     assert "formatWLine(daily.w_pct" in risk
+    assert "Number(w) <= 70" in risk
     i_l = risk.index("formatLLine(daily.l_pct")
     i_w = risk.index("formatWLine(daily.w_pct")
     assert i_l < i_w

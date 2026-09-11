@@ -629,7 +629,7 @@ export function formatLLine(l) {
 export function formatWLine(w) {
   if (w == null || Number.isNaN(Number(w))) return t("strategy1.pcl.wMissing");
   const n = Number(w).toFixed(0);
-  if (Number(w) <= 40) return t("strategy1.pcl.wCoil", { n });
+  if (Number(w) <= 70) return t("strategy1.pcl.wCoil", { n });
   return t("strategy1.pcl.wWide", { n });
 }
 

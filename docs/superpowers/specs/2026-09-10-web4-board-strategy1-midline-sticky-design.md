@@ -1,6 +1,6 @@
 # Web4 Board — 策略1 ATR 带退出粘性 + tooltip W（delta）
 
-**日期:** 2026-09-10（粘性条款 2026-09-11 修订：中线方案作废，改为 2×ATR 缓冲 + 累计两日）  
+**日期:** 2026-09-10（粘性条款 2026-09-11 修订：中线方案作废，改为 2×ATR 缓冲 + 累计两日；W 阈值 2026-09-11 改为 `width_pct_max=70`）  
 **状态:** 已确认（grill-me 2026-09-10 / 09-11）；实现计划见 `docs/superpowers/plans/2026-09-11-web4-board-strategy1-atr-sticky.md`  
 **仓库路径:** `web4_project/web4_board`  
 **前置:**  
@@ -9,7 +9,7 @@
 - `docs/superpowers/specs/2026-09-10-web4-board-strategy1-align-ui-design.md`  
 **运行环境:** conda `web4_vi`
 
-不改写前置 spec 正文。冲突处以本 delta 为准：**仅覆盖**前置 §3.2 价格粘性状态机，以及详情 tooltip 增加 W 行。Donchian 盒子、ATR 两套**脉冲**、四格互斥、三本账、L/W 三年窗、热身、切片、无未来函数均沿用。部署后必须 **rebuild market cache**（历史格子与箭头会变）。
+不改写前置 spec 正文。冲突处以本 delta 为准：**覆盖**前置 §3.2 价格粘性状态机、详情 tooltip 的 W 行，以及 `width_pct_max`（默认 **70**，覆盖前置默认 40）。Donchian 盒子、ATR 两套**脉冲**、四格互斥、三本账、L/W 三年窗、热身、切片、无未来函数均沿用。部署后必须 **rebuild market cache**（历史格子与箭头会变）。
 
 > 文件名仍含 `midline-sticky`（grill 早期命名）；正文已改为 ATR 带退出，不以中线为准。
 
@@ -30,7 +30,7 @@
 - 中线 \((U+L)/2\) 退出（已否决）。
 - 无粘性，或回横盘后站回缓冲带内自动恢复趋势。
 - 越线日必须连续；网页调参退出倍数。
-- 改 Donchian N、ATR N、`width_pct_max` / `l_*`、热身、四格顺序、三本账动作、脉冲公式。
+- 改 Donchian N、ATR N、`l_*`、热身、四格顺序、三本账动作、脉冲公式。
 - 宏观 / 融资 / ingest / parquet schema。
 
 ## 2. 已锁定决策（grilling）
@@ -47,7 +47,8 @@
 | ATR / 盒缺失 | 该日不判越线、不计数；趋势保持（除非破对侧沿翻向） |
 | 回横盘后再入带内 | 不自动恢复 up/down；须再破沿 |
 | 历史重算 | 接受；必须 rebuild |
-| W 文案 | \(\le40\) 可收敛建 / \(>40\) 未收敛；缺失 `W: —`；**每天**显示 |
+| W 阈值 | `width_pct_max` **70**（覆盖前置 40）；比较 \(\le\)；格子 `price_coil` 与 tooltip 共用 |
+| W 文案 | \(\le70\) 可收敛建 / \(>70\) 未收敛；缺失 `W: —`；**每天**显示 |
 | tooltip 顺序 | P → C → L → **W** |
 
 ## 3. 粘性状态机（覆盖前置 §3.2）
@@ -106,11 +107,11 @@
 
 | 键 | zh-CN |
 |----|--------|
-| `strategy1.pcl.wCoil` | `W: {n}（≤40 可收敛建）` |
-| `strategy1.pcl.wWide` | `W: {n}（>40 未收敛）` |
+| `strategy1.pcl.wCoil` | `W: {n}（≤70 可收敛建）` |
+| `strategy1.pcl.wWide` | `W: {n}（>70 未收敛）` |
 | `strategy1.pcl.wMissing` | `W: —` |
 
-- \(n\) 与 L 一样取整；分界 `width_pct_max`（40）。
+- \(n\) 与 L 一样取整；分界 `width_pct_max`（70）。比较为 \(\le\)（W=70 算可收敛建）。
 - 五语言同步。
 
 ## 6. 测试
@@ -143,8 +144,9 @@
 | 区域 | 变更 |
 |------|------|
 | `metrics/strategy1.py` | `_sticky_states` 改为按 ATR 带 + 双计数；签名需传入 high/low/atr 或在 `compute_strategy1` 内分支；每 `atr_kind` 独立粘性；`daily.w_pct` |
-| `web/js/risk.js` | `formatWLine`；PCL 追加 W |
-| `web/i18n/*.json` | W 三键 × 五语言 |
+| `config/settings.json` | `strategy1.width_pct_max` **40 → 70**（`price_coil` 随之变） |
+| `web/js/risk.js` | `formatWLine` 分界 70；PCL 追加 W |
+| `web/i18n/*.json` | W 三键 × 五语言（文案阈值 70） |
 | `tests/` | §6 |
 
-不改 overlay token、不改脉冲公式、不改 settings 数值键（倍数 2 写死在策略代码/常量即可）。
+不改 overlay token、不改脉冲公式。退出倍数 2 仍写死在策略代码/常量。`width_pct_max` 走 settings。

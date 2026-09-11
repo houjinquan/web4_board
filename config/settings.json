@@ -16,7 +16,7 @@
     "percentile_years": 3,
     "min_percentile_samples": 252,
     "warmup_bars": 252,
-    "width_pct_max": 40,
+    "width_pct_max": 70,
     "l_climax": 90,
     "l_hold_max": 80
   },
