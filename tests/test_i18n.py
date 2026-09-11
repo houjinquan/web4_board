@@ -70,8 +70,8 @@ def test_strategy1_day_and_note_have_no_action_placeholder():
         assert "{cell}" in day and "{cell}" in note
     assert packs["zh-CN"]["strategy1"]["pcl"]["day"] == "当日：{cell}"
     assert packs["zh-CN"]["strategy1"]["note"] == "{name} · {position} · 当日：{cell}"
-    assert packs["zh-CN"]["strategy1"]["pcl"]["lHold"] == "L: {n}（<80 可持/可建）"
-    assert packs["zh-CN"]["strategy1"]["pcl"]["lMid"] == "L: {n}（80–90 非持非平非建）"
+    assert packs["zh-CN"]["strategy1"]["pcl"]["l1Line"] == "L1: {n}"
+    assert packs["zh-CN"]["strategy1"]["pcl"]["l3Line"] == "L3: {n}"
     assert packs["zh-CN"]["detail"]["candleClose"] == "收盘"
     assert packs["zh-CN"]["detail"]["candleChange"] == "涨幅"
     assert packs["zh-CN"]["detail"]["legendVolume"] == "成交量"
@@ -342,18 +342,42 @@ def test_strategy1_w_pct_i18n_keys():
         assert pcl["wMissing"].startswith("W:"), lang
 
 
+def test_strategy1_l1_l3_pcl_keys():
+    packs = {
+        lang: json.loads((I18N / f"{lang}.json").read_text(encoding="utf-8"))
+        for lang in LANGS
+    }
+    for lang, pack in packs.items():
+        pcl = pack["strategy1"]["pcl"]
+        for key in ("l1Line", "l3Line", "l1Missing", "l3Missing"):
+            assert key in pcl, (lang, key)
+    assert packs["zh-CN"]["strategy1"]["pcl"]["l1Line"] == "L1: {n}"
+    assert packs["zh-CN"]["strategy1"]["pcl"]["l3Line"] == "L3: {n}"
+
+
+def test_risk_js_uses_l1_l3():
+    risk = (JS_DIR / "risk.js").read_text(encoding="utf-8")
+    assert "formatL1Line" in risk
+    assert "formatL3Line" in risk
+    assert "daily.l1_pct" in risk
+    assert "daily.l3_pct" in risk
+    assert "formatLLine" not in risk
+
+
 def test_strategy1_w_line_frontend_contracts():
     risk = (JS_DIR / "risk.js").read_text(encoding="utf-8")
     assert "function formatWLine" in risk
     assert "strategy1.pcl.wCoil" in risk
     assert "strategy1.pcl.wWide" in risk
     assert "strategy1.pcl.wMissing" in risk
-    assert "formatLLine(daily.l_pct" in risk
+    assert "formatL1Line(daily.l1_pct" in risk
+    assert "formatL3Line(daily.l3_pct" in risk
     assert "formatWLine(daily.w_pct" in risk
     assert "Number(w) <= 70" in risk
-    i_l = risk.index("formatLLine(daily.l_pct")
+    i_l1 = risk.index("formatL1Line(daily.l1_pct")
+    i_l3 = risk.index("formatL3Line(daily.l3_pct")
     i_w = risk.index("formatWLine(daily.w_pct")
-    assert i_l < i_w
+    assert i_l1 < i_l3 < i_w
 
 
 def test_volume_ma_and_compact_contracts():

@@ -663,12 +663,14 @@ export function formatCLine(up, down) {
   return t("strategy1.pcl.cLine", { body: t(key) });
 }
 
-export function formatLLine(l) {
-  if (l == null || Number.isNaN(Number(l))) return t("strategy1.pcl.lMissing");
-  const n = Number(l).toFixed(0);
-  if (Number(l) >= 90) return t("strategy1.pcl.lCover", { n });
-  if (Number(l) < 80) return t("strategy1.pcl.lHold", { n });
-  return t("strategy1.pcl.lMid", { n });
+export function formatL1Line(l) {
+  if (l == null || Number.isNaN(Number(l))) return t("strategy1.pcl.l1Missing");
+  return t("strategy1.pcl.l1Line", { n: Number(l).toFixed(0) });
+}
+
+export function formatL3Line(l) {
+  if (l == null || Number.isNaN(Number(l))) return t("strategy1.pcl.l3Missing");
+  return t("strategy1.pcl.l3Line", { n: Number(l).toFixed(0) });
 }
 
 export function formatWLine(w) {
@@ -739,7 +741,8 @@ export function strategyPclHtml(date, extra, { includeSignal = false } = {}) {
   );
   const cTail = [cTailClose, cTailTr].filter(Boolean).join("<br/>");
   if (cTail) lines.push(cTail);
-  lines.push(formatLLine(daily.l_pct?.[i]));
+  lines.push(formatL1Line(daily.l1_pct?.[i]));
+  lines.push(formatL3Line(daily.l3_pct?.[i]));
   lines.push(formatWLine(daily.w_pct?.[i]));
   if (daily.donchian_upper || daily.donchian_lower) {
     const up = daily.donchian_upper?.[i];
