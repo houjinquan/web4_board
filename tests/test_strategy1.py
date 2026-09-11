@@ -301,7 +301,11 @@ GEOM_KEYS = (
     "vol_true_atr",
     "donchian_upper",
     "donchian_lower",
+    "price_diff",
+    "vol_diff",
 )
+
+DIR_KEYS = ("price_atr_up", "vol_atr_up", "price_atr_down", "vol_atr_down")
 
 
 def test_compute_strategy1_exposes_daily_pcl():
@@ -312,16 +316,48 @@ def test_compute_strategy1_exposes_daily_pcl():
     n = len(full["dates"])
     assert len(daily["cell"]) == n
     assert daily["cell"] == full["cells"]
-    for key in ("price_state", "price_coil", "price_atr_up", "vol_atr_up", "l_pct", "w_pct", *GEOM_KEYS):
+    for key in ("price_state", "price_coil", "l_pct", "w_pct", *DIR_KEYS, *GEOM_KEYS):
         assert len(daily[key]) == n, key
     assert daily["price_atr_up"][-1] is True
     assert daily["vol_atr_up"][-1] is True
+    assert daily["price_atr_down"][-1] is False
+    assert daily["vol_atr_down"][-1] is False
     assert daily["cell"][-1] == "stop"
     assert daily["price_abs_diff"][-1] == pytest.approx(10.0)
     assert daily["vol_abs_diff"][-1] == pytest.approx(8.0)
+    assert daily["price_diff"][-1] == pytest.approx(10.0)
+    assert daily["vol_diff"][-1] == pytest.approx(8.0)
     assert daily["price_tr"][-1] == pytest.approx(10.0)
     assert daily["donchian_upper"][-1] is not None
     assert daily["donchian_lower"][-1] is not None
+
+
+def test_close_kind_down_pulse_mirror():
+    close = [100.0] * 16 + [90.0]
+    vol = [20.0] * 16 + [12.0]
+    full = compute_strategy1(_bars(close, vol), _s(), atr_kind="close")
+    assert full["daily"]["price_diff"][-1] == pytest.approx(-10.0)
+    assert full["daily"]["vol_diff"][-1] == pytest.approx(-8.0)
+    assert full["daily"]["price_atr_up"][-1] is False
+    assert full["daily"]["vol_atr_up"][-1] is False
+    assert full["daily"]["price_atr_down"][-1] is True
+    assert full["daily"]["vol_atr_down"][-1] is True
+    assert full["cells"][-1] != "stop"
+
+
+def test_tr_kind_crash_sets_price_atr_down():
+    close = [100.0] * 16 + [90.0]
+    high = [100.0] * 16 + [140.0]
+    low = [100.0] * 16 + [90.0]
+    vol = [20.0] * 16 + [28.0]
+    vol_high = [20.0] * 16 + [32.0]
+    vol_low = [20.0] * 16 + [20.0]
+    full = compute_strategy1(
+        _bars(close, vol, high, low, vol_high, vol_low), _s(), atr_kind="tr"
+    )
+    assert full["daily"]["price_atr_up"][-1] is False
+    assert full["daily"]["price_atr_down"][-1] is True
+    assert full["cells"][-1] != "stop"
 
 
 def test_close_and_tr_daily_geometry_match():
@@ -351,7 +387,7 @@ def test_slice_strategy1_daily_aligns_to_window():
     assert sliced["daily"]["cell"] == full["cells"][-10:]
     assert sliced["daily"]["price_state"] == full["daily"]["price_state"][-10:]
     assert sliced["daily"]["l_pct"] == full["daily"]["l_pct"][-10:]
-    for key in GEOM_KEYS:
+    for key in (*GEOM_KEYS, "price_atr_down", "vol_atr_down"):
         assert sliced["daily"][key] == full["daily"][key][-10:], key
 
 

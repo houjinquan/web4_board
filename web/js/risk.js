@@ -578,23 +578,56 @@ export function pulseOp(left, right) {
   return Number(left) > Number(right) ? ">" : "≤";
 }
 
-export function formatPulsePair(left, right, closeTplKey, trTplKey, left2, right2) {
-  if (
-    left == null && right == null && left2 == null && right2 == null
-  ) {
-    return "";
-  }
-  const bits = [];
-  const op1 = pulseOp(left, right);
-  if (op1 == null) bits.push(t("strategy1.pcl.dash"));
-  else bits.push(t(closeTplKey, { left: fmtChartValue(left), right: fmtChartValue(right), op: op1 }));
-  const op2 = pulseOp(left2, right2);
-  if (op2 == null) bits.push(t("strategy1.pcl.dash"));
-  else bits.push(t(trTplKey, { left: fmtChartValue(left2), right: fmtChartValue(right2), op: op2 }));
-  return bits.join("<br/>");
+export function pulseDirectionKey(up, down, upKey, downKey, noneKey) {
+  if (up === true) return upKey;
+  if (down === true) return downKey;
+  if (up == null && down == null) return null;
+  return noneKey;
 }
 
-export function formatPLine(state, coil, pulse) {
+/** Spec §5.1：上 > ；下 <− ；无且 Δ≥0 → ≤ ；无且 Δ<0 → ≥− */
+export function closePulseOp(diff, atr) {
+  if (diff == null || atr == null || Number.isNaN(Number(diff)) || Number.isNaN(Number(atr))) {
+    return null;
+  }
+  const d = Number(diff);
+  const a = Number(atr);
+  if (d > a) return ">";
+  if (d < -a) return "<−";
+  if (d >= 0) return "≤";
+  return "≥−";
+}
+
+export function deltaSignKey(diff, posKey, negKey, zeroKey) {
+  if (diff == null || Number.isNaN(Number(diff))) return null;
+  const d = Number(diff);
+  if (d > 0) return posKey;
+  if (d < 0) return negKey;
+  return zeroKey;
+}
+
+export function formatClosePulseLine(diff, atr, tplKey) {
+  const op = closePulseOp(diff, atr);
+  if (op == null) return t("strategy1.pcl.dash");
+  const right = op === "<−" || op === "≥−" ? Math.abs(Number(atr)) : atr;
+  return t(tplKey, {
+    left: fmtChartValue(diff),
+    right: fmtChartValue(right),
+    op,
+  });
+}
+
+export function formatTrPulseLine(tr, atr, diff, trTplKey, posKey, negKey, zeroKey) {
+  const op = pulseOp(tr, atr);
+  const trPart = op == null
+    ? t("strategy1.pcl.dash")
+    : t(trTplKey, { left: fmtChartValue(tr), right: fmtChartValue(atr), op });
+  const dKey = deltaSignKey(diff, posKey, negKey, zeroKey);
+  if (dKey == null) return trPart;
+  return `${trPart} · ${t(dKey)}`;
+}
+
+export function formatPLine(state, coil, up, down) {
   if (state == null) return t("strategy1.pcl.pMissing");
   let head = t("strategy1.pcl.dash");
   if (state === "up") head = t("strategy1.pcl.stateUp");
@@ -606,16 +639,28 @@ export function formatPLine(state, coil, pulse) {
   }
   const bits = [head];
   if (state !== "range") bits.push(t("strategy1.pcl.notCoil"));
-  if (pulse == null) bits.push(t("strategy1.pcl.dash"));
-  else bits.push(pulse ? t("strategy1.pcl.pricePulse") : t("strategy1.pcl.noPricePulse"));
+  const key = pulseDirectionKey(
+    up,
+    down,
+    "strategy1.pcl.pricePulseUp",
+    "strategy1.pcl.pricePulseDown",
+    "strategy1.pcl.pricePulseNone",
+  );
+  if (key == null) bits.push(t("strategy1.pcl.dash"));
+  else bits.push(t(key));
   return t("strategy1.pcl.pLine", { body: bits.join(" · ") });
 }
 
-export function formatCLine(pulse) {
-  if (pulse == null) return t("strategy1.pcl.cMissing");
-  return t("strategy1.pcl.cLine", {
-    body: pulse ? t("strategy1.pcl.volPulse") : t("strategy1.pcl.noVolPulse"),
-  });
+export function formatCLine(up, down) {
+  const key = pulseDirectionKey(
+    up,
+    down,
+    "strategy1.pcl.volPulseUp",
+    "strategy1.pcl.volPulseDown",
+    "strategy1.pcl.volPulseNone",
+  );
+  if (key == null) return t("strategy1.pcl.cMissing");
+  return t("strategy1.pcl.cLine", { body: t(key) });
 }
 
 export function formatLLine(l) {
@@ -653,27 +698,46 @@ export function strategyPclHtml(date, extra, { includeSignal = false } = {}) {
       cell: t(`strategy1.cell.${cell}`),
     }));
   }
-  let pLine = formatPLine(daily.price_state?.[i], daily.price_coil?.[i], daily.price_atr_up?.[i]);
+  let pLine = formatPLine(
+    daily.price_state?.[i],
+    daily.price_coil?.[i],
+    daily.price_atr_up?.[i],
+    daily.price_atr_down?.[i],
+  );
   lines.push(pLine);
-  const pTail = formatPulsePair(
-    daily.price_abs_diff?.[i],
+  const pTailClose = formatClosePulseLine(
+    daily.price_diff?.[i],
     daily.price_close_atr?.[i],
     "strategy1.pcl.pulseClose",
-    "strategy1.pcl.pulseTr",
+  );
+  const pTailTr = formatTrPulseLine(
     daily.price_tr?.[i],
     daily.price_true_atr?.[i],
+    daily.price_diff?.[i],
+    "strategy1.pcl.pulseTr",
+    "strategy1.pcl.pulseDeltaPos",
+    "strategy1.pcl.pulseDeltaNeg",
+    "strategy1.pcl.pulseDeltaZero",
   );
+  const pTail = [pTailClose, pTailTr].filter(Boolean).join("<br/>");
   if (pTail) lines.push(pTail);
-  let cLine = formatCLine(daily.vol_atr_up?.[i]);
+  let cLine = formatCLine(daily.vol_atr_up?.[i], daily.vol_atr_down?.[i]);
   lines.push(cLine);
-  const cTail = formatPulsePair(
-    daily.vol_abs_diff?.[i],
+  const cTailClose = formatClosePulseLine(
+    daily.vol_diff?.[i],
     daily.vol_close_atr?.[i],
     "strategy1.pcl.pulseCloseVol",
-    "strategy1.pcl.pulseTrVol",
+  );
+  const cTailTr = formatTrPulseLine(
     daily.vol_tr?.[i],
     daily.vol_true_atr?.[i],
+    daily.vol_diff?.[i],
+    "strategy1.pcl.pulseTrVol",
+    "strategy1.pcl.pulseDeltaPosVol",
+    "strategy1.pcl.pulseDeltaNegVol",
+    "strategy1.pcl.pulseDeltaZeroVol",
   );
+  const cTail = [cTailClose, cTailTr].filter(Boolean).join("<br/>");
   if (cTail) lines.push(cTail);
   lines.push(formatLLine(daily.l_pct?.[i]));
   lines.push(formatWLine(daily.w_pct?.[i]));

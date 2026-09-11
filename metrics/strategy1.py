@@ -18,13 +18,17 @@ DAILY_KEYS = (
     "price_coil",
     "price_atr_up",
     "vol_atr_up",
+    "price_atr_down",
+    "vol_atr_down",
     "l_pct",
     "w_pct",
     "price_abs_diff",
+    "price_diff",
     "price_close_atr",
     "price_tr",
     "price_true_atr",
     "vol_abs_diff",
+    "vol_diff",
     "vol_close_atr",
     "vol_tr",
     "vol_true_atr",
@@ -342,9 +346,17 @@ def compute_strategy1(
         vol_atr_up = ((v_tr_all > v_true_atr) & (v_diff > 0)).where(
             v_true_atr.notna() & v_tr_all.notna() & v_diff.notna()
         )
+        price_atr_down = ((p_tr_all > p_true_atr) & (p_diff < 0)).where(
+            p_true_atr.notna() & p_tr_all.notna() & p_diff.notna()
+        )
+        vol_atr_down = ((v_tr_all > v_true_atr) & (v_diff < 0)).where(
+            v_true_atr.notna() & v_tr_all.notna() & v_diff.notna()
+        )
     else:
         price_atr_up = (p_diff > p_close_atr).where(p_close_atr.notna() & p_diff.notna())
         vol_atr_up = (v_diff > v_close_atr).where(v_close_atr.notna() & v_diff.notna())
+        price_atr_down = (p_diff < -p_close_atr).where(p_close_atr.notna() & p_diff.notna())
+        vol_atr_down = (v_diff < -v_close_atr).where(v_close_atr.notna() & v_diff.notna())
 
     p_sticky_atr = p_true_atr if atr_kind == "tr" else p_close_atr
     price_state = _sticky_states(
@@ -384,13 +396,17 @@ def compute_strategy1(
             "price_coil": price_coil,
             "price_atr_up": _nullable_bools(price_atr_up),
             "vol_atr_up": _nullable_bools(vol_atr_up),
+            "price_atr_down": _nullable_bools(price_atr_down),
+            "vol_atr_down": _nullable_bools(vol_atr_down),
             "l_pct": _nullable_floats(l_pct),
             "w_pct": _nullable_floats(width_pct),
             "price_abs_diff": _nullable_floats(p_abs),
+            "price_diff": _nullable_floats(p_diff),
             "price_close_atr": _nullable_floats(p_close_atr),
             "price_tr": _nullable_floats(p_tr_all),
             "price_true_atr": _nullable_floats(p_true_atr),
             "vol_abs_diff": _nullable_floats(v_abs),
+            "vol_diff": _nullable_floats(v_diff),
             "vol_close_atr": _nullable_floats(v_close_atr),
             "vol_tr": _nullable_floats(v_tr_all),
             "vol_true_atr": _nullable_floats(v_true_atr),

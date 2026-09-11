@@ -98,6 +98,58 @@ def test_detail_ui_polish_i18n_keys():
         assert "{upper}" in pcl["box"] and "{lower}" in pcl["box"]
 
 
+def test_pulse_direction_i18n_keys():
+    packs = {
+        lang: json.loads((I18N / f"{lang}.json").read_text(encoding="utf-8"))
+        for lang in LANGS
+    }
+    need = (
+        "pricePulseUp",
+        "pricePulseDown",
+        "pricePulseNone",
+        "volPulseUp",
+        "volPulseDown",
+        "volPulseNone",
+        "pulseClose",
+        "pulseTr",
+        "pulseCloseVol",
+        "pulseTrVol",
+        "pulseDeltaPos",
+        "pulseDeltaNeg",
+        "pulseDeltaZero",
+        "pulseDeltaPosVol",
+        "pulseDeltaNegVol",
+        "pulseDeltaZeroVol",
+    )
+    for lang, pack in packs.items():
+        pcl = pack["strategy1"]["pcl"]
+        for k in need:
+            assert k in pcl, (lang, k)
+        assert "pricePulse" not in pcl, lang
+        assert "noPricePulse" not in pcl, lang
+        assert "volPulse" not in pcl, lang
+        assert "noVolPulse" not in pcl, lang
+        assert "|ΔC|" not in pcl["pulseClose"]
+        assert "|ΔV|" not in pcl["pulseCloseVol"]
+        assert "{left}" in pcl["pulseClose"] and "{op}" in pcl["pulseClose"]
+        assert "ΔC" in pcl["pulseClose"] or "ΔC" in pcl["pulseDeltaPos"]
+    zh = packs["zh-CN"]["strategy1"]["pcl"]
+    assert zh["pricePulseUp"] == "价格脉冲：上"
+    assert zh["pricePulseDown"] == "价格脉冲：下"
+    assert zh["pricePulseNone"] == "价格脉冲：无"
+    assert zh["volPulseUp"] == "波动率脉冲：上"
+    assert zh["volPulseDown"] == "波动率脉冲：下"
+    assert zh["volPulseNone"] == "波动率脉冲：无"
+    assert zh["pulseClose"].startswith("ΔC=")
+    assert zh["pulseCloseVol"].startswith("ΔV=")
+    assert zh["pulseDeltaPos"] == "ΔC>0"
+    assert zh["pulseDeltaNeg"] == "ΔC<0"
+    assert zh["pulseDeltaZero"] == "ΔC=0"
+    assert zh["pulseDeltaPosVol"] == "ΔV>0"
+    assert zh["pulseDeltaNegVol"] == "ΔV<0"
+    assert zh["pulseDeltaZeroVol"] == "ΔV=0"
+
+
 def test_overlay_codes_are_identical_across_langs():
     packs = {
         lang: json.loads((I18N / f"{lang}.json").read_text(encoding="utf-8"))
@@ -252,12 +304,25 @@ def test_volume_subplot_only_on_underlying_chart():
 
 def test_detail_ui_polish_pcl_contracts():
     risk = (JS_DIR / "risk.js").read_text(encoding="utf-8")
-    assert "function formatPulsePair" in risk
+    assert "function formatClosePulseLine" in risk
+    assert "function formatTrPulseLine" in risk
     assert "strategy1.pcl.pulseClose" in risk
     assert "strategy1.pcl.pulseTr" in risk
     assert "strategy1.pcl.box" in risk
-    assert "price_abs_diff" in risk
+    assert "price_diff" in risk
     assert "donchian_upper" in risk
+
+
+def test_risk_js_pulse_direction_helpers():
+    risk = (JS_DIR / "risk.js").read_text(encoding="utf-8")
+    assert "function pulseDirectionKey" in risk
+    assert "function closePulseOp" in risk
+    assert "pricePulseUp" in risk
+    assert "volPulseDown" in risk
+    assert "pulseDeltaNegVol" in risk
+    assert "noPricePulse" not in risk
+    assert "price_atr_down" in risk
+    assert "vol_diff" in risk
 
 
 def test_strategy1_w_pct_i18n_keys():
