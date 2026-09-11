@@ -11,6 +11,7 @@ from config import Settings
 
 CELLS = ("cover", "stop", "hold", "build", "none")
 BOOKS = ("short", "long", "ls")
+STICKY_ATR_MULT = 2
 DAILY_KEYS = (
     "cell",
     "price_state",
@@ -18,6 +19,7 @@ DAILY_KEYS = (
     "price_atr_up",
     "vol_atr_up",
     "l_pct",
+    "w_pct",
     "price_abs_diff",
     "price_close_atr",
     "price_tr",
@@ -89,8 +91,23 @@ def _trailing_percentile(series: pd.Series, years: int, min_samples: int) -> pd.
     return pd.Series(out, index=series.index)
 
 
-def _sticky_states(close: pd.Series, upper: pd.Series, lower: pd.Series) -> list[str | None]:
+def _sticky_states(
+    close: pd.Series,
+    upper: pd.Series,
+    lower: pd.Series,
+    atr: pd.Series,
+    *,
+    atr_kind: str,
+    high: pd.Series | None = None,
+    low: pd.Series | None = None,
+) -> list[str | None]:
+    if atr_kind not in {"close", "tr"}:
+        raise ValueError(f"atr_kind must be 'close' or 'tr', got {atr_kind!r}")
+    hi = high if high is not None else close
+    lo_bar = low if low is not None else close
     prev = "range"
+    up_n = 0
+    down_n = 0
     states: list[str | None] = []
     for i in range(len(close)):
         c = close.iloc[i]
@@ -100,16 +117,56 @@ def _sticky_states(close: pd.Series, upper: pd.Series, lower: pd.Series) -> list
             states.append(None)
             continue
         cf, uf, lf = float(c), float(u), float(lo)
+        a = atr.iloc[i]
+        a_ok = not pd.isna(a)
         if cf > uf:
+            if prev != "up":
+                up_n = 0
+            down_n = 0
             cur = "up"
         elif cf < lf:
+            if prev != "down":
+                down_n = 0
+            up_n = 0
             cur = "down"
-        elif prev == "up" and cf > lf:
-            cur = "up"
-        elif prev == "down" and cf < uf:
-            cur = "down"
+        elif prev == "up":
+            if a_ok:
+                band = uf - STICKY_ATR_MULT * float(a)
+                if atr_kind == "close":
+                    px = cf
+                    px_ok = True
+                else:
+                    px_ok = not pd.isna(lo_bar.iloc[i])
+                    px = float(lo_bar.iloc[i]) if px_ok else None
+                if px_ok and px is not None and px < band:
+                    up_n += 1
+            if up_n >= 2:
+                cur = "range"
+                up_n = 0
+                down_n = 0
+            else:
+                cur = "up"
+        elif prev == "down":
+            if a_ok:
+                band = lf + STICKY_ATR_MULT * float(a)
+                if atr_kind == "close":
+                    px = cf
+                    px_ok = True
+                else:
+                    px_ok = not pd.isna(hi.iloc[i])
+                    px = float(hi.iloc[i]) if px_ok else None
+                if px_ok and px is not None and px > band:
+                    down_n += 1
+            if down_n >= 2:
+                cur = "range"
+                up_n = 0
+                down_n = 0
+            else:
+                cur = "down"
         else:
             cur = "range"
+            up_n = 0
+            down_n = 0
         states.append(cur)
         prev = cur
     return states
@@ -289,7 +346,16 @@ def compute_strategy1(
         price_atr_up = (p_diff > p_close_atr).where(p_close_atr.notna() & p_diff.notna())
         vol_atr_up = (v_diff > v_close_atr).where(v_close_atr.notna() & v_diff.notna())
 
-    price_state = _sticky_states(close, upper, lower)
+    p_sticky_atr = p_true_atr if atr_kind == "tr" else p_close_atr
+    price_state = _sticky_states(
+        close,
+        upper,
+        lower,
+        p_sticky_atr,
+        atr_kind=atr_kind,
+        high=high,
+        low=low,
+    )
     cells = _classify_cells(price_state, width_pct, l_pct, price_atr_up, vol_atr_up, st)
     dates = [d.strftime("%Y-%m-%d") for d in df["date"]]
     valid = (close.notna() & vol.notna()).tolist()
@@ -319,6 +385,7 @@ def compute_strategy1(
             "price_atr_up": _nullable_bools(price_atr_up),
             "vol_atr_up": _nullable_bools(vol_atr_up),
             "l_pct": _nullable_floats(l_pct),
+            "w_pct": _nullable_floats(width_pct),
             "price_abs_diff": _nullable_floats(p_abs),
             "price_close_atr": _nullable_floats(p_close_atr),
             "price_tr": _nullable_floats(p_tr_all),

@@ -6,6 +6,8 @@ import pytest
 
 from config import load_settings
 from metrics.strategy1 import (
+    STICKY_ATR_MULT,
+    _sticky_states,
     _transition,
     close_atr,
     compute_strategy1,
@@ -310,7 +312,7 @@ def test_compute_strategy1_exposes_daily_pcl():
     n = len(full["dates"])
     assert len(daily["cell"]) == n
     assert daily["cell"] == full["cells"]
-    for key in ("price_state", "price_coil", "price_atr_up", "vol_atr_up", "l_pct", *GEOM_KEYS):
+    for key in ("price_state", "price_coil", "price_atr_up", "vol_atr_up", "l_pct", "w_pct", *GEOM_KEYS):
         assert len(daily[key]) == n, key
     assert daily["price_atr_up"][-1] is True
     assert daily["vol_atr_up"][-1] is True
@@ -334,6 +336,7 @@ def test_close_and_tr_daily_geometry_match():
     tr_book = compute_strategy1(bars, _s(), atr_kind="tr")
     for key in GEOM_KEYS:
         assert close_book["daily"][key] == tr_book["daily"][key], key
+    assert close_book["daily"]["w_pct"] == tr_book["daily"]["w_pct"]
     assert close_book["daily"]["price_atr_up"] != tr_book["daily"]["price_atr_up"]
 
 
@@ -432,3 +435,114 @@ def test_tr_kind_no_lookahead_prefix_stable():
     again = compute_strategy1(extra, settings, atr_kind="tr")
     assert again["cells"][:n] == full["cells"]
     assert again["short"]["positions"][:n] == full["short"]["positions"]
+
+
+def test_sticky_atr_mult_is_two():
+    assert STICKY_ATR_MULT == 2
+
+
+def test_sticky_close_two_nonconsecutive_breaches_exit_up():
+    close = pd.Series([50.0, 101.0, 90.0, 79.0, 90.0, 70.0, 85.0, 85.0])
+    upper = pd.Series([100.0] * 8)
+    lower = pd.Series([0.0] * 8)
+    atr = pd.Series([10.0] * 8)
+    states = _sticky_states(close, upper, lower, atr, atr_kind="close")
+    assert states[1] == "up"
+    assert states[2] == "up"
+    assert states[3] == "up"
+    assert states[4] == "up"
+    assert states[5] == "range"
+    assert states[6] == "range"
+
+
+def test_sticky_close_same_side_rebreak_keeps_breach_count():
+    close = pd.Series([50.0, 101.0, 79.0, 102.0, 70.0, 90.0])
+    upper = pd.Series([100.0] * 6)
+    lower = pd.Series([0.0] * 6)
+    atr = pd.Series([10.0] * 6)
+    states = _sticky_states(close, upper, lower, atr, atr_kind="close")
+    assert states[1] == "up"
+    assert states[2] == "up"
+    assert states[3] == "up"
+    assert states[4] == "range"
+
+
+def test_sticky_tr_uses_low_for_up_exit():
+    close = pd.Series([50.0, 101.0, 95.0, 95.0, 95.0, 95.0])
+    high = pd.Series([50.0, 101.0, 96.0, 96.0, 96.0, 96.0])
+    low = pd.Series([50.0, 100.0, 79.0, 90.0, 70.0, 90.0])
+    upper = pd.Series([100.0] * 6)
+    lower = pd.Series([0.0] * 6)
+    atr = pd.Series([10.0] * 6)
+    close_states = _sticky_states(close, upper, lower, atr, atr_kind="close")
+    tr_states = _sticky_states(
+        close, upper, lower, atr, atr_kind="tr", high=high, low=low
+    )
+    assert close_states[2] == "up"
+    assert close_states[4] == "up"
+    assert tr_states[2] == "up"
+    assert tr_states[4] == "range"
+
+
+def test_sticky_missing_atr_does_not_count():
+    close = pd.Series([50.0, 101.0, 70.0, 70.0, 70.0])
+    upper = pd.Series([100.0] * 5)
+    lower = pd.Series([0.0] * 5)
+    atr = pd.Series([10.0, 10.0, float("nan"), 10.0, 10.0])
+    states = _sticky_states(close, upper, lower, atr, atr_kind="close")
+    assert states[1] == "up"
+    assert states[2] == "up"
+    assert states[3] == "up"
+    assert states[4] == "range"
+
+
+def test_sticky_down_close_two_breaches():
+    close = pd.Series([50.0, -1.0, 10.0, 25.0, 10.0, 30.0, 15.0])
+    upper = pd.Series([100.0] * 7)
+    lower = pd.Series([0.0] * 7)
+    atr = pd.Series([10.0] * 7)
+    states = _sticky_states(close, upper, lower, atr, atr_kind="close")
+    assert states[1] == "down"
+    assert states[2] == "down"
+    assert states[3] == "down"
+    assert states[4] == "down"
+    assert states[5] == "range"
+
+
+def test_sticky_flip_down_to_up_same_day():
+    close = pd.Series([50.0, -1.0, 101.0])
+    upper = pd.Series([100.0] * 3)
+    lower = pd.Series([0.0] * 3)
+    atr = pd.Series([10.0] * 3)
+    states = _sticky_states(close, upper, lower, atr, atr_kind="close")
+    assert states[1] == "down"
+    assert states[2] == "up"
+
+
+def test_daily_includes_w_pct():
+    close = [100.0] * 16 + [110.0]
+    vol = [20.0] * 16 + [28.0]
+    full = compute_strategy1(_bars(close, vol), _s())
+    assert "w_pct" in full["daily"]
+    assert len(full["daily"]["w_pct"]) == len(full["dates"])
+
+
+def test_slice_preserves_w_pct():
+    close = [100.0 + i for i in range(30)]
+    vol = [20.0] * 30
+    full = compute_strategy1(_bars(close, vol), _s())
+    sliced = slice_strategy1(full, full["dates"][-10:])
+    assert sliced["daily"]["w_pct"] == full["daily"]["w_pct"][-10:]
+
+
+def test_compute_passes_atr_kind_into_sticky():
+    close = [100.0 + (i % 5) for i in range(40)]
+    high = [c + 2 for c in close]
+    low = [c - 2 for c in close]
+    vol = [20.0] * 40
+    bars = _bars(close, vol, high, low)
+    a = compute_strategy1(bars, _s(), "close")
+    b = compute_strategy1(bars, _s(), "tr")
+    assert a["daily"]["w_pct"] == b["daily"]["w_pct"]
+    assert set(a["daily"]["price_state"]) <= {None, "up", "down", "range"}
+    assert "w_pct" in a["daily"]

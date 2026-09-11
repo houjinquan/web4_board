@@ -626,6 +626,13 @@ export function formatLLine(l) {
   return t("strategy1.pcl.lMid", { n });
 }
 
+export function formatWLine(w) {
+  if (w == null || Number.isNaN(Number(w))) return t("strategy1.pcl.wMissing");
+  const n = Number(w).toFixed(0);
+  if (Number(w) <= 40) return t("strategy1.pcl.wCoil", { n });
+  return t("strategy1.pcl.wWide", { n });
+}
+
 export function strategyPclHtml(date, extra, { includeSignal = false } = {}) {
   if (!extra?.daily?.cell || !extra.dates || !date) return "";
   const i = extra.dates.indexOf(date);
@@ -669,6 +676,7 @@ export function strategyPclHtml(date, extra, { includeSignal = false } = {}) {
   );
   if (cTail) lines.push(cTail);
   lines.push(formatLLine(daily.l_pct?.[i]));
+  lines.push(formatWLine(daily.w_pct?.[i]));
   if (daily.donchian_upper || daily.donchian_lower) {
     const up = daily.donchian_upper?.[i];
     const lo = daily.donchian_lower?.[i];
