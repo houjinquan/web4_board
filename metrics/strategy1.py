@@ -20,6 +20,8 @@ DAILY_KEYS = (
     "vol_atr_up",
     "price_atr_down",
     "vol_atr_down",
+    "l1_pct",
+    "l3_pct",
     "l_pct",
     "w_pct",
     "price_abs_diff",
@@ -176,12 +178,32 @@ def _sticky_states(
     return states
 
 
+def _l_side_ok(val) -> bool:
+    return not pd.isna(val)
+
+
+def _cmp(val, op) -> bool:
+    if pd.isna(val):
+        return False
+    return op(float(val))
+
+
+def _or_l(l1, l3, pred1: bool, pred3: bool) -> bool:
+    """Q2=C: at least one side valid; valid sides OR; both missing → False."""
+    ok1, ok3 = _l_side_ok(l1), _l_side_ok(l3)
+    if not ok1 and not ok3:
+        return False
+    return (ok1 and pred1) or (ok3 and pred3)
+
+
 def _classify_cells(
     price_state: list[str | None],
     width_pct: pd.Series,
-    l_pct: pd.Series,
+    l1_pct: pd.Series,
+    l3_pct: pd.Series,
     price_atr_up: pd.Series,
     vol_atr_up: pd.Series,
+    price_atr_down: pd.Series,
     st,
 ) -> list[str]:
     cells: list[str] = []
@@ -189,17 +211,38 @@ def _classify_cells(
         if ps is None:
             cells.append("none")
             continue
-        l = l_pct.iloc[i]
+        l1 = l1_pct.iloc[i]
+        l3 = l3_pct.iloc[i]
         w = width_pct.iloc[i]
         pau = bool(price_atr_up.iloc[i]) if not pd.isna(price_atr_up.iloc[i]) else False
         vau = bool(vol_atr_up.iloc[i]) if not pd.isna(vol_atr_up.iloc[i]) else False
-        l_ok = not pd.isna(l)
+        pad = bool(price_atr_down.iloc[i]) if not pd.isna(price_atr_down.iloc[i]) else False
         w_ok = not pd.isna(w)
-        cover = ps == "down" and l_ok and float(l) >= st.l_climax
-        stop = pau and vau
-        coil = ps == "range" and w_ok and float(w) <= st.width_pct_max
-        build = coil and vau and l_ok and float(l) < st.l_hold_max
-        hold = ps in {"range", "down"} and l_ok and float(l) < st.l_hold_max
+        l_cover = _or_l(
+            l1, l3,
+            _cmp(l1, lambda x: x >= st.l1_climax),
+            _cmp(l3, lambda x: x >= st.l3_climax),
+        )
+        l_build = _or_l(
+            l1, l3,
+            _cmp(l1, lambda x: x <= st.l1_build_max),
+            _cmp(l3, lambda x: x <= st.l3_build_max),
+        )
+        l_hold = _or_l(
+            l1, l3,
+            _cmp(l1, lambda x: x <= st.l1_hold_max),
+            _cmp(l3, lambda x: x <= st.l3_hold_max),
+        )
+        l_stop_suppress = _or_l(
+            l1, l3,
+            _cmp(l1, lambda x: x <= st.l1_stop_suppress_max),
+            _cmp(l3, lambda x: x <= st.l3_stop_suppress_max),
+        )
+        coil = ps == "range" and (not w_ok or float(w) <= st.width_pct_max)
+        cover = ps == "down" and pad and vau and l_cover
+        stop = pau and vau and not l_stop_suppress
+        build = coil and vau and l_build
+        hold = ps in {"range", "down"} and l_hold
         if cover:
             cells.append("cover")
         elif stop:
@@ -327,7 +370,8 @@ def compute_strategy1(
     vol_s = vol.copy()
     vol_s.index = idx
     width_pct = _trailing_percentile(width, st.percentile_years, st.min_percentile_samples)
-    l_pct = _trailing_percentile(vol_s, st.percentile_years, st.min_percentile_samples)
+    l3_pct = _trailing_percentile(vol_s, st.percentile_years, st.min_percentile_samples)
+    l1_pct = _trailing_percentile(vol_s, st.percentile_years_l1, st.min_percentile_samples)
 
     p_diff = close.diff()
     v_diff = vol.diff()
@@ -368,7 +412,10 @@ def compute_strategy1(
         high=high,
         low=low,
     )
-    cells = _classify_cells(price_state, width_pct, l_pct, price_atr_up, vol_atr_up, st)
+    cells = _classify_cells(
+        price_state, width_pct, l1_pct, l3_pct,
+        price_atr_up, vol_atr_up, price_atr_down, st,
+    )
     dates = [d.strftime("%Y-%m-%d") for d in df["date"]]
     valid = (close.notna() & vol.notna()).tolist()
     warmup = [False] * len(dates)
@@ -381,10 +428,11 @@ def compute_strategy1(
     price_coil: list[bool | None] = []
     for i, ps in enumerate(price_state):
         w = width_pct.iloc[i]
-        if ps is None or pd.isna(w):
+        if ps is None:
             price_coil.append(None)
         else:
-            price_coil.append(ps == "range" and float(w) <= st.width_pct_max)
+            w_ok = not pd.isna(w)
+            price_coil.append(ps == "range" and (not w_ok or float(w) <= st.width_pct_max))
 
     out: dict[str, Any] = {
         "dates": dates,
@@ -398,7 +446,9 @@ def compute_strategy1(
             "vol_atr_up": _nullable_bools(vol_atr_up),
             "price_atr_down": _nullable_bools(price_atr_down),
             "vol_atr_down": _nullable_bools(vol_atr_down),
-            "l_pct": _nullable_floats(l_pct),
+            "l1_pct": _nullable_floats(l1_pct),
+            "l3_pct": _nullable_floats(l3_pct),
+            "l_pct": _nullable_floats(l3_pct),
             "w_pct": _nullable_floats(width_pct),
             "price_abs_diff": _nullable_floats(p_abs),
             "price_diff": _nullable_floats(p_diff),

@@ -7,6 +7,7 @@ import pytest
 from config import load_settings
 from metrics.strategy1 import (
     STICKY_ATR_MULT,
+    _classify_cells,
     _sticky_states,
     _transition,
     close_atr,
@@ -64,6 +65,116 @@ def _coil_close_vol(*, high_l: bool):
     return close, vol
 
 
+def _series(vals):
+    return pd.Series(vals, dtype=float)
+
+
+def test_classify_cover_needs_down_pulses_and_l_or():
+    st = _s().strategy1
+    # down + pad + vau + L1>=90 (L3 low) → cover
+    cells = _classify_cells(
+        ["down"],
+        _series([50.0]),
+        _series([95.0]),   # L1
+        _series([50.0]),   # L3
+        _series([False]),  # pau
+        _series([True]),   # vau
+        _series([True]),   # pad
+        st,
+    )
+    assert cells == ["cover"]
+
+
+def test_classify_cover_missing_price_down_is_not_cover():
+    st = _s().strategy1
+    cells = _classify_cells(
+        ["down"],
+        _series([50.0]),
+        _series([95.0]),
+        _series([85.0]),
+        _series([False]),
+        _series([True]),
+        _series([False]),
+        st,
+    )
+    assert cells[0] != "cover"
+
+
+def test_classify_stop_suppressed_when_l_low():
+    st = _s().strategy1
+    cells = _classify_cells(
+        ["up"],
+        _series([50.0]),
+        _series([5.0]),
+        _series([15.0]),
+        _series([True]),
+        _series([True]),
+        _series([False]),
+        st,
+    )
+    assert cells == ["none"]  # dual-up + suppress → not stop
+
+
+def test_classify_stop_when_both_l_missing():
+    st = _s().strategy1
+    cells = _classify_cells(
+        ["up"],
+        _series([50.0]),
+        _series([float("nan")]),
+        _series([float("nan")]),
+        _series([True]),
+        _series([True]),
+        _series([False]),
+        st,
+    )
+    assert cells == ["stop"]
+
+
+def test_classify_build_allows_missing_w():
+    st = _s().strategy1
+    cells = _classify_cells(
+        ["range"],
+        _series([float("nan")]),
+        _series([40.0]),
+        _series([40.0]),
+        _series([False]),
+        _series([True]),
+        _series([False]),
+        st,
+    )
+    assert cells == ["build"]
+
+
+def test_classify_hold_loose_or():
+    st = _s().strategy1
+    cells = _classify_cells(
+        ["down"],
+        _series([50.0]),
+        _series([85.0]),
+        _series([85.0]),
+        _series([False]),
+        _series([False]),
+        _series([False]),
+        st,
+    )
+    assert cells == ["hold"]
+
+
+def test_classify_dual_high_no_pulse_is_none():
+    st = _s().strategy1
+    cells = _classify_cells(
+        ["down"],
+        _series([50.0]),
+        _series([95.0]),
+        _series([85.0]),
+        _series([False]),
+        _series([False]),
+        _series([False]),
+        st,
+    )
+    assert cells == ["none"]
+
+
 def test_close_atr_excludes_today():
     s = pd.Series([10.0, 11.0, 12.0, 16.0])
     atr = close_atr(s, 2)
@@ -113,9 +224,13 @@ def test_no_lookahead_prefix_stable():
 
 
 def test_cover_beats_hold():
-    close = [100.0] * 12 + [80.0, 80.0, 80.0]
+    # big down close + high vol spike → pad + vau + L climax → cover
+    close = [100.0] * 12 + [90.0, 90.0, 70.0]
     vol = [10.0] * 14 + [40.0]
     full = compute_strategy1(_bars(close, vol), _s())
+    assert full["daily"]["price_state"][-1] == "down"
+    assert full["daily"]["price_atr_down"][-1] is True
+    assert full["daily"]["vol_atr_up"][-1] is True
     assert full["cells"][-1] == "cover"
 
 
@@ -155,8 +270,9 @@ def test_stop_on_dual_close_atr():
 
 
 def test_short_book_open_cover():
+    # build opens short; big drop + vol spike fires cover, closing short
     close, vol = _coil_close_vol(high_l=False)
-    close2 = list(close) + [70.0, 70.0, 70.0]
+    close2 = list(close) + [70.0, 70.0, 50.0]
     vol2 = list(vol) + [15.0, 15.0, 50.0]
     full = compute_strategy1(_bars(close2, vol2), _s())
     sides = {(m["date"], m["side"], m["kind"]) for m in full["short"]["markers"]}
@@ -166,7 +282,7 @@ def test_short_book_open_cover():
 
 
 def test_long_book_cover_is_open():
-    close = [100.0] * 12 + [80.0, 80.0, 80.0]
+    close = [100.0] * 12 + [90.0, 90.0, 70.0]
     vol = [10.0] * 14 + [40.0]
     full = compute_strategy1(_bars(close, vol), _s())
     opens = [m for m in full["long"]["markers"] if m["kind"] == "open"]
@@ -186,8 +302,9 @@ def test_flat_hold_and_stop_do_not_enter():
 
 
 def test_long_hold_closes_without_opening_short():
-    close = [100.0] * 12 + [80.0, 80.0, 80.0] + [80.0] * 10
-    vol = [30.0] * 12 + [10.0, 10.0, 40.0] + [20.0] * 10
+    # cover (big drop + vol spike) opens long; hold closes it later
+    close = [100.0] * 12 + [90.0, 90.0, 80.0] + [80.0] * 10
+    vol = [30.0] * 12 + [10.0, 10.0, 50.0] + [20.0] * 10
     full = compute_strategy1(_bars(close, vol), _s())
     long_closes = [m for m in full["long"]["markers"] if m["kind"] == "close"]
     assert long_closes
@@ -215,7 +332,7 @@ def test_short_stop_closes_without_opening_long():
 
 def test_cover_opens_long_and_closes_short_independently():
     close, vol = _coil_close_vol(high_l=False)
-    close2 = list(close) + [70.0, 70.0, 70.0]
+    close2 = list(close) + [70.0, 70.0, 50.0]
     vol2 = list(vol) + [15.0, 15.0, 50.0]
     full = compute_strategy1(_bars(close2, vol2), _s())
     assert full["cells"][-1] == "cover"
@@ -226,7 +343,7 @@ def test_cover_opens_long_and_closes_short_independently():
 
 def test_ls_reverse_same_bar():
     close, vol = _coil_close_vol(high_l=False)
-    close2 = list(close) + [70.0, 70.0, 70.0]
+    close2 = list(close) + [70.0, 70.0, 50.0]
     vol2 = list(vol) + [15.0, 15.0, 50.0]
     full = compute_strategy1(_bars(close2, vol2), _s())
     revs = [m for m in full["ls"]["markers"] if m["kind"] == "reverse"]
@@ -316,8 +433,9 @@ def test_compute_strategy1_exposes_daily_pcl():
     n = len(full["dates"])
     assert len(daily["cell"]) == n
     assert daily["cell"] == full["cells"]
-    for key in ("price_state", "price_coil", "l_pct", "w_pct", *DIR_KEYS, *GEOM_KEYS):
+    for key in ("price_state", "price_coil", "l1_pct", "l3_pct", "l_pct", "w_pct", *DIR_KEYS, *GEOM_KEYS):
         assert len(daily[key]) == n, key
+    assert daily["l_pct"] == daily["l3_pct"]
     assert daily["price_atr_up"][-1] is True
     assert daily["vol_atr_up"][-1] is True
     assert daily["price_atr_down"][-1] is False
@@ -330,6 +448,12 @@ def test_compute_strategy1_exposes_daily_pcl():
     assert daily["price_tr"][-1] == pytest.approx(10.0)
     assert daily["donchian_upper"][-1] is not None
     assert daily["donchian_lower"][-1] is not None
+
+
+def test_l_pct_aliases_l3():
+    full = compute_strategy1(_bars([100.0] * 20, [20.0] * 20), _s())
+    assert full["daily"]["l_pct"] == full["daily"]["l3_pct"]
+    assert "l1_pct" in full["daily"]
 
 
 def test_close_kind_down_pulse_mirror():
