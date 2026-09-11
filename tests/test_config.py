@@ -45,9 +45,18 @@ def test_strategy1_settings():
     assert st.donchian_n == 20
     assert st.atr_n == 20
     assert st.percentile_years == 3
+    assert st.percentile_years_l1 == 1
     assert st.min_percentile_samples == 252
     assert st.warmup_bars == 252
     assert st.width_pct_max == 70
-    assert st.l_climax == 90
-    assert st.l_hold_max == 80
+    assert st.l1_climax == 90
+    assert st.l3_climax == 80
+    assert st.l1_build_max == 80
+    assert st.l3_build_max == 70
+    assert st.l1_hold_max == 90
+    assert st.l3_hold_max == 80
+    assert st.l1_stop_suppress_max == 10
+    assert st.l3_stop_suppress_max == 20
+    assert not hasattr(st, "l_climax")
+    assert not hasattr(st, "l_hold_max")
     assert s.percentile_years == 10

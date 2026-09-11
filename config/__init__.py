@@ -55,11 +55,18 @@ class Strategy1Settings:
     donchian_n: int
     atr_n: int
     percentile_years: int
+    percentile_years_l1: int
     min_percentile_samples: int
     warmup_bars: int
     width_pct_max: float
-    l_climax: float
-    l_hold_max: float
+    l1_climax: float
+    l3_climax: float
+    l1_build_max: float
+    l3_build_max: float
+    l1_hold_max: float
+    l3_hold_max: float
+    l1_stop_suppress_max: float
+    l3_stop_suppress_max: float
 
 
 @dataclass(frozen=True)
@@ -245,11 +252,18 @@ def load_settings(config_dir: Path | None = None) -> Settings:
             donchian_n=int(s1["donchian_n"]),
             atr_n=int(s1["atr_n"]),
             percentile_years=int(s1["percentile_years"]),
+            percentile_years_l1=int(s1["percentile_years_l1"]),
             min_percentile_samples=int(s1["min_percentile_samples"]),
             warmup_bars=int(s1["warmup_bars"]),
             width_pct_max=float(s1["width_pct_max"]),
-            l_climax=float(s1["l_climax"]),
-            l_hold_max=float(s1["l_hold_max"]),
+            l1_climax=float(s1["l1_climax"]),
+            l3_climax=float(s1["l3_climax"]),
+            l1_build_max=float(s1["l1_build_max"]),
+            l3_build_max=float(s1["l3_build_max"]),
+            l1_hold_max=float(s1["l1_hold_max"]),
+            l3_hold_max=float(s1["l3_hold_max"]),
+            l1_stop_suppress_max=float(s1["l1_stop_suppress_max"]),
+            l3_stop_suppress_max=float(s1["l3_stop_suppress_max"]),
         ),
     )
 
