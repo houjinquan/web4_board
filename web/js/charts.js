@@ -79,7 +79,7 @@ export function detailInsideDataZoom(xAxisIndex = 0) {
     xAxisIndex,
     filterMode: "filter",
     zoomOnMouseWheel: true,
-    moveOnMouseMove: false,
+    moveOnMouseMove: true,
     moveOnMouseWheel: false,
     minValueSpan: 20,
   }];

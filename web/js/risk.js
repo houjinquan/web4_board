@@ -1133,6 +1133,7 @@ export function renderMarginChart(s) {
     tooltip: tooltipCommon(th),
     legend: fitted.legend,
     grid: { ...chartGrid(), top: fitted.gridTop },
+    dataZoom: detailInsideDataZoom(0),
     xAxis: { type: "category", data: dates, ...axisCommon(), splitLine: { show: false } },
     yAxis: { type: "value", name: "%", nameLocation: "middle", nameGap: 36, scale: true, ...axisCommon() },
     series: [

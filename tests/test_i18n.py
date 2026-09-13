@@ -484,13 +484,26 @@ def test_donchian_channel_contracts():
 def test_detail_zoom_link_contracts():
     charts = (JS_DIR / "charts.js").read_text(encoding="utf-8")
     risk = (JS_DIR / "risk.js").read_text(encoding="utf-8")
+    macro = (JS_DIR / "macro.js").read_text(encoding="utf-8")
     assert "export function detailInsideDataZoom" in charts
     assert "export function bindDetailZoomLink" in charts
     assert "export function resetDetailZoom" in charts
     assert "minValueSpan" in charts
+    assert "moveOnMouseMove: true" in charts
+    assert "moveOnMouseWheel: false" in charts
+    assert "zoomOnMouseWheel: true" in charts
     assert "bindDetailZoomLink" in risk
     assert "dblclick" in charts
     assert "detailChartTrio" in risk
+    assert "detailInsideDataZoom" in risk
+    margin_fn = re.search(
+        r"export function renderMarginChart[\s\S]*?(?=\nexport function )",
+        risk,
+    )
+    assert margin_fn
+    assert "detailInsideDataZoom" in margin_fn.group(0)
+    assert "detailInsideDataZoom" in macro
+    assert "paintLineChart" in macro
 
 
 SHARED_STATE_NAMES = [

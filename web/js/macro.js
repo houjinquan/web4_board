@@ -10,7 +10,7 @@ import {
 import {
   disposeCharts, chartTheme, fmtChartValue, tooltipCommon, tooltipSeriesValue,
   overviewBarTooltip, barRadiusForValue, overviewBarAxisBounds,
-  overviewBarSeriesLabel, syncSplitOverviewCharts,
+  overviewBarSeriesLabel, syncSplitOverviewCharts, detailInsideDataZoom,
 } from "./charts.js";
 
 const echarts = window.echarts;
@@ -324,6 +324,7 @@ export function paintRatesComboChart(el, chartRows, familyId) {
     },
     grid: { left: leftUnit ? 56 : 48, right: rightUnit ? 56 : 48, top: 36, bottom: 36 },
     tooltip: comboTooltip(theme, seriesOrder, unitByName),
+    dataZoom: detailInsideDataZoom(0),
     xAxis: {
       type: "category",
       data: aligned.dates,
@@ -420,6 +421,7 @@ export function paintLineChart(el, dates, values, opts = {}) {
     backgroundColor: "transparent",
     grid: { left: unit ? 56 : 48, right: 16, top: 20, bottom: 36 },
     tooltip: { trigger: "axis", confine: true, valueFormatter: fmtChartValue },
+    dataZoom: detailInsideDataZoom(0),
     xAxis: { type: "category", data: sliced.dates, axisLabel: { color: theme.axis } },
     yAxis: {
       type: "value",
