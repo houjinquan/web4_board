@@ -53,8 +53,33 @@ def test_i18n_files_share_keys():
     assert "strategy1.signal.short" in base
     assert "strategy1.kind.open" in base
     assert "strategy1.pcl.day" in base
+    assert "strategy1.pcl.pStateLine" in base
+    assert "strategy1.pcl.pStateMissing" in base
+    assert "strategy1.pcl.rangeCoil" in base
+    assert "strategy1.pcl.rangeNotCoil" in base
+    assert "strategy1.pcl.rangeCoilUnknown" in base
     for lang in LANGS[1:]:
         assert set(_flatten(packs[lang])) == base, lang
+
+
+def test_p_state_line_copy():
+    packs = {
+        lang: json.loads((I18N / f"{lang}.json").read_text(encoding="utf-8"))
+        for lang in LANGS
+    }
+    zh = packs["zh-CN"]["strategy1"]["pcl"]
+    assert zh["pStateLine"] == "P状态: {body}"
+    assert zh["pStateMissing"] == "P状态: —"
+    assert zh["rangeCoil"] == "range（收敛）"
+    assert zh["rangeNotCoil"] == "range（未收敛）"
+    assert zh["rangeCoilUnknown"] == "range（收敛未知）"
+    en = packs["en"]["strategy1"]["pcl"]
+    assert en["pStateLine"] == "P state: {body}"
+    assert en["rangeCoil"] == "range (coiling)"
+    assert en["rangeNotCoil"] == "range (not coiled)"
+    assert en["rangeCoilUnknown"] == "range (coil unknown)"
+    for lang, pack in packs.items():
+        assert pack["strategy1"]["pcl"]["pLine"].startswith("P:")
 
 
 def test_strategy1_day_and_note_have_no_action_placeholder():
@@ -437,8 +462,13 @@ def test_p_state_and_pulse_are_separate_lines():
         risk,
     )
     assert state_fn
-    assert "strategy1.pcl.notCoil" in state_fn.group(0)
-    assert "pricePulseUp" not in state_fn.group(0)
+    body = state_fn.group(0)
+    assert "strategy1.pcl.pStateLine" in body
+    assert "strategy1.pcl.rangeCoilUnknown" in body
+    assert '"up"' in body and '"down"' in body and '"range"' in body
+    assert "strategy1.pcl.notCoil" not in body
+    assert "pricePulseUp" not in body
+    assert "strategy1.pcl.pLine" in pulse_fn.group(0)
 
 
 def test_donchian_channel_contracts():

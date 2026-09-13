@@ -628,18 +628,16 @@ export function formatTrPulseLine(tr, atr, diff, trTplKey, posKey, negKey, zeroK
 }
 
 export function formatPStateLine(state, coil) {
-  if (state == null) return t("strategy1.pcl.pMissing");
-  let head = t("strategy1.pcl.dash");
-  if (state === "up") head = t("strategy1.pcl.stateUp");
-  else if (state === "down") head = t("strategy1.pcl.stateDown");
+  if (state == null) return t("strategy1.pcl.pStateMissing");
+  let body = t("strategy1.pcl.dash");
+  if (state === "up") body = "up";
+  else if (state === "down") body = "down";
   else if (state === "range") {
-    if (coil === true) head = t("strategy1.pcl.coil");
-    else if (coil === false) head = t("strategy1.pcl.rangeWide");
-    else head = t("strategy1.pcl.stateRange");
+    if (coil === true) body = t("strategy1.pcl.rangeCoil");
+    else if (coil === false) body = t("strategy1.pcl.rangeNotCoil");
+    else body = t("strategy1.pcl.rangeCoilUnknown");
   }
-  const bits = [head];
-  if (state !== "range") bits.push(t("strategy1.pcl.notCoil"));
-  return t("strategy1.pcl.pLine", { body: bits.join(" · ") });
+  return t("strategy1.pcl.pStateLine", { body });
 }
 
 export function formatPPulseLine(up, down) {
