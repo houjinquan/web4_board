@@ -1,7 +1,7 @@
 # Web4 Board — 图表光标钉住 / 左键拖移 / P状态 tooltip
 
 **日期:** 2026-09-13  
-**状态:** 已确认（grill-me 2026-09-13）；待写实现计划  
+**状态:** 已确认（grill-me 2026-09-13）；实现计划见 `docs/superpowers/plans/2026-09-13-web4-board-chart-cursor-drag-pstate.md`  
 **仓库路径:** `web4_project/web4_board`  
 **前置:**  
 - `docs/superpowers/specs/2026-09-10-web4-board-detail-ui-polish-design.md`（三图 `dataZoom` inside、滚轮缩放、双击复位）  
