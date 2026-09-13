@@ -371,7 +371,7 @@ def compute_strategy1(
     vol_s.index = idx
     width_pct = _trailing_percentile(width, st.percentile_years, st.min_percentile_samples)
     l3_pct = _trailing_percentile(vol_s, st.percentile_years, st.min_percentile_samples)
-    l1_pct = _trailing_percentile(vol_s, st.percentile_years_l1, st.min_percentile_samples)
+    l1_pct = _trailing_percentile(vol_s, st.percentile_years_l1, st.min_percentile_samples_l1)
 
     p_diff = close.diff()
     v_diff = vol.diff()

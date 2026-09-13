@@ -57,6 +57,7 @@ class Strategy1Settings:
     percentile_years: int
     percentile_years_l1: int
     min_percentile_samples: int
+    min_percentile_samples_l1: int
     warmup_bars: int
     width_pct_max: float
     l1_climax: float
@@ -254,6 +255,7 @@ def load_settings(config_dir: Path | None = None) -> Settings:
             percentile_years=int(s1["percentile_years"]),
             percentile_years_l1=int(s1["percentile_years_l1"]),
             min_percentile_samples=int(s1["min_percentile_samples"]),
+            min_percentile_samples_l1=int(s1["min_percentile_samples_l1"]),
             warmup_bars=int(s1["warmup_bars"]),
             width_pct_max=float(s1["width_pct_max"]),
             l1_climax=float(s1["l1_climax"]),

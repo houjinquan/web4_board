@@ -627,7 +627,7 @@ export function formatTrPulseLine(tr, atr, diff, trTplKey, posKey, negKey, zeroK
   return `${trPart} · ${t(dKey)}`;
 }
 
-export function formatPLine(state, coil, up, down) {
+export function formatPStateLine(state, coil) {
   if (state == null) return t("strategy1.pcl.pMissing");
   let head = t("strategy1.pcl.dash");
   if (state === "up") head = t("strategy1.pcl.stateUp");
@@ -639,6 +639,10 @@ export function formatPLine(state, coil, up, down) {
   }
   const bits = [head];
   if (state !== "range") bits.push(t("strategy1.pcl.notCoil"));
+  return t("strategy1.pcl.pLine", { body: bits.join(" · ") });
+}
+
+export function formatPPulseLine(up, down) {
   const key = pulseDirectionKey(
     up,
     down,
@@ -646,9 +650,8 @@ export function formatPLine(state, coil, up, down) {
     "strategy1.pcl.pricePulseDown",
     "strategy1.pcl.pricePulseNone",
   );
-  if (key == null) bits.push(t("strategy1.pcl.dash"));
-  else bits.push(t(key));
-  return t("strategy1.pcl.pLine", { body: bits.join(" · ") });
+  const body = key == null ? t("strategy1.pcl.dash") : t(key);
+  return t("strategy1.pcl.pLine", { body });
 }
 
 export function formatCLine(up, down) {
@@ -700,13 +703,8 @@ export function strategyPclHtml(date, extra, { includeSignal = false } = {}) {
       cell: t(`strategy1.cell.${cell}`),
     }));
   }
-  let pLine = formatPLine(
-    daily.price_state?.[i],
-    daily.price_coil?.[i],
-    daily.price_atr_up?.[i],
-    daily.price_atr_down?.[i],
-  );
-  lines.push(pLine);
+  lines.push(formatPStateLine(daily.price_state?.[i], daily.price_coil?.[i]));
+  lines.push(formatPPulseLine(daily.price_atr_up?.[i], daily.price_atr_down?.[i]));
   const pTailClose = formatClosePulseLine(
     daily.price_diff?.[i],
     daily.price_close_atr?.[i],
@@ -764,8 +762,7 @@ export function candleOhlc(p) {
   return { open: raw[1], close: raw[2], low: raw[3], high: raw[4] };
 }
 
-export function candleAxisTooltip(th, extra, closes, dates, compactNames = []) {
-  const compact = new Set(compactNames.filter(Boolean));
+export function candleAxisTooltip(th, extra, closes, dates) {
   const cfg = tooltipCommon(th);
   cfg.formatter = (params) => {
     const list = Array.isArray(params) ? params : [params];
@@ -779,18 +776,6 @@ export function candleAxisTooltip(th, extra, closes, dates, compactNames = []) {
         rows.push(`${t("detail.candleClose")} ${fmtChartValue(ohlc.close)}`);
         rows.push(`${t("detail.candleChange")} ${formatChangePct(closeChangePct(closes, i))}`);
       }
-    }
-    const seen = new Set();
-    for (const p of list) {
-      if (p.seriesType === "candlestick") continue;
-      const name = p.seriesName;
-      if (!name || seen.has(name)) continue;
-      seen.add(name);
-      const raw = Array.isArray(p.value) ? p.value[p.value.length - 1] : p.value;
-      if (raw == null || (typeof raw === "object" && raw.value == null)) continue;
-      const val = typeof raw === "object" && raw.value != null ? raw.value : raw;
-      const shown = compact.has(name) ? fmtCompactNumber(val) : fmtChartValue(val);
-      rows.push(`${p.marker || ""} ${name}&nbsp;&nbsp;<b>${shown}</b>`);
     }
     const pcl = extra ? strategyPclHtml(date, extra, { includeSignal: true }) : "";
     if (pcl) rows.push(pcl);
@@ -1092,13 +1077,7 @@ export function renderCandles(chart, dates, ohlc, available, name, extra, volume
           textStyle: { color: th.text, fontSize: 11 },
         }
       : undefined,
-    tooltip: candleAxisTooltip(
-      th,
-      extra,
-      ohlc?.close || [],
-      dates,
-      showVol ? [legendVol, legendMa10, legendMa20] : [],
-    ),
+    tooltip: candleAxisTooltip(th, extra, ohlc?.close || [], dates),
     dataZoom: detailInsideDataZoom(showVol ? [0, 1] : 0),
     xAxis: showVol
       ? [

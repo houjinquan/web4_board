@@ -327,7 +327,7 @@ conda run -n web4_vi python -m scripts.sync_to_aliyun --host aliyun --remote-roo
 - hold：`range|down` + `(L1≤90 ∨ L3≤80)`
 
 **脉冲：** 收盘账：上 `Δ>ATR`，下 `Δ<−ATR`。标准账：上 `TR>ATR ∧ Δ>0`，下 `TR>ATR ∧ Δ<0`。  
-L1/L3 为 vol 近 1y/3y 分位；W 近 3y，收敛阈值 70。改门槛后需 `rebuild` market cache。
+L1/L3 为 vol 近 1y/3y 分位（L1 最少 200 样本，L3/W 最少 252）；W 近 3y，收敛阈值 70。改门槛后需 `rebuild` market cache。
 
 ## 市场对
 

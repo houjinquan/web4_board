@@ -27,6 +27,7 @@ def _s(**kwargs):
         donchian_n=3,
         atr_n=3,
         min_percentile_samples=3,
+        min_percentile_samples_l1=3,
         percentile_years=10,
     )
     if kwargs:
@@ -366,15 +367,46 @@ def test_warmup_blocks_entries():
 
 def test_insufficient_percentile_samples_cannot_enter_or_exit():
     close, vol = _coil_close_vol(high_l=False)
+    n = len(close) + 1
     full = compute_strategy1(
         _bars(close, vol),
-        _s(min_percentile_samples=len(close) + 1),
+        _s(min_percentile_samples=n, min_percentile_samples_l1=n),
     )
     assert full["daily"]["l_pct"][-1] is None
     assert full["cells"][-1] not in {"build", "hold", "cover"}
     assert full["short"]["positions"][-1] == "flat"
     assert full["long"]["positions"][-1] == "flat"
     assert full["ls"]["positions"][-1] == "flat"
+
+
+def test_l1_populates_when_one_year_has_200_bars_but_not_252():
+    n = 220
+    full = compute_strategy1(
+        _bars([100.0] * n, [20.0] * n),
+        _s(
+            min_percentile_samples=252,
+            min_percentile_samples_l1=200,
+            percentile_years=3,
+            percentile_years_l1=1,
+        ),
+    )
+    assert full["daily"]["l1_pct"][-1] is not None
+    assert full["daily"]["l3_pct"][-1] is None
+    assert full["daily"]["l_pct"][-1] is None
+
+
+def test_l1_still_missing_below_l1_floor():
+    n = 199
+    full = compute_strategy1(
+        _bars([100.0] * n, [20.0] * n),
+        _s(
+            min_percentile_samples=252,
+            min_percentile_samples_l1=200,
+            percentile_years=3,
+            percentile_years_l1=1,
+        ),
+    )
+    assert full["daily"]["l1_pct"][-1] is None
 
 
 def test_transition_rejects_unknown_book():

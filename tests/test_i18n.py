@@ -72,9 +72,12 @@ def test_strategy1_day_and_note_have_no_action_placeholder():
     assert packs["zh-CN"]["strategy1"]["note"] == "{name} · {position} · 当日：{cell}"
     assert packs["zh-CN"]["strategy1"]["pcl"]["l1Line"] == "L1: {n}"
     assert packs["zh-CN"]["strategy1"]["pcl"]["l3Line"] == "L3: {n}"
-    assert packs["zh-CN"]["detail"]["candleClose"] == "收盘"
-    assert packs["zh-CN"]["detail"]["candleChange"] == "涨幅"
+    assert packs["zh-CN"]["detail"]["candleClose"] == "收盘："
+    assert packs["zh-CN"]["detail"]["candleChange"] == "涨幅："
     assert packs["zh-CN"]["detail"]["legendVolume"] == "成交量"
+    for lang, pack in packs.items():
+        assert pack["detail"]["candleClose"][-1] in ":："
+        assert pack["detail"]["candleChange"][-1] in ":："
 
 
 def test_detail_ui_polish_i18n_keys():
@@ -389,6 +392,53 @@ def test_volume_ma_and_compact_contracts():
     assert "detail.legendVolumeMa10" in risk
     assert "detail.legendVolumeMa20" in risk
     assert "fmtCompactNumber" in risk
+
+
+def test_candle_tooltip_omits_donchian_and_volume_rows():
+    """K 线 tooltip 只留收盘/涨幅 + PCL；Donchian 盒与量/均线不进 tooltip。"""
+    risk = (JS_DIR / "risk.js").read_text(encoding="utf-8")
+    m = re.search(
+        r"export function candleAxisTooltip[\s\S]*?(?=\nexport function )",
+        risk,
+    )
+    assert m
+    body = m.group(0)
+    assert "detail.candleClose" in body
+    assert "detail.candleChange" in body
+    assert "strategyPclHtml" in body
+    assert "compactNames" not in body
+    assert "fmtCompactNumber" not in body
+    assert 'p.seriesType === "candlestick") continue' not in body
+    assert "seriesName" not in body
+
+
+def test_p_state_and_pulse_are_separate_lines():
+    risk = (JS_DIR / "risk.js").read_text(encoding="utf-8")
+    assert "function formatPStateLine" in risk
+    assert "function formatPPulseLine" in risk
+    pcl = re.search(
+        r"export function strategyPclHtml[\s\S]*?(?=\nexport function )",
+        risk,
+    )
+    assert pcl
+    body = pcl.group(0)
+    assert body.index("formatPStateLine") < body.index("formatPPulseLine") < body.index(
+        "formatClosePulseLine"
+    )
+    pulse_fn = re.search(
+        r"export function formatPPulseLine[\s\S]*?(?=\nexport function )",
+        risk,
+    )
+    assert pulse_fn
+    assert "strategy1.pcl.pLine" in pulse_fn.group(0)
+    assert "strategy1.pcl.pricePulseUp" in pulse_fn.group(0)
+    state_fn = re.search(
+        r"export function formatPStateLine[\s\S]*?(?=\nexport function )",
+        risk,
+    )
+    assert state_fn
+    assert "strategy1.pcl.notCoil" in state_fn.group(0)
+    assert "pricePulseUp" not in state_fn.group(0)
 
 
 def test_donchian_channel_contracts():

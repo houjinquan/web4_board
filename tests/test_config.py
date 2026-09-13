@@ -47,6 +47,7 @@ def test_strategy1_settings():
     assert st.percentile_years == 3
     assert st.percentile_years_l1 == 1
     assert st.min_percentile_samples == 252
+    assert st.min_percentile_samples_l1 == 200
     assert st.warmup_bars == 252
     assert st.width_pct_max == 70
     assert st.l1_climax == 90

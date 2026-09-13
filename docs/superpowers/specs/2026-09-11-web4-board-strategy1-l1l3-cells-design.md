@@ -61,8 +61,9 @@
 
 - `l1_pct`：近 **1 日历年**分位，窗口 \([t-1y,t]\)，含当日。  
 - `l3_pct`：近 **3 日历年**分位（= 现 `strategy1.percentile_years`）。  
-- `min_percentile_samples` 仍 252：窗内有效样本不足 → 该侧缺失。  
-- 历史短于窗长：有多少用多少，仍受 252 约束。
+- `min_percentile_samples` 仍 252：L3 / W 窗内有效样本不足 → 该侧缺失。  
+- `min_percentile_samples_l1` **200**：L1 一年窗门槛（港/A/日一年交易日到不了 252）。  
+- 历史短于窗长：有多少用多少，仍受各侧样本门槛约束。
 
 `daily.l_pct`：**暂保留**，逐日等于 `l3_pct`（兼容旧前端/测试）；新逻辑与 UI 以 `l1_pct`/`l3_pct` 为准。
 
@@ -147,6 +148,7 @@ W 缺失不再禁止 build（只要 range + 其余条件）。
 "percentile_years": 3,
 "percentile_years_l1": 1,
 "min_percentile_samples": 252,
+"min_percentile_samples_l1": 200,
 "width_pct_max": 70,
 "l1_climax": 90,
 "l3_climax": 80,
