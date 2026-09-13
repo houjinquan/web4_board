@@ -506,6 +506,25 @@ def test_detail_zoom_link_contracts():
     assert "paintLineChart" in macro
 
 
+def test_detail_cursor_pin_contracts():
+    charts = (JS_DIR / "charts.js").read_text(encoding="utf-8")
+    risk = (JS_DIR / "risk.js").read_text(encoding="utf-8")
+    assert "export function bindDetailCursorPin" in charts
+    assert "export function clearDetailCursorPin" in charts
+    assert "ArrowLeft" in charts
+    assert "ArrowRight" in charts
+    assert "Escape" in charts
+    assert "showTip" in charts
+    assert "bindDetailCursorPin" in risk
+    assert "clearDetailCursorPin" in risk
+    margin_fn = re.search(
+        r"export function renderMarginChart[\s\S]*?(?=\nexport function )",
+        risk,
+    )
+    assert margin_fn
+    assert "bindDetailCursorPin" not in margin_fn.group(0)
+
+
 SHARED_STATE_NAMES = [
     "i18n",
     "lang",

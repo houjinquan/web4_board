@@ -13,6 +13,7 @@ import {
   chartGrid, fitLegendRowWithHint, registerLegendFit, hintSeriesStub,
   bindLegendHintLock, resizeDetailCharts, footnote, ensureChart,
   syncSplitOverviewCharts, detailInsideDataZoom, bindDetailZoomLink, resetDetailZoom,
+  bindDetailCursorPin, clearDetailCursorPin,
 } from "./charts.js";
 
 const echarts = window.echarts;
@@ -1328,8 +1329,10 @@ export async function loadSeries() {
   renderCandles(vChart, s.dates, s.vol_ohlc, s.vol_ohlc_available, tm("detail.chartVolK"), extra);
   renderMarginChart(s);
 
+  clearDetailCursorPin();
   appState.detailChartTrio = [main, uChart, vChart].filter(Boolean);
   bindDetailZoomLink(appState.detailChartTrio);
+  bindDetailCursorPin({ charts: appState.detailChartTrio, dates: s.dates });
 
   footnote("fn-main", s.source, s.as_of, false);
   footnote("fn-u", s.source, s.as_of, !s.underlying_ohlc_available);

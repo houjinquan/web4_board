@@ -11,6 +11,7 @@ const legendFitByChart = new WeakMap();
 let legendMeasureCtx = null;
 
 export function disposeCharts() {
+  clearDetailCursorPin();
   if (appState.macroComboEmphasizeTimer) {
     clearTimeout(appState.macroComboEmphasizeTimer);
     appState.macroComboEmphasizeTimer = null;
@@ -114,6 +115,193 @@ export function bindDetailZoomLink(chartList) {
     const zr = chart.getZr();
     zr.off("dblclick");
     zr.on("dblclick", () => resetDetailZoom(charts));
+  });
+}
+
+const PIN_CLICK_PX = 5;
+let pinState = {
+  charts: [],
+  dates: [],
+  index: null,
+  keyHandler: null,
+  bound: [],
+};
+
+function zoomWindowIndices(chart, n) {
+  const opt = chart?.getOption?.() || {};
+  const dz = (opt.dataZoom || [])[0] || {};
+  const start = dz.start != null ? Number(dz.start) : 0;
+  const end = dz.end != null ? Number(dz.end) : 100;
+  const last = Math.max(n - 1, 1);
+  const i0 = Math.floor((start / 100) * last);
+  const i1 = Math.ceil((end / 100) * last);
+  return { i0, i1, start, end };
+}
+
+export function ensurePinnedVisible(charts, index, n) {
+  if (index == null || n <= 0) return;
+  const chart = (charts || []).find(Boolean);
+  if (!chart) return;
+  const { i0, i1, start, end } = zoomWindowIndices(chart, n);
+  if (index >= i0 && index <= i1) return;
+  const last = Math.max(n - 1, 1);
+  const spanPct = Math.max(end - start, (20 / last) * 100);
+  let newStart = (index / last) * 100 - spanPct / 2;
+  newStart = Math.max(0, Math.min(100 - spanPct, newStart));
+  const newEnd = newStart + spanPct;
+  zoomSyncLock = true;
+  try {
+    (charts || []).filter(Boolean).forEach((c) => {
+      c.dispatchAction({ type: "dataZoom", start: newStart, end: newEnd });
+    });
+  } finally {
+    zoomSyncLock = false;
+  }
+}
+
+function tipSeriesIndex(chart) {
+  const series = chart?.getOption?.()?.series || [];
+  for (let i = 0; i < series.length; i += 1) {
+    if (series[i] && series[i].type !== "custom") return i;
+  }
+  return 0;
+}
+
+function showPinnedTip(charts, index) {
+  (charts || []).filter(Boolean).forEach((c) => {
+    const seriesIndex = tipSeriesIndex(c);
+    c.dispatchAction({ type: "showTip", seriesIndex, dataIndex: index });
+  });
+}
+
+function hidePinnedTip(charts) {
+  (charts || []).filter(Boolean).forEach((c) => {
+    c.dispatchAction({ type: "hideTip" });
+  });
+}
+
+function indexFromClick(chart, dates, params) {
+  if (params?.dataIndex != null && params.dataIndex >= 0) {
+    return params.dataIndex;
+  }
+  const ev = params?.event;
+  if (!ev || !chart || !dates?.length) return -1;
+  try {
+    const x = chart.convertFromPixel({ xAxisIndex: 0 }, [ev.offsetX, ev.offsetY]);
+    const val = Array.isArray(x) ? x[0] : x;
+    if (typeof val === "number" && Number.isFinite(val)) {
+      return Math.max(0, Math.min(dates.length - 1, Math.round(val)));
+    }
+    const i = dates.indexOf(val);
+    return i >= 0 ? i : -1;
+  } catch {
+    return -1;
+  }
+}
+
+export function clearDetailCursorPin() {
+  if (pinState.keyHandler) {
+    document.removeEventListener("keydown", pinState.keyHandler);
+    pinState.keyHandler = null;
+  }
+  pinState.bound.forEach(({ chart, zrHandlers, chartHandlers }) => {
+    if (!chart || chart.isDisposed?.()) return;
+    const zr = chart.getZr?.();
+    if (zr && zrHandlers) {
+      zr.off("mousedown", zrHandlers.down);
+      zr.off("mouseup", zrHandlers.up);
+      zr.off("globalout", zrHandlers.out);
+      zr.off("mousemove", zrHandlers.move);
+    }
+    if (chartHandlers) {
+      chart.off("click", chartHandlers.click);
+    }
+  });
+  hidePinnedTip(pinState.charts);
+  pinState = { charts: [], dates: [], index: null, keyHandler: null, bound: [] };
+}
+
+export function bindDetailCursorPin({ charts, dates }) {
+  clearDetailCursorPin();
+  const list = (charts || []).filter(Boolean);
+  const ds = dates || [];
+  if (!list.length || !ds.length) return;
+  pinState.charts = list;
+  pinState.dates = ds;
+
+  const setPin = (index) => {
+    pinState.index = index;
+    ensurePinnedVisible(list, index, ds.length);
+    showPinnedTip(list, index);
+  };
+  const clearPinOnly = () => {
+    pinState.index = null;
+    hidePinnedTip(list);
+  };
+
+  pinState.keyHandler = (ev) => {
+    if (pinState.index == null) return;
+    if (ev.key === "Escape") {
+      clearPinOnly();
+      return;
+    }
+    if (ev.key !== "ArrowLeft" && ev.key !== "ArrowRight") return;
+    const tag = (ev.target && ev.target.tagName) || "";
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    ev.preventDefault();
+    const delta = ev.key === "ArrowLeft" ? -1 : 1;
+    const next = Math.max(0, Math.min(ds.length - 1, pinState.index + delta));
+    setPin(next);
+  };
+  document.addEventListener("keydown", pinState.keyHandler);
+
+  list.forEach((chart) => {
+    let down = null;
+    const zr = chart.getZr();
+    const zrHandlers = {
+      down: (e) => {
+        down = { x: e.offsetX, y: e.offsetY };
+      },
+      up: () => {
+        if (pinState.index == null) return;
+        ensurePinnedVisible(list, pinState.index, ds.length);
+        showPinnedTip(list, pinState.index);
+      },
+      out: () => { down = null; },
+      move: () => {
+        if (pinState.index == null) return;
+        showPinnedTip(list, pinState.index);
+      },
+    };
+    zr.on("mousedown", zrHandlers.down);
+    zr.on("mouseup", zrHandlers.up);
+    zr.on("globalout", zrHandlers.out);
+    zr.on("mousemove", zrHandlers.move);
+
+    const chartHandlers = {
+      click: (params) => {
+        if (down) {
+          const ox = params.event?.offsetX ?? down.x;
+          const oy = params.event?.offsetY ?? down.y;
+          const dx = Math.abs(ox - down.x);
+          const dy = Math.abs(oy - down.y);
+          if (dx > PIN_CLICK_PX || dy > PIN_CLICK_PX) {
+            down = null;
+            return;
+          }
+        }
+        down = null;
+        if (pinState.index != null) {
+          clearPinOnly();
+          return;
+        }
+        const idx = indexFromClick(chart, ds, params);
+        if (idx < 0) return;
+        setPin(idx);
+      },
+    };
+    chart.on("click", chartHandlers.click);
+    pinState.bound.push({ chart, zrHandlers, chartHandlers });
   });
 }
 
