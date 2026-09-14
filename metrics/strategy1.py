@@ -12,14 +12,25 @@ from config import Settings
 CELLS = ("cover", "stop", "hold", "build", "none")
 BOOKS = ("short", "long", "ls")
 STICKY_ATR_MULT = 2
+# 脉冲 ATR 倍数：一级 / 二级 / 三级（嵌套：更高等级成立时更低等级亦成立）
+PULSE_ATR_MULT = (1.0, 1.5, 2.0)
 DAILY_KEYS = (
     "cell",
     "price_state",
+    "vol_state",
     "price_coil",
     "price_atr_up",
     "vol_atr_up",
     "price_atr_down",
     "vol_atr_down",
+    "price_atr_up_l2",
+    "vol_atr_up_l2",
+    "price_atr_down_l2",
+    "vol_atr_down_l2",
+    "price_atr_up_l3",
+    "vol_atr_up_l3",
+    "price_atr_down_l3",
+    "vol_atr_down_l3",
     "l1_pct",
     "l3_pct",
     "l_pct",
@@ -77,6 +88,22 @@ def donchian_upper_lower(
     upper = high.shift(1).rolling(n, min_periods=n).max()
     lower = low.shift(1).rolling(n, min_periods=n).min()
     return upper, lower
+
+
+def _close_pulse_pair(diff: pd.Series, atr: pd.Series, k: float) -> tuple[pd.Series, pd.Series]:
+    """收盘账：向上 Δ > k·ATR；向下 Δ < −k·ATR。"""
+    thr = k * atr
+    ok = atr.notna() & diff.notna()
+    return (diff > thr).where(ok), (diff < -thr).where(ok)
+
+
+def _tr_pulse_pair(
+    tr: pd.Series, atr: pd.Series, diff: pd.Series, k: float
+) -> tuple[pd.Series, pd.Series]:
+    """标准账：TR > k·ATR 且 Δ 有方向。"""
+    ok = atr.notna() & tr.notna() & diff.notna()
+    thr = k * atr
+    return ((tr > thr) & (diff > 0)).where(ok), ((tr > thr) & (diff < 0)).where(ok)
 
 
 def _trailing_percentile(series: pd.Series, years: int, min_samples: int) -> pd.Series:
@@ -242,7 +269,7 @@ def _classify_cells(
         cover = ps == "down" and pad and vau and l_cover
         stop = pau and vau and not l_stop_suppress
         build = coil and vau and l_build
-        hold = ps in {"range", "down"} and l_hold
+        hold = ps == "down" and l_hold
         if cover:
             cells.append("cover")
         elif stop:
@@ -383,24 +410,25 @@ def compute_strategy1(
     v_close_atr = close_atr(vol, st.atr_n)
     p_true_atr = true_atr(high, low, close, st.atr_n)
     v_true_atr = true_atr(v_high, v_low, vol, st.atr_n)
+    k1, k2, k3 = PULSE_ATR_MULT
     if atr_kind == "tr":
-        price_atr_up = ((p_tr_all > p_true_atr) & (p_diff > 0)).where(
-            p_true_atr.notna() & p_tr_all.notna() & p_diff.notna()
+        price_atr_up, price_atr_down = _tr_pulse_pair(p_tr_all, p_true_atr, p_diff, k1)
+        vol_atr_up, vol_atr_down = _tr_pulse_pair(v_tr_all, v_true_atr, v_diff, k1)
+        price_atr_up_l2, price_atr_down_l2 = _tr_pulse_pair(
+            p_tr_all, p_true_atr, p_diff, k2
         )
-        vol_atr_up = ((v_tr_all > v_true_atr) & (v_diff > 0)).where(
-            v_true_atr.notna() & v_tr_all.notna() & v_diff.notna()
+        vol_atr_up_l2, vol_atr_down_l2 = _tr_pulse_pair(v_tr_all, v_true_atr, v_diff, k2)
+        price_atr_up_l3, price_atr_down_l3 = _tr_pulse_pair(
+            p_tr_all, p_true_atr, p_diff, k3
         )
-        price_atr_down = ((p_tr_all > p_true_atr) & (p_diff < 0)).where(
-            p_true_atr.notna() & p_tr_all.notna() & p_diff.notna()
-        )
-        vol_atr_down = ((v_tr_all > v_true_atr) & (v_diff < 0)).where(
-            v_true_atr.notna() & v_tr_all.notna() & v_diff.notna()
-        )
+        vol_atr_up_l3, vol_atr_down_l3 = _tr_pulse_pair(v_tr_all, v_true_atr, v_diff, k3)
     else:
-        price_atr_up = (p_diff > p_close_atr).where(p_close_atr.notna() & p_diff.notna())
-        vol_atr_up = (v_diff > v_close_atr).where(v_close_atr.notna() & v_diff.notna())
-        price_atr_down = (p_diff < -p_close_atr).where(p_close_atr.notna() & p_diff.notna())
-        vol_atr_down = (v_diff < -v_close_atr).where(v_close_atr.notna() & v_diff.notna())
+        price_atr_up, price_atr_down = _close_pulse_pair(p_diff, p_close_atr, k1)
+        vol_atr_up, vol_atr_down = _close_pulse_pair(v_diff, v_close_atr, k1)
+        price_atr_up_l2, price_atr_down_l2 = _close_pulse_pair(p_diff, p_close_atr, k2)
+        vol_atr_up_l2, vol_atr_down_l2 = _close_pulse_pair(v_diff, v_close_atr, k2)
+        price_atr_up_l3, price_atr_down_l3 = _close_pulse_pair(p_diff, p_close_atr, k3)
+        vol_atr_up_l3, vol_atr_down_l3 = _close_pulse_pair(v_diff, v_close_atr, k3)
 
     p_sticky_atr = p_true_atr if atr_kind == "tr" else p_close_atr
     price_state = _sticky_states(
@@ -411,6 +439,17 @@ def compute_strategy1(
         atr_kind=atr_kind,
         high=high,
         low=low,
+    )
+    v_upper, v_lower = donchian_upper_lower(v_high, v_low, st.donchian_n)
+    v_sticky_atr = v_true_atr if atr_kind == "tr" else v_close_atr
+    vol_state = _sticky_states(
+        vol,
+        v_upper,
+        v_lower,
+        v_sticky_atr,
+        atr_kind=atr_kind,
+        high=v_high,
+        low=v_low,
     )
     cells = _classify_cells(
         price_state, width_pct, l1_pct, l3_pct,
@@ -441,11 +480,20 @@ def compute_strategy1(
         "daily": {
             "cell": cells,
             "price_state": price_state,
+            "vol_state": vol_state,
             "price_coil": price_coil,
             "price_atr_up": _nullable_bools(price_atr_up),
             "vol_atr_up": _nullable_bools(vol_atr_up),
             "price_atr_down": _nullable_bools(price_atr_down),
             "vol_atr_down": _nullable_bools(vol_atr_down),
+            "price_atr_up_l2": _nullable_bools(price_atr_up_l2),
+            "vol_atr_up_l2": _nullable_bools(vol_atr_up_l2),
+            "price_atr_down_l2": _nullable_bools(price_atr_down_l2),
+            "vol_atr_down_l2": _nullable_bools(vol_atr_down_l2),
+            "price_atr_up_l3": _nullable_bools(price_atr_up_l3),
+            "vol_atr_up_l3": _nullable_bools(vol_atr_up_l3),
+            "price_atr_down_l3": _nullable_bools(price_atr_down_l3),
+            "vol_atr_down_l3": _nullable_bools(vol_atr_down_l3),
             "l1_pct": _nullable_floats(l1_pct),
             "l3_pct": _nullable_floats(l3_pct),
             "l_pct": _nullable_floats(l3_pct),

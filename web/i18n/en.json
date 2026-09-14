@@ -164,7 +164,11 @@
     "flat_but_panic": "{underlying} was steady but {vol} is elevated."
   },
   "strategy1": {
-    "position": { "flat": "Flat", "long": "Long", "short": "Short" },
+    "position": {
+      "flat": "Flat",
+      "long": "Long",
+      "short": "Short"
+    },
     "cell": {
       "build": "Stealth build",
       "hold": "Dull-knife grind",
@@ -180,16 +184,25 @@
       "reverse": "Reverse",
       "none": ""
     },
-    "signal": { "long": "Long", "short": "Short" },
-    "kind": { "open": "Open", "close": "Close", "reverse": "Reverse" },
+    "signal": {
+      "long": "Long",
+      "short": "Short"
+    },
+    "kind": {
+      "open": "Open",
+      "close": "Close",
+      "reverse": "Reverse"
+    },
     "pcl": {
       "dash": "—",
       "day": "Day: {cell}",
       "dayNone": "Day: none",
       "pLine": "P: {body}",
       "pMissing": "P: —",
-      "pStateLine": "P state: {body}",
-      "pStateMissing": "P state: —",
+      "pStateLine": "P：statu {body}",
+      "pStateMissing": "P：statu —",
+      "vStateLine": "V：statu {body}",
+      "vStateMissing": "V：statu —",
       "cLine": "C: {body}",
       "cMissing": "C: —",
       "stateUp": "Up",
@@ -201,11 +214,11 @@
       "rangeCoil": "range (coiling)",
       "rangeNotCoil": "range (not coiled)",
       "rangeCoilUnknown": "range (coil unknown)",
-      "pricePulseUp": "Price pulse: up",
-      "pricePulseDown": "Price pulse: down",
+      "pricePulseUp": "Price pulse: up · L{n}",
+      "pricePulseDown": "Price pulse: down · L{n}",
       "pricePulseNone": "Price pulse: none",
-      "volPulseUp": "Vol pulse: up",
-      "volPulseDown": "Vol pulse: down",
+      "volPulseUp": "Vol pulse: up · L{n}",
+      "volPulseDown": "Vol pulse: down · L{n}",
       "volPulseNone": "Vol pulse: none",
       "l1Line": "L1: {n}",
       "l3Line": "L3: {n}",

@@ -641,28 +641,50 @@ export function formatPStateLine(state, coil) {
   return t("strategy1.pcl.pStateLine", { body });
 }
 
-export function formatPPulseLine(up, down) {
-  const key = pulseDirectionKey(
-    up,
-    down,
-    "strategy1.pcl.pricePulseUp",
-    "strategy1.pcl.pricePulseDown",
-    "strategy1.pcl.pricePulseNone",
-  );
-  const body = key == null ? t("strategy1.pcl.dash") : t(key);
-  return t("strategy1.pcl.pLine", { body });
+export function formatVStateLine(state) {
+  if (state == null) return t("strategy1.pcl.vStateMissing");
+  let body = t("strategy1.pcl.dash");
+  if (state === "up" || state === "down" || state === "range") body = state;
+  return t("strategy1.pcl.vStateLine", { body });
 }
 
-export function formatCLine(up, down) {
-  const key = pulseDirectionKey(
-    up,
-    down,
-    "strategy1.pcl.volPulseUp",
-    "strategy1.pcl.volPulseDown",
-    "strategy1.pcl.volPulseNone",
-  );
-  if (key == null) return t("strategy1.pcl.cMissing");
-  return t("strategy1.pcl.cLine", { body: t(key) });
+/** Highest nested pulse tier (1/2/3) and direction; null = missing, level 0 = none. */
+export function pulseHighestTier(up, down, up2, down2, up3, down3) {
+  const allNull = [up, down, up2, down2, up3, down3].every((v) => v == null);
+  if (allNull) return null;
+  let level = 0;
+  if (up3 === true || down3 === true) level = 3;
+  else if (up2 === true || down2 === true) level = 2;
+  else if (up === true || down === true) level = 1;
+  if (level === 0) return { dir: null, level: 0 };
+  if (up === true || up2 === true || up3 === true) return { dir: "up", level };
+  return { dir: "down", level };
+}
+
+export function formatPPulseLine(up, down, up2, down2, up3, down3) {
+  const tier = pulseHighestTier(up, down, up2, down2, up3, down3);
+  if (tier == null) {
+    return t("strategy1.pcl.pLine", { body: t("strategy1.pcl.dash") });
+  }
+  if (tier.level === 0) {
+    return t("strategy1.pcl.pLine", { body: t("strategy1.pcl.pricePulseNone") });
+  }
+  const key = tier.dir === "up"
+    ? "strategy1.pcl.pricePulseUp"
+    : "strategy1.pcl.pricePulseDown";
+  return t("strategy1.pcl.pLine", { body: t(key, { n: tier.level }) });
+}
+
+export function formatCLine(up, down, up2, down2, up3, down3) {
+  const tier = pulseHighestTier(up, down, up2, down2, up3, down3);
+  if (tier == null) return t("strategy1.pcl.cMissing");
+  if (tier.level === 0) {
+    return t("strategy1.pcl.cLine", { body: t("strategy1.pcl.volPulseNone") });
+  }
+  const key = tier.dir === "up"
+    ? "strategy1.pcl.volPulseUp"
+    : "strategy1.pcl.volPulseDown";
+  return t("strategy1.pcl.cLine", { body: t(key, { n: tier.level }) });
 }
 
 export function formatL1Line(l) {
@@ -703,7 +725,15 @@ export function strategyPclHtml(date, extra, { includeSignal = false } = {}) {
     }));
   }
   lines.push(formatPStateLine(daily.price_state?.[i], daily.price_coil?.[i]));
-  lines.push(formatPPulseLine(daily.price_atr_up?.[i], daily.price_atr_down?.[i]));
+  lines.push(formatVStateLine(daily.vol_state?.[i]));
+  lines.push(formatPPulseLine(
+    daily.price_atr_up?.[i],
+    daily.price_atr_down?.[i],
+    daily.price_atr_up_l2?.[i],
+    daily.price_atr_down_l2?.[i],
+    daily.price_atr_up_l3?.[i],
+    daily.price_atr_down_l3?.[i],
+  ));
   const pTailClose = formatClosePulseLine(
     daily.price_diff?.[i],
     daily.price_close_atr?.[i],
@@ -720,7 +750,14 @@ export function strategyPclHtml(date, extra, { includeSignal = false } = {}) {
   );
   const pTail = [pTailClose, pTailTr].filter(Boolean).join("<br/>");
   if (pTail) lines.push(pTail);
-  let cLine = formatCLine(daily.vol_atr_up?.[i], daily.vol_atr_down?.[i]);
+  let cLine = formatCLine(
+    daily.vol_atr_up?.[i],
+    daily.vol_atr_down?.[i],
+    daily.vol_atr_up_l2?.[i],
+    daily.vol_atr_down_l2?.[i],
+    daily.vol_atr_up_l3?.[i],
+    daily.vol_atr_down_l3?.[i],
+  );
   lines.push(cLine);
   const cTailClose = formatClosePulseLine(
     daily.vol_diff?.[i],

@@ -68,17 +68,18 @@ def test_p_state_line_copy():
         for lang in LANGS
     }
     zh = packs["zh-CN"]["strategy1"]["pcl"]
-    assert zh["pStateLine"] == "P状态: {body}"
-    assert zh["pStateMissing"] == "P状态: —"
+    assert zh["pStateLine"] == "P：statu {body}"
+    assert zh["pStateMissing"] == "P：statu —"
     assert zh["rangeCoil"] == "range（收敛）"
     assert zh["rangeNotCoil"] == "range（未收敛）"
     assert zh["rangeCoilUnknown"] == "range（收敛未知）"
     en = packs["en"]["strategy1"]["pcl"]
-    assert en["pStateLine"] == "P state: {body}"
+    assert en["pStateLine"] == "P：statu {body}"
     assert en["rangeCoil"] == "range (coiling)"
     assert en["rangeNotCoil"] == "range (not coiled)"
     assert en["rangeCoilUnknown"] == "range (coil unknown)"
     for lang, pack in packs.items():
+        assert pack["strategy1"]["pcl"]["pStateLine"] == "P：statu {body}"
         assert pack["strategy1"]["pcl"]["pLine"].startswith("P:")
 
 
@@ -116,6 +117,12 @@ def test_detail_ui_polish_i18n_keys():
         assert "legendVolumeMa20" in d, lang
         assert "legendDonchian" in d, lang
         pcl = pack["strategy1"]["pcl"]
+        assert "pStateLine" in pcl, lang
+        assert "vStateLine" in pcl, lang
+        assert "vStateMissing" in pcl, lang
+        assert "{body}" in pcl["vStateLine"]
+        assert "{n}" in pcl["pricePulseUp"]
+        assert "{n}" in pcl["volPulseUp"]
         assert "pulseClose" in pcl, lang
         assert "pulseTr" in pcl, lang
         assert "pulseCloseVol" in pcl, lang
@@ -138,6 +145,8 @@ def test_pulse_direction_i18n_keys():
         "volPulseUp",
         "volPulseDown",
         "volPulseNone",
+        "vStateLine",
+        "vStateMissing",
         "pulseClose",
         "pulseTr",
         "pulseCloseVol",
@@ -161,13 +170,16 @@ def test_pulse_direction_i18n_keys():
         assert "|ΔV|" not in pcl["pulseCloseVol"]
         assert "{left}" in pcl["pulseClose"] and "{op}" in pcl["pulseClose"]
         assert "ΔC" in pcl["pulseClose"] or "ΔC" in pcl["pulseDeltaPos"]
+        assert "{n}" in pcl["pricePulseUp"]
+        assert "{n}" in pcl["volPulseUp"]
     zh = packs["zh-CN"]["strategy1"]["pcl"]
-    assert zh["pricePulseUp"] == "价格脉冲：上"
-    assert zh["pricePulseDown"] == "价格脉冲：下"
+    assert zh["pricePulseUp"] == "价格脉冲：上 · {n} 级"
+    assert zh["pricePulseDown"] == "价格脉冲：下 · {n} 级"
     assert zh["pricePulseNone"] == "价格脉冲：无"
-    assert zh["volPulseUp"] == "波动率脉冲：上"
-    assert zh["volPulseDown"] == "波动率脉冲：下"
+    assert zh["volPulseUp"] == "波动率脉冲：上 · {n} 级"
+    assert zh["volPulseDown"] == "波动率脉冲：下 · {n} 级"
     assert zh["volPulseNone"] == "波动率脉冲：无"
+    assert zh["vStateLine"] == "V：statu {body}"
     assert zh["pulseClose"].startswith("ΔC=")
     assert zh["pulseCloseVol"].startswith("ΔV=")
     assert zh["pulseDeltaPos"] == "ΔC>0"
@@ -440,16 +452,18 @@ def test_candle_tooltip_omits_donchian_and_volume_rows():
 def test_p_state_and_pulse_are_separate_lines():
     risk = (JS_DIR / "risk.js").read_text(encoding="utf-8")
     assert "function formatPStateLine" in risk
+    assert "function formatVStateLine" in risk
     assert "function formatPPulseLine" in risk
+    assert "function pulseHighestTier" in risk
     pcl = re.search(
         r"export function strategyPclHtml[\s\S]*?(?=\nexport function )",
         risk,
     )
     assert pcl
     body = pcl.group(0)
-    assert body.index("formatPStateLine") < body.index("formatPPulseLine") < body.index(
-        "formatClosePulseLine"
-    )
+    assert body.index("formatPStateLine") < body.index("formatVStateLine") < body.index(
+        "formatPPulseLine"
+    ) < body.index("formatClosePulseLine")
     pulse_fn = re.search(
         r"export function formatPPulseLine[\s\S]*?(?=\nexport function )",
         risk,
@@ -457,6 +471,7 @@ def test_p_state_and_pulse_are_separate_lines():
     assert pulse_fn
     assert "strategy1.pcl.pLine" in pulse_fn.group(0)
     assert "strategy1.pcl.pricePulseUp" in pulse_fn.group(0)
+    assert "pulseHighestTier" in pulse_fn.group(0)
     state_fn = re.search(
         r"export function formatPStateLine[\s\S]*?(?=\nexport function )",
         risk,
@@ -515,6 +530,10 @@ def test_detail_cursor_pin_contracts():
     assert "ArrowRight" in charts
     assert "Escape" in charts
     assert "showTip" in charts
+    assert "hovering" in charts
+    assert "activeIndex" in charts
+    assert "indexFromPixel" in charts
+    assert "pinState.index == null && !pinState.hovering" in charts
     assert "bindDetailCursorPin" in risk
     assert "clearDetailCursorPin" in risk
     margin_fn = re.search(

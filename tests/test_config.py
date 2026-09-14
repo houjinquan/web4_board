@@ -54,8 +54,8 @@ def test_strategy1_settings():
     assert st.l3_climax == 80
     assert st.l1_build_max == 80
     assert st.l3_build_max == 70
-    assert st.l1_hold_max == 90
-    assert st.l3_hold_max == 80
+    assert st.l1_hold_max == 70
+    assert st.l3_hold_max == 60
     assert st.l1_stop_suppress_max == 10
     assert st.l3_stop_suppress_max == 20
     assert not hasattr(st, "l_climax")

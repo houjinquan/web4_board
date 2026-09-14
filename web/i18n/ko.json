@@ -164,7 +164,11 @@
     "flat_but_panic": "{underlying} 움직임은 작은데 {vol}는 높습니다."
   },
   "strategy1": {
-    "position": { "flat": "무포지션", "long": "롱 보유", "short": "숏 보유" },
+    "position": {
+      "flat": "무포지션",
+      "long": "롱 보유",
+      "short": "숏 보유"
+    },
     "cell": {
       "build": "암도진창",
       "hold": "둔도할육",
@@ -180,16 +184,25 @@
       "reverse": "반전",
       "none": ""
     },
-    "signal": { "long": "롱", "short": "숏" },
-    "kind": { "open": "개시", "close": "청산", "reverse": "반전" },
+    "signal": {
+      "long": "롱",
+      "short": "숏"
+    },
+    "kind": {
+      "open": "개시",
+      "close": "청산",
+      "reverse": "반전"
+    },
     "pcl": {
       "dash": "—",
       "day": "당일：{cell}",
       "dayNone": "당일：none",
       "pLine": "P: {body}",
       "pMissing": "P: —",
-      "pStateLine": "P상태: {body}",
-      "pStateMissing": "P상태: —",
+      "pStateLine": "P：statu {body}",
+      "pStateMissing": "P：statu —",
+      "vStateLine": "V：statu {body}",
+      "vStateMissing": "V：statu —",
       "cLine": "C: {body}",
       "cMissing": "C: —",
       "stateUp": "상승",
@@ -201,11 +214,11 @@
       "rangeCoil": "range（수렴）",
       "rangeNotCoil": "range（미수렴）",
       "rangeCoilUnknown": "range（수렴 미지）",
-      "pricePulseUp": "가격 펄스: 상",
-      "pricePulseDown": "가격 펄스: 하",
+      "pricePulseUp": "가격 펄스: 상 · L{n}",
+      "pricePulseDown": "가격 펄스: 하 · L{n}",
       "pricePulseNone": "가격 펄스: 무",
-      "volPulseUp": "변동성 펄스: 상",
-      "volPulseDown": "변동성 펄스: 하",
+      "volPulseUp": "변동성 펄스: 상 · L{n}",
+      "volPulseDown": "변동성 펄스: 하 · L{n}",
       "volPulseNone": "변동성 펄스: 무",
       "l1Line": "L1: {n}",
       "l3Line": "L3: {n}",

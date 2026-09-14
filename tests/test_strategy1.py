@@ -146,19 +146,50 @@ def test_classify_build_allows_missing_w():
     assert cells == ["build"]
 
 
-def test_classify_hold_loose_or():
+def test_classify_hold_down_and_l_or():
     st = _s().strategy1
     cells = _classify_cells(
         ["down"],
         _series([50.0]),
-        _series([85.0]),
-        _series([85.0]),
+        _series([65.0]),
+        _series([55.0]),
         _series([False]),
         _series([False]),
         _series([False]),
         st,
     )
     assert cells == ["hold"]
+
+
+def test_classify_range_low_l_is_not_hold():
+    st = _s().strategy1
+    cells = _classify_cells(
+        ["range"],
+        _series([80.0]),
+        _series([50.0]),
+        _series([50.0]),
+        _series([False]),
+        _series([False]),
+        _series([False]),
+        st,
+    )
+    assert cells == ["none"]
+
+
+def test_classify_down_mid_l_no_longer_hold():
+    """Former hold band (e.g. L≈75) is none under ≤70/≤60."""
+    st = _s().strategy1
+    cells = _classify_cells(
+        ["down"],
+        _series([50.0]),
+        _series([75.0]),
+        _series([75.0]),
+        _series([False]),
+        _series([False]),
+        _series([False]),
+        st,
+    )
+    assert cells == ["none"]
 
 
 def test_classify_dual_high_no_pulse_is_none():
@@ -253,14 +284,17 @@ def test_high_l_coil_vol_pulse_is_not_build():
     assert full["cells"][-1] != "hold"
 
 
-def test_wide_range_vol_atr_is_hold_not_build():
+def test_wide_range_vol_atr_is_none_not_build_or_hold():
     close = []
     for i in range(16):
         close.append(80.0 if i % 2 == 0 else 120.0)
     close.append(100.0)
     vol = [40.0] * 8 + [15.0] * 8 + [18.0]
     full = compute_strategy1(_bars(close, vol), _s())
-    assert full["cells"][-1] == "hold"
+    assert full["daily"]["price_state"][-1] == "range"
+    assert full["cells"][-1] == "none"
+    assert full["cells"][-1] != "build"
+    assert full["cells"][-1] != "hold"
 
 
 def test_stop_on_dual_close_atr():
@@ -454,7 +488,20 @@ GEOM_KEYS = (
     "vol_diff",
 )
 
-DIR_KEYS = ("price_atr_up", "vol_atr_up", "price_atr_down", "vol_atr_down")
+DIR_KEYS = (
+    "price_atr_up",
+    "vol_atr_up",
+    "price_atr_down",
+    "vol_atr_down",
+    "price_atr_up_l2",
+    "vol_atr_up_l2",
+    "price_atr_down_l2",
+    "vol_atr_down_l2",
+    "price_atr_up_l3",
+    "vol_atr_up_l3",
+    "price_atr_down_l3",
+    "vol_atr_down_l3",
+)
 
 
 def test_compute_strategy1_exposes_daily_pcl():
@@ -465,7 +512,17 @@ def test_compute_strategy1_exposes_daily_pcl():
     n = len(full["dates"])
     assert len(daily["cell"]) == n
     assert daily["cell"] == full["cells"]
-    for key in ("price_state", "price_coil", "l1_pct", "l3_pct", "l_pct", "w_pct", *DIR_KEYS, *GEOM_KEYS):
+    for key in (
+        "price_state",
+        "vol_state",
+        "price_coil",
+        "l1_pct",
+        "l3_pct",
+        "l_pct",
+        "w_pct",
+        *DIR_KEYS,
+        *GEOM_KEYS,
+    ):
         assert len(daily[key]) == n, key
     assert daily["l_pct"] == daily["l3_pct"]
     assert daily["price_atr_up"][-1] is True
@@ -473,6 +530,7 @@ def test_compute_strategy1_exposes_daily_pcl():
     assert daily["price_atr_down"][-1] is False
     assert daily["vol_atr_down"][-1] is False
     assert daily["cell"][-1] == "stop"
+    assert set(daily["vol_state"]) <= {None, "up", "down", "range"}
     assert daily["price_abs_diff"][-1] == pytest.approx(10.0)
     assert daily["vol_abs_diff"][-1] == pytest.approx(8.0)
     assert daily["price_diff"][-1] == pytest.approx(10.0)
@@ -480,6 +538,20 @@ def test_compute_strategy1_exposes_daily_pcl():
     assert daily["price_tr"][-1] == pytest.approx(10.0)
     assert daily["donchian_upper"][-1] is not None
     assert daily["donchian_lower"][-1] is not None
+
+
+def test_pulse_tiers_nested_close_book():
+    """Δ just above 1.5×ATR → L1+L2 true, L3 false; cells still use L1 only."""
+    close = [100.0] * 10 + [100.0, 101.0, 102.0, 103.0, 104.7]
+    vol = [20.0] * 14 + [20.0]
+    full = compute_strategy1(_bars(close, vol), _s(atr_n=3, donchian_n=3))
+    daily = full["daily"]
+    # Last ΔC = 1.7; ATR≈1 → 1.7 > 1.5, 1.7 < 2
+    assert daily["price_close_atr"][-1] == pytest.approx(1.0)
+    assert daily["price_diff"][-1] == pytest.approx(1.7)
+    assert daily["price_atr_up"][-1] is True
+    assert daily["price_atr_up_l2"][-1] is True
+    assert daily["price_atr_up_l3"][-1] is False
 
 
 def test_l_pct_aliases_l3():

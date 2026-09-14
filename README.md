@@ -180,6 +180,8 @@ set WEB4_BOARD_ADMIN_EMAIL=13127891253@163.com
 set WEB4_IFUND_USER=wkjfwz025                      
 set WEB4_IFUND_PASSWORD=7TT5Ge5c
 set WEB4_FRED_API_KEY=24612c7c2f20144b13f7865c3d0840eb
+
+uvicorn api.main:app --host 127.0.0.1 --port 8080 --workers 1
 ```
 
 `WEB4_IFUND_USER` / `WEB4_IFUND_PASSWORD` / `WEB4_FRED_API_KEY` 只在 **Windows 本机** 配置（任务计划 / 用户环境变量均可）。阿里云不要登录 iFinD，也不要安装 `iFinDPy`，也不要配置 FRED key（宏观由本机拉完后同步 cache）。
@@ -243,17 +245,6 @@ conda run -n web4_vi python -m scripts.set_password --email 13127891253@163.com 
 ```
 
 ## 本地 API
-
-```bash
-cd c:\Users\13127\PycharmProjects\web4_project\web4_board
-conda activate web4_vi
-set WEB4_BOARD_JWT_SECRET=xK9_mQ2vL8zP4aW7bY1cR3dT5eF6gH0jK1lM2nO3pQ4
-set WEB4_BOARD_ADMIN_EMAIL=13127891253@163.com
-set WEB4_IFUND_USER=wkjfwz025
-set WEB4_IFUND_PASSWORD=7TT5Ge5c
-
-uvicorn api.main:app --host 127.0.0.1 --port 8080 --workers 1
-```
 
 浏览器访问 `http://127.0.0.1:8080`（无需登录即可看看板）。用 `WEB4_BOARD_ADMIN_EMAIL` 注册后，右上角可见刷新按钮。
 
@@ -321,13 +312,16 @@ conda run -n web4_vi python -m scripts.sync_to_aliyun --host aliyun --remote-roo
 | 钝刀割肉 | 持 `hold` | 损 |
 
 **门槛（摘要）：**  
-- cover：`down` + 价格向下脉冲 + 波动率向上脉冲 + `(L1≥90 ∨ L3≥80)`  
-- stop：价格向上 + 波动率向上，且非 `(L1≤10 ∨ L3≤20)`  
-- build：横盘 coil（W 缺也可）+ 波动率向上 + `(L1≤80 ∨ L3≤70)`  
-- hold：`range|down` + `(L1≤90 ∨ L3≤80)`
+- cover：`down` + 价格向下脉冲（一级）+ 波动率向上脉冲（一级）+ `(L1≥90 ∨ L3≥80)`  
+- stop：价格向上（一级）+ 波动率向上（一级），且非 `(L1≤10 ∨ L3≤20)`  
+- build：横盘 coil（W 缺也可）+ 波动率向上（一级）+ `(L1≤80 ∨ L3≤70)`  
+- hold：仅 `down` + `(L1≤70 ∨ L3≤60)`  
 
-**脉冲：** 收盘账：上 `Δ>ATR`，下 `Δ<−ATR`。标准账：上 `TR>ATR ∧ Δ>0`，下 `TR>ATR ∧ Δ<0`。  
-L1/L3 为 vol 近 1y/3y 分位（L1 最少 200 样本，L3/W 最少 252）；W 近 3y，收敛阈值 70。改门槛后需 `rebuild` market cache。
+格子 L 门槛各自独立配置。格子只认**一级**脉冲；二/三级（1.5× / 2× ATR，嵌套）已写入 daily 与 tooltip，暂不进格子。  
+
+**脉冲：** 收盘账：上 `Δ>k·ATR`，下 `Δ<−k·ATR`。标准账：上 `TR>k·ATR ∧ Δ>0`，下 `TR>k·ATR ∧ Δ<0`（`k∈{1,1.5,2}`）。  
+**状态：** `price_state` / `vol_state` 均为 sticky Donchian（N=20，2×ATR 粘性）；`vol_state` 暂不进格子。  
+L1/L3 为 vol 近 1y/3y 分位（L1 最少 200 样本，L3/W 最少 252）；W 近 3y，收敛阈值 70。改门槛后需 `rebuild` market cache。详见 `docs/superpowers/specs/2026-09-14-web4-board-strategy1-cells-current.md`。
 
 ## 市场对
 

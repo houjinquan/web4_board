@@ -1,7 +1,7 @@
 # Web4 Board — 策略1 L1/L3 双分位与四格门槛优化
 
-**日期:** 2026-09-11  
-**状态:** 已确认（grill-me 2026-09-11）；实现计划见 `docs/superpowers/plans/2026-09-11-web4-board-strategy1-l1l3-cells.md`  
+**日期:** 2026-09-11（hold / 脉冲分级 / vol_state 以 2026-09-14 现行为准）  
+**状态:** 历史设计；**现行说明**见 `docs/superpowers/specs/2026-09-14-web4-board-strategy1-cells-current.md`（旧对照笔记已跳转至该文）  
 **仓库路径:** `web4_project/web4_board`  
 **前置:**  
 - `docs/superpowers/specs/2026-09-07-web4-board-strategy1-design.md`  
@@ -24,7 +24,7 @@
 
 1. **空平（cover）更「真」：** 在 `price_state=down` 上叠加**价格向下脉冲**与**波动率向上脉冲**；L 改为 `L1≥90 ∨ L3≥80`（比单侧 `L3≥90` 易过，但脉冲抬高质量）。  
 2. **空损（stop）少误触：** 低波动分位时抑制 stop：`(L1≤10 ∨ L3≤20)` 成立则不进 stop。  
-3. **建/持放宽并双窗：** build / hold 用 L1∨L3 门槛；W 缺失时仍可 coil（只要 `range`）。  
+3. **建放宽、持收紧（双窗）：** build 用 L1∨L3；W 缺失时仍可 coil。hold（2026-09-13）仅 `down` 且与 build 同档 L OR。  
 4. **多空同步：** 仍共一条格子序列；只多/只空/多空动作表不变。  
 5. **叙事对齐：** 文档与策略说明用「叙事 | 格子（空）| 格子（多）」；payload cell 码不变。  
 6. **脉冲写进策略总结：** 向上/向下定义与 `7278a06` / pulse-direction 一致，并写明 cover 消费价下+vol上。
@@ -47,7 +47,7 @@
 | L OR 缺数 | **Q2=C**：≥1 侧有效即可参与 OR；双侧都缺 → 凡靠 L 的条件失败 |
 | W 缺失建仓 | **Q3=A**：W 缺时 `range` 即可 coil；W 有效时仍 `W≤70`（确认 settings 已是 70） |
 | stop 抑制 | **Q4=A**：`(L1≤10 ∨ L3≤20)` → 禁止 stop，改走 build/hold/none |
-| hold 故意松 | **Q5=A**：`L1≤90 ∨ L3≤80`；在场尽量持，出场靠平/损 |
+| hold 门槛 | **Q5=A（09-11）**：曾 `range\|down` 且 `L1≤90 ∨ L3≤80`（故意松）。**已被 2026-09-13 覆盖**：仅 `down` 且 `L1≤80 ∨ L3≤70`（见对照笔记） |
 | 叙事三列 | **Q6=A**：只改文案/文档；cell 码不变；UI 仍按 overlay 显示一侧动作 |
 | payload / W 窗 | **Q7=A**：`l1_pct`+`l3_pct`，`l_pct` 暂= l3 别名；`w_pct` 仍 3y |
 | 双高无脉冲 | **Q8=A**：不 cover、不 hold → `none`；在场继续拿 |
@@ -95,7 +95,7 @@
 |------|------|------|
 | `l_cover` | `l_ok ∧ (L1≥90 ∨ L3≥80)` | cover |
 | `l_build` | `l_ok ∧ (L1≤80 ∨ L3≤70)` | build |
-| `l_hold` | `l_ok ∧ (L1≤90 ∨ L3≤80)` | hold |
+| `l_hold` | `l_ok ∧ (L1≤80 ∨ L3≤70)` | hold（2026-09-13：与 build 同阈值，键仍独立） |
 | `l_stop_suppress` | `l_ok ∧ (L1≤10 ∨ L3≤20)` | 禁止 stop |
 
 双侧都缺：`l_ok` 假 → 上表前三个失败；`l_stop_suppress` 假 → **不抑制** stop。
@@ -119,8 +119,8 @@ W 缺失不再禁止 build（只要 range + 其余条件）。
 | `cover` | 经典大底 | `down` ∧ `price_atr_down` ∧ `vol_atr_up` ∧ `l_cover` |
 | `stop` | 空头屠宰场 | `price_atr_up` ∧ `vol_atr_up` ∧ **¬** `l_stop_suppress` |
 | `build` | 暗度陈仓 | `price_coil` ∧ `vol_atr_up` ∧ `l_build` |
-| `hold` | 钝刀割肉 | `range` 或 `down`，且 `l_hold` |
-| `none` | none | 其余（含：双高 L 但无价下+vol上 → 不平不持） |
+| `hold` | 钝刀割肉 | **仅** `down`，且 `l_hold`（2026-09-13：不再含 `range`） |
+| `none` | none | 其余（含：双高 L 但无价下+vol上；以及 `range`+低 L → 不平不持，在场继续拿） |
 
 价格状态缺失 → `none`。  
 `l_ok` 假 → 不能 cover / build / hold；stop 仍可（若双 up）。
@@ -154,8 +154,8 @@ W 缺失不再禁止 build（只要 range + 其余条件）。
 "l3_climax": 80,
 "l1_build_max": 80,
 "l3_build_max": 70,
-"l1_hold_max": 90,
-"l3_hold_max": 80,
+"l1_hold_max": 80,
+"l3_hold_max": 70,
 "l1_stop_suppress_max": 10,
 "l3_stop_suppress_max": 20
 ```
@@ -187,7 +187,7 @@ W 缺失不再禁止 build（只要 range + 其余条件）。
 - cover：`down`+价下+vol上+`L1≥90`（L3 低）→ cover；缺价下或缺 vol上 → 非 cover。  
 - stop：双 up 且 L 低分位抑制 → 非 stop；双侧 L 缺 + 双 up → stop。  
 - build：W 缺失 + `range` + vol上 + `l_build` → build；W=80（>70）→ 非 coil。  
-- hold：`L1≤90 ∨ L3≤80`；双高且非 cover → 非 hold → `none`。  
+- hold：仅 `down` 且 `(L1≤80 ∨ L3≤70)`；`range`+低 L → 非 hold → `none`；双高且非 cover → 非 hold → `none`。  
 - close/tr：同一日 L 相同、脉冲谓词可分叉；格子随账变化仅因脉冲。  
 - 三本账：同一格子序列下动作表与改前一致（测转移，不测阈值）。  
 - i18n：L1/L3 与三列叙事相关键（若新增）五语言齐全。

@@ -164,7 +164,11 @@
     "flat_but_panic": "{underlying}變化有限但{vol}偏高（無跌卻恐慌）"
   },
   "strategy1": {
-    "position": { "flat": "空倉", "long": "多頭持倉", "short": "空頭持倉" },
+    "position": {
+      "flat": "空倉",
+      "long": "多頭持倉",
+      "short": "空頭持倉"
+    },
     "cell": {
       "build": "暗度陳倉",
       "hold": "鈍刀割肉",
@@ -180,16 +184,25 @@
       "reverse": "反手",
       "none": ""
     },
-    "signal": { "long": "多頭", "short": "空頭" },
-    "kind": { "open": "開", "close": "平", "reverse": "反手" },
+    "signal": {
+      "long": "多頭",
+      "short": "空頭"
+    },
+    "kind": {
+      "open": "開",
+      "close": "平",
+      "reverse": "反手"
+    },
     "pcl": {
       "dash": "—",
       "day": "當日：{cell}",
       "dayNone": "當日：none",
       "pLine": "P: {body}",
       "pMissing": "P: —",
-      "pStateLine": "P狀態: {body}",
-      "pStateMissing": "P狀態: —",
+      "pStateLine": "P：statu {body}",
+      "pStateMissing": "P：statu —",
+      "vStateLine": "V：statu {body}",
+      "vStateMissing": "V：statu —",
       "cLine": "C: {body}",
       "cMissing": "C: —",
       "stateUp": "上漲",
@@ -201,11 +214,11 @@
       "rangeCoil": "range（收斂）",
       "rangeNotCoil": "range（未收斂）",
       "rangeCoilUnknown": "range（收斂未知）",
-      "pricePulseUp": "價格脈衝：上",
-      "pricePulseDown": "價格脈衝：下",
+      "pricePulseUp": "價格脈衝：上 · {n} 級",
+      "pricePulseDown": "價格脈衝：下 · {n} 級",
       "pricePulseNone": "價格脈衝：無",
-      "volPulseUp": "波動率脈衝：上",
-      "volPulseDown": "波動率脈衝：下",
+      "volPulseUp": "波動率脈衝：上 · {n} 級",
+      "volPulseDown": "波動率脈衝：下 · {n} 級",
       "volPulseNone": "波動率脈衝：無",
       "l1Line": "L1: {n}",
       "l3Line": "L3: {n}",

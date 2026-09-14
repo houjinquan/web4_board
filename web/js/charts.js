@@ -123,6 +123,9 @@ let pinState = {
   charts: [],
   dates: [],
   index: null,
+  activeIndex: null,
+  hovering: false,
+  leaveTimer: null,
   keyHandler: null,
   bound: [],
 };
@@ -180,14 +183,26 @@ function hidePinnedTip(charts) {
   });
 }
 
-function indexFromClick(chart, dates, params) {
-  if (params?.dataIndex != null && params.dataIndex >= 0) {
-    return params.dataIndex;
-  }
-  const ev = params?.event;
-  if (!ev || !chart || !dates?.length) return -1;
+function pointInAnyGrid(chart, offsetX, offsetY) {
+  if (!chart?.containPixel) return true;
+  const point = [offsetX, offsetY];
   try {
-    const x = chart.convertFromPixel({ xAxisIndex: 0 }, [ev.offsetX, ev.offsetY]);
+    const grids = chart.getOption?.()?.grid;
+    const n = Array.isArray(grids) ? grids.length : 1;
+    for (let g = 0; g < Math.max(n, 1); g += 1) {
+      if (chart.containPixel({ gridIndex: g }, point)) return true;
+    }
+  } catch {
+    return true;
+  }
+  return false;
+}
+
+function indexFromPixel(chart, dates, offsetX, offsetY) {
+  if (!chart || !dates?.length) return -1;
+  if (!pointInAnyGrid(chart, offsetX, offsetY)) return -1;
+  try {
+    const x = chart.convertFromPixel({ xAxisIndex: 0 }, [offsetX, offsetY]);
     const val = Array.isArray(x) ? x[0] : x;
     if (typeof val === "number" && Number.isFinite(val)) {
       return Math.max(0, Math.min(dates.length - 1, Math.round(val)));
@@ -199,7 +214,20 @@ function indexFromClick(chart, dates, params) {
   }
 }
 
+function indexFromClick(chart, dates, params) {
+  if (params?.dataIndex != null && params.dataIndex >= 0) {
+    return params.dataIndex;
+  }
+  const ev = params?.event;
+  if (!ev) return -1;
+  return indexFromPixel(chart, dates, ev.offsetX, ev.offsetY);
+}
+
 export function clearDetailCursorPin() {
+  if (pinState.leaveTimer) {
+    clearTimeout(pinState.leaveTimer);
+    pinState.leaveTimer = null;
+  }
   if (pinState.keyHandler) {
     document.removeEventListener("keydown", pinState.keyHandler);
     pinState.keyHandler = null;
@@ -218,7 +246,16 @@ export function clearDetailCursorPin() {
     }
   });
   hidePinnedTip(pinState.charts);
-  pinState = { charts: [], dates: [], index: null, keyHandler: null, bound: [] };
+  pinState = {
+    charts: [],
+    dates: [],
+    index: null,
+    activeIndex: null,
+    hovering: false,
+    leaveTimer: null,
+    keyHandler: null,
+    bound: [],
+  };
 }
 
 export function bindDetailCursorPin({ charts, dates }) {
@@ -231,6 +268,7 @@ export function bindDetailCursorPin({ charts, dates }) {
 
   const setPin = (index) => {
     pinState.index = index;
+    pinState.activeIndex = index;
     ensurePinnedVisible(list, index, ds.length);
     showPinnedTip(list, index);
   };
@@ -238,20 +276,44 @@ export function bindDetailCursorPin({ charts, dates }) {
     pinState.index = null;
     hidePinnedTip(list);
   };
+  const moveTip = (index) => {
+    pinState.activeIndex = index;
+    if (pinState.index != null) pinState.index = index;
+    ensurePinnedVisible(list, index, ds.length);
+    showPinnedTip(list, index);
+  };
+  const markHover = (index) => {
+    if (pinState.leaveTimer) {
+      clearTimeout(pinState.leaveTimer);
+      pinState.leaveTimer = null;
+    }
+    pinState.hovering = true;
+    if (index >= 0) pinState.activeIndex = index;
+  };
+  const scheduleLeave = () => {
+    if (pinState.leaveTimer) clearTimeout(pinState.leaveTimer);
+    pinState.leaveTimer = setTimeout(() => {
+      pinState.hovering = false;
+      pinState.leaveTimer = null;
+    }, 60);
+  };
 
   pinState.keyHandler = (ev) => {
-    if (pinState.index == null) return;
     if (ev.key === "Escape") {
-      clearPinOnly();
+      if (pinState.index != null) clearPinOnly();
       return;
     }
     if (ev.key !== "ArrowLeft" && ev.key !== "ArrowRight") return;
+    // Hover on tippable plot area OR hard-pinned: keyboard can step days
+    if (pinState.index == null && !pinState.hovering) return;
+    const base = pinState.index != null ? pinState.index : pinState.activeIndex;
+    if (base == null) return;
     const tag = (ev.target && ev.target.tagName) || "";
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
     ev.preventDefault();
     const delta = ev.key === "ArrowLeft" ? -1 : 1;
-    const next = Math.max(0, Math.min(ds.length - 1, pinState.index + delta));
-    setPin(next);
+    const next = Math.max(0, Math.min(ds.length - 1, base + delta));
+    moveTip(next);
   };
   document.addEventListener("keydown", pinState.keyHandler);
 
@@ -267,10 +329,17 @@ export function bindDetailCursorPin({ charts, dates }) {
         ensurePinnedVisible(list, pinState.index, ds.length);
         showPinnedTip(list, pinState.index);
       },
-      out: () => { down = null; },
-      move: () => {
-        if (pinState.index == null) return;
-        showPinnedTip(list, pinState.index);
+      out: () => {
+        down = null;
+        scheduleLeave();
+      },
+      move: (e) => {
+        const idx = indexFromPixel(chart, ds, e.offsetX, e.offsetY);
+        if (idx >= 0) markHover(idx);
+        else scheduleLeave();
+        if (pinState.index != null) {
+          showPinnedTip(list, pinState.index);
+        }
       },
     };
     zr.on("mousedown", zrHandlers.down);
