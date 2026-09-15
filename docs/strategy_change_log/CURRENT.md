@@ -1,63 +1,68 @@
 # Web4 Board — 策略1 最新快照（派生）
 
-**最后同步:** 2026-09-14  
+**最后同步:** 2026-09-15  
 **状态:** 派生快照（个人翻阅）；**不是**真源  
 **仓库路径:** `web4_project/web4_board`  
 
 **真源优先级:**
 
-1. `metrics/strategy1.py`（`_classify_cells`、脉冲分级、`price_state` / `vol_state`、`_sticky_states`）
+1. `metrics/strategy1.py`（叙事分类、脉冲分级、`price_state` / `vol_state`、`_sticky_states`、转移表）
 2. `config/settings.json` → `strategy1`
-3. `docs/superpowers/specs/2026-09-14-web4-board-strategy1-cells-current.md`
+3. `docs/superpowers/specs/2026-09-15-web4-board-strategy1-narratives-design.md`
 4. 本文件（冲突时以上面为准）
 
 **维护:** 策略级或策略展示契约更新后，与同目录 `CHANGELOG.md` 同日刷新。变动摘要见 `CHANGELOG.md`。
 
-互斥顺序：`cover` → `stop` → `build` → `hold` → `none`。格子 L 门槛**各自独立**配置（cover / build / hold / stop 抑制互不共用；后续新格亦单独 settings）。Donchian 20、2×ATR 粘性、热身 252、W 近 3 年且收敛 70、close/tr 两套账，未因本轮改动而变。改门槛或脉冲定义后须 **rebuild market cache**。
+**模型:** 真源是**叙事**（6 + `none`），不是旧「四格」。多空各四操作 `open|flat|stop|hold`（+ `none`）。日线：`narrative` + `short_op` + `long_op`；`cell == short_op`（硬切，无 `cover`/`build`）。互斥：`bottom → top → short_slaughter → up_stable → coil_build → dull_knife → none`。Donchian 20、2×ATR 粘性（累计满 2）、热身 252、W 近 3 年且收敛 70、close/tr 两套账、脉冲分级不变。改门槛 / 脉冲 / `vol_state` 消费后须 **rebuild market cache**。
 
 ---
 
 
 
-## 1. 四格条件
+## 1. 六叙事条件
 
 
-| 格子        | 叙事    | 条件                                                                     |
-| --------- | ----- | ---------------------------------------------------------------------- |
-| `cover` 平 | 经典大底  | `down` ∧ 价格向下脉冲（一级）∧ 波动率向上脉冲（一级）∧ `(L1≥90 ∨ L3≥80)`                    |
-| `stop` 损  | 空头屠宰场 | 价格向上（一级）∧ 波动率向上（一级），且 **不是** `(L1≤10 ∨ L3≤20)`                         |
-| `build` 建 | 暗度陈仓  | coil ∧ 波动率向上（一级）∧ `(L1≤80 ∨ L3≤70)`；coil = `range` 且（W 缺 **或** `W≤70`） |
-| `hold` 持  | 钝刀割肉  | **仅** `down`，且 `(L1≤70 ∨ L3≤60)`                                       |
-| `none`    | 无名日   | 其余。典型：L 双高但无「价下+vol上」；或 `range`+低 L → 在场继续拿                            |
+| narrative         | 中文     | 条件                                                                                                     |
+| ----------------- | ------ | ------------------------------------------------------------------------------------------------------ |
+| `bottom`          | 经典大底   | `down` ∧ 价下一级 ∧ vol 上一级 ∧ `(L1≥90 ∨ L3≥80)`                                                            |
+| `top`             | 经典大顶   | `price_state==up` ∧ 连续两交易日价上一级 ∧ 至少一日价上二级；不看 vol；缺 t−1→否                                               |
+| `short_slaughter` | 空头屠宰场  | 价上一级 ∧ vol 上一级 ∧ **非** `(L1≤10 ∨ L3≤20)`；不要求 `price_state`；suppress **仅**本叙事                           |
+| `up_stable`       | 市场稳定向上 | `up` ∧ `(L1≤l1_stable_max ∨ L3≤l3_stable_max)`（默认 70/60）∧ `vol_state∈{range,down}`；suppress 不挡；vol 缺→否 |
+| `coil_build`      | 暗度陈仓   | coil ∧ vol 上一级 ∧ `(L1≤80 ∨ L3≤70)`；coil=`range`∧(W缺∨W≤70)                                              |
+| `dull_knife`      | 钝刀割肉   | `down` ∧ `(L1≤70 ∨ L3≤60)` ∧ `vol_state∈{range,up}`；vol 缺→否                                            |
+| `none`            | 无名     | 其余                                                                                                     |
 
 
-格子**只消费一级**脉冲；二级 / 三级已计算并暴露，留作后续策略优化。
+`bottom` / `short_slaughter` / `coil_build` 仍只消费**一级**脉冲；`top` 额外要求至少一日**二级**。二/三级字段仍计算并暴露。
 
 ### 1.1 L 复合谓词
 
 
-| 名称                | 谓词              | 用于                         |
-| ----------------- | --------------- | -------------------------- |
-| `l_cover`         | `L1≥90 ∨ L3≥80` | cover                      |
-| `l_build`         | `L1≤80 ∨ L3≤70` | build                      |
-| `l_hold`          | `L1≤70 ∨ L3≤60` | hold                       |
-| `l_stop_suppress` | `L1≤10 ∨ L3≤20` | 禁止 stop，改走 build/hold/none |
+| 名称                | 谓词                                    | 用于                        |
+| ----------------- | ------------------------------------- | ------------------------- |
+| `l_bottom`        | `L1≥90 ∨ L3≥80`                       | `bottom`                  |
+| `l_coil_build`    | `L1≤80 ∨ L3≤70`                       | `coil_build`              |
+| `l_dull_knife`    | `L1≤70 ∨ L3≤60`                       | `dull_knife`              |
+| `l_up_stable`     | `L1≤l1_stable_max ∨ L3≤l3_stable_max` | `up_stable`               |
+| `l_stop_suppress` | `L1≤10 ∨ L3≤20`                       | **仅**禁止 `short_slaughter` |
 
 
-L 缺数：至少一侧有效才参与 OR；一侧缺失时该侧比较为假。双侧都缺 → cover / build / hold 失败；`l_stop_suppress` 为假 → **不抑制** stop。
+L 缺数：至少一侧有效才参与 OR；一侧缺失该侧为假。双侧都缺 → 依赖 L 的叙事失败；`l_stop_suppress` 为假 → **不抑制**屠宰场。
 
-### 1.2 脉冲谁进格子
-
-
-| 格子    | 脉冲（均为一级）             |
-| ----- | -------------------- |
-| cover | 价格**向下** + 波动率**向上** |
-| stop  | 价格**向上** + 波动率**向上** |
-| build | 只要波动率**向上**          |
-| hold  | 不看脉冲                 |
+### 1.2 脉冲谁进叙事
 
 
-波动率向下从不单独开格。脉冲 / ATR 缺失 → 对应布尔当假。
+| narrative         | 脉冲                            |
+| ----------------- | ----------------------------- |
+| `bottom`          | 价格**向下**一级 + 波动率**向上**一级      |
+| `top`             | 价格**向上**一级×两日 + 至少一日二级；不要 vol |
+| `short_slaughter` | 价格向上一级 + 波动率向上一级              |
+| `up_stable`       | 不看脉冲                          |
+| `coil_build`      | 只要波动率向上一级                     |
+| `dull_knife`      | 不看脉冲                          |
+
+
+波动率向下从不单独开叙事。脉冲 / ATR 缺失 → 对应布尔当假。
 
 ### 1.3 脉冲分级（价 / 波对称；close / tr 各用本账公式）
 
@@ -66,26 +71,24 @@ L 缺数：至少一侧有效才参与 OR；一侧缺失时该侧比较为假。
 
 | 级   | k   | 收盘账 close                      | 标准账 tr               | daily 字段（示例向上）                  |
 | --- | --- | ------------------------------ | -------------------- | ------------------------------- |
-| 一   | 1   | `Δ > ATR` / `Δ < −ATR`         | `TR > ATR ∧ Δ≷0`     | `*_atr_up` / `*_atr_down`（不改名）  |
+| 一   | 1   | `Δ > ATR` / `Δ < −ATR`         | `TR > ATR ∧ Δ≷0`     | `*_atr_up` / `*_atr_down`       |
 | 二   | 1.5 | `Δ > 1.5·ATR` / `Δ < −1.5·ATR` | `TR > 1.5·ATR ∧ Δ≷0` | `*_atr_up_l2` / `*_atr_down_l2` |
 | 三   | 2   | `Δ > 2·ATR` / `Δ < −2·ATR`     | `TR > 2·ATR ∧ Δ≷0`   | `*_atr_up_l3` / `*_atr_down_l3` |
 
 
-Tooltip：有脉冲时显示**最高**满足档，如 `价格脉冲：上 · 2 级` / `波动率脉冲：上 · 3 级`；无脉冲仍「无」。
+Tooltip：有脉冲时显示**最高**满足档；无脉冲仍「无」。
 
 ### 1.4 价格 / 波动率 status
 
-- `price_state` ∈ `{range, up, down}`：Donchian(N=20, 因果) + 进场破沿；出场为同段趋势内**累计**满 2 次越过 `2×ATR` 粘性带才回 `range`（中间未越线日**不**清零；不必连续日历日）。close / tr 两套账各一份。  
-- `vol_state` ∈ `{range, up, down}`：**同一套** sticky Donchian 跑在波动率指数 OHLC 上（缺 high/low 则回落 close）。写入 daily 与 tooltip；**格子暂不消费**。  
-- `price_coil`：`price_state == range` 且（W 缺或 `W≤70`）。无对称的 vol coil。
-
-> **脚注（跟代码）：** `docs/superpowers/specs/2026-09-14-web4-board-strategy1-cells-current.md` 现写「连续两日」越过粘性带；`_sticky_states` 实际为累计计数。本快照以代码为准；本次**未**改 cells-current 原文。
+- `price_state` ∈ `{range, up, down}`：Donchian(N=20, 因果) + 进场破沿；出场为同段趋势内**累计**满 2 次越过 `2×ATR` 粘性带才回 `range`（中间未越线日**不**清零）。close / tr 各一份。  
+- `vol_state` ∈ `{range, up, down}`：同套 sticky Donchian 跑在波动率指数 OHLC 上（缺 H/L 回落 close）。**本轮起被** `up_stable` **/** `dull_knife` **消费**。  
+- `price_coil`：`price_state == range` 且（W 缺或 `W≤70`）。
 
 
 
 ### 1.5 L / W 原料
 
-- **L1**：vol 收盘近 1 日历年分位；最少 **200** 有效样本（`min_percentile_samples_l1`）  
+- **L1**：vol 收盘近 1 日历年分位；最少 **200**  
 - **L3**：vol 收盘近 3 日历年分位；最少 **252**；`daily.l_pct` **=** `l3_pct` 别名  
 - **W**：近 3 年盒宽分位；`width_pct_max=70`；缺失时只要 `range` 仍可 coil
 
@@ -94,19 +97,31 @@ Tooltip：有脉冲时显示**最高**满足档，如 `价格脉冲：上 · 2 �
 ### 1.6 叙事 | 空 | 多（动作表）
 
 
-| 叙事    | 格子（空）     | 格子（多） |
-| ----- | --------- | ----- |
-| 经典大底  | 平 `cover` | 开     |
-| 空头屠宰场 | 损 `stop`  | 持     |
-| 暗度陈仓  | 建 `build` | 平     |
-| 钝刀割肉  | 持 `hold`  | 损     |
+| 叙事                      | short_op | long_op  |
+| ----------------------- | -------- | -------- |
+| 经典大底 `bottom`           | 平 `flat` | 开 `open` |
+| 经典大顶 `top`              | 开 `open` | 平 `flat` |
+| 空头屠宰场 `short_slaughter` | 损 `stop` | 持 `hold` |
+| 市场稳定向上 `up_stable`      | 损 `stop` | 持 `hold` |
+| 暗度陈仓 `coil_build`       | 开 `open` | 平 `flat` |
+| 钝刀割肉 `dull_knife`       | 持 `hold` | 损 `stop` |
+| 无名 `none`               | `none`   | `none`   |
 
+
+
+
+### 1.7 仓位（R1 + 可选 ls 反手）
+
+- 单边 `short`/`long`：`open` 开；`flat`/`stop` 平；`hold`/`none` 不动。  
+- `ls` 默认按叙事表一次解释：大底↔反手多；大顶/陈仓↔反手空；屠宰场/稳定默认只平空+持多；钝刀默认持空+只平多。  
+- 仅 `ls`、默认关：`ls_reverse_short_slaughter` / `ls_reverse_up_stable` / `ls_reverse_dull_knife`（G3，稳定**不**绑屠宰场）。为 true 时该叙事下空 `stop`→反手多，或钝刀多 `stop`→反手空。  
+- 成交须带 `narrative`（建议同带 `short_op`/`long_op`）。
 
 ---
 
 
 
-## 2. Settings 键（现行）
+## 2. Settings 键（现行目标）
 
 ```json
 "percentile_years": 3,
@@ -121,7 +136,12 @@ Tooltip：有脉冲时显示**最高**满足档，如 `价格脉冲：上 · 2 �
 "l1_hold_max": 70,
 "l3_hold_max": 60,
 "l1_stop_suppress_max": 10,
-"l3_stop_suppress_max": 20
+"l3_stop_suppress_max": 20,
+"l1_stable_max": 70,
+"l3_stable_max": 60,
+"ls_reverse_short_slaughter": false,
+"ls_reverse_up_stable": false,
+"ls_reverse_dull_knife": false
 ```
 
-已退役：`l_climax` / `l_hold_max`（单一年窗时代）。脉冲倍数为模块常量，非 settings。
+已退役作 op 字面：`cover` / `build`。脉冲倍数为模块常量，非 settings。

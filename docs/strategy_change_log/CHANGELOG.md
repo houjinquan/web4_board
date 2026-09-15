@@ -57,3 +57,14 @@
 - `vol_state`：波动率指数同套 sticky Donchian，写入暂不进格。
 - 粘性语义以代码为准：累计满 2 次越线回 range（`cells-current` 写「连续两日」与 `_sticky_states` 不符；本日志跟代码，**未**改真源文案）。
 - 真源：`docs/superpowers/specs/2026-09-14-web4-board-strategy1-cells-current.md`；个人日志约定：`docs/superpowers/specs/2026-09-14-web4-board-strategy-change-log-design.md`
+
+## 2026-09-15
+
+- **六叙事**取代四格真源：`bottom` / `top` / `short_slaughter` / `up_stable` / `coil_build` / `dull_knife` / `none`。
+- 多空操作硬切为 `open|flat|stop|hold|none`；弃用 `cover`/`build`；日线 `narrative` + `short_op` + `long_op`，`cell==short_op`。
+- 新增 `top`（`up` + 双日价上一级且至少一日二级，不看 vol）、`up_stable`（`up` + L≤70/60 + `vol_state∈{range,down}`）。
+- `dull_knife` 收紧：原 hold 条件再 ∧ `vol_state∈{range,up}`；`vol_state` 缺则相关叙事失败。
+- 互斥：`bottom → top → short_slaughter → up_stable → coil_build → dull_knife → none`；`l_stop_suppress` **仅**挡屠宰场。
+- 仓位默认 R1（屠宰场/钝刀在 `ls` 不再默认反手）；G3 三键仅 `ls`、默认关：`ls_reverse_short_slaughter` / `ls_reverse_up_stable` / `ls_reverse_dull_knife`（稳定不绑屠宰场）。
+- Settings 新增 `l1_stable_max`/`l3_stable_max`（70/60）与上述三反手键；成交带 `narrative`。
+- 真源：`docs/superpowers/specs/2026-09-15-web4-board-strategy1-narratives-design.md`；计划：`docs/superpowers/plans/2026-09-15-web4-board-strategy1-narratives.md`

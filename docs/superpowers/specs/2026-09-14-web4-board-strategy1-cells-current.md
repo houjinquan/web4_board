@@ -1,9 +1,9 @@
 # Web4 Board — 策略1 现行四格与定义
 
 **日期:** 2026-09-14  
-**状态:** 现行策略说明（仅最新）  
+**状态:** **已归档** — 由 `docs/superpowers/specs/2026-09-15-web4-board-strategy1-narratives-design.md` 取代（六叙事 / `open|flat|stop|hold`）  
 **仓库路径:** `web4_project/web4_board`  
-**真源:**  
+**真源（历史）:**  
 
 - `metrics/strategy1.py`（`_classify_cells`、脉冲分级、`price_state` / `vol_state`）  
 - `config/settings.json` → `strategy1`  
