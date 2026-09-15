@@ -7,7 +7,8 @@ import pytest
 from config import load_settings
 from metrics.strategy1 import (
     STICKY_ATR_MULT,
-    _classify_cells,
+    _classify_narratives,
+    _ops_for,
     _sticky_states,
     _transition,
     close_atr,
@@ -70,141 +71,129 @@ def _series(vals):
     return pd.Series(vals, dtype=float)
 
 
-def test_classify_cover_needs_down_pulses_and_l_or():
-    st = _s().strategy1
-    # down + pad + vau + L1>=90 (L3 low) → cover
-    cells = _classify_cells(
-        ["down"],
-        _series([50.0]),
-        _series([95.0]),   # L1
-        _series([50.0]),   # L3
-        _series([False]),  # pau
-        _series([True]),   # vau
-        _series([True]),   # pad
-        st,
+def _classify(
+    *,
+    price_state,
+    vol_state=None,
+    width_pct=None,
+    l1=None,
+    l3=None,
+    price_atr_up=None,
+    price_atr_up_l2=None,
+    vol_atr_up=None,
+    price_atr_down=None,
+):
+    n = len(price_state)
+    vals = lambda value, default: _series(default if value is None else value)
+    return _classify_narratives(
+        price_state,
+        [None] * n if vol_state is None else vol_state,
+        vals(width_pct, [50.0] * n),
+        vals(l1, [50.0] * n),
+        vals(l3, [50.0] * n),
+        vals(price_atr_up, [False] * n),
+        vals(price_atr_up_l2, [False] * n),
+        vals(vol_atr_up, [False] * n),
+        vals(price_atr_down, [False] * n),
+        _s().strategy1,
     )
-    assert cells == ["cover"]
 
 
-def test_classify_cover_missing_price_down_is_not_cover():
+def test_classify_bottom():
     st = _s().strategy1
-    cells = _classify_cells(
-        ["down"],
-        _series([50.0]),
-        _series([95.0]),
-        _series([85.0]),
-        _series([False]),
-        _series([True]),
-        _series([False]),
-        st,
+    narr = _classify_narratives(
+        ["down"], [None], _series([50]), _series([95]), _series([50]),
+        _series([False]), _series([False]), _series([True]), _series([True]), st,
     )
-    assert cells[0] != "cover"
+    assert narr == ["bottom"]
 
 
-def test_classify_stop_suppressed_when_l_low():
-    st = _s().strategy1
-    cells = _classify_cells(
-        ["up"],
-        _series([50.0]),
-        _series([5.0]),
-        _series([15.0]),
-        _series([True]),
-        _series([True]),
-        _series([False]),
-        st,
+def test_classify_top_needs_two_day_l1_and_one_l2():
+    narr = _classify(
+        price_state=["up", "up"],
+        price_atr_up=[True, True],
+        price_atr_up_l2=[False, True],
     )
-    assert cells == ["none"]  # dual-up + suppress → not stop
+    assert narr == ["none", "top"]
 
 
-def test_classify_stop_when_both_l_missing():
-    st = _s().strategy1
-    cells = _classify_cells(
-        ["up"],
-        _series([50.0]),
-        _series([float("nan")]),
-        _series([float("nan")]),
-        _series([True]),
-        _series([True]),
-        _series([False]),
-        st,
+def test_classify_top_fails_without_prior_day():
+    narr = _classify(
+        price_state=["up"],
+        price_atr_up=[True],
+        price_atr_up_l2=[True],
     )
-    assert cells == ["stop"]
+    assert narr == ["none"]
 
 
-def test_classify_build_allows_missing_w():
-    st = _s().strategy1
-    cells = _classify_cells(
-        ["range"],
-        _series([float("nan")]),
-        _series([40.0]),
-        _series([40.0]),
-        _series([False]),
-        _series([True]),
-        _series([False]),
-        st,
+def test_classify_up_stable():
+    narr = _classify(
+        price_state=["up"],
+        vol_state=["range"],
+        l1=[70],
+        l3=[90],
     )
-    assert cells == ["build"]
+    assert narr == ["up_stable"]
 
 
-def test_classify_hold_down_and_l_or():
-    st = _s().strategy1
-    cells = _classify_cells(
-        ["down"],
-        _series([50.0]),
-        _series([65.0]),
-        _series([55.0]),
-        _series([False]),
-        _series([False]),
-        _series([False]),
-        st,
+def test_classify_up_stable_fails_missing_vol_state():
+    narr = _classify(
+        price_state=["up"],
+        vol_state=[None],
+        l1=[70],
+        l3=[90],
     )
-    assert cells == ["hold"]
+    assert narr == ["none"]
 
 
-def test_classify_range_low_l_is_not_hold():
-    st = _s().strategy1
-    cells = _classify_cells(
-        ["range"],
-        _series([80.0]),
-        _series([50.0]),
-        _series([50.0]),
-        _series([False]),
-        _series([False]),
-        _series([False]),
-        st,
+def test_classify_dull_knife_needs_vol_range_or_up():
+    down_vol = _classify(
+        price_state=["down"], vol_state=["down"], l1=[70], l3=[90]
     )
-    assert cells == ["none"]
-
-
-def test_classify_down_mid_l_no_longer_hold():
-    """Former hold band (e.g. L≈75) is none under ≤70/≤60."""
-    st = _s().strategy1
-    cells = _classify_cells(
-        ["down"],
-        _series([50.0]),
-        _series([75.0]),
-        _series([75.0]),
-        _series([False]),
-        _series([False]),
-        _series([False]),
-        st,
+    up_vol = _classify(
+        price_state=["down"], vol_state=["up"], l1=[70], l3=[90]
     )
-    assert cells == ["none"]
+    assert down_vol == ["none"]
+    assert up_vol == ["dull_knife"]
 
 
-def test_classify_dual_high_no_pulse_is_none():
-    st = _s().strategy1
-    cells = _classify_cells(
-        ["down"],
-        _series([50.0]),
-        _series([95.0]),
-        _series([85.0]),
-        _series([False]),
-        _series([False]),
-        _series([False]),
-        st,
+def test_classify_slaughter_suppress_does_not_block_up_stable():
+    narr = _classify(
+        price_state=["up"],
+        vol_state=["range"],
+        l1=[5],
+        l3=[50],
+        price_atr_up=[True],
+        vol_atr_up=[True],
     )
-    assert cells == ["none"]
+    assert narr == ["up_stable"]
+
+
+def test_mutex_bottom_beats_top():
+    class DownAndUp:
+        def __eq__(self, other):
+            return other in {"down", "up"}
+
+    narr = _classify(
+        price_state=[DownAndUp(), DownAndUp()],
+        l1=[95, 95],
+        l3=[90, 90],
+        price_atr_up=[True, True],
+        price_atr_up_l2=[True, True],
+        vol_atr_up=[True, True],
+        price_atr_down=[True, True],
+    )
+    assert narr[-1] == "bottom"
+
+
+def test_ops_table():
+    assert _ops_for("bottom") == ("flat", "open")
+    assert _ops_for("top") == ("open", "flat")
+    assert _ops_for("short_slaughter") == ("stop", "hold")
+    assert _ops_for("up_stable") == ("stop", "hold")
+    assert _ops_for("coil_build") == ("open", "flat")
+    assert _ops_for("dull_knife") == ("hold", "stop")
+    assert _ops_for("none") == ("none", "none")
 
 
 def test_close_atr_excludes_today():

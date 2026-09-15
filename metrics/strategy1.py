@@ -9,6 +9,25 @@ import pandas as pd
 
 from config import Settings
 
+NARRATIVES = (
+    "bottom",
+    "top",
+    "short_slaughter",
+    "up_stable",
+    "coil_build",
+    "dull_knife",
+    "none",
+)
+OPS = ("open", "flat", "stop", "hold", "none")
+NARRATIVE_OPS: dict[str, tuple[str, str]] = {
+    "bottom": ("flat", "open"),
+    "top": ("open", "flat"),
+    "short_slaughter": ("stop", "hold"),
+    "up_stable": ("stop", "hold"),
+    "coil_build": ("open", "flat"),
+    "dull_knife": ("hold", "stop"),
+    "none": ("none", "none"),
+}
 CELLS = ("cover", "stop", "hold", "build", "none")
 BOOKS = ("short", "long", "ls")
 STICKY_ATR_MULT = 2
@@ -223,6 +242,104 @@ def _or_l(l1, l3, pred1: bool, pred3: bool) -> bool:
     return (ok1 and pred1) or (ok3 and pred3)
 
 
+def _ops_for(narrative: str) -> tuple[str, str]:
+    return NARRATIVE_OPS[narrative]
+
+
+def _bool_at(series: pd.Series, i: int) -> bool:
+    value = series.iloc[i]
+    return False if pd.isna(value) else bool(value)
+
+
+def _classify_narratives(
+    price_state: list[str | None],
+    vol_state: list[str | None],
+    width_pct: pd.Series,
+    l1_pct: pd.Series,
+    l3_pct: pd.Series,
+    price_atr_up: pd.Series,
+    price_atr_up_l2: pd.Series,
+    vol_atr_up: pd.Series,
+    price_atr_down: pd.Series,
+    st,
+) -> list[str]:
+    narratives: list[str] = []
+    for i, ps in enumerate(price_state):
+        vs = vol_state[i]
+        l1 = l1_pct.iloc[i]
+        l3 = l3_pct.iloc[i]
+        w = width_pct.iloc[i]
+        pau = _bool_at(price_atr_up, i)
+        pau_l2 = _bool_at(price_atr_up_l2, i)
+        vau = _bool_at(vol_atr_up, i)
+        pad = _bool_at(price_atr_down, i)
+        l_bottom = _or_l(
+            l1,
+            l3,
+            _cmp(l1, lambda x: x >= st.l1_climax),
+            _cmp(l3, lambda x: x >= st.l3_climax),
+        )
+        l_coil = _or_l(
+            l1,
+            l3,
+            _cmp(l1, lambda x: x <= st.l1_build_max),
+            _cmp(l3, lambda x: x <= st.l3_build_max),
+        )
+        l_dull = _or_l(
+            l1,
+            l3,
+            _cmp(l1, lambda x: x <= st.l1_hold_max),
+            _cmp(l3, lambda x: x <= st.l3_hold_max),
+        )
+        l_up_stable = _or_l(
+            l1,
+            l3,
+            _cmp(l1, lambda x: x <= st.l1_stable_max),
+            _cmp(l3, lambda x: x <= st.l3_stable_max),
+        )
+        l_stop_suppress = _or_l(
+            l1,
+            l3,
+            _cmp(l1, lambda x: x <= st.l1_stop_suppress_max),
+            _cmp(l3, lambda x: x <= st.l3_stop_suppress_max),
+        )
+        w_ok = not pd.isna(w)
+        coil = ps == "range" and (not w_ok or float(w) <= st.width_pct_max)
+        bottom = ps == "down" and pad and vau and l_bottom
+        top = (
+            ps == "up"
+            and i >= 1
+            and pau
+            and _bool_at(price_atr_up, i - 1)
+            and (pau_l2 or _bool_at(price_atr_up_l2, i - 1))
+        )
+        slaughter = pau and vau and not l_stop_suppress
+        up_stable = (
+            ps == "up"
+            and l_up_stable
+            and vs in ("range", "down")
+        )
+        coil_build = coil and vau and l_coil
+        dull_knife = ps == "down" and l_dull and vs in ("range", "up")
+
+        if bottom:
+            narrative = "bottom"
+        elif top:
+            narrative = "top"
+        elif slaughter:
+            narrative = "short_slaughter"
+        elif up_stable:
+            narrative = "up_stable"
+        elif coil_build:
+            narrative = "coil_build"
+        elif dull_knife:
+            narrative = "dull_knife"
+        else:
+            narrative = "none"
+        narratives.append(narrative)
+    return narratives
+
+
 def _classify_cells(
     price_state: list[str | None],
     width_pct: pd.Series,
@@ -233,54 +350,28 @@ def _classify_cells(
     price_atr_down: pd.Series,
     st,
 ) -> list[str]:
-    cells: list[str] = []
-    for i, ps in enumerate(price_state):
-        if ps is None:
-            cells.append("none")
-            continue
-        l1 = l1_pct.iloc[i]
-        l3 = l3_pct.iloc[i]
-        w = width_pct.iloc[i]
-        pau = bool(price_atr_up.iloc[i]) if not pd.isna(price_atr_up.iloc[i]) else False
-        vau = bool(vol_atr_up.iloc[i]) if not pd.isna(vol_atr_up.iloc[i]) else False
-        pad = bool(price_atr_down.iloc[i]) if not pd.isna(price_atr_down.iloc[i]) else False
-        w_ok = not pd.isna(w)
-        l_cover = _or_l(
-            l1, l3,
-            _cmp(l1, lambda x: x >= st.l1_climax),
-            _cmp(l3, lambda x: x >= st.l3_climax),
-        )
-        l_build = _or_l(
-            l1, l3,
-            _cmp(l1, lambda x: x <= st.l1_build_max),
-            _cmp(l3, lambda x: x <= st.l3_build_max),
-        )
-        l_hold = _or_l(
-            l1, l3,
-            _cmp(l1, lambda x: x <= st.l1_hold_max),
-            _cmp(l3, lambda x: x <= st.l3_hold_max),
-        )
-        l_stop_suppress = _or_l(
-            l1, l3,
-            _cmp(l1, lambda x: x <= st.l1_stop_suppress_max),
-            _cmp(l3, lambda x: x <= st.l3_stop_suppress_max),
-        )
-        coil = ps == "range" and (not w_ok or float(w) <= st.width_pct_max)
-        cover = ps == "down" and pad and vau and l_cover
-        stop = pau and vau and not l_stop_suppress
-        build = coil and vau and l_build
-        hold = ps == "down" and l_hold
-        if cover:
-            cells.append("cover")
-        elif stop:
-            cells.append("stop")
-        elif build:
-            cells.append("build")
-        elif hold:
-            cells.append("hold")
-        else:
-            cells.append("none")
-    return cells
+    """Deprecated Task 2 bridge; remove when compute wiring migrates in Task 4."""
+    legacy_vol_state = ["range" if ps == "down" else None for ps in price_state]
+    no_l2 = pd.Series(False, index=price_atr_up.index)
+    narratives = _classify_narratives(
+        price_state,
+        legacy_vol_state,
+        width_pct,
+        l1_pct,
+        l3_pct,
+        price_atr_up,
+        no_l2,
+        vol_atr_up,
+        price_atr_down,
+        st,
+    )
+    legacy_cells = {
+        "bottom": "cover",
+        "short_slaughter": "stop",
+        "coil_build": "build",
+        "dull_knife": "hold",
+    }
+    return [legacy_cells.get(narrative, "none") for narrative in narratives]
 
 
 def _transition(old: str, cell: str, book: str) -> tuple[str, dict[str, str] | None]:
