@@ -162,7 +162,7 @@ def test_series_payload_includes_strategy1():
     for book in (s1["short"], s1["long"], s1["ls"]):
         assert "markers" in book and "holds" in book
         assert book["position"] in {"flat", "long", "short"}
-        assert book["cell"] in {"cover", "stop", "hold", "build", "none"}
+        assert book["cell"] in {"open", "flat", "stop", "hold", "none"}
 
 
 def test_payload_underlying_volume_nulls_zero_and_missing():

@@ -63,3 +63,16 @@ None. All spec constraints satisfied:
 - RED: updated Strategy 1 tests failed in 7 places against the legacy adapter/transition path.
 - GREEN: `conda run -n web4_vi python -m pytest tests/test_strategy1.py tests/test_config.py -v` — 64 passed in 2.25s.
 - Lint: no diagnostics in `metrics/strategy1.py` or `tests/test_strategy1.py`; scoped `git diff --check` passed.
+
+## Remaining Important findings — 2026-09-15
+
+- Reworked `_transition` to consume narratives directly and implement the complete LS R1 table.
+- `bottom` now reverses short→long; `top`/`coil_build` reverse long→short.
+- `short_slaughter`/`up_stable` and `dull_knife` remain close-only by default, with their three independent LS reversal settings read by `_run_book`.
+- Markers now carry `narrative`, `short_op`, and `long_op` alongside the compatibility `cell`.
+- Updated Strategy 1 API/series tests to accept only `open|flat|stop|hold|none`; no quoted `cover`/`build` literals remain under `tests/`.
+- RED: focused transition run reproduced 9 failures against the op-only transition implementation.
+- GREEN: focused transition run passed 17 tests; complete `tests/test_strategy1.py` passed 75 tests.
+- Requested regression command: `conda run -n web4_vi python -m pytest tests/test_strategy1.py tests/test_config.py tests/test_api_routes.py tests/test_series.py -v` — 102 passed, 0 failed, 1 third-party deprecation warning in 28.70s.
+- Lint: no IDE diagnostics in the four modified Python files; scoped `git diff --check` passed.
+- Scope: unrelated dirty docs and `web/js`/CSS files were left untouched.

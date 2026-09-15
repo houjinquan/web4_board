@@ -344,42 +344,70 @@ def _classify_narratives(
 
 def _transition(
     old: str,
-    op: str,
+    narrative: str,
     book: str,
-    long_op: str | None = None,
+    *,
+    reverse_slaughter: bool = False,
+    reverse_up_stable: bool = False,
+    reverse_dull: bool = False,
 ) -> tuple[str, dict[str, str] | None]:
+    if book not in BOOKS:
+        raise ValueError(f"unknown book: {book!r}")
+    short_op, long_op = _ops_for(narrative)
+
+    def marker(side: str, kind: str) -> dict[str, str]:
+        return {
+            "side": side,
+            "kind": kind,
+            "narrative": narrative,
+            "short_op": short_op,
+            "long_op": long_op,
+            "cell": short_op,
+        }
+
     if book == "short":
-        if old == "flat" and op == "open":
-            return "short", {"side": "sell", "kind": "open", "cell": op}
-        if old == "short" and op in {"flat", "stop"}:
-            return "flat", {"side": "buy", "kind": "close", "cell": op}
+        if old == "flat" and short_op == "open":
+            return "short", marker("sell", "open")
+        if old == "short" and short_op in {"flat", "stop"}:
+            return "flat", marker("buy", "close")
         if old == "short":
             return "short", None
         return "flat", None
     if book == "long":
-        if old == "flat" and op == "open":
-            return "long", {"side": "buy", "kind": "open", "cell": op}
-        if old == "long" and op in {"flat", "stop"}:
-            return "flat", {"side": "sell", "kind": "close", "cell": op}
-        if old == "long":
-            return "long", None
-        return "flat", None
-    if book == "ls":
-        long_op = long_op or "none"
-        if old == "flat" and op == "open":
-            return "short", {"side": "sell", "kind": "open", "cell": op}
         if old == "flat" and long_op == "open":
-            return "long", {"side": "buy", "kind": "open", "cell": long_op}
-        if old == "short" and op in {"flat", "stop"}:
-            return "flat", {"side": "buy", "kind": "close", "cell": op}
+            return "long", marker("buy", "open")
         if old == "long" and long_op in {"flat", "stop"}:
-            return "flat", {"side": "sell", "kind": "close", "cell": long_op}
-        if old == "short":
-            return "short", None
+            return "flat", marker("sell", "close")
         if old == "long":
             return "long", None
         return "flat", None
-    raise ValueError(f"unknown book: {book!r}")
+
+    if narrative == "bottom":
+        if old == "short":
+            return "long", marker("buy", "reverse")
+        if old == "flat":
+            return "long", marker("buy", "open")
+        return "long", None
+    if narrative in {"top", "coil_build"}:
+        if old == "long":
+            return "short", marker("sell", "reverse")
+        if old == "flat":
+            return "short", marker("sell", "open")
+        return "short", None
+    if narrative in {"short_slaughter", "up_stable"} and old == "short":
+        reverse = (
+            reverse_slaughter
+            if narrative == "short_slaughter"
+            else reverse_up_stable
+        )
+        if reverse:
+            return "long", marker("buy", "reverse")
+        return "flat", marker("buy", "close")
+    if narrative == "dull_knife" and old == "long":
+        if reverse_dull:
+            return "short", marker("sell", "reverse")
+        return "flat", marker("sell", "close")
+    return old, None
 
 
 def _holds_from_positions(dates: list[str], positions: list[str]) -> list[dict[str, str]]:
@@ -398,19 +426,18 @@ def _holds_from_positions(dates: list[str], positions: list[str]) -> list[dict[s
 
 
 def _run_book(
-    short_ops: list[str],
-    long_ops: list[str],
     narratives: list[str],
     dates: list[str],
     valid: list[bool],
     warmup_bars: int,
     book: str,
+    st,
 ) -> dict[str, Any]:
     pos = "flat"
     positions: list[str] = []
     markers: list[dict[str, str]] = []
     valid_n = 0
-    for i, short_op in enumerate(short_ops):
+    for i, narrative in enumerate(narratives):
         if valid[i]:
             valid_n += 1
         warming = valid_n <= warmup_bars
@@ -418,8 +445,14 @@ def _run_book(
             pos = "flat"
             positions.append(pos)
             continue
-        op = long_ops[i] if book == "long" else short_op
-        new, marker = _transition(pos, op, book, long_ops[i])
+        new, marker = _transition(
+            pos,
+            narrative,
+            book,
+            reverse_slaughter=st.ls_reverse_short_slaughter,
+            reverse_up_stable=st.ls_reverse_up_stable,
+            reverse_dull=st.ls_reverse_dull_knife,
+        )
         pos = new
         positions.append(pos)
         if marker:
@@ -592,7 +625,7 @@ def compute_strategy1(
     }
     for book in BOOKS:
         ran = _run_book(
-            short_ops, long_ops, narratives, dates, valid, st.warmup_bars, book
+            narratives, dates, valid, st.warmup_bars, book, st
         )
         out[book] = {
             "markers": ran["markers"],

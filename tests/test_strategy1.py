@@ -9,6 +9,7 @@ from metrics.strategy1 import (
     STICKY_ATR_MULT,
     _classify_narratives,
     _ops_for,
+    _run_book,
     _sticky_states,
     _transition,
     close_atr,
@@ -357,7 +358,7 @@ def test_short_stop_closes_without_opening_long():
     assert closes and closes[0]["kind"] == "close" and closes[0]["side"] == "buy"
 
 
-def test_bottom_opens_long_and_closes_short_independently():
+def test_bottom_opens_long_and_reverses_ls_short():
     close, vol = _coil_close_vol(high_l=False)
     close2 = list(close) + [70.0, 70.0, 50.0]
     vol2 = list(vol) + [15.0, 15.0, 50.0]
@@ -365,20 +366,20 @@ def test_bottom_opens_long_and_closes_short_independently():
     assert full["cells"][-1] == "flat"
     assert full["short"]["positions"][-1] == "flat"
     assert full["long"]["positions"][-1] == "long"
-    assert full["ls"]["positions"][-1] == "flat"
+    assert full["ls"]["positions"][-1] == "long"
 
 
-def test_ls_default_r1_does_not_reverse_same_bar():
+def test_ls_default_r1_reverses_on_bottom():
     close, vol = _coil_close_vol(high_l=False)
     close2 = list(close) + [70.0, 70.0, 50.0]
     vol2 = list(vol) + [15.0, 15.0, 50.0]
     full = compute_strategy1(_bars(close2, vol2), _s())
-    assert not [m for m in full["ls"]["markers"] if m["kind"] == "reverse"]
-    closes = [m for m in full["ls"]["markers"] if m["kind"] == "close"]
-    assert closes
-    assert closes[0]["side"] == "buy"
-    idx = full["dates"].index(closes[0]["date"])
-    assert full["ls"]["positions"][idx] == "flat"
+    reversals = [m for m in full["ls"]["markers"] if m["kind"] == "reverse"]
+    assert reversals
+    assert reversals[-1]["side"] == "buy"
+    assert reversals[-1]["narrative"] == "bottom"
+    idx = full["dates"].index(reversals[-1]["date"])
+    assert full["ls"]["positions"][idx] == "long"
     holds = full["ls"]["holds"]
     assert holds
     assert not any(h["end"] < h["start"] for h in holds)
@@ -438,17 +439,75 @@ def test_l1_still_missing_below_l1_floor():
 
 def test_transition_rejects_unknown_book():
     with pytest.raises(ValueError, match="unknown book: 'nope'"):
-        _transition("flat", "open", "nope")
+        _transition("flat", "none", "nope")
 
 
-def test_transition_uses_new_ops_and_ls_r1():
-    assert _transition("flat", "open", "short")[0] == "short"
-    assert _transition("short", "flat", "short")[0] == "flat"
-    assert _transition("flat", "open", "long")[0] == "long"
-    assert _transition("long", "stop", "long")[0] == "flat"
-    state, marker = _transition("short", "flat", "ls", "open")
-    assert state == "flat"
-    assert marker and marker["kind"] == "close"
+def test_transition_uses_narratives_for_single_side_books():
+    assert _transition("flat", "coil_build", "short")[0] == "short"
+    assert _transition("short", "bottom", "short")[0] == "flat"
+    assert _transition("flat", "bottom", "long")[0] == "long"
+    assert _transition("long", "dull_knife", "long")[0] == "flat"
+
+
+@pytest.mark.parametrize(
+    ("narrative", "old", "expected", "kind"),
+    [
+        ("bottom", "short", "long", "reverse"),
+        ("bottom", "flat", "long", "open"),
+        ("bottom", "long", "long", None),
+        ("top", "long", "short", "reverse"),
+        ("top", "flat", "short", "open"),
+        ("top", "short", "short", None),
+        ("coil_build", "long", "short", "reverse"),
+        ("short_slaughter", "short", "flat", "close"),
+        ("short_slaughter", "long", "long", None),
+        ("short_slaughter", "flat", "flat", None),
+        ("up_stable", "short", "flat", "close"),
+        ("dull_knife", "long", "flat", "close"),
+        ("dull_knife", "short", "short", None),
+        ("dull_knife", "flat", "flat", None),
+    ],
+)
+def test_ls_r1_transition_table(narrative, old, expected, kind):
+    state, marker = _transition(old, narrative, "ls")
+    assert state == expected
+    assert (marker and marker["kind"]) == kind
+    if marker:
+        assert marker["narrative"] == narrative
+        assert marker["short_op"] in {"open", "flat", "stop", "hold", "none"}
+        assert marker["long_op"] in {"open", "flat", "stop", "hold", "none"}
+
+
+def test_ls_optional_reversals_are_independent():
+    assert _transition(
+        "short", "short_slaughter", "ls", reverse_slaughter=True
+    )[0] == "long"
+    assert _transition(
+        "short", "up_stable", "ls", reverse_up_stable=True
+    )[0] == "long"
+    assert _transition(
+        "long", "dull_knife", "ls", reverse_dull=True
+    )[0] == "short"
+    assert _transition(
+        "short", "short_slaughter", "ls", reverse_up_stable=True
+    )[0] == "flat"
+
+
+def test_run_ls_reads_reverse_flags_from_settings():
+    st = _s(
+        warmup_bars=0,
+        ls_reverse_short_slaughter=True,
+        ls_reverse_up_stable=False,
+    ).strategy1
+    ran = _run_book(
+        ["coil_build", "short_slaughter"],
+        ["2026-01-01", "2026-01-02"],
+        [True, True],
+        0,
+        "ls",
+        st,
+    )
+    assert ran["positions"] == ["short", "long"]
 
 
 def test_compute_cells_use_only_new_ops():

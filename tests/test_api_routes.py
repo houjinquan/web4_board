@@ -101,7 +101,7 @@ def test_series_strategy1_overlay_filter(tmp_path):
     assert "strategy1_holds" in short
     assert short["strategy1_status"]["overlay"] == "strategy1_short"
     assert short["strategy1_status"]["position"] in {"flat", "long", "short"}
-    assert short["strategy1_status"]["cell"] in {"cover", "stop", "hold", "build", "none"}
+    assert short["strategy1_status"]["cell"] in {"open", "flat", "stop", "hold", "none"}
     assert isinstance(short["strategy1_status"]["warmup"], bool)
     div = client.get(
         "/api/markets/us_spx_vix/series?range=3M&overlays=divergence"
@@ -206,7 +206,7 @@ def test_series_strategy1_tr_overlay_and_atr_close(tmp_path):
     ).json()
     assert a["strategy1_status"]["overlay"] == "strategy1_ls_a"
     assert a["strategy1_status"]["position"] in {"flat", "long", "short"}
-    assert a["strategy1_status"]["cell"] in {"cover", "stop", "hold", "build", "none"}
+    assert a["strategy1_status"]["cell"] in {"open", "flat", "stop", "hold", "none"}
     close_ls = client.get(
         "/api/markets/us_spx_vix/series?range=3M&overlays=strategy1_ls"
     ).json()
