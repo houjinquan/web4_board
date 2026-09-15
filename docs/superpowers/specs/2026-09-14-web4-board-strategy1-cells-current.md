@@ -73,15 +73,11 @@ Tooltip：有脉冲时显示**最高**满足档，如 `价格脉冲：上 · 2 �
 - `vol_state` ∈ `{range, up, down}`：**同一套** sticky Donchian 跑在波动率指数 OHLC 上（缺 high/low 则回落 close）。写入 daily 与 tooltip；**格子暂不消费**。  
 - `price_coil`：`price_state == range` 且（W 缺或 `W≤70`）。无对称的 vol coil。
 
-
-
 ### 1.5 L / W 原料
 
 - **L1**：vol 收盘近 1 日历年分位；最少 **200** 有效样本（`min_percentile_samples_l1`）  
 - **L3**：vol 收盘近 3 日历年分位；最少 **252**；`daily.l_pct` **=** `l3_pct` 别名  
 - **W**：近 3 年盒宽分位；`width_pct_max=70`；缺失时只要 `range` 仍可 coil
-
-
 
 ### 1.6 叙事 | 空 | 多（动作表）
 
@@ -95,8 +91,6 @@ Tooltip：有脉冲时显示**最高**满足档，如 `价格脉冲：上 · 2 �
 
 
 ---
-
-
 
 ## 2. Settings 键（现行）
 

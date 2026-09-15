@@ -1,0 +1,59 @@
+# 策略1 变动日志（派生）
+
+**角色:** 个人翻阅用派生摘要，**不是**真源。  
+**真源优先级:** `metrics/strategy1.py` + `config/settings.json` → `docs/superpowers/specs/` → 本文件。  
+**收录:** 策略规则（格子 / 仓位 / 脉冲 / 粘性 / L·W / settings 语义）与策略展示契约（overlay 账本、daily 脉冲字段等）。纯 UI 不记。  
+**维护:** 策略级更新落地后，在**文件末尾**追加当日条目，并同步刷新同目录 `CURRENT.md`。
+
+---
+
+## 2026-09-07
+
+- 策略1立项（rev.3 定稿于 09-08）：价格×波动率四格；互斥 `cover → stop → build → hold → none`。
+- 收盘 ATR 向上脉冲；L 近 10 年分位（平 ≥90、持 <80）；W≤40 才 coil；简单 Donchian 粘性。
+- 三本账 overlay：只空 / 只多 / 多空；热身 252；须 rebuild cache。
+- 真源：`docs/superpowers/specs/2026-09-07-web4-board-strategy1-design.md`；计划：`docs/superpowers/plans/2026-09-08-web4-board-strategy1.md`
+
+## 2026-09-09
+
+- 平行新增标准 ATR（TR）三本账；收盘账保留；共六 overlay（LS/OL/OS + `-A`）。
+- A 账脉冲：`TR > ATR ∧ Δ>0`（价、vol 各自）；缺 H/L 用 close。
+- 展示契约：副图默认标准 ATR；`atr` / `atr_close` 字段语义拆分。
+- 真源：`docs/superpowers/specs/2026-09-09-web4-board-strategy1-standard-atr-design.md`
+
+## 2026-09-10
+
+- 建仓（暗度陈仓）必须 `L < 80`；高潮区横盘+vol 脉冲不再叫建。
+- L / W 分位窗口改为近 **3** 年（≥252 样本）；全局背离用的 10 年不变。
+- 三本账**独立**跑同一格子；空仓不开反向腿；空损开多 / 多损开空仅多空账。
+- 真源：`docs/superpowers/specs/2026-09-10-web4-board-strategy1-align-ui-design.md`
+
+## 2026-09-10 / 2026-09-11（粘性 + W）
+
+- 价格粘性：破沿进 `up`/`down`；退出带 = 盒沿 ± **2×ATR**；同段趋势内**累计**满 2 次越线才回 `range`（不必连续；未越线日不清零）。close / tr 账分叉。
+- `width_pct_max`：**40 → 70**。
+- 文件名仍含 `midline-sticky`；正文已否定中线方案。
+- 真源：`docs/superpowers/specs/2026-09-10-web4-board-strategy1-midline-sticky-design.md`；计划：`docs/superpowers/plans/2026-09-11-web4-board-strategy1-atr-sticky.md`
+
+## 2026-09-11
+
+- L1（近 1y，最少 200）/ L3（近 3y，最少 252）双分位；`l_pct` 暂 = `l3_pct`。
+- cover：`down` ∧ 价下脉冲 ∧ vol 上脉冲 ∧ `(L1≥90 ∨ L3≥80)`。
+- stop：双向上脉冲，且非 `(L1≤10 ∨ L3≤20)` 抑制；W 缺失仍可 coil（range 即可）。
+- build / hold 用独立 L OR 门槛；叙事表「叙事 | 空 | 多」文案对齐（cell 码不变）。
+- 展示契约：脉冲上/下/无进 daily 与 tooltip（向下镜像定义）；当时格子仍主要认向上，cover 例外消费价下。
+- 真源：`docs/superpowers/specs/2026-09-11-web4-board-strategy1-l1l3-cells-design.md`；脉冲文案：`docs/superpowers/specs/2026-09-11-web4-board-pulse-direction-copy-design.md`
+
+## 2026-09-13
+
+- hold 收紧：**仅** `price_state == down`（不再含 `range`）；L 门槛当时与 build 同档（后续 09-14 再改）。
+- 旧对照笔记已归档，跳转至 09-14 current。
+- 真源：`docs/superpowers/specs/2026-09-11-web4-board-strategy1-l1l3-cells-design.md`（文内 09-13 补丁）；归档跳转：`docs/superpowers/specs/2026-09-13-web4-board-strategy1-cells-latest-vs-2026-09-11.md`
+
+## 2026-09-14
+
+- 现行四格：hold `(L1≤70 ∨ L3≤60)`；格子 L 门槛各自独立 settings。
+- 脉冲分级 1 / 1.5 / 2×ATR（嵌套）；格子**只认一级**；二/三级进 daily 与 tooltip。
+- `vol_state`：波动率指数同套 sticky Donchian，写入暂不进格。
+- 粘性语义以代码为准：累计满 2 次越线回 range（`cells-current` 写「连续两日」与 `_sticky_states` 不符；本日志跟代码，**未**改真源文案）。
+- 真源：`docs/superpowers/specs/2026-09-14-web4-board-strategy1-cells-current.md`；个人日志约定：`docs/superpowers/specs/2026-09-14-web4-board-strategy-change-log-design.md`
