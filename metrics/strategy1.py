@@ -28,13 +28,15 @@ NARRATIVE_OPS: dict[str, tuple[str, str]] = {
     "dull_knife": ("hold", "stop"),
     "none": ("none", "none"),
 }
-CELLS = ("cover", "stop", "hold", "build", "none")
 BOOKS = ("short", "long", "ls")
 STICKY_ATR_MULT = 2
 # 脉冲 ATR 倍数：一级 / 二级 / 三级（嵌套：更高等级成立时更低等级亦成立）
 PULSE_ATR_MULT = (1.0, 1.5, 2.0)
 DAILY_KEYS = (
     "cell",
+    "narrative",
+    "short_op",
+    "long_op",
     "price_state",
     "vol_state",
     "price_coil",
@@ -340,70 +342,38 @@ def _classify_narratives(
     return narratives
 
 
-def _classify_cells(
-    price_state: list[str | None],
-    width_pct: pd.Series,
-    l1_pct: pd.Series,
-    l3_pct: pd.Series,
-    price_atr_up: pd.Series,
-    vol_atr_up: pd.Series,
-    price_atr_down: pd.Series,
-    st,
-) -> list[str]:
-    """Deprecated Task 2 bridge; remove when compute wiring migrates in Task 4."""
-    legacy_vol_state = ["range" if ps == "down" else None for ps in price_state]
-    no_l2 = pd.Series(False, index=price_atr_up.index)
-    narratives = _classify_narratives(
-        price_state,
-        legacy_vol_state,
-        width_pct,
-        l1_pct,
-        l3_pct,
-        price_atr_up,
-        no_l2,
-        vol_atr_up,
-        price_atr_down,
-        st,
-    )
-    legacy_cells = {
-        "bottom": "cover",
-        "short_slaughter": "stop",
-        "coil_build": "build",
-        "dull_knife": "hold",
-    }
-    return [legacy_cells.get(narrative, "none") for narrative in narratives]
-
-
-def _transition(old: str, cell: str, book: str) -> tuple[str, dict[str, str] | None]:
+def _transition(
+    old: str,
+    op: str,
+    book: str,
+    long_op: str | None = None,
+) -> tuple[str, dict[str, str] | None]:
     if book == "short":
-        if old == "flat" and cell == "build":
-            return "short", {"side": "sell", "kind": "open", "cell": cell}
-        if old == "short" and cell in {"cover", "stop"}:
-            return "flat", {"side": "buy", "kind": "close", "cell": cell}
+        if old == "flat" and op == "open":
+            return "short", {"side": "sell", "kind": "open", "cell": op}
+        if old == "short" and op in {"flat", "stop"}:
+            return "flat", {"side": "buy", "kind": "close", "cell": op}
         if old == "short":
             return "short", None
         return "flat", None
     if book == "long":
-        if old == "flat" and cell == "cover":
-            return "long", {"side": "buy", "kind": "open", "cell": cell}
-        if old == "long" and cell in {"build", "hold"}:
-            return "flat", {"side": "sell", "kind": "close", "cell": cell}
+        if old == "flat" and op == "open":
+            return "long", {"side": "buy", "kind": "open", "cell": op}
+        if old == "long" and op in {"flat", "stop"}:
+            return "flat", {"side": "sell", "kind": "close", "cell": op}
         if old == "long":
             return "long", None
         return "flat", None
     if book == "ls":
-        if old == "flat" and cell == "build":
-            return "short", {"side": "sell", "kind": "open", "cell": cell}
-        if old == "flat" and cell == "cover":
-            return "long", {"side": "buy", "kind": "open", "cell": cell}
-        if old == "short" and cell == "cover":
-            return "long", {"side": "buy", "kind": "reverse", "cell": cell}
-        if old == "long" and cell == "build":
-            return "short", {"side": "sell", "kind": "reverse", "cell": cell}
-        if old == "short" and cell == "stop":
-            return "long", {"side": "buy", "kind": "reverse", "cell": cell}
-        if old == "long" and cell == "hold":
-            return "short", {"side": "sell", "kind": "reverse", "cell": cell}
+        long_op = long_op or "none"
+        if old == "flat" and op == "open":
+            return "short", {"side": "sell", "kind": "open", "cell": op}
+        if old == "flat" and long_op == "open":
+            return "long", {"side": "buy", "kind": "open", "cell": long_op}
+        if old == "short" and op in {"flat", "stop"}:
+            return "flat", {"side": "buy", "kind": "close", "cell": op}
+        if old == "long" and long_op in {"flat", "stop"}:
+            return "flat", {"side": "sell", "kind": "close", "cell": long_op}
         if old == "short":
             return "short", None
         if old == "long":
@@ -428,7 +398,9 @@ def _holds_from_positions(dates: list[str], positions: list[str]) -> list[dict[s
 
 
 def _run_book(
-    cells: list[str],
+    short_ops: list[str],
+    long_ops: list[str],
+    narratives: list[str],
     dates: list[str],
     valid: list[bool],
     warmup_bars: int,
@@ -438,7 +410,7 @@ def _run_book(
     positions: list[str] = []
     markers: list[dict[str, str]] = []
     valid_n = 0
-    for i, cell in enumerate(cells):
+    for i, short_op in enumerate(short_ops):
         if valid[i]:
             valid_n += 1
         warming = valid_n <= warmup_bars
@@ -446,11 +418,12 @@ def _run_book(
             pos = "flat"
             positions.append(pos)
             continue
-        new, marker = _transition(pos, cell, book)
+        op = long_ops[i] if book == "long" else short_op
+        new, marker = _transition(pos, op, book, long_ops[i])
         pos = new
         positions.append(pos)
         if marker:
-            markers.append({"date": dates[i], **marker})
+            markers.append({"date": dates[i], "narrative": narratives[i], **marker})
     return {
         "markers": markers,
         "holds": _holds_from_positions(dates, positions),
@@ -542,10 +515,21 @@ def compute_strategy1(
         high=v_high,
         low=v_low,
     )
-    cells = _classify_cells(
-        price_state, width_pct, l1_pct, l3_pct,
-        price_atr_up, vol_atr_up, price_atr_down, st,
+    narratives = _classify_narratives(
+        price_state,
+        vol_state,
+        width_pct,
+        l1_pct,
+        l3_pct,
+        price_atr_up,
+        price_atr_up_l2,
+        vol_atr_up,
+        price_atr_down,
+        st,
     )
+    ops = [_ops_for(narrative) for narrative in narratives]
+    short_ops = [short_op for short_op, _ in ops]
+    long_ops = [long_op for _, long_op in ops]
     dates = [d.strftime("%Y-%m-%d") for d in df["date"]]
     valid = (close.notna() & vol.notna()).tolist()
     warmup = [False] * len(dates)
@@ -566,10 +550,13 @@ def compute_strategy1(
 
     out: dict[str, Any] = {
         "dates": dates,
-        "cells": cells,
+        "cells": short_ops,
         "warmup": warmup,
         "daily": {
-            "cell": cells,
+            "cell": short_ops,
+            "narrative": narratives,
+            "short_op": short_ops,
+            "long_op": long_ops,
             "price_state": price_state,
             "vol_state": vol_state,
             "price_coil": price_coil,
@@ -604,7 +591,9 @@ def compute_strategy1(
         },
     }
     for book in BOOKS:
-        ran = _run_book(cells, dates, valid, st.warmup_bars, book)
+        ran = _run_book(
+            short_ops, long_ops, narratives, dates, valid, st.warmup_bars, book
+        )
         out[book] = {
             "markers": ran["markers"],
             "holds": ran["holds"],

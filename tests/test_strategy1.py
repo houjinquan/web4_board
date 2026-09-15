@@ -244,36 +244,39 @@ def test_no_lookahead_prefix_stable():
     assert again["short"]["positions"][:n] == full["short"]["positions"]
 
 
-def test_cover_beats_hold():
-    # big down close + high vol spike → pad + vau + L climax → cover
+def test_bottom_emits_real_narrative_ops():
+    # big down close + high vol spike → bottom → short flat / long open
     close = [100.0] * 12 + [90.0, 90.0, 70.0]
     vol = [10.0] * 14 + [40.0]
     full = compute_strategy1(_bars(close, vol), _s())
     assert full["daily"]["price_state"][-1] == "down"
     assert full["daily"]["price_atr_down"][-1] is True
     assert full["daily"]["vol_atr_up"][-1] is True
-    assert full["cells"][-1] == "cover"
+    assert full["daily"]["narrative"][-1] == "bottom"
+    assert full["cells"][-1] == "flat"
+    assert full["daily"]["short_op"][-1] == "flat"
+    assert full["daily"]["long_op"][-1] == "open"
 
 
-def test_build_beats_hold_when_coil_and_vol_atr():
+def test_coil_build_emits_short_open():
     close, vol = _coil_close_vol(high_l=False)
     full = compute_strategy1(_bars(close, vol), _s())
-    assert full["cells"][-1] == "build"
+    assert full["daily"]["narrative"][-1] == "coil_build"
+    assert full["cells"][-1] == "open"
     assert full["daily"]["l_pct"][-1] < 80
 
 
-def test_high_l_coil_vol_pulse_is_not_build():
+def test_high_l_coil_vol_pulse_is_none():
     close, vol = _coil_close_vol(high_l=True)
     full = compute_strategy1(_bars(close, vol), _s())
     assert full["daily"]["l_pct"][-1] >= 80
     assert full["daily"]["price_coil"][-1] is True
     assert full["daily"]["vol_atr_up"][-1] is True
     assert full["cells"][-1] == "none"
-    assert full["cells"][-1] != "build"
     assert full["cells"][-1] != "hold"
 
 
-def test_wide_range_vol_atr_is_none_not_build_or_hold():
+def test_wide_range_vol_atr_is_none_not_open_or_hold():
     close = []
     for i in range(16):
         close.append(80.0 if i % 2 == 0 else 120.0)
@@ -282,7 +285,7 @@ def test_wide_range_vol_atr_is_none_not_build_or_hold():
     full = compute_strategy1(_bars(close, vol), _s())
     assert full["daily"]["price_state"][-1] == "range"
     assert full["cells"][-1] == "none"
-    assert full["cells"][-1] != "build"
+    assert full["cells"][-1] != "open"
     assert full["cells"][-1] != "hold"
 
 
@@ -293,8 +296,8 @@ def test_stop_on_dual_close_atr():
     assert full["cells"][-1] == "stop"
 
 
-def test_short_book_open_cover():
-    # build opens short; big drop + vol spike fires cover, closing short
+def test_short_book_open_flat():
+    # coil_build opens short; bottom emits flat and closes short
     close, vol = _coil_close_vol(high_l=False)
     close2 = list(close) + [70.0, 70.0, 50.0]
     vol2 = list(vol) + [15.0, 15.0, 50.0]
@@ -305,7 +308,7 @@ def test_short_book_open_cover():
     assert "long" not in full["short"]["positions"]
 
 
-def test_long_book_cover_is_open():
+def test_long_book_bottom_is_open():
     close = [100.0] * 12 + [90.0, 90.0, 70.0]
     vol = [10.0] * 14 + [40.0]
     full = compute_strategy1(_bars(close, vol), _s())
@@ -325,20 +328,20 @@ def test_flat_hold_and_stop_do_not_enter():
     assert full["ls"]["positions"][-1] == "flat"
 
 
-def test_long_hold_closes_without_opening_short():
-    # cover (big drop + vol spike) opens long; hold closes it later
+def test_long_stop_closes_without_opening_short():
+    # bottom opens long; dull_knife emits long stop and closes it later
     close = [100.0] * 12 + [90.0, 90.0, 80.0] + [80.0] * 10
     vol = [30.0] * 12 + [10.0, 10.0, 50.0] + [20.0] * 10
     full = compute_strategy1(_bars(close, vol), _s())
     long_closes = [m for m in full["long"]["markers"] if m["kind"] == "close"]
     assert long_closes
     for m in long_closes:
-        if m["cell"] == "hold":
+        if m["cell"] == "stop":
             idx = full["dates"].index(m["date"])
             assert full["short"]["positions"][idx] == "flat"
-            assert full["ls"]["positions"][idx] == "short"
+            assert full["ls"]["positions"][idx] == "flat"
             ls = [x for x in full["ls"]["markers"] if x["date"] == m["date"]]
-            assert ls and ls[0]["kind"] == "reverse" and ls[0]["side"] == "sell"
+            assert ls and ls[0]["kind"] == "close" and ls[0]["side"] == "sell"
 
 
 def test_short_stop_closes_without_opening_long():
@@ -349,32 +352,33 @@ def test_short_stop_closes_without_opening_long():
     assert full["cells"][-1] == "stop"
     assert full["short"]["positions"][-1] == "flat"
     assert full["long"]["positions"][-1] == "flat"
-    assert full["ls"]["positions"][-1] == "long"
-    revs = [m for m in full["ls"]["markers"] if m["date"] == full["dates"][-1]]
-    assert revs and revs[0]["kind"] == "reverse" and revs[0]["side"] == "buy"
+    assert full["ls"]["positions"][-1] == "flat"
+    closes = [m for m in full["ls"]["markers"] if m["date"] == full["dates"][-1]]
+    assert closes and closes[0]["kind"] == "close" and closes[0]["side"] == "buy"
 
 
-def test_cover_opens_long_and_closes_short_independently():
+def test_bottom_opens_long_and_closes_short_independently():
     close, vol = _coil_close_vol(high_l=False)
     close2 = list(close) + [70.0, 70.0, 50.0]
     vol2 = list(vol) + [15.0, 15.0, 50.0]
     full = compute_strategy1(_bars(close2, vol2), _s())
-    assert full["cells"][-1] == "cover"
+    assert full["cells"][-1] == "flat"
     assert full["short"]["positions"][-1] == "flat"
     assert full["long"]["positions"][-1] == "long"
-    assert full["ls"]["positions"][-1] == "long"
+    assert full["ls"]["positions"][-1] == "flat"
 
 
-def test_ls_reverse_same_bar():
+def test_ls_default_r1_does_not_reverse_same_bar():
     close, vol = _coil_close_vol(high_l=False)
     close2 = list(close) + [70.0, 70.0, 50.0]
     vol2 = list(vol) + [15.0, 15.0, 50.0]
     full = compute_strategy1(_bars(close2, vol2), _s())
-    revs = [m for m in full["ls"]["markers"] if m["kind"] == "reverse"]
-    assert revs
-    assert revs[0]["side"] == "buy"
-    idx = full["dates"].index(revs[0]["date"])
-    assert full["ls"]["positions"][idx] == "long"
+    assert not [m for m in full["ls"]["markers"] if m["kind"] == "reverse"]
+    closes = [m for m in full["ls"]["markers"] if m["kind"] == "close"]
+    assert closes
+    assert closes[0]["side"] == "buy"
+    idx = full["dates"].index(closes[0]["date"])
+    assert full["ls"]["positions"][idx] == "flat"
     holds = full["ls"]["holds"]
     assert holds
     assert not any(h["end"] < h["start"] for h in holds)
@@ -396,7 +400,7 @@ def test_insufficient_percentile_samples_cannot_enter_or_exit():
         _s(min_percentile_samples=n, min_percentile_samples_l1=n),
     )
     assert full["daily"]["l_pct"][-1] is None
-    assert full["cells"][-1] not in {"build", "hold", "cover"}
+    assert full["cells"][-1] == "none"
     assert full["short"]["positions"][-1] == "flat"
     assert full["long"]["positions"][-1] == "flat"
     assert full["ls"]["positions"][-1] == "flat"
@@ -434,7 +438,22 @@ def test_l1_still_missing_below_l1_floor():
 
 def test_transition_rejects_unknown_book():
     with pytest.raises(ValueError, match="unknown book: 'nope'"):
-        _transition("flat", "build", "nope")
+        _transition("flat", "open", "nope")
+
+
+def test_transition_uses_new_ops_and_ls_r1():
+    assert _transition("flat", "open", "short")[0] == "short"
+    assert _transition("short", "flat", "short")[0] == "flat"
+    assert _transition("flat", "open", "long")[0] == "long"
+    assert _transition("long", "stop", "long")[0] == "flat"
+    state, marker = _transition("short", "flat", "ls", "open")
+    assert state == "flat"
+    assert marker and marker["kind"] == "close"
+
+
+def test_compute_cells_use_only_new_ops():
+    full = compute_strategy1(_bars([100.0] * 20, [20.0] * 20), _s())
+    assert set(full["cells"]) <= {"open", "flat", "stop", "hold", "none"}
 
 
 def test_slice_intersects_holds():
