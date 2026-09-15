@@ -300,28 +300,43 @@ conda run -n web4_vi python -m scripts.sync_to_aliyun
 conda run -n web4_vi python -m scripts.sync_to_aliyun --host aliyun --remote-root /opt/projects/web4_board
 ```
 
-## 策略1（价格×波动率四格）
+## 策略1（六叙事 × 价格×波动率）
 
-同一条格子序列驱动只空 / 只多 / 多空（动作不同）：
+分类真源是**叙事**（6 + `none`），不是旧四格。同一条日线驱动只空 / 只多 / 多空（`book=ls` 按叙事表一次解释）。多空各四操作 `open` | `flat` | `stop` | `hold`（+ `none`）；日线字段 `narrative` + `short_op` + `long_op`；兼容字段 `cell == short_op`（硬切，不再使用 `cover` / `build`）。
 
-| 叙事 | 格子（空） | 格子（多） |
-|------|------------|------------|
-| 经典大底 | 平 `cover` | 开 |
-| 空头屠宰场 | 损 `stop` | 持 |
-| 暗度陈仓 | 建 `build` | 平 |
-| 钝刀割肉 | 持 `hold` | 损 |
+| 叙事 `narrative` | 中文 | short_op | long_op |
+|------------------|------|----------|---------|
+| `bottom` | 经典大底 | `flat` | `open` |
+| `top` | 经典大顶 | `open` | `flat` |
+| `short_slaughter` | 空头屠宰场 | `stop` | `hold` |
+| `up_stable` | 市场稳定向上 | `stop` | `hold` |
+| `coil_build` | 暗度陈仓 | `open` | `flat` |
+| `dull_knife` | 钝刀割肉 | `hold` | `stop` |
+| `none` | 无名 | `none` | `none` |
+
+互斥全序：`bottom → top → short_slaughter → up_stable → coil_build → dull_knife → none`。
 
 **门槛（摘要）：**  
-- cover：`down` + 价格向下脉冲（一级）+ 波动率向上脉冲（一级）+ `(L1≥90 ∨ L3≥80)`  
-- stop：价格向上（一级）+ 波动率向上（一级），且非 `(L1≤10 ∨ L3≤20)`  
-- build：横盘 coil（W 缺也可）+ 波动率向上（一级）+ `(L1≤80 ∨ L3≤70)`  
-- hold：仅 `down` + `(L1≤70 ∨ L3≤60)`  
+- `bottom`：`price_state==down` + 价下一级脉冲 + vol 上一级 + `(L1≥90 ∨ L3≥80)`  
+- `top`：`up` + 连续两交易日价上一级，且至少一日价上**二级**；不看 vol  
+- `short_slaughter`：价上一级 + vol 上一级，且非 `(L1≤10 ∨ L3≤20)`（suppress 仅挡本叙事）  
+- `up_stable`：`up` + `(L1≤70 ∨ L3≤60)`（可配）+ `vol_state∈{range,down}`  
+- `coil_build`：横盘 coil + vol 上一级 + `(L1≤80 ∨ L3≤70)`  
+- `dull_knife`：`down` + `(L1≤70 ∨ L3≤60)` + `vol_state∈{range,up}`  
 
-格子 L 门槛各自独立配置。格子只认**一级**脉冲；二/三级（1.5× / 2× ATR，嵌套）已写入 daily 与 tooltip，暂不进格子。  
+L 门槛在 `config/settings.json` → `strategy1` 各自独立。除 `top` 外，叙事脉冲默认只认**一级**；二/三级（1.5× / 2× ATR，嵌套）仍写入 daily 与 tooltip。  
 
 **脉冲：** 收盘账：上 `Δ>k·ATR`，下 `Δ<−k·ATR`。标准账：上 `TR>k·ATR ∧ Δ>0`，下 `TR>k·ATR ∧ Δ<0`（`k∈{1,1.5,2}`）。  
-**状态：** `price_state` / `vol_state` 均为 sticky Donchian（N=20，2×ATR 粘性）；`vol_state` 暂不进格子。  
-L1/L3 为 vol 近 1y/3y 分位（L1 最少 200 样本，L3/W 最少 252）；W 近 3y，收敛阈值 70。改门槛后需 `rebuild` market cache。详见 `docs/superpowers/specs/2026-09-14-web4-board-strategy1-cells-current.md`。
+**状态：** `price_state` / `vol_state` 均为 sticky Donchian（N=20，2×ATR 粘性）；`vol_state` 被 `up_stable` / `dull_knife` 消费。  
+L1/L3 为 vol 近 1y/3y 分位（L1 最少 200 样本，L3/W 最少 252）；W 近 3y，收敛阈值 70。
+
+改门槛、脉冲定义或 `vol_state` 消费后须 **rebuild market cache**（不打外网）：
+
+```bash
+conda run -n web4_vi python -m scripts.rebuild_cache
+```
+
+设计真源：`docs/superpowers/specs/2026-09-15-web4-board-strategy1-narratives-design.md`。派生快照：`docs/strategy_change_log/CURRENT.md`。
 
 ## 市场对
 
