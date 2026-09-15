@@ -68,6 +68,11 @@ class Strategy1Settings:
     l3_hold_max: float
     l1_stop_suppress_max: float
     l3_stop_suppress_max: float
+    l1_stable_max: float
+    l3_stable_max: float
+    ls_reverse_short_slaughter: bool
+    ls_reverse_up_stable: bool
+    ls_reverse_dull_knife: bool
 
 
 @dataclass(frozen=True)
@@ -266,6 +271,11 @@ def load_settings(config_dir: Path | None = None) -> Settings:
             l3_hold_max=float(s1["l3_hold_max"]),
             l1_stop_suppress_max=float(s1["l1_stop_suppress_max"]),
             l3_stop_suppress_max=float(s1["l3_stop_suppress_max"]),
+            l1_stable_max=float(s1["l1_stable_max"]),
+            l3_stable_max=float(s1["l3_stable_max"]),
+            ls_reverse_short_slaughter=bool(s1["ls_reverse_short_slaughter"]),
+            ls_reverse_up_stable=bool(s1["ls_reverse_up_stable"]),
+            ls_reverse_dull_knife=bool(s1["ls_reverse_dull_knife"]),
         ),
     )
 
