@@ -48,7 +48,18 @@ def test_i18n_files_share_keys():
     assert "detail.candleClose" in base
     assert "detail.candleChange" in base
     assert "detail.legendVolume" in base
-    assert "strategy1.action.none" in base
+    for narrative in (
+        "bottom",
+        "top",
+        "short_slaughter",
+        "up_stable",
+        "coil_build",
+        "dull_knife",
+        "none",
+    ):
+        assert f"strategy1.narrative.{narrative}" in base
+    for op in ("open", "flat", "stop", "hold", "none"):
+        assert f"strategy1.op.{op}" in base
     assert "strategy1.signal.long" in base
     assert "strategy1.signal.short" in base
     assert "strategy1.kind.open" in base
@@ -83,7 +94,7 @@ def test_p_state_line_copy():
         assert pack["strategy1"]["pcl"]["pLine"].startswith("P:")
 
 
-def test_strategy1_day_and_note_have_no_action_placeholder():
+def test_strategy1_day_and_note_use_narrative_placeholder():
     packs = {
         lang: json.loads((I18N / f"{lang}.json").read_text(encoding="utf-8"))
         for lang in LANGS
@@ -93,9 +104,29 @@ def test_strategy1_day_and_note_have_no_action_placeholder():
         note = pack["strategy1"]["note"]
         assert "{action}" not in day, lang
         assert "{action}" not in note, lang
-        assert "{cell}" in day and "{cell}" in note
-    assert packs["zh-CN"]["strategy1"]["pcl"]["day"] == "当日：{cell}"
-    assert packs["zh-CN"]["strategy1"]["note"] == "{name} · {position} · 当日：{cell}"
+        assert "{cell}" not in day and "{cell}" not in note
+        assert "{narrative}" in day and "{narrative}" in note
+    assert packs["zh-CN"]["strategy1"]["pcl"]["day"] == "当日：{narrative}"
+    assert (
+        packs["zh-CN"]["strategy1"]["note"]
+        == "{name} · {position} · 当日：{narrative}"
+    )
+    assert packs["zh-CN"]["strategy1"]["narrative"] == {
+        "bottom": "经典大底",
+        "top": "经典大顶",
+        "short_slaughter": "空头屠宰场",
+        "up_stable": "市场稳定向上",
+        "coil_build": "暗度陈仓",
+        "dull_knife": "钝刀割肉",
+        "none": "无名",
+    }
+    assert packs["zh-CN"]["strategy1"]["op"] == {
+        "open": "开",
+        "flat": "平",
+        "stop": "损",
+        "hold": "持",
+        "none": "",
+    }
     assert packs["zh-CN"]["strategy1"]["pcl"]["l1Line"] == "L1: {n}"
     assert packs["zh-CN"]["strategy1"]["pcl"]["l3Line"] == "L3: {n}"
     assert packs["zh-CN"]["detail"]["candleClose"] == "收盘："
@@ -310,6 +341,13 @@ def test_strategy1_align_ui_frontend_contracts():
     assert "--signal-long: #fb7185" in css
     assert "--signal-short: #22d3ee" in css
     assert "function markerActionLines" in text
+    assert 'cell === "open"' in risk
+    assert 'cell === "flat"' in risk
+    assert "strategy1.narrative." in risk
+    assert "strategy1.op." in risk
+    assert "strategy1.cell." not in risk
+    assert 'm.cell === "cover"' not in risk
+    assert 'm.cell === "build"' not in risk
     assert "function closeChangePct" in text
     assert "detail.candleClose" in text
     assert "detail.candleChange" in text

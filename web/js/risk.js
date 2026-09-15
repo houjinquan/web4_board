@@ -517,7 +517,7 @@ export function holdMarkArea(holds) {
 }
 
 export function cellAction(cell) {
-  if (cell === "build" || cell === "cover" || cell === "stop" || cell === "hold") return cell;
+  if (cell === "open" || cell === "flat" || cell === "stop" || cell === "hold") return cell;
   return "none";
 }
 
@@ -544,26 +544,36 @@ export function markerActionLines(m, overlay) {
   if (!m) return [];
   const longS = t("strategy1.signal.long");
   const shortS = t("strategy1.signal.short");
-  const openS = t("strategy1.kind.open");
-  const closeS = t("strategy1.kind.close");
-  const stopS = t("strategy1.action.stop");
-  const isLs = overlay === "strategy1_ls" || overlay === "strategy1_ls_a";
+  const op = (value, fallback) => t(`strategy1.op.${cellAction(value || fallback)}`);
+  const narrative = m.narrative && m.narrative !== "none"
+    ? t(`strategy1.narrative.${m.narrative}`)
+    : "";
+  const withNarrative = (lines) => lines.map(
+    (line, i) => (i === 0 && narrative ? `${narrative} · ${line}` : line),
+  );
   const isLong = overlay === "strategy1_long" || overlay === "strategy1_long_a";
   if (m.kind === "reverse") {
-    if (m.cell === "cover") return [`${shortS} · ${closeS}`, `${longS} · ${openS}`];
-    if (m.cell === "build") return [`${longS} · ${closeS}`, `${shortS} · ${openS}`];
-    if (m.cell === "stop") return [`${shortS} · ${stopS}`, `${longS} · ${openS}`];
-    if (m.cell === "hold") return [`${longS} · ${stopS}`, `${shortS} · ${openS}`];
+    if (m.narrative === "bottom") {
+      return withNarrative([`${shortS} · ${op(m.short_op, "flat")}`, `${longS} · ${op("open")}`]);
+    }
+    if (m.narrative === "top" || m.narrative === "coil_build") {
+      return withNarrative([`${longS} · ${op(m.long_op, "flat")}`, `${shortS} · ${op("open")}`]);
+    }
+    if (m.narrative === "short_slaughter" || m.narrative === "up_stable") {
+      return withNarrative([`${shortS} · ${op(m.short_op, "stop")}`, `${longS} · ${op("open")}`]);
+    }
+    if (m.narrative === "dull_knife") {
+      return withNarrative([`${longS} · ${op(m.long_op, "stop")}`, `${shortS} · ${op("open")}`]);
+    }
     return [`${m.side === "buy" ? longS : shortS} · ${t("strategy1.kind.reverse")}`];
   }
-  if (isLs) {
-    const side = m.side === "buy" ? longS : shortS;
-    return [`${side} · ${openS}`];
-  }
-  const book = isLong ? longS : shortS;
-  if (m.kind === "open") return [`${book} · ${openS}`];
-  const loss = m.cell === "stop" || m.cell === "hold";
-  return [`${book} · ${loss ? stopS : closeS}`];
+  const book = m.kind === "close"
+    ? (m.side === "buy" ? shortS : longS)
+    : (isLong || m.side === "buy" ? longS : shortS);
+  const action = m.kind === "open"
+    ? op("open")
+    : op(m.side === "buy" ? m.short_op : m.long_op, "flat");
+  return withNarrative([`${book} · ${action}`]);
 }
 
 export function markerKindLabel(kind) {
@@ -705,9 +715,9 @@ export function formatWLine(w) {
 }
 
 export function strategyPclHtml(date, extra, { includeSignal = false } = {}) {
-  if (!extra?.daily?.cell || !extra.dates || !date) return "";
+  if (!extra?.daily?.narrative || !extra.dates || !date) return "";
   const i = extra.dates.indexOf(date);
-  if (i < 0 || i >= extra.daily.cell.length) return "";
+  if (i < 0 || i >= extra.daily.narrative.length) return "";
   const daily = extra.daily;
   const lines = [];
   if (includeSignal) {
@@ -716,14 +726,10 @@ export function strategyPclHtml(date, extra, { includeSignal = false } = {}) {
       lines.push(...markerActionLines(m, extra.overlay));
     }
   }
-  const cell = daily.cell[i] || "none";
-  if (cell === "none") {
-    lines.push(t("strategy1.pcl.dayNone"));
-  } else {
-    lines.push(t("strategy1.pcl.day", {
-      cell: t(`strategy1.cell.${cell}`),
-    }));
-  }
+  const narrative = daily.narrative[i] || "none";
+  lines.push(t("strategy1.pcl.day", {
+    narrative: t(`strategy1.narrative.${narrative}`),
+  }));
   lines.push(formatPStateLine(daily.price_state?.[i], daily.price_coil?.[i]));
   lines.push(formatVStateLine(daily.vol_state?.[i]));
   lines.push(formatPPulseLine(
@@ -908,11 +914,12 @@ export function renderOverlayNote(s) {
     note.style.display = "block";
     return;
   }
-  const cell = st.cell || "none";
+  const narratives = s.strategy1_daily?.narrative || [];
+  const narrative = narratives[narratives.length - 1] || "none";
   note.textContent = t("strategy1.note", {
     name,
     position,
-    cell: t(`strategy1.cell.${cell}`),
+    narrative: t(`strategy1.narrative.${narrative}`),
   });
   note.style.display = "block";
 }

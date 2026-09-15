@@ -169,19 +169,20 @@
       "long": "Long",
       "short": "Short"
     },
-    "cell": {
-      "build": "Stealth build",
-      "hold": "Dull-knife grind",
-      "stop": "Short slaughter",
-      "cover": "Classic bottom",
-      "none": "none"
+    "narrative": {
+      "bottom": "Classic bottom",
+      "top": "Classic top",
+      "short_slaughter": "Short slaughter",
+      "up_stable": "Market steadily rising",
+      "coil_build": "Stealth build",
+      "dull_knife": "Dull-knife grind",
+      "none": "Unnamed"
     },
-    "action": {
-      "build": "Open",
+    "op": {
+      "open": "Open",
+      "flat": "Close",
       "stop": "Stop",
-      "cover": "Cover",
       "hold": "Hold",
-      "reverse": "Reverse",
       "none": ""
     },
     "signal": {
@@ -195,8 +196,8 @@
     },
     "pcl": {
       "dash": "—",
-      "day": "Day: {cell}",
-      "dayNone": "Day: none",
+      "day": "Day: {narrative}",
+      "dayNone": "Day: Unnamed",
       "pLine": "P: {body}",
       "pMissing": "P: —",
       "pStateLine": "P：statu {body}",
@@ -239,7 +240,7 @@
       "pulseDeltaZeroVol": "ΔV=0",
       "box": "Box: up {upper} / down {lower}"
     },
-    "note": "{name} · {position} · {cell}",
+    "note": "{name} · {position} · {narrative}",
     "warmup": "{name} · {position} · sample too short"
   },
   "refresh": {

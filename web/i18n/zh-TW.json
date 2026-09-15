@@ -169,19 +169,20 @@
       "long": "多頭持倉",
       "short": "空頭持倉"
     },
-    "cell": {
-      "build": "暗度陳倉",
-      "hold": "鈍刀割肉",
-      "stop": "空頭屠宰場",
-      "cover": "經典大底",
-      "none": "none"
+    "narrative": {
+      "bottom": "經典大底",
+      "top": "經典大頂",
+      "short_slaughter": "空頭屠宰場",
+      "up_stable": "市場穩定向上",
+      "coil_build": "暗度陳倉",
+      "dull_knife": "鈍刀割肉",
+      "none": "無名"
     },
-    "action": {
-      "build": "開",
+    "op": {
+      "open": "開",
+      "flat": "平",
       "stop": "損",
-      "cover": "平",
       "hold": "持",
-      "reverse": "反手",
       "none": ""
     },
     "signal": {
@@ -195,8 +196,8 @@
     },
     "pcl": {
       "dash": "—",
-      "day": "當日：{cell}",
-      "dayNone": "當日：none",
+      "day": "當日：{narrative}",
+      "dayNone": "當日：無名",
       "pLine": "P: {body}",
       "pMissing": "P: —",
       "pStateLine": "P：statu {body}",
@@ -239,7 +240,7 @@
       "pulseDeltaZeroVol": "ΔV=0",
       "box": "盒: 上 {upper} / 下 {lower}"
     },
-    "note": "{name} · {position} · 當日：{cell}",
+    "note": "{name} · {position} · 當日：{narrative}",
     "warmup": "{name} · {position} · 樣本不足"
   },
   "refresh": {

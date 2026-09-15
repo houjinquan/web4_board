@@ -169,19 +169,20 @@
       "long": "多头持仓",
       "short": "空头持仓"
     },
-    "cell": {
-      "build": "暗度陈仓",
-      "hold": "钝刀割肉",
-      "stop": "空头屠宰场",
-      "cover": "经典大底",
-      "none": "none"
+    "narrative": {
+      "bottom": "经典大底",
+      "top": "经典大顶",
+      "short_slaughter": "空头屠宰场",
+      "up_stable": "市场稳定向上",
+      "coil_build": "暗度陈仓",
+      "dull_knife": "钝刀割肉",
+      "none": "无名"
     },
-    "action": {
-      "build": "开",
+    "op": {
+      "open": "开",
+      "flat": "平",
       "stop": "损",
-      "cover": "平",
       "hold": "持",
-      "reverse": "反手",
       "none": ""
     },
     "signal": {
@@ -195,8 +196,8 @@
     },
     "pcl": {
       "dash": "—",
-      "day": "当日：{cell}",
-      "dayNone": "当日：none",
+      "day": "当日：{narrative}",
+      "dayNone": "当日：无名",
       "pLine": "P: {body}",
       "pMissing": "P: —",
       "pStateLine": "P：statu {body}",
@@ -239,7 +240,7 @@
       "pulseDeltaZeroVol": "ΔV=0",
       "box": "盒: 上 {upper} / 下 {lower}"
     },
-    "note": "{name} · {position} · 当日：{cell}",
+    "note": "{name} · {position} · 当日：{narrative}",
     "warmup": "{name} · {position} · 样本不足"
   },
   "refresh": {

@@ -169,19 +169,20 @@
       "long": "ロング保有",
       "short": "ショート保有"
     },
-    "cell": {
-      "build": "暗渡陳倉",
-      "hold": "鈍刀",
-      "stop": "ショート屠場",
-      "cover": "典型的大底",
-      "none": "none"
+    "narrative": {
+      "bottom": "典型的大底",
+      "top": "典型的大天井",
+      "short_slaughter": "ショートの屠殺場",
+      "up_stable": "市場は安定上昇",
+      "coil_build": "暗渡陳倉",
+      "dull_knife": "鈍刀で肉を削ぐ",
+      "none": "無名"
     },
-    "action": {
-      "build": "建て",
-      "stop": "損",
-      "cover": "返済",
+    "op": {
+      "open": "建て",
+      "flat": "手仕舞い",
+      "stop": "損切り",
       "hold": "保有",
-      "reverse": "反対売買",
       "none": ""
     },
     "signal": {
@@ -195,8 +196,8 @@
     },
     "pcl": {
       "dash": "—",
-      "day": "当日：{cell}",
-      "dayNone": "当日：none",
+      "day": "当日：{narrative}",
+      "dayNone": "当日：無名",
       "pLine": "P: {body}",
       "pMissing": "P: —",
       "pStateLine": "P：statu {body}",
@@ -239,7 +240,7 @@
       "pulseDeltaZeroVol": "ΔV=0",
       "box": "箱: 上 {upper} / 下 {lower}"
     },
-    "note": "{name} · {position} · 当日：{cell}",
+    "note": "{name} · {position} · 当日：{narrative}",
     "warmup": "{name} · {position} · サンプル不足"
   },
   "refresh": {

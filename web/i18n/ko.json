@@ -169,19 +169,20 @@
       "long": "롱 보유",
       "short": "숏 보유"
     },
-    "cell": {
-      "build": "암도진창",
-      "hold": "둔도할육",
-      "stop": "숏 도살장",
-      "cover": "전형적 바닥",
-      "none": "none"
+    "narrative": {
+      "bottom": "전형적 바닥",
+      "top": "전형적 천장",
+      "short_slaughter": "공매도 도살장",
+      "up_stable": "시장 안정 상승",
+      "coil_build": "암도진창",
+      "dull_knife": "무딘 칼로 살 베기",
+      "none": "무명"
     },
-    "action": {
-      "build": "개시",
-      "stop": "손",
-      "cover": "청산",
+    "op": {
+      "open": "진입",
+      "flat": "청산",
+      "stop": "손절",
       "hold": "보유",
-      "reverse": "반전",
       "none": ""
     },
     "signal": {
@@ -195,8 +196,8 @@
     },
     "pcl": {
       "dash": "—",
-      "day": "당일：{cell}",
-      "dayNone": "당일：none",
+      "day": "당일：{narrative}",
+      "dayNone": "당일：무명",
       "pLine": "P: {body}",
       "pMissing": "P: —",
       "pStateLine": "P：statu {body}",
@@ -239,7 +240,7 @@
       "pulseDeltaZeroVol": "ΔV=0",
       "box": "박스: 상 {upper} / 하 {lower}"
     },
-    "note": "{name} · {position} · 당일：{cell}",
+    "note": "{name} · {position} · 당일：{narrative}",
     "warmup": "{name} · {position} · 표본 부족"
   },
   "refresh": {
