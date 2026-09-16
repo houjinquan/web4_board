@@ -319,12 +319,12 @@ conda run -n web4_vi python -m scripts.sync_to_aliyun --host aliyun --remote-roo
 **门槛（摘要）：**  
 - `bottom`：`price_state==down` + 价下一级脉冲 + vol 上一级 + `(L1≥90 ∨ L3≥80)`  
 - `top`：`up` + 连续两交易日价上一级，且至少一日价上**二级**；不看 vol  
-- `short_slaughter`：价上一级 + vol 上一级，且非 `(L1≤10 ∨ L3≤20)`（suppress 仅挡本叙事）  
+- `short_slaughter`：价/vol 向上最高档均 ≥1 且非恰好 `(1,1)`（至少一边 ≥2），且非 `(L1≤10 ∨ L3≤20)`（suppress 仅挡本叙事）  
 - `up_stable`：`up` + `(L1≤70 ∨ L3≤60)`（可配）+ `vol_state∈{range,down}`  
 - `coil_build`：横盘 coil + vol 上一级 + `(L1≤80 ∨ L3≤70)`  
 - `dull_knife`：`down` + `(L1≤70 ∨ L3≤60)` + `vol_state∈{range,up}`  
 
-L 门槛在 `config/settings.json` → `strategy1` 各自独立。除 `top` 外，叙事脉冲默认只认**一级**；二/三级（1.5× / 2× ATR，嵌套）仍写入 daily 与 tooltip。  
+L 门槛在 `config/settings.json` → `strategy1` 各自独立。`bottom` / `coil_build` 脉冲只认**一级**；`short_slaughter` 用最高档并排除 `(1,1)`；`top` 要双日一级 + 至少一日二级。二/三级（1.5× / 2× ATR，嵌套）仍写入 daily 与 tooltip。  
 
 **脉冲：** 收盘账：上 `Δ>k·ATR`，下 `Δ<−k·ATR`。标准账：上 `TR>k·ATR ∧ Δ>0`，下 `TR>k·ATR ∧ Δ<0`（`k∈{1,1.5,2}`）。  
 **状态：** `price_state` / `vol_state` 均为 sticky Donchian（N=20，2×ATR 粘性）；`vol_state` 被 `up_stable` / `dull_knife` 消费。  

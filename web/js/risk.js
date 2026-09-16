@@ -1,6 +1,6 @@
 /** Volatility board, market detail, candles, strategy overlays. */
 import {
-  RANGES, DEFAULT_MARKET_ID, appState, hub,
+  RANGES, DEFAULT_MARKET_ID, appState, hub, saveSessionUi,
 } from "./state.js";
 import {
   t, tm, api, isAdmin, fmtNum, fmtPct, signedClass, parseHash,
@@ -13,7 +13,7 @@ import {
   chartGrid, fitLegendRowWithHint, registerLegendFit, hintSeriesStub,
   bindLegendHintLock, resizeDetailCharts, footnote, ensureChart,
   syncSplitOverviewCharts, detailInsideDataZoom, bindDetailZoomLink, resetDetailZoom,
-  bindDetailCursorPin, clearDetailCursorPin,
+  restoreDetailZoom, bindDetailCursorPin, clearDetailCursorPin,
 } from "./charts.js";
 
 const echarts = window.echarts;
@@ -61,7 +61,12 @@ export function heroMetricHtml(label, valueHtml, valueClass = "", dataPct = "") 
 
 export function applyHeroPctWindow(d, key, { reload = false } = {}) {
   if (!RANGES.includes(key)) return;
+  const rangeChanged = key !== appState.selectedRange;
   appState.selectedRange = key;
+  if (rangeChanged) {
+    appState.detailZoom = { start: 0, end: 100 };
+  }
+  saveSessionUi();
   const stats = d.stats_by_window?.[key];
   const volMin = stats?.vol_min == null ? null : Number(stats.vol_min);
   const volMax = stats?.vol_max == null ? null : Number(stats.vol_max);
@@ -276,6 +281,7 @@ export function renderRiskBoard(selectedMarketId) {
   if (toggle) {
     toggle.onclick = () => {
       appState.riskChartCollapsed = !appState.riskChartCollapsed;
+      saveSessionUi();
       renderRiskBoard(focusId);
     };
   }
@@ -329,18 +335,32 @@ export function marketDetailChartsHtml(marketId) {
       ${detailHeroHtml(d)}
       <section class="chart-section">
         <div class="chart-wrap">
-          ${chartToolbarHtml({ range: true, overlay: true, refresh: true, subplot: true })}
+          ${chartToolbarHtml({
+            range: true,
+            showOverlay: true,
+            refresh: true,
+            subplot: true,
+            title: tm("detail.chartMain"),
+          })}
           <div id="chart-main" class="chart combined detail-primary"></div>
         </div>
         <p id="divergence-note" class="divergence-note"></p>
         <p class="footnote" id="fn-main"></p>
         <div class="chart-wrap">
-          ${chartToolbarHtml({ overlay: true })}
+          ${chartToolbarHtml({
+            range: true,
+            showOverlay: true,
+            title: tm("detail.chartUnderlyingK"),
+          })}
           <div id="chart-u" class="chart kline detail-primary"></div>
         </div>
         <p class="footnote" id="fn-u"></p>
         <div class="chart-wrap">
-          ${chartToolbarHtml({ overlay: true })}
+          ${chartToolbarHtml({
+            range: true,
+            showOverlay: true,
+            title: tm("detail.chartVolK"),
+          })}
           <div id="chart-v" class="chart kline"></div>
         </div>
         <p class="footnote" id="fn-v"></p>
@@ -429,8 +449,17 @@ export function rangePillsHtml() {
   )).join("")}</div>`;
 }
 
-export function chartToolbarHtml({ range = false, showOverlay = true, refresh = false, subplot = false } = {}) {
+export function chartToolbarHtml({
+  range = false,
+  showOverlay = true,
+  refresh = false,
+  subplot = false,
+  title = "",
+} = {}) {
   const pills = range ? rangePillsHtml() : "";
+  const titleHtml = title
+    ? `<div class="chart-toolbar-title">${title}</div>`
+    : "";
   const ov = showOverlay ? `<label class="toolbar-overlay">${t("detail.overlayLabel")}
     <select class="overlay-select">
       <option value="">${t("detail.overlayNone")}</option>
@@ -452,7 +481,7 @@ export function chartToolbarHtml({ range = false, showOverlay = true, refresh = 
     ? `<div class="toolbar-selects">${ov}${sub}</div>`
     : ov;
   const ref = refresh && isAdmin() ? `<button type="button" class="btn-refresh chart-refresh" title="${t("refresh.market")}">↻</button>` : "";
-  return `<div class="chart-toolbar">${pills}${selects}${ref}</div>`;
+  return `<div class="chart-toolbar">${pills}${titleHtml}${selects}${ref}</div>`;
 }
 
 export function bindOverlaySelects() {
@@ -461,6 +490,7 @@ export function bindOverlaySelects() {
     sel.onchange = () => {
       appState.overlay = sel.value;
       document.querySelectorAll(".overlay-select").forEach((s) => { s.value = appState.overlay; });
+      saveSessionUi();
       loadSeries();
     };
   });
@@ -473,6 +503,7 @@ export function bindSubplotSelects() {
       const allowed = new Set(["atr", "atr_close", "rv"]);
       appState.selectedSubplot = allowed.has(sel.value) ? sel.value : "atr";
       document.querySelectorAll(".subplot-select").forEach((s) => { s.value = appState.selectedSubplot; });
+      saveSessionUi();
       loadSeries();
     };
   });
@@ -496,6 +527,8 @@ export function bindRangePills() {
         applyHeroPctWindow(appState.detailCache, btn.dataset.range, { reload: true });
       } else {
         appState.selectedRange = btn.dataset.range;
+        appState.detailZoom = { start: 0, end: 100 };
+        saveSessionUi();
         syncRangePillsUI();
         loadSeries();
       }
@@ -1027,12 +1060,6 @@ export function donchianChannelSeries(dates, extra, th) {
 export function renderCandles(chart, dates, ohlc, available, name, extra, volume) {
   if (!chart) return;
   const th = chartTheme();
-  const titleOpt = {
-    text: name,
-    left: "center",
-    top: 6,
-    textStyle: { color: th.text, fontSize: 13, fontWeight: 600 },
-  };
   const marks = strategyMarkExtras(dates, candleYForIndex(ohlc, available), extra, th);
   const showVol = hasEffectiveVolume(volume);
   const candleData = available && ohlc
@@ -1110,13 +1137,14 @@ export function renderCandles(chart, dates, ohlc, available, name, extra, volume
     fontSize: 11,
     formatter: (v) => fmtCompactNumber(v),
   };
+  const legendTop = 8;
+  const plotTop = legendData.length ? 36 : 22;
   const option = {
     backgroundColor: th.chartBg,
-    title: titleOpt,
     legend: legendData.length
       ? {
           data: legendData,
-          top: 28,
+          top: legendTop,
           textStyle: { color: th.text, fontSize: 11 },
         }
       : undefined,
@@ -1143,10 +1171,10 @@ export function renderCandles(chart, dates, ohlc, available, name, extra, volume
       : { type: "value", scale: true, ...axisCommon() },
     grid: showVol
       ? [
-          { top: legendData.length ? 52 : 40, left: 56, right: 56, height: "52%" },
+          { top: plotTop, left: 56, right: 56, height: "56%" },
           { top: "74%", left: 56, right: 56, height: "18%" },
         ]
-      : { ...chartGrid(), top: legendData.length ? 52 : 40 },
+      : { ...chartGrid(), top: plotTop },
     axisPointer: showVol ? { link: [{ xAxisIndex: [0, 1] }] } : undefined,
     series: [...donchian, mainSeries, ...volumeSeries],
   };
@@ -1267,12 +1295,6 @@ export async function loadSeries() {
 
   main?.setOption({
     backgroundColor: th.chartBg,
-    title: {
-      text: tm("detail.chartMain"),
-      left: "center",
-      top: 4,
-      textStyle: { color: th.text, fontSize: 13, fontWeight: 600 },
-    },
     tooltip: orderedAxisTooltip(
       th,
       [legendVol, legendRet, t("detail.overlayDiv"), legendSub],
@@ -1291,7 +1313,7 @@ export async function loadSeries() {
       },
     },
     grid: [
-      { top: fitted.gridTop, left: 56, right: 56, height: "52%" },
+      { top: fitted.gridTop, left: 56, right: 56, height: "56%" },
       { top: "74%", left: 56, right: 56, height: "18%" },
     ],
     xAxis: [
@@ -1363,7 +1385,7 @@ export async function loadSeries() {
   }, { notMerge: true });
   if (main) {
     registerLegendFit(main, th, mainHint, seriesNames, (gridTop) => [
-      { top: gridTop, left: 56, right: 56, height: "52%" },
+      { top: gridTop, left: 56, right: 56, height: "56%" },
       { top: "74%", left: 56, right: 56, height: "18%" },
     ]);
   }
@@ -1377,6 +1399,7 @@ export async function loadSeries() {
   appState.detailChartTrio = [main, uChart, vChart].filter(Boolean);
   bindDetailZoomLink(appState.detailChartTrio);
   bindDetailCursorPin({ charts: appState.detailChartTrio, dates: s.dates });
+  restoreDetailZoom(appState.detailChartTrio);
 
   footnote("fn-main", s.source, s.as_of, false);
   footnote("fn-u", s.source, s.as_of, !s.underlying_ohlc_available);

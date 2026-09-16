@@ -1,6 +1,7 @@
 /** Board entry: hash routing, refresh polling, boot. */
 import {
   DEFAULT_MARKET_ID, FAMILY_TAB, REFRESH_STALE_MS, appState, hub,
+  restoreSessionUi, saveSessionUi,
 } from "./state.js";
 import {
   t, api, authHeaders, parseHash, renderHeader, bindAuthModal, restoreSession,
@@ -283,11 +284,13 @@ async function init() {
   /** 启动：语言、会话、summary；若刷新正在跑则继续轮询。 */
   appState.lang = detectLang();
   await loadI18n(appState.lang);
+  restoreSessionUi();
   bindAuthModal();
   await restoreSession();
   bindRefreshMenu();
   renderRefreshMenu();
   renderHeader();
+  window.addEventListener("pagehide", saveSessionUi);
   document.getElementById("app").innerHTML = `
     <section class="board-panel">
       <div class="summary-strip">${"<div class='skeleton-card'></div>".repeat(4)}</div>
@@ -330,14 +333,11 @@ async function routeTo() {
   const route = parseHash();
   const key = boardKey(route);
   if (key && key !== appState.lastBoardKey) {
-    appState.riskChartCollapsed = false;
-    appState.macroChartCollapsed = false;
     appState.lastBoardKey = key;
   }
   if (route.view === "market") {
     try {
       if (!appState.detailCache || appState.detailCache.id !== route.id) {
-        appState.selectedRange = "6M";
         appState.detailCache = await api(`/api/markets/${route.id}`);
       }
     } catch (err) {
@@ -369,6 +369,7 @@ async function routeTo() {
     location.replace(`#/m/${DEFAULT_MARKET_ID}`);
     return;
   }
+  saveSessionUi();
   render();
 }
 

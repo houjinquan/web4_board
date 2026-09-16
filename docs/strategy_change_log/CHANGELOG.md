@@ -68,3 +68,10 @@
 - 仓位默认 R1（屠宰场/钝刀在 `ls` 不再默认反手）；G3 三键仅 `ls`、默认关：`ls_reverse_short_slaughter` / `ls_reverse_up_stable` / `ls_reverse_dull_knife`（稳定不绑屠宰场）。
 - Settings 新增 `l1_stable_max`/`l3_stable_max`（70/60）与上述三反手键；成交带 `narrative`。
 - 真源：`docs/superpowers/specs/2026-09-15-web4-board-strategy1-narratives-design.md`；计划：`docs/superpowers/plans/2026-09-15-web4-board-strategy1-narratives.md`
+
+## 2026-09-16
+
+- `short_slaughter` 入口抬高：按价/vol 当日向上脉冲**最高档**切 3×3；排除恰好 `(1,1)`；其余 8 格仍同一叙事 → `stop`/`hold`。
+- 等价谓词：两边最高档均 ≥1，且至少一边 ≥2，且非 `l_stop_suppress`；仍不要求 `price_state`。
+- 不拆叙事、不加强度字段、不改动作表 / 互斥 / `ls` 反手 / settings。
+- 真源：`docs/superpowers/specs/2026-09-16-web4-board-short-slaughter-pulse-floor-design.md`；计划：`docs/superpowers/plans/2026-09-16-web4-board-short-slaughter-pulse-floor.md`

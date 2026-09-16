@@ -11,9 +11,11 @@ export const MACRO_RANGES = ["1M", "3M", "6M", "1Y", "3Y", "5Y", "10Y", "20Y"];
 export const REFRESH_STALE_MS = 60 * 60 * 1000;
 export const THEME_KEY = "web4_board_theme";
 export const TOKEN_KEY = "web4_board_token";
+export const UI_SESSION_KEY = "web4_board_ui_session";
 export const MACRO_TABS = ["rates", "inflation", "labor", "growth"];
 export const RANGE_MONTHS = { "1M": 1, "3M": 3, "6M": 6, "1Y": 12, "3Y": 36, "5Y": 60, "10Y": 120, "20Y": 240 };
 export const DEFAULT_MARKET_ID = "us_spx_vix";
+export const SUBPLOT_IDS = new Set(["atr", "atr_close", "rv"]);
 
 export const LEGACY_TO_FAMILY = {
   us_10y: "us_yields",
@@ -78,7 +80,7 @@ export const appState = {
   detailCache: null,
   macroSummaryCache: null,
   macroDetailCache: null,
-  selectedRange: "6M",
+  selectedRange: "1Y",
   macroSelectedRange: "3Y",
   overlay: "",
   selectedSubplot: "atr",
@@ -102,7 +104,63 @@ export const appState = {
   macroComboSeriesNames: {},
   macroComboEmphasizeTimer: null,
   detailChartTrio: [],
+  detailZoom: { start: 0, end: 100 },
 };
+
+/** Persist board UI across refresh (tab close clears sessionStorage). */
+export function saveSessionUi() {
+  try {
+    const payload = {
+      selectedRange: appState.selectedRange,
+      macroSelectedRange: appState.macroSelectedRange,
+      overlay: appState.overlay,
+      selectedSubplot: appState.selectedSubplot,
+      riskChartCollapsed: !!appState.riskChartCollapsed,
+      macroChartCollapsed: !!appState.macroChartCollapsed,
+      detailZoom: appState.detailZoom || { start: 0, end: 100 },
+      hash: location.hash || "",
+    };
+    sessionStorage.setItem(UI_SESSION_KEY, JSON.stringify(payload));
+  } catch {
+    /* ignore quota / private mode */
+  }
+}
+
+export function restoreSessionUi() {
+  let saved = null;
+  try {
+    const raw = sessionStorage.getItem(UI_SESSION_KEY);
+    if (!raw) return null;
+    saved = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!saved || typeof saved !== "object") return null;
+  if (RANGES.includes(saved.selectedRange)) appState.selectedRange = saved.selectedRange;
+  if (MACRO_RANGES.includes(saved.macroSelectedRange)) {
+    appState.macroSelectedRange = saved.macroSelectedRange;
+  }
+  if (typeof saved.overlay === "string") appState.overlay = saved.overlay;
+  if (SUBPLOT_IDS.has(saved.selectedSubplot)) appState.selectedSubplot = saved.selectedSubplot;
+  if (typeof saved.riskChartCollapsed === "boolean") {
+    appState.riskChartCollapsed = saved.riskChartCollapsed;
+  }
+  if (typeof saved.macroChartCollapsed === "boolean") {
+    appState.macroChartCollapsed = saved.macroChartCollapsed;
+  }
+  const z = saved.detailZoom;
+  if (z && Number.isFinite(Number(z.start)) && Number.isFinite(Number(z.end))) {
+    appState.detailZoom = {
+      start: Math.max(0, Math.min(100, Number(z.start))),
+      end: Math.max(0, Math.min(100, Number(z.end))),
+    };
+  }
+  const hash = typeof saved.hash === "string" ? saved.hash : "";
+  if (hash && hash.startsWith("#") && (!location.hash || location.hash === "#" || location.hash === "#/")) {
+    history.replaceState(null, "", `${location.pathname}${location.search}${hash}`);
+  }
+  return saved;
+}
 
 export const hub = {
   render() {},

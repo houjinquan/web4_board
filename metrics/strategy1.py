@@ -253,6 +253,16 @@ def _bool_at(series: pd.Series, i: int) -> bool:
     return False if pd.isna(value) else bool(value)
 
 
+def _pulse_up_max(level1: bool, level2: bool, level3: bool) -> int:
+    if level3:
+        return 3
+    if level2:
+        return 2
+    if level1:
+        return 1
+    return 0
+
+
 def _classify_narratives(
     price_state: list[str | None],
     vol_state: list[str | None],
@@ -261,7 +271,10 @@ def _classify_narratives(
     l3_pct: pd.Series,
     price_atr_up: pd.Series,
     price_atr_up_l2: pd.Series,
+    price_atr_up_l3: pd.Series,
     vol_atr_up: pd.Series,
+    vol_atr_up_l2: pd.Series,
+    vol_atr_up_l3: pd.Series,
     price_atr_down: pd.Series,
     st,
 ) -> list[str]:
@@ -273,8 +286,13 @@ def _classify_narratives(
         w = width_pct.iloc[i]
         pau = _bool_at(price_atr_up, i)
         pau_l2 = _bool_at(price_atr_up_l2, i)
+        pau_l3 = _bool_at(price_atr_up_l3, i)
         vau = _bool_at(vol_atr_up, i)
+        vau_l2 = _bool_at(vol_atr_up_l2, i)
+        vau_l3 = _bool_at(vol_atr_up_l3, i)
         pad = _bool_at(price_atr_down, i)
+        price_up_max = _pulse_up_max(pau, pau_l2, pau_l3)
+        vol_up_max = _pulse_up_max(vau, vau_l2, vau_l3)
         l_bottom = _or_l(
             l1,
             l3,
@@ -315,7 +333,12 @@ def _classify_narratives(
             and _bool_at(price_atr_up, i - 1)
             and (pau_l2 or _bool_at(price_atr_up_l2, i - 1))
         )
-        slaughter = pau and vau and not l_stop_suppress
+        slaughter = (
+            price_up_max >= 1
+            and vol_up_max >= 1
+            and not (price_up_max == 1 and vol_up_max == 1)
+            and not l_stop_suppress
+        )
         up_stable = (
             ps == "up"
             and l_up_stable
@@ -556,7 +579,10 @@ def compute_strategy1(
         l3_pct,
         price_atr_up,
         price_atr_up_l2,
+        price_atr_up_l3,
         vol_atr_up,
+        vol_atr_up_l2,
+        vol_atr_up_l3,
         price_atr_down,
         st,
     )

@@ -1,6 +1,6 @@
 /** Macro tabs: rates / inflation / labor / growth. */
 import {
-  MACRO_RANGES, RANGE_MONTHS, FAMILY_TAB, LEGACY_TO_FAMILY, appState, hub,
+  MACRO_RANGES, RANGE_MONTHS, FAMILY_TAB, LEGACY_TO_FAMILY, appState, hub, saveSessionUi,
 } from "./state.js";
 import {
   t, api, signedClass, subtabEqualHtml, syncStickyOffsets,
@@ -599,6 +599,7 @@ export function renderMacroTable(tab) {
   if (toggle) {
     toggle.onclick = () => {
       appState.macroChartCollapsed = !appState.macroChartCollapsed;
+      saveSessionUi();
       renderMacroTable(tab);
     };
   }
@@ -731,6 +732,7 @@ export async function renderMacroStackTab(tab, familyRow) {
   if (toggle) {
     toggle.onclick = () => {
       appState.macroChartCollapsed = !appState.macroChartCollapsed;
+      saveSessionUi();
       renderMacroTable(tab);
     };
   }
@@ -776,6 +778,7 @@ export function bindMacroRangePills(tab) {
   document.querySelectorAll(".macro-range button").forEach((btn) => {
     btn.onclick = () => {
       appState.macroSelectedRange = btn.dataset.range;
+      saveSessionUi();
       renderMacroTable(tab);
     };
   });

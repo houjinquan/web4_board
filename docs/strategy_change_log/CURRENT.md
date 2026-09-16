@@ -1,6 +1,6 @@
 # Web4 Board — 策略1 最新快照（派生）
 
-**最后同步:** 2026-09-15  
+**最后同步:** 2026-09-16  
 **状态:** 派生快照（个人翻阅）；**不是**真源  
 **仓库路径:** `web4_project/web4_board`  
 
@@ -8,8 +8,9 @@
 
 1. `metrics/strategy1.py`（叙事分类、脉冲分级、`price_state` / `vol_state`、`_sticky_states`、转移表）
 2. `config/settings.json` → `strategy1`
-3. `docs/superpowers/specs/2026-09-15-web4-board-strategy1-narratives-design.md`
-4. 本文件（冲突时以上面为准）
+3. `docs/superpowers/specs/2026-09-16-web4-board-short-slaughter-pulse-floor-design.md`（屠宰场入口补丁）
+4. `docs/superpowers/specs/2026-09-15-web4-board-strategy1-narratives-design.md`（六叙事基线；冲突时以上面为准）
+5. 本文件（冲突时以上面为准）
 
 **维护:** 策略级或策略展示契约更新后，与同目录 `CHANGELOG.md` 同日刷新。变动摘要见 `CHANGELOG.md`。
 
@@ -22,18 +23,18 @@
 ## 1. 六叙事条件
 
 
-| narrative         | 中文     | 条件                                                                                                     |
-| ----------------- | ------ | ------------------------------------------------------------------------------------------------------ |
-| `bottom`          | 经典大底   | `down` ∧ 价下一级 ∧ vol 上一级 ∧ `(L1≥90 ∨ L3≥80)`                                                            |
-| `top`             | 经典大顶   | `price_state==up` ∧ 连续两交易日价上一级 ∧ 至少一日价上二级；不看 vol；缺 t−1→否                                               |
-| `short_slaughter` | 空头屠宰场  | 价上一级 ∧ vol 上一级 ∧ **非** `(L1≤10 ∨ L3≤20)`；不要求 `price_state`；suppress **仅**本叙事                           |
-| `up_stable`       | 市场稳定向上 | `up` ∧ `(L1≤l1_stable_max ∨ L3≤l3_stable_max)`（默认 70/60）∧ `vol_state∈{range,down}`；suppress 不挡；vol 缺→否 |
-| `coil_build`      | 暗度陈仓   | coil ∧ vol 上一级 ∧ `(L1≤80 ∨ L3≤70)`；coil=`range`∧(W缺∨W≤70)                                              |
-| `dull_knife`      | 钝刀割肉   | `down` ∧ `(L1≤70 ∨ L3≤60)` ∧ `vol_state∈{range,up}`；vol 缺→否                                            |
-| `none`            | 无名     | 其余                                                                                                     |
+| narrative         | 中文     | 条件                                                                                                              |
+| ----------------- | ------ | --------------------------------------------------------------------------------------------------------------- |
+| `bottom`          | 经典大底   | `price_state==down` ∧ 价下一级 ∧ vol 上一级 ∧ `(L1≥90 ∨ L3≥80)`                                                        |
+| `top`             | 经典大顶   | `price_state==up` ∧ 连续两交易日价上一级 ∧ 至少一日价上二级；不看 vol；缺 t−1→否                                                        |
+| `short_slaughter` | 空头屠宰场  | `price_up_max≥1` ∧ `vol_up_max≥1` ∧ **非** `(1,1)` ∧ **非** `(L1≤10 ∨ L3≤20)`；不要求 `price_state`；suppress **仅**本叙事 |
+| `up_stable`       | 市场稳定向上 | `up` ∧ `(L1≤l1_stable_max ∨ L3≤l3_stable_max)`（默认 70/60）∧ `vol_state∈{range,down}`；suppress 不挡；vol 缺→否          |
+| `coil_build`      | 暗度陈仓   | coil ∧ vol 上一级 ∧ `(L1≤80 ∨ L3≤70)`；coil=`range`∧(W缺∨W≤70)                                                       |
+| `dull_knife`      | 钝刀割肉   | `down` ∧ `(L1≤70 ∨ L3≤60)` ∧ `vol_state∈{range,up}`；vol 缺→否                                                     |
+| `none`            | 无名     | 其余                                                                                                              |
 
 
-`bottom` / `short_slaughter` / `coil_build` 仍只消费**一级**脉冲；`top` 额外要求至少一日**二级**。二/三级字段仍计算并暴露。
+`bottom` / `coil_build` 仍只消费**一级**脉冲；`short_slaughter` 用价/vol **最高档**并排除 `(1,1)`（见 §1.2）；`top` 额外要求至少一日**二级**。二/三级字段仍计算并暴露。
 
 ### 1.1 L 复合谓词
 
@@ -52,15 +53,17 @@ L 缺数：至少一侧有效才参与 OR；一侧缺失该侧为假。双侧都
 ### 1.2 脉冲谁进叙事
 
 
-| narrative         | 脉冲                            |
-| ----------------- | ----------------------------- |
-| `bottom`          | 价格**向下**一级 + 波动率**向上**一级      |
-| `top`             | 价格**向上**一级×两日 + 至少一日二级；不要 vol |
-| `short_slaughter` | 价格向上一级 + 波动率向上一级              |
-| `up_stable`       | 不看脉冲                          |
-| `coil_build`      | 只要波动率向上一级                     |
-| `dull_knife`      | 不看脉冲                          |
+| narrative         | 脉冲                                       |
+| ----------------- | ---------------------------------------- |
+| `bottom`          | 价格**向下**一级 + 波动率**向上**一级                 |
+| `top`             | 价格**向上**一级×两日 + 至少一日二级；不要 vol            |
+| `short_slaughter` | 价/vol 向上最高档均 ≥1，且**非**两边最高档都为 1（至少一边 ≥2） |
+| `up_stable`       | 不看脉冲                                     |
+| `coil_build`      | 只要波动率向上一级                                |
+| `dull_knife`      | 不看脉冲                                     |
 
+
+`*_up_max` ∈ {0,1,2,3}：`l3→3`，否则 `l2→2`，否则 `l1→1`，否则 `0`（嵌套布尔）。
 
 波动率向下从不单独开叙事。脉冲 / ATR 缺失 → 对应布尔当假。
 

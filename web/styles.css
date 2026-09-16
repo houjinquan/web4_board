@@ -55,7 +55,7 @@
   --chart-line-tertiary: #0f766e;
   --chart-line-muted: #64748b;
   --chart-muted: #64748b;
-  --chart-crosshair: rgba(17, 24, 39, 0.12);
+  --chart-crosshair: rgba(17, 24, 39, 0.32);
   --up: #15803d;
   --down: #b91c1c;
   --signal-long: #e11d48;
@@ -98,7 +98,7 @@
   --chart-line-tertiary: #2dd4bf;
   --chart-line-muted: #94a3b8;
   --chart-muted: #94a3b8;
-  --chart-crosshair: rgba(232, 237, 242, 0.14);
+  --chart-crosshair: rgba(232, 237, 242, 0.38);
   --up: #4ade80;
   --down: #f87171;
   --signal-long: #fb7185;
@@ -1413,13 +1413,28 @@ button.hero-metric.active .value {
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
-  gap: 0.5rem;
-  padding: 0.7rem 0.75rem 0.35rem;
+  gap: 0.45rem;
+  padding: 0.63rem 0.75rem 0.315rem;
   border-bottom: 1px solid var(--border);
   background: color-mix(in srgb, var(--chart-bg) 92%, var(--control-track) 8%);
 }
 .chart-toolbar .range-pills {
-  margin-right: auto;
+  margin-right: 0;
+  flex-shrink: 0;
+  zoom: 0.8;
+}
+.chart-toolbar-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: center;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--text);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0 0.35rem;
 }
 .chart-toolbar select,
 .chart-toolbar .toolbar-overlay {
@@ -1434,14 +1449,16 @@ button.hero-metric.active .value {
   transition: border-color 0.2s ease;
 }
 .chart-toolbar .toolbar-overlay {
-  margin-left: auto;
+  margin-left: 0;
+  flex-shrink: 0;
 }
 .chart-toolbar .toolbar-selects {
-  margin-left: auto;
+  margin-left: 0;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 0.45rem;
+  flex-shrink: 0;
 }
 .chart-toolbar .toolbar-selects .toolbar-overlay {
   margin-left: 0;
@@ -1453,6 +1470,7 @@ button.hero-metric.active .value {
 .chart-toolbar .btn-refresh {
   min-width: 2rem;
   padding-inline: 0.45rem;
+  flex-shrink: 0;
 }
 .chart { width: 100%; height: 320px; padding: 0 0.25rem 0.35rem; }
 .chart.combined { height: 460px; }

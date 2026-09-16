@@ -81,7 +81,10 @@ def _classify(
     l3=None,
     price_atr_up=None,
     price_atr_up_l2=None,
+    price_atr_up_l3=None,
     vol_atr_up=None,
+    vol_atr_up_l2=None,
+    vol_atr_up_l3=None,
     price_atr_down=None,
 ):
     n = len(price_state)
@@ -94,7 +97,10 @@ def _classify(
         vals(l3, [50.0] * n),
         vals(price_atr_up, [False] * n),
         vals(price_atr_up_l2, [False] * n),
+        vals(price_atr_up_l3, [False] * n),
         vals(vol_atr_up, [False] * n),
+        vals(vol_atr_up_l2, [False] * n),
+        vals(vol_atr_up_l3, [False] * n),
         vals(price_atr_down, [False] * n),
         _s().strategy1,
     )
@@ -103,8 +109,19 @@ def _classify(
 def test_classify_bottom():
     st = _s().strategy1
     narr = _classify_narratives(
-        ["down"], [None], _series([50]), _series([95]), _series([50]),
-        _series([False]), _series([False]), _series([True]), _series([True]), st,
+        ["down"],
+        [None],
+        _series([50]),
+        _series([95]),
+        _series([50]),
+        _series([False]),
+        _series([False]),
+        _series([False]),
+        _series([True]),
+        _series([False]),
+        _series([False]),
+        _series([True]),
+        st,
     )
     assert narr == ["bottom"]
 
@@ -165,9 +182,70 @@ def test_classify_slaughter_suppress_does_not_block_up_stable():
         l1=[5],
         l3=[50],
         price_atr_up=[True],
+        price_atr_up_l2=[True],
         vol_atr_up=[True],
     )
     assert narr == ["up_stable"]
+
+
+def test_classify_slaughter_excludes_price1_vol1():
+    narr = _classify(
+        price_state=["up"],
+        vol_state=[None],
+        price_atr_up=[True],
+        vol_atr_up=[True],
+    )
+    assert narr == ["none"]
+
+
+def test_classify_slaughter_accepts_non_11_max_pairs():
+    p2_v1 = _classify(
+        price_state=["up"],
+        vol_state=[None],
+        price_atr_up=[True],
+        price_atr_up_l2=[True],
+        vol_atr_up=[True],
+    )
+    p1_v2 = _classify(
+        price_state=["up"],
+        vol_state=[None],
+        price_atr_up=[True],
+        vol_atr_up=[True],
+        vol_atr_up_l2=[True],
+    )
+    p2_v2 = _classify(
+        price_state=["up"],
+        vol_state=[None],
+        price_atr_up=[True],
+        price_atr_up_l2=[True],
+        vol_atr_up=[True],
+        vol_atr_up_l2=[True],
+    )
+    p3_v1 = _classify(
+        price_state=["up"],
+        vol_state=[None],
+        price_atr_up=[True],
+        price_atr_up_l2=[True],
+        price_atr_up_l3=[True],
+        vol_atr_up=[True],
+    )
+    assert p2_v1 == ["short_slaughter"]
+    assert p1_v2 == ["short_slaughter"]
+    assert p2_v2 == ["short_slaughter"]
+    assert p3_v1 == ["short_slaughter"]
+
+
+def test_classify_slaughter_suppress_still_blocks():
+    narr = _classify(
+        price_state=["up"],
+        vol_state=[None],
+        l1=[5],
+        l3=[50],
+        price_atr_up=[True],
+        price_atr_up_l2=[True],
+        vol_atr_up=[True],
+    )
+    assert narr == ["none"]
 
 
 def test_mutex_bottom_beats_top():
