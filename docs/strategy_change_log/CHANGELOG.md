@@ -75,3 +75,8 @@
 - 等价谓词：两边最高档均 ≥1，且至少一边 ≥2，且非 `l_stop_suppress`；仍不要求 `price_state`。
 - 不拆叙事、不加强度字段、不改动作表 / 互斥 / `ls` 反手 / settings。
 - 真源：`docs/superpowers/specs/2026-09-16-web4-board-short-slaughter-pulse-floor-design.md`；计划：`docs/superpowers/plans/2026-09-16-web4-board-short-slaughter-pulse-floor.md`
+
+- `bottom` / `top` 增加趋势天数：`price_state_days ≥ min_trend_days`（默认 3，共享 settings 键，`int ≥ 1`）。
+- `price_state_days`：当前 `price_state` 连续交易日长度；`None`→`null`；daily + tooltip P 行展示（中文 `N日` / 英文 `Nd`）。
+- 早期未满 N 日的 top 可落屠宰场；早期 bottom 多落钝刀 / 无名——按设计接受。
+- 真源：`docs/superpowers/specs/2026-09-16-web4-board-bottom-top-trend-days-design.md`

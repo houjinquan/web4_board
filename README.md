@@ -317,8 +317,8 @@ conda run -n web4_vi python -m scripts.sync_to_aliyun --host aliyun --remote-roo
 互斥全序：`bottom → top → short_slaughter → up_stable → coil_build → dull_knife → none`。
 
 **门槛（摘要）：**  
-- `bottom`：`price_state==down` + 价下一级脉冲 + vol 上一级 + `(L1≥90 ∨ L3≥80)`  
-- `top`：`up` + 连续两交易日价上一级，且至少一日价上**二级**；不看 vol  
+- `bottom`：`price_state==down` + `price_state_days≥min_trend_days`（默认 3）+ 价下一级脉冲 + vol 上一级 + `(L1≥90 ∨ L3≥80)`  
+- `top`：`up` + `price_state_days≥min_trend_days`（默认 3）+ 连续两交易日价上一级，且至少一日价上**二级**；不看 vol  
 - `short_slaughter`：价/vol 向上最高档均 ≥1 且非恰好 `(1,1)`（至少一边 ≥2），且非 `(L1≤10 ∨ L3≤20)`（suppress 仅挡本叙事）  
 - `up_stable`：`up` + `(L1≤70 ∨ L3≤60)`（可配）+ `vol_state∈{range,down}`  
 - `coil_build`：横盘 coil + vol 上一级 + `(L1≤80 ∨ L3≤70)`  
@@ -336,7 +336,7 @@ L1/L3 为 vol 近 1y/3y 分位（L1 最少 200 样本，L3/W 最少 252）；W �
 conda run -n web4_vi python -m scripts.rebuild_cache
 ```
 
-设计真源：`docs/superpowers/specs/2026-09-15-web4-board-strategy1-narratives-design.md`。派生快照：`docs/strategy_change_log/CURRENT.md`。
+设计真源：`docs/superpowers/specs/2026-09-15-web4-board-strategy1-narratives-design.md`；bottom/top 天数补丁：`docs/superpowers/specs/2026-09-16-web4-board-bottom-top-trend-days-design.md`。派生快照：`docs/strategy_change_log/CURRENT.md`。
 
 ## 市场对
 

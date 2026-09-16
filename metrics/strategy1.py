@@ -38,6 +38,7 @@ DAILY_KEYS = (
     "short_op",
     "long_op",
     "price_state",
+    "price_state_days",
     "vol_state",
     "price_coil",
     "price_atr_up",
@@ -263,6 +264,26 @@ def _pulse_up_max(level1: bool, level2: bool, level3: bool) -> int:
     return 0
 
 
+def _price_state_days(price_state: list[str | None]) -> list[int | None]:
+    """Consecutive same price_state length ending at each bar; None state → null."""
+    out: list[int | None] = []
+    run = 0
+    prev: str | None = None
+    for ps in price_state:
+        if ps is None:
+            run = 0
+            prev = None
+            out.append(None)
+        elif ps == prev:
+            run += 1
+            out.append(run)
+        else:
+            run = 1
+            prev = ps
+            out.append(run)
+    return out
+
+
 def _classify_narratives(
     price_state: list[str | None],
     vol_state: list[str | None],
@@ -279,8 +300,10 @@ def _classify_narratives(
     st,
 ) -> list[str]:
     narratives: list[str] = []
+    state_days = _price_state_days(price_state)
     for i, ps in enumerate(price_state):
         vs = vol_state[i]
+        days = state_days[i]
         l1 = l1_pct.iloc[i]
         l3 = l3_pct.iloc[i]
         w = width_pct.iloc[i]
@@ -325,9 +348,11 @@ def _classify_narratives(
         )
         w_ok = not pd.isna(w)
         coil = ps == "range" and (not w_ok or float(w) <= st.width_pct_max)
-        bottom = ps == "down" and pad and vau and l_bottom
+        trend_ok = days is not None and days >= st.min_trend_days
+        bottom = ps == "down" and trend_ok and pad and vau and l_bottom
         top = (
             ps == "up"
+            and trend_ok
             and i >= 1
             and pau
             and _bool_at(price_atr_up, i - 1)
@@ -586,6 +611,7 @@ def compute_strategy1(
         price_atr_down,
         st,
     )
+    price_state_days = _price_state_days(price_state)
     ops = [_ops_for(narrative) for narrative in narratives]
     short_ops = [short_op for short_op, _ in ops]
     long_ops = [long_op for _, long_op in ops]
@@ -617,6 +643,7 @@ def compute_strategy1(
             "short_op": short_ops,
             "long_op": long_ops,
             "price_state": price_state,
+            "price_state_days": price_state_days,
             "vol_state": vol_state,
             "price_coil": price_coil,
             "price_atr_up": _nullable_bools(price_atr_up),

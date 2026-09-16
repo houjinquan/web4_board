@@ -671,7 +671,7 @@ export function formatTrPulseLine(tr, atr, diff, trTplKey, posKey, negKey, zeroK
   return `${trPart} · ${t(dKey)}`;
 }
 
-export function formatPStateLine(state, coil) {
+export function formatPStateLine(state, coil, days) {
   if (state == null) return t("strategy1.pcl.pStateMissing");
   let body = t("strategy1.pcl.dash");
   if (state === "up") body = "up";
@@ -681,7 +681,11 @@ export function formatPStateLine(state, coil) {
     else if (coil === false) body = t("strategy1.pcl.rangeNotCoil");
     else body = t("strategy1.pcl.rangeCoilUnknown");
   }
-  return t("strategy1.pcl.pStateLine", { body });
+  if (days == null || Number.isNaN(Number(days))) {
+    return t("strategy1.pcl.pStateLine", { body });
+  }
+  const daysBody = t("strategy1.pcl.pStateDays", { n: Number(days) });
+  return t("strategy1.pcl.pStateLineWithDays", { body, days: daysBody });
 }
 
 export function formatVStateLine(state) {
@@ -763,7 +767,11 @@ export function strategyPclHtml(date, extra, { includeSignal = false } = {}) {
   lines.push(t("strategy1.pcl.day", {
     narrative: t(`strategy1.narrative.${narrative}`),
   }));
-  lines.push(formatPStateLine(daily.price_state?.[i], daily.price_coil?.[i]));
+  lines.push(formatPStateLine(
+    daily.price_state?.[i],
+    daily.price_coil?.[i],
+    daily.price_state_days?.[i],
+  ));
   lines.push(formatVStateLine(daily.vol_state?.[i]));
   lines.push(formatPPulseLine(
     daily.price_atr_up?.[i],

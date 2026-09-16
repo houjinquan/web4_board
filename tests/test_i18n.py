@@ -65,6 +65,8 @@ def test_i18n_files_share_keys():
     assert "strategy1.kind.open" in base
     assert "strategy1.pcl.day" in base
     assert "strategy1.pcl.pStateLine" in base
+    assert "strategy1.pcl.pStateLineWithDays" in base
+    assert "strategy1.pcl.pStateDays" in base
     assert "strategy1.pcl.pStateMissing" in base
     assert "strategy1.pcl.rangeCoil" in base
     assert "strategy1.pcl.rangeNotCoil" in base
@@ -80,19 +82,25 @@ def test_p_state_line_copy():
     }
     zh = packs["zh-CN"]["strategy1"]["pcl"]
     assert zh["pStateLine"] == "P：statu {body}"
+    assert zh["pStateLineWithDays"] == "P：statu {body} · {days}"
+    assert zh["pStateDays"] == "{n}日"
     assert zh["pStateMissing"] == "P：statu —"
     assert zh["rangeCoil"] == "range（收敛）"
     assert zh["rangeNotCoil"] == "range（未收敛）"
     assert zh["rangeCoilUnknown"] == "range（收敛未知）"
     en = packs["en"]["strategy1"]["pcl"]
     assert en["pStateLine"] == "P：statu {body}"
+    assert en["pStateLineWithDays"] == "P：statu {body} · {days}"
+    assert en["pStateDays"] == "{n}d"
     assert en["rangeCoil"] == "range (coiling)"
     assert en["rangeNotCoil"] == "range (not coiled)"
     assert en["rangeCoilUnknown"] == "range (coil unknown)"
     for lang, pack in packs.items():
         assert pack["strategy1"]["pcl"]["pStateLine"] == "P：statu {body}"
+        assert pack["strategy1"]["pcl"]["pStateLineWithDays"] == "P：statu {body} · {days}"
+        assert "{n}" in pack["strategy1"]["pcl"]["pStateDays"]
         assert pack["strategy1"]["pcl"]["pLine"].startswith("P:")
-
+    assert packs["ko"]["strategy1"]["pcl"]["pStateDays"] == "{n}일"
 
 def test_strategy1_day_and_note_use_narrative_placeholder():
     packs = {
@@ -517,6 +525,9 @@ def test_p_state_and_pulse_are_separate_lines():
     assert state_fn
     body = state_fn.group(0)
     assert "strategy1.pcl.pStateLine" in body
+    assert "strategy1.pcl.pStateLineWithDays" in body
+    assert "strategy1.pcl.pStateDays" in body
+    assert "price_state_days" in risk
     assert "strategy1.pcl.rangeCoilUnknown" in body
     assert '"up"' in body and '"down"' in body and '"range"' in body
     assert "strategy1.pcl.notCoil" not in body

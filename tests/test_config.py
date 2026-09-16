@@ -1,4 +1,6 @@
-from config import load_markets, load_settings
+import pytest
+
+from config import _min_trend_days, load_markets, load_settings
 
 
 def test_load_seven_markets():
@@ -49,6 +51,7 @@ def test_strategy1_settings():
     assert st.min_percentile_samples == 252
     assert st.min_percentile_samples_l1 == 200
     assert st.warmup_bars == 252
+    assert st.min_trend_days == 3
     assert st.width_pct_max == 70
     assert st.l1_climax == 90
     assert st.l3_climax == 80
@@ -66,3 +69,12 @@ def test_strategy1_settings():
     assert not hasattr(st, "l_climax")
     assert not hasattr(st, "l_hold_max")
     assert s.percentile_years == 10
+
+
+def test_min_trend_days_rejects_below_one():
+    with pytest.raises(ValueError, match="min_trend_days"):
+        _min_trend_days(0)
+    with pytest.raises(ValueError, match="min_trend_days"):
+        _min_trend_days(-1)
+    assert _min_trend_days(1) == 1
+    assert _min_trend_days(3) == 3

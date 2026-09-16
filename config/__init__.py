@@ -59,6 +59,7 @@ class Strategy1Settings:
     min_percentile_samples: int
     min_percentile_samples_l1: int
     warmup_bars: int
+    min_trend_days: int
     width_pct_max: float
     l1_climax: float
     l3_climax: float
@@ -208,6 +209,13 @@ def get_market(market_id: str, config_dir: Path | None = None) -> MarketConfig:
     raise KeyError(f"Unknown market id: {market_id}")
 
 
+def _min_trend_days(raw) -> int:
+    days = int(raw)
+    if days < 1:
+        raise ValueError(f"strategy1.min_trend_days must be >= 1, got {days}")
+    return days
+
+
 def load_settings(config_dir: Path | None = None) -> Settings:
     """读取计算与调度参数。"""
     path = (config_dir or CONFIG_DIR) / "settings.json"
@@ -262,6 +270,7 @@ def load_settings(config_dir: Path | None = None) -> Settings:
             min_percentile_samples=int(s1["min_percentile_samples"]),
             min_percentile_samples_l1=int(s1["min_percentile_samples_l1"]),
             warmup_bars=int(s1["warmup_bars"]),
+            min_trend_days=_min_trend_days(s1["min_trend_days"]),
             width_pct_max=float(s1["width_pct_max"]),
             l1_climax=float(s1["l1_climax"]),
             l3_climax=float(s1["l3_climax"]),

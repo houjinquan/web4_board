@@ -110,6 +110,7 @@ def test_series_strategy1_overlay_filter(tmp_path):
     assert short["strategy1_daily"]["cell"]
     assert len(short["strategy1_daily"]["cell"]) == len(short["dates"])
     assert "price_state" in short["strategy1_daily"]
+    assert "price_state_days" in short["strategy1_daily"]
     assert "l_pct" in short["strategy1_daily"]
     none_daily = none.get("strategy1_daily") or {}
     assert none_daily.get("cell") in (None, [])

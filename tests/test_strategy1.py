@@ -9,6 +9,7 @@ from metrics.strategy1 import (
     STICKY_ATR_MULT,
     _classify_narratives,
     _ops_for,
+    _price_state_days,
     _run_book,
     _sticky_states,
     _transition,
@@ -106,33 +107,56 @@ def _classify(
     )
 
 
+def test_price_state_days_run_length():
+    assert _price_state_days(["up", "up", "down", None, "down", "down", "down"]) == [
+        1,
+        2,
+        1,
+        None,
+        1,
+        2,
+        3,
+    ]
+
+
 def test_classify_bottom():
     st = _s().strategy1
     narr = _classify_narratives(
-        ["down"],
-        [None],
-        _series([50]),
-        _series([95]),
-        _series([50]),
-        _series([False]),
-        _series([False]),
-        _series([False]),
-        _series([True]),
-        _series([False]),
-        _series([False]),
-        _series([True]),
+        ["down", "down", "down"],
+        [None, None, None],
+        _series([50, 50, 50]),
+        _series([95, 95, 95]),
+        _series([50, 50, 50]),
+        _series([False, False, False]),
+        _series([False, False, False]),
+        _series([False, False, False]),
+        _series([False, False, True]),
+        _series([False, False, False]),
+        _series([False, False, False]),
+        _series([False, False, True]),
         st,
     )
-    assert narr == ["bottom"]
+    assert narr == ["none", "none", "bottom"]
+
+
+def test_classify_bottom_needs_min_trend_days():
+    narr = _classify(
+        price_state=["down", "down"],
+        l1=[95, 95],
+        l3=[50, 50],
+        vol_atr_up=[True, True],
+        price_atr_down=[True, True],
+    )
+    assert narr == ["none", "none"]
 
 
 def test_classify_top_needs_two_day_l1_and_one_l2():
     narr = _classify(
-        price_state=["up", "up"],
-        price_atr_up=[True, True],
-        price_atr_up_l2=[False, True],
+        price_state=["up", "up", "up"],
+        price_atr_up=[False, True, True],
+        price_atr_up_l2=[False, False, True],
     )
-    assert narr == ["none", "top"]
+    assert narr == ["none", "none", "top"]
 
 
 def test_classify_top_fails_without_prior_day():
@@ -143,6 +167,14 @@ def test_classify_top_fails_without_prior_day():
     )
     assert narr == ["none"]
 
+
+def test_classify_top_needs_min_trend_days():
+    narr = _classify(
+        price_state=["up", "up"],
+        price_atr_up=[True, True],
+        price_atr_up_l2=[False, True],
+    )
+    assert narr == ["none", "none"]
 
 def test_classify_up_stable():
     narr = _classify(
@@ -251,16 +283,21 @@ def test_classify_slaughter_suppress_still_blocks():
 def test_mutex_bottom_beats_top():
     class DownAndUp:
         def __eq__(self, other):
+            if isinstance(other, DownAndUp):
+                return True
             return other in {"down", "up"}
 
+        def __hash__(self):
+            return hash(("down", "up"))
+
     narr = _classify(
-        price_state=[DownAndUp(), DownAndUp()],
-        l1=[95, 95],
-        l3=[90, 90],
-        price_atr_up=[True, True],
-        price_atr_up_l2=[True, True],
-        vol_atr_up=[True, True],
-        price_atr_down=[True, True],
+        price_state=[DownAndUp(), DownAndUp(), DownAndUp()],
+        l1=[95, 95, 95],
+        l3=[90, 90, 90],
+        price_atr_up=[True, True, True],
+        price_atr_up_l2=[True, True, True],
+        vol_atr_up=[True, True, True],
+        price_atr_down=[True, True, True],
     )
     assert narr[-1] == "bottom"
 
@@ -324,11 +361,12 @@ def test_no_lookahead_prefix_stable():
 
 
 def test_bottom_emits_real_narrative_ops():
-    # big down close + high vol spike → bottom → short flat / long open
-    close = [100.0] * 12 + [90.0, 90.0, 70.0]
-    vol = [10.0] * 14 + [40.0]
+    # stay in down long enough for min_trend_days, then climax pulse → bottom
+    close = [100.0] * 12 + [90.0, 88.0, 86.0, 70.0]
+    vol = [10.0] * 15 + [40.0]
     full = compute_strategy1(_bars(close, vol), _s())
     assert full["daily"]["price_state"][-1] == "down"
+    assert full["daily"]["price_state_days"][-1] >= 3
     assert full["daily"]["price_atr_down"][-1] is True
     assert full["daily"]["vol_atr_up"][-1] is True
     assert full["daily"]["narrative"][-1] == "bottom"
@@ -659,6 +697,7 @@ def test_compute_strategy1_exposes_daily_pcl():
     assert daily["cell"] == full["cells"]
     for key in (
         "price_state",
+        "price_state_days",
         "vol_state",
         "price_coil",
         "l1_pct",
@@ -670,6 +709,13 @@ def test_compute_strategy1_exposes_daily_pcl():
     ):
         assert len(daily[key]) == n, key
     assert daily["l_pct"] == daily["l3_pct"]
+    assert all(
+        (d is None) == (s is None) for d, s in zip(daily["price_state_days"], daily["price_state"])
+    )
+    assert all(
+        d is None or (isinstance(d, int) and d >= 1)
+        for d in daily["price_state_days"]
+    )
     assert daily["price_atr_up"][-1] is True
     assert daily["vol_atr_up"][-1] is True
     assert daily["price_atr_down"][-1] is False

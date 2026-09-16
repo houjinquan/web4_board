@@ -18,6 +18,7 @@
     "min_percentile_samples": 252,
     "min_percentile_samples_l1": 200,
     "warmup_bars": 252,
+    "min_trend_days": 3,
     "width_pct_max": 70,
     "l1_climax": 90,
     "l3_climax": 80,
