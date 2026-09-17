@@ -117,7 +117,13 @@ web4_board/
 │   ├── divergence.py    下跌未恐慌 / 无跌却恐慌
 │   ├── regime.py        全球 Regime 文案
 │   ├── market_regime.py 单市场 vol 高低区 + 5 日方向
-│   └── window_stats.py  分窗口统计表
+│   ├── window_stats.py  分窗口统计表
+│   └── strategy1.py     六叙事 + short/long/ls 仓位
+├── backtest/            策略1 回测（次日开盘；JSON + Excel）
+│   ├── engine.py        仓位 → 权益 / 夏普 / MDD
+│   ├── runner.py        市场 × close/tr × 4 策略
+│   ├── export_excel.py  summary + pivot sheets
+│   └── __main__.py      `python -m backtest`
 ├── storage/             落盘与导出
 │   ├── parquet_store.py 市场日线 parquet
 │   ├── margin_store.py  A 股融资比 parquet
@@ -337,6 +343,18 @@ conda run -n web4_vi python -m scripts.rebuild_cache
 ```
 
 设计真源：`docs/superpowers/specs/2026-09-15-web4-board-strategy1-narratives-design.md`；bottom/top 天数补丁：`docs/superpowers/specs/2026-09-16-web4-board-bottom-top-trend-days-design.md`。派生快照：`docs/strategy_change_log/CURRENT.md`。
+
+### 策略1 回测对比
+
+对 7 个市场、`atr_kind∈{close,tr}`、策略 `short` / `long` / `ls`（三反手全关）/ `ls_rev_all`（三反手全开）跑合成仓位回测：信号日定仓 → **次日开盘**成交（缺 open 回退 close），`fee_bps=5`，反手扣 2×fee；输出总收益/年化/夏普(rf=0,√252)/权益 MDD 与 buy&hold 对照。
+
+```bash
+conda run -n web4_vi python -m backtest
+# 或单市场
+conda run -n web4_vi python -m backtest --market us_spx_vix
+```
+
+写出 `data/backtest/summary.json` 与 `data/backtest/comparison.xlsx`（`summary` / `pivot_return` / `pivot_sharpe` / `pivot_mdd`）。
 
 ## 市场对
 

@@ -1,0 +1,97 @@
+# -*- coding: utf-8 -*-
+from __future__ import annotations
+
+from dataclasses import replace
+
+import pandas as pd
+
+from backtest.config import STRATEGIES
+from backtest.export_excel import write_excel
+from backtest.runner import run_market, run_one
+from config import load_settings
+
+
+def _tiny_settings():
+    base = load_settings()
+    st = replace(
+        base.strategy1,
+        warmup_bars=2,
+        donchian_n=3,
+        atr_n=3,
+        min_percentile_samples=3,
+        min_percentile_samples_l1=3,
+        percentile_years=10,
+        ls_reverse_short_slaughter=False,
+        ls_reverse_up_stable=False,
+        ls_reverse_dull_knife=False,
+    )
+    return replace(base, strategy1=st)
+
+
+def _bars(n: int = 40) -> pd.DataFrame:
+    dates = pd.date_range("2020-01-01", periods=n, freq="B")
+    close = [100.0 + (i % 7) - 3 for i in range(n)]
+    vol = [20.0 + (i % 5) for i in range(n)]
+    return pd.DataFrame(
+        {
+            "date": dates,
+            "underlying_open": close,
+            "underlying_high": [c + 1 for c in close],
+            "underlying_low": [c - 1 for c in close],
+            "underlying_close": close,
+            "vol_close": vol,
+            "vol_high": [v + 0.5 for v in vol],
+            "vol_low": [v - 0.5 for v in vol],
+            "source": ["t"] * n,
+        }
+    )
+
+
+def test_run_market_emits_8_rows():
+    rows = run_market(_bars(), market_id="us_spx_vix", settings=_tiny_settings())
+    assert len(rows) == 8  # 2 atr × 4 strategies
+    keys = {(r["atr_kind"], r["strategy"]) for r in rows}
+    assert ("close", "ls") in keys
+    assert ("tr", "ls_rev_all") in keys
+    for r in rows:
+        assert "sharpe" in r
+        assert "max_drawdown" in r
+        assert "annualized_return" in r
+        assert r["fee_bps"] == 5.0
+
+
+def test_ls_rev_all_uses_ls_book():
+    row = run_one(
+        _bars(),
+        market_id="x",
+        atr_kind="close",
+        strategy="ls_rev_all",
+        settings=_tiny_settings(),
+    )
+    assert row["book"] == "ls"
+    assert row["strategy"] == "ls_rev_all"
+
+
+def test_write_excel_four_sheets(tmp_path):
+    rows = run_market(_bars(), market_id="us_spx_vix", settings=_tiny_settings())
+    path = write_excel({"rows": rows}, tmp_path / "comparison.xlsx")
+    assert path.exists()
+    xl = pd.ExcelFile(path)
+    assert set(xl.sheet_names) == {
+        "汇总_summary",
+        "年化_pivot_return",
+        "夏普_pivot_sharpe",
+        "回撤_pivot_mdd",
+    }
+    summary = pd.read_excel(path, sheet_name="汇总_summary", header=[0, 1])
+    assert len(summary) == 8
+    zh = [c[0] for c in summary.columns]
+    en = [c[1] for c in summary.columns]
+    assert "市场ID" in zh
+    assert "年化收益" in zh
+    assert "market_id" in en
+    assert "annualized_return" in en
+    piv = pd.read_excel(path, sheet_name="年化_pivot_return", header=[0, 1])
+    assert any("close|ls" in str(c[1]) for c in piv.columns)
+    assert any("收盘账" in str(c[0]) for c in piv.columns)
+    assert list(STRATEGIES) == ["short", "long", "ls", "ls_rev_all"]
