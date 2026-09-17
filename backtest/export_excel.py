@@ -65,6 +65,23 @@ SHEET_TABS = {
     "pivot_mdd": "回撤_pivot_mdd",
 }
 
+# Excel 展示：比率 → 0.00%；交易次数 → 0.00（非比率）
+PCT_COLS = frozenset(
+    {
+        "total_return",
+        "annualized_return",
+        "sharpe",
+        "max_drawdown",
+        "buy_hold_total_return",
+        "buy_hold_annualized_return",
+        "buy_hold_max_drawdown",
+        "win_rate",
+    }
+)
+DEC_COLS = frozenset({"n_trades"})
+FMT_PCT = "0.00%"
+FMT_DEC = "0.00"
+
 
 def rows_to_frame(rows: list[dict[str, Any]]) -> pd.DataFrame:
     if not rows:
@@ -124,23 +141,36 @@ def _pivot(df: pd.DataFrame, value: str) -> pd.DataFrame:
     return piv.reindex(columns=cols)
 
 
-def write_excel(payload: dict[str, Any], path: Path) -> Path:
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    df = rows_to_frame(payload.get("rows") or [])
-    from openpyxl import Workbook
+def _cell_number_format(col: str) -> str | None:
+    if col in PCT_COLS:
+        return FMT_PCT
+    if col in DEC_COLS:
+        return FMT_DEC
+    return None
 
-    wb = Workbook()
-    # drop the blank default sheet after we add real ones
-    default = wb.active
-    _write_summary_sheet_wb(wb, df, SHEET_TABS["summary"])
-    _write_pivot_sheet_wb(wb, _pivot(df, "annualized_return"), SHEET_TABS["pivot_return"])
-    _write_pivot_sheet_wb(wb, _pivot(df, "sharpe"), SHEET_TABS["pivot_sharpe"])
-    _write_pivot_sheet_wb(wb, _pivot(df, "max_drawdown"), SHEET_TABS["pivot_mdd"])
-    if default is not None and default.title not in SHEET_TABS.values():
-        wb.remove(default)
-    wb.save(path)
-    return path
+
+def _apply_row_formats(ws, row_idx: int, cols: list[str], values: list) -> None:
+    for i, (col, val) in enumerate(zip(cols, values), start=1):
+        cell = ws.cell(row=row_idx, column=i, value=_excel_scalar(val))
+        fmt = _cell_number_format(col)
+        if fmt is not None:
+            cell.number_format = fmt
+
+
+def _excel_scalar(val: Any):
+    if val is None:
+        return None
+    try:
+        if pd.isna(val):
+            return None
+    except (TypeError, ValueError):
+        pass
+    if hasattr(val, "item"):
+        try:
+            return val.item()
+        except (ValueError, AttributeError):
+            pass
+    return val
 
 
 def _write_summary_sheet_wb(wb, df: pd.DataFrame, sheet_name: str) -> None:
@@ -148,16 +178,54 @@ def _write_summary_sheet_wb(wb, df: pd.DataFrame, sheet_name: str) -> None:
     cols = [str(c) for c in df.columns]
     ws.append([SUMMARY_ZH.get(c, c) for c in cols])
     ws.append(cols)
-    for row in df.itertuples(index=False, name=None):
-        ws.append(list(row))
+    for r_i, row in enumerate(df.itertuples(index=False, name=None), start=3):
+        _apply_row_formats(ws, r_i, cols, list(row))
 
 
-def _write_pivot_sheet_wb(wb, piv: pd.DataFrame, sheet_name: str) -> None:
+def _write_pivot_sheet_wb(
+    wb, piv: pd.DataFrame, sheet_name: str, *, number_format: str
+) -> None:
     ws = wb.create_sheet(sheet_name)
     display = {m.id: m.display_name for m in load_markets()}
     en_cols = [str(c) for c in piv.columns]
     zh_cols = [_pivot_col_zh(c) for c in en_cols]
     ws.append(["市场 (market_id)", *zh_cols])
     ws.append(["market_id", *en_cols])
-    for market_id, row in piv.iterrows():
-        ws.append([_market_label(str(market_id), display), *row.tolist()])
+    for r_i, (market_id, row) in enumerate(piv.iterrows(), start=3):
+        ws.cell(row=r_i, column=1, value=_market_label(str(market_id), display))
+        for c_i, val in enumerate(row.tolist(), start=2):
+            cell = ws.cell(row=r_i, column=c_i, value=_excel_scalar(val))
+            cell.number_format = number_format
+
+
+def write_excel(payload: dict[str, Any], path: Path) -> Path:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    df = rows_to_frame(payload.get("rows") or [])
+    from openpyxl import Workbook
+
+    wb = Workbook()
+    default = wb.active
+    _write_summary_sheet_wb(wb, df, SHEET_TABS["summary"])
+    _write_pivot_sheet_wb(
+        wb,
+        _pivot(df, "annualized_return"),
+        SHEET_TABS["pivot_return"],
+        number_format=FMT_PCT,
+    )
+    _write_pivot_sheet_wb(
+        wb,
+        _pivot(df, "sharpe"),
+        SHEET_TABS["pivot_sharpe"],
+        number_format=FMT_PCT,
+    )
+    _write_pivot_sheet_wb(
+        wb,
+        _pivot(df, "max_drawdown"),
+        SHEET_TABS["pivot_mdd"],
+        number_format=FMT_PCT,
+    )
+    if default is not None and default.title not in SHEET_TABS.values():
+        wb.remove(default)
+    wb.save(path)
+    return path

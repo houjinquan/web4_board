@@ -171,7 +171,6 @@ web4_board/
 ## Setup
 
 ```bash
-conda activate web4_vi
 pip install -r requirements.txt
 ```
 
@@ -344,17 +343,40 @@ conda run -n web4_vi python -m scripts.rebuild_cache
 
 设计真源：`docs/superpowers/specs/2026-09-15-web4-board-strategy1-narratives-design.md`；bottom/top 天数补丁：`docs/superpowers/specs/2026-09-16-web4-board-bottom-top-trend-days-design.md`。派生快照：`docs/strategy_change_log/CURRENT.md`。
 
-### 策略1 回测对比
+### 策略修改后要执行的命令
 
-对 7 个市场、`atr_kind∈{close,tr}`、策略 `short` / `long` / `ls`（三反手全关）/ `ls_rev_all`（三反手全开）跑合成仓位回测：信号日定仓 → **次日开盘**成交（缺 open 回退 close），`fee_bps=5`，反手扣 2×fee；输出总收益/年化/夏普(rf=0,√252)/权益 MDD 与 buy&hold 对照。
+在项目根目录 `web4_board`、已 `conda activate web4_vi`（或统一用 `conda run -n web4_vi`）时：
 
-```bash
+```powershell
+cd c:\Users\13127\PycharmProjects\web4_project\web4_board
+
+# 1) 策略逻辑 / settings 门槛 / 脉冲 / vol_state 消费有变 → 重建看板 cache（不打外网）
+conda run -n web4_vi python -m scripts.rebuild_cache
+
+# 2) 可选：跑策略单测
+conda run -n web4_vi pytest tests/test_strategy1.py tests/test_backtest_engine.py tests/test_backtest_runner.py -q
+
+# 3) 重跑回测对比（读 parquet，不依赖 cache；写出 JSON + Excel）
 conda run -n web4_vi python -m backtest
-# 或单市场
-conda run -n web4_vi python -m backtest --market us_spx_vix
+# 单市场：
+# conda run -n web4_vi python -m backtest --market us_spx_vix
+
+# 4) 若本机要同步到阿里云看板（改了 metrics/web/config 等源码或 cache）
+conda run -n web4_vi python -m scripts.sync_to_aliyun
 ```
 
-写出 `data/backtest/summary.json` 与 `data/backtest/comparison.xlsx`（`summary` / `pivot_return` / `pivot_sharpe` / `pivot_mdd`）。
+| 改了什么 | 必跑 | 建议 |
+|----------|------|------|
+| `metrics/strategy1.py` 或 `config/settings.json` → `strategy1`（门槛/脉冲/`vol_state`/叙事） | `rebuild_cache` | `pytest` + `python -m backtest` |
+| 仅 `ls_reverse_*` 或回测成交假设（`backtest/`） | `python -m backtest` | 不必 rebuild（反手只影响仓位解释/回测，看板默认 settings 若也改了则仍要 rebuild） |
+| 前端展示文案 / i18n | 无 | 同步源码即可 |
+| 要上线阿里云 | `sync_to_aliyun` | 先完成本机 rebuild（若需要） |
+
+回测产物：`data/backtest/summary.json`、`data/backtest/comparison.xlsx`（表头中英双语；收益/夏普/回撤等为 `0.00%` 格式）。`data/` 在 `.gitignore` 中，请用资源管理器打开该路径。
+
+### 策略1 回测对比说明
+
+对 7 个市场、`atr_kind∈{close,tr}`、策略 `short` / `long` / `ls`（三反手全关）/ `ls_rev_all`（三反手全开）跑合成仓位回测：信号日定仓 → **次日开盘**成交（缺 open 回退 close），`fee_bps=5`，反手扣 2×fee；输出总收益/年化/夏普(rf=0,√252)/权益 MDD 与 buy&hold 对照。命令见上一节。
 
 ## 市场对
 

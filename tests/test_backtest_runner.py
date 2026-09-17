@@ -95,3 +95,23 @@ def test_write_excel_four_sheets(tmp_path):
     assert any("close|ls" in str(c[1]) for c in piv.columns)
     assert any("收盘账" in str(c[0]) for c in piv.columns)
     assert list(STRATEGIES) == ["short", "long", "ls", "ls_rev_all"]
+
+    from openpyxl import load_workbook
+
+    wb = load_workbook(path)
+    ws = wb["汇总_summary"]
+    # row1 zh, row2 en — find annualized_return / sharpe / n_trades cols
+    en_headers = [ws.cell(2, c).value for c in range(1, ws.max_column + 1)]
+    i_ann = en_headers.index("annualized_return") + 1
+    i_sharpe = en_headers.index("sharpe") + 1
+    i_n = en_headers.index("n_trades") + 1
+    assert ws.cell(3, i_ann).number_format == "0.00%"
+    assert ws.cell(3, i_sharpe).number_format == "0.00%"
+    assert ws.cell(3, i_n).number_format == "0.00"
+    ws_ret = wb["年化_pivot_return"]
+    # data rows start at 3 when pivot has values
+    if ws_ret.max_row >= 3 and ws_ret.max_column >= 2:
+        assert ws_ret.cell(3, 2).number_format == "0.00%"
+    ws_mdd = wb["回撤_pivot_mdd"]
+    if ws_mdd.max_row >= 3 and ws_mdd.max_column >= 2:
+        assert ws_mdd.cell(3, 2).number_format == "0.00%"
