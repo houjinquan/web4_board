@@ -688,6 +688,13 @@ export function formatPStateLine(state, coil, days) {
   return t("strategy1.pcl.pStateLineWithDays", { body, days: daysBody });
 }
 
+export function formatMove5dLine(ratio) {
+  if (ratio == null || Number.isNaN(Number(ratio))) {
+    return t("strategy1.pcl.move5dMissing");
+  }
+  return t("strategy1.pcl.move5dLine", { n: Number(ratio).toFixed(1) });
+}
+
 export function formatVStateLine(state) {
   if (state == null) return t("strategy1.pcl.vStateMissing");
   let body = t("strategy1.pcl.dash");
@@ -772,6 +779,7 @@ export function strategyPclHtml(date, extra, { includeSignal = false } = {}) {
     daily.price_coil?.[i],
     daily.price_state_days?.[i],
   ));
+  lines.push(formatMove5dLine(daily.price_move_5d_atr?.[i]));
   lines.push(formatVStateLine(daily.vol_state?.[i]));
   lines.push(formatPPulseLine(
     daily.price_atr_up?.[i],

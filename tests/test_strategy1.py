@@ -7,8 +7,11 @@ import pytest
 from config import load_settings
 from metrics.strategy1 import (
     STICKY_ATR_MULT,
+    TOP_MOVE_ATR_MULT,
+    TOP_MOVE_DAYS,
     _classify_narratives,
     _ops_for,
+    _price_move_5d,
     _price_state_days,
     _run_book,
     _sticky_states,
@@ -87,9 +90,12 @@ def _classify(
     vol_atr_up_l2=None,
     vol_atr_up_l3=None,
     price_atr_down=None,
+    price_move_5d_ok=None,
+    st=None,
 ):
     n = len(price_state)
     vals = lambda value, default: _series(default if value is None else value)
+    move_ok = [True] * n if price_move_5d_ok is None else list(price_move_5d_ok)
     return _classify_narratives(
         price_state,
         [None] * n if vol_state is None else vol_state,
@@ -103,7 +109,8 @@ def _classify(
         vals(vol_atr_up_l2, [False] * n),
         vals(vol_atr_up_l3, [False] * n),
         vals(price_atr_down, [False] * n),
-        _s().strategy1,
+        move_ok,
+        (st or _s()).strategy1,
     )
 
 
@@ -119,24 +126,42 @@ def test_price_state_days_run_length():
     ]
 
 
+def test_price_move_5d_ratio_and_ok():
+    close = _series([100.0, 101.0, 102.0, 103.0, 104.0, 110.0])
+    atr = _series([1.0, 1.0, 1.0, 1.0, 1.0, 1.0])
+    ratios, oks = _price_move_5d(close, atr, days=5, mult=5.0)
+    assert ratios[:5] == [None, None, None, None, None]
+    assert oks[:5] == [None, None, None, None, None]
+    assert ratios[5] == pytest.approx(10.0)
+    assert oks[5] is True
+    atr0 = _series([1.0, 1.0, 1.0, 1.0, 1.0, 0.0])
+    ratios0, oks0 = _price_move_5d(close, atr0)
+    assert ratios0[5] is None
+    assert oks0[5] is None
+    assert TOP_MOVE_DAYS == 5
+    assert TOP_MOVE_ATR_MULT == 5.0
+
+
 def test_classify_bottom():
     st = _s().strategy1
+    n = 5
     narr = _classify_narratives(
-        ["down", "down", "down"],
-        [None, None, None],
-        _series([50, 50, 50]),
-        _series([95, 95, 95]),
-        _series([50, 50, 50]),
-        _series([False, False, False]),
-        _series([False, False, False]),
-        _series([False, False, False]),
-        _series([False, False, True]),
-        _series([False, False, False]),
-        _series([False, False, False]),
-        _series([False, False, True]),
+        ["down"] * n,
+        [None] * n,
+        _series([50.0] * n),
+        _series([95.0] * n),
+        _series([50.0] * n),
+        _series([False] * n),
+        _series([False] * n),
+        _series([False] * n),
+        _series([False] * (n - 1) + [True]),
+        _series([False] * n),
+        _series([False] * n),
+        _series([False] * (n - 1) + [True]),
+        [True] * n,
         st,
     )
-    assert narr == ["none", "none", "bottom"]
+    assert narr == ["none"] * (n - 1) + ["bottom"]
 
 
 def test_classify_bottom_needs_min_trend_days():
@@ -152,11 +177,21 @@ def test_classify_bottom_needs_min_trend_days():
 
 def test_classify_top_needs_two_day_l1_and_one_l2():
     narr = _classify(
-        price_state=["up", "up", "up"],
-        price_atr_up=[False, True, True],
-        price_atr_up_l2=[False, False, True],
+        price_state=["up"] * 5,
+        price_atr_up=[False, False, False, True, True],
+        price_atr_up_l2=[False, False, False, False, True],
     )
-    assert narr == ["none", "none", "top"]
+    assert narr == ["none", "none", "none", "none", "top"]
+
+
+def test_classify_top_needs_move_5d_ok():
+    narr = _classify(
+        price_state=["up"] * 5,
+        price_atr_up=[False, False, False, True, True],
+        price_atr_up_l2=[False, False, False, False, True],
+        price_move_5d_ok=[True, True, True, True, False],
+    )
+    assert narr == ["none", "none", "none", "none", "none"]
 
 
 def test_classify_top_fails_without_prior_day():
@@ -176,6 +211,26 @@ def test_classify_top_needs_min_trend_days():
     )
     assert narr == ["none", "none"]
 
+
+def test_classify_coil_build_blocked_by_price_down_pulse():
+    ok = _classify(
+        price_state=["range"],
+        width_pct=[50],
+        l1=[50],
+        l3=[50],
+        vol_atr_up=[True],
+        price_atr_down=[False],
+    )
+    blocked = _classify(
+        price_state=["range"],
+        width_pct=[50],
+        l1=[50],
+        l3=[50],
+        vol_atr_up=[True],
+        price_atr_down=[True],
+    )
+    assert ok == ["coil_build"]
+    assert blocked == ["none"]
 def test_classify_up_stable():
     narr = _classify(
         price_state=["up"],
@@ -291,13 +346,13 @@ def test_mutex_bottom_beats_top():
             return hash(("down", "up"))
 
     narr = _classify(
-        price_state=[DownAndUp(), DownAndUp(), DownAndUp()],
-        l1=[95, 95, 95],
-        l3=[90, 90, 90],
-        price_atr_up=[True, True, True],
-        price_atr_up_l2=[True, True, True],
-        vol_atr_up=[True, True, True],
-        price_atr_down=[True, True, True],
+        price_state=[DownAndUp()] * 5,
+        l1=[95] * 5,
+        l3=[90] * 5,
+        price_atr_up=[True] * 5,
+        price_atr_up_l2=[True] * 5,
+        vol_atr_up=[True] * 5,
+        price_atr_down=[True] * 5,
     )
     assert narr[-1] == "bottom"
 
@@ -362,11 +417,11 @@ def test_no_lookahead_prefix_stable():
 
 def test_bottom_emits_real_narrative_ops():
     # stay in down long enough for min_trend_days, then climax pulse → bottom
-    close = [100.0] * 12 + [90.0, 88.0, 86.0, 70.0]
-    vol = [10.0] * 15 + [40.0]
+    close = [100.0] * 12 + [90.0, 88.0, 86.0, 84.0, 82.0, 70.0]
+    vol = [10.0] * 17 + [40.0]
     full = compute_strategy1(_bars(close, vol), _s())
     assert full["daily"]["price_state"][-1] == "down"
-    assert full["daily"]["price_state_days"][-1] >= 3
+    assert full["daily"]["price_state_days"][-1] >= 5
     assert full["daily"]["price_atr_down"][-1] is True
     assert full["daily"]["vol_atr_up"][-1] is True
     assert full["daily"]["narrative"][-1] == "bottom"
@@ -416,8 +471,8 @@ def test_stop_on_dual_close_atr():
 def test_short_book_open_flat():
     # coil_build opens short; bottom emits flat and closes short
     close, vol = _coil_close_vol(high_l=False)
-    close2 = list(close) + [70.0, 70.0, 50.0]
-    vol2 = list(vol) + [15.0, 15.0, 50.0]
+    close2 = list(close) + [90.0, 88.0, 86.0, 84.0, 82.0, 50.0]
+    vol2 = list(vol) + [15.0, 15.0, 15.0, 15.0, 15.0, 50.0]
     full = compute_strategy1(_bars(close2, vol2), _s())
     sides = {(m["date"], m["side"], m["kind"]) for m in full["short"]["markers"]}
     assert any(s == "sell" and k == "open" for _, s, k in sides)
@@ -426,8 +481,8 @@ def test_short_book_open_flat():
 
 
 def test_long_book_bottom_is_open():
-    close = [100.0] * 12 + [90.0, 90.0, 70.0]
-    vol = [10.0] * 14 + [40.0]
+    close = [100.0] * 12 + [90.0, 88.0, 86.0, 84.0, 82.0, 70.0]
+    vol = [10.0] * 17 + [40.0]
     full = compute_strategy1(_bars(close, vol), _s())
     opens = [m for m in full["long"]["markers"] if m["kind"] == "open"]
     assert opens
@@ -447,8 +502,8 @@ def test_flat_hold_and_stop_do_not_enter():
 
 def test_long_stop_closes_without_opening_short():
     # bottom opens long; dull_knife emits long stop and closes it later
-    close = [100.0] * 12 + [90.0, 90.0, 80.0] + [80.0] * 10
-    vol = [30.0] * 12 + [10.0, 10.0, 50.0] + [20.0] * 10
+    close = [100.0] * 12 + [90.0, 88.0, 86.0, 84.0, 82.0, 70.0] + [70.0] * 10
+    vol = [30.0] * 12 + [10.0, 10.0, 10.0, 10.0, 10.0, 50.0] + [20.0] * 10
     full = compute_strategy1(_bars(close, vol), _s())
     long_closes = [m for m in full["long"]["markers"] if m["kind"] == "close"]
     assert long_closes
@@ -476,8 +531,8 @@ def test_short_stop_closes_without_opening_long():
 
 def test_bottom_opens_long_and_reverses_ls_short():
     close, vol = _coil_close_vol(high_l=False)
-    close2 = list(close) + [70.0, 70.0, 50.0]
-    vol2 = list(vol) + [15.0, 15.0, 50.0]
+    close2 = list(close) + [90.0, 88.0, 86.0, 84.0, 82.0, 50.0]
+    vol2 = list(vol) + [15.0, 15.0, 15.0, 15.0, 15.0, 50.0]
     full = compute_strategy1(_bars(close2, vol2), _s())
     assert full["cells"][-1] == "flat"
     assert full["short"]["positions"][-1] == "flat"
@@ -487,8 +542,8 @@ def test_bottom_opens_long_and_reverses_ls_short():
 
 def test_ls_default_r1_reverses_on_bottom():
     close, vol = _coil_close_vol(high_l=False)
-    close2 = list(close) + [70.0, 70.0, 50.0]
-    vol2 = list(vol) + [15.0, 15.0, 50.0]
+    close2 = list(close) + [90.0, 88.0, 86.0, 84.0, 82.0, 50.0]
+    vol2 = list(vol) + [15.0, 15.0, 15.0, 15.0, 15.0, 50.0]
     full = compute_strategy1(_bars(close2, vol2), _s())
     reversals = [m for m in full["ls"]["markers"] if m["kind"] == "reverse"]
     assert reversals
@@ -700,6 +755,8 @@ def test_compute_strategy1_exposes_daily_pcl():
         "price_state_days",
         "vol_state",
         "price_coil",
+        "price_move_5d_atr",
+        "price_move_5d_ok",
         "l1_pct",
         "l3_pct",
         "l_pct",
@@ -715,6 +772,10 @@ def test_compute_strategy1_exposes_daily_pcl():
     assert all(
         d is None or (isinstance(d, int) and d >= 1)
         for d in daily["price_state_days"]
+    )
+    assert all(
+        (r is None) == (ok is None)
+        for r, ok in zip(daily["price_move_5d_atr"], daily["price_move_5d_ok"])
     )
     assert daily["price_atr_up"][-1] is True
     assert daily["vol_atr_up"][-1] is True

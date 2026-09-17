@@ -80,3 +80,11 @@
 - `price_state_days`：当前 `price_state` 连续交易日长度；`None`→`null`；daily + tooltip P 行展示（中文 `N日` / 英文 `Nd`）。
 - 早期未满 N 日的 top 可落屠宰场；早期 bottom 多落钝刀 / 无名——按设计接受。
 - 真源：`docs/superpowers/specs/2026-09-16-web4-board-bottom-top-trend-days-design.md`
+
+## 2026-09-17
+
+- `coil_build`：增加当日 **禁止** 价格向下一级脉冲（`not price_atr_down`；缺→不挡）。
+- `top`：增加 `(close[t]−close[t−5])/ATR[t] > 5`（ATR 跟 `atr_kind`；窗口不足或 ATR 无效→否）；常量 `TOP_MOVE_DAYS` / `TOP_MOVE_ATR_MULT`。
+- `min_trend_days` 默认 **3→5**（bottom/top 共用）。
+- daily：`price_move_5d_atr`、`price_move_5d_ok`；PCL tooltip 在 P 状态后显示 `5日涨幅=x.x·ATR`（全 locale）。
+- 真源：`docs/superpowers/specs/2026-09-17-web4-board-coil-top-move-design.md`

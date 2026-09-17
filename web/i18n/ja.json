@@ -204,6 +204,8 @@
       "pStateMissing": "P：statu —",
       "pStateLineWithDays": "P：statu {body} · {days}",
       "pStateDays": "{n}日",
+      "move5dLine": "5日騰落={n}·ATR",
+      "move5dMissing": "5日騰落：—",
       "vStateLine": "V：statu {body}",
       "vStateMissing": "V：statu —",
       "cLine": "C: {body}",

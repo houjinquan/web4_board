@@ -68,6 +68,8 @@ def test_i18n_files_share_keys():
     assert "strategy1.pcl.pStateLineWithDays" in base
     assert "strategy1.pcl.pStateDays" in base
     assert "strategy1.pcl.pStateMissing" in base
+    assert "strategy1.pcl.move5dLine" in base
+    assert "strategy1.pcl.move5dMissing" in base
     assert "strategy1.pcl.rangeCoil" in base
     assert "strategy1.pcl.rangeNotCoil" in base
     assert "strategy1.pcl.rangeCoilUnknown" in base
@@ -85,6 +87,8 @@ def test_p_state_line_copy():
     assert zh["pStateLineWithDays"] == "P：statu {body} · {days}"
     assert zh["pStateDays"] == "{n}日"
     assert zh["pStateMissing"] == "P：statu —"
+    assert zh["move5dLine"] == "5日涨幅={n}·ATR"
+    assert zh["move5dMissing"] == "5日涨幅：—"
     assert zh["rangeCoil"] == "range（收敛）"
     assert zh["rangeNotCoil"] == "range（未收敛）"
     assert zh["rangeCoilUnknown"] == "range（收敛未知）"
@@ -92,6 +96,8 @@ def test_p_state_line_copy():
     assert en["pStateLine"] == "P：statu {body}"
     assert en["pStateLineWithDays"] == "P：statu {body} · {days}"
     assert en["pStateDays"] == "{n}d"
+    assert en["move5dLine"] == "5d move={n}·ATR"
+    assert en["move5dMissing"] == "5d move: —"
     assert en["rangeCoil"] == "range (coiling)"
     assert en["rangeNotCoil"] == "range (not coiled)"
     assert en["rangeCoilUnknown"] == "range (coil unknown)"
@@ -507,9 +513,12 @@ def test_p_state_and_pulse_are_separate_lines():
     )
     assert pcl
     body = pcl.group(0)
-    assert body.index("formatPStateLine") < body.index("formatVStateLine") < body.index(
-        "formatPPulseLine"
-    ) < body.index("formatClosePulseLine")
+    assert body.index("formatPStateLine") < body.index("formatMove5dLine") < body.index(
+        "formatVStateLine"
+    ) < body.index("formatPPulseLine") < body.index("formatClosePulseLine")
+    assert "price_move_5d_atr" in risk
+    assert "strategy1.pcl.move5dLine" in risk
+    assert "strategy1.pcl.move5dMissing" in risk
     pulse_fn = re.search(
         r"export function formatPPulseLine[\s\S]*?(?=\nexport function )",
         risk,

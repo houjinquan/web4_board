@@ -51,7 +51,7 @@ def test_strategy1_settings():
     assert st.min_percentile_samples == 252
     assert st.min_percentile_samples_l1 == 200
     assert st.warmup_bars == 252
-    assert st.min_trend_days == 3
+    assert st.min_trend_days == 5
     assert st.width_pct_max == 70
     assert st.l1_climax == 90
     assert st.l3_climax == 80
@@ -77,4 +77,4 @@ def test_min_trend_days_rejects_below_one():
     with pytest.raises(ValueError, match="min_trend_days"):
         _min_trend_days(-1)
     assert _min_trend_days(1) == 1
-    assert _min_trend_days(3) == 3
+    assert _min_trend_days(5) == 5

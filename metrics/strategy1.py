@@ -32,6 +32,9 @@ BOOKS = ("short", "long", "ls")
 STICKY_ATR_MULT = 2
 # 脉冲 ATR 倍数：一级 / 二级 / 三级（嵌套：更高等级成立时更低等级亦成立）
 PULSE_ATR_MULT = (1.0, 1.5, 2.0)
+# top：近 N 日 close 涨幅相对当日 ATR 的门槛（不进 settings）
+TOP_MOVE_DAYS = 5
+TOP_MOVE_ATR_MULT = 5.0
 DAILY_KEYS = (
     "cell",
     "narrative",
@@ -41,6 +44,8 @@ DAILY_KEYS = (
     "price_state_days",
     "vol_state",
     "price_coil",
+    "price_move_5d_atr",
+    "price_move_5d_ok",
     "price_atr_up",
     "vol_atr_up",
     "price_atr_down",
@@ -284,6 +289,35 @@ def _price_state_days(price_state: list[str | None]) -> list[int | None]:
     return out
 
 
+def _price_move_5d(
+    close: pd.Series,
+    atr: pd.Series,
+    *,
+    days: int = TOP_MOVE_DAYS,
+    mult: float = TOP_MOVE_ATR_MULT,
+) -> tuple[list[float | None], list[bool | None]]:
+    """(close[t]-close[t-days])/ATR[t]; ok is True iff ratio > mult; else nulls."""
+    ratios: list[float | None] = []
+    oks: list[bool | None] = []
+    n = len(close)
+    for i in range(n):
+        if i < days:
+            ratios.append(None)
+            oks.append(None)
+            continue
+        c0 = close.iloc[i - days]
+        c1 = close.iloc[i]
+        a = atr.iloc[i]
+        if pd.isna(c0) or pd.isna(c1) or pd.isna(a) or float(a) <= 0:
+            ratios.append(None)
+            oks.append(None)
+            continue
+        ratio = (float(c1) - float(c0)) / float(a)
+        ratios.append(ratio)
+        oks.append(ratio > mult)
+    return ratios, oks
+
+
 def _classify_narratives(
     price_state: list[str | None],
     vol_state: list[str | None],
@@ -297,6 +331,7 @@ def _classify_narratives(
     vol_atr_up_l2: pd.Series,
     vol_atr_up_l3: pd.Series,
     price_atr_down: pd.Series,
+    price_move_5d_ok: list[bool | None],
     st,
 ) -> list[str]:
     narratives: list[str] = []
@@ -314,6 +349,7 @@ def _classify_narratives(
         vau_l2 = _bool_at(vol_atr_up_l2, i)
         vau_l3 = _bool_at(vol_atr_up_l3, i)
         pad = _bool_at(price_atr_down, i)
+        move_ok = price_move_5d_ok[i] is True
         price_up_max = _pulse_up_max(pau, pau_l2, pau_l3)
         vol_up_max = _pulse_up_max(vau, vau_l2, vau_l3)
         l_bottom = _or_l(
@@ -353,6 +389,7 @@ def _classify_narratives(
         top = (
             ps == "up"
             and trend_ok
+            and move_ok
             and i >= 1
             and pau
             and _bool_at(price_atr_up, i - 1)
@@ -369,7 +406,7 @@ def _classify_narratives(
             and l_up_stable
             and vs in ("range", "down")
         )
-        coil_build = coil and vau and l_coil
+        coil_build = coil and (not pad) and vau and l_coil
         dull_knife = ps == "down" and l_dull and vs in ("range", "up")
 
         if bottom:
@@ -596,6 +633,7 @@ def compute_strategy1(
         high=v_high,
         low=v_low,
     )
+    price_move_5d_atr, price_move_5d_ok = _price_move_5d(close, p_sticky_atr)
     narratives = _classify_narratives(
         price_state,
         vol_state,
@@ -609,6 +647,7 @@ def compute_strategy1(
         vol_atr_up_l2,
         vol_atr_up_l3,
         price_atr_down,
+        price_move_5d_ok,
         st,
     )
     price_state_days = _price_state_days(price_state)
@@ -646,6 +685,8 @@ def compute_strategy1(
             "price_state_days": price_state_days,
             "vol_state": vol_state,
             "price_coil": price_coil,
+            "price_move_5d_atr": price_move_5d_atr,
+            "price_move_5d_ok": price_move_5d_ok,
             "price_atr_up": _nullable_bools(price_atr_up),
             "vol_atr_up": _nullable_bools(vol_atr_up),
             "price_atr_down": _nullable_bools(price_atr_down),

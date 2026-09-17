@@ -1,6 +1,6 @@
 # Web4 Board — 策略1 最新快照（派生）
 
-**最后同步:** 2026-09-16  
+**最后同步:** 2026-09-17  
 **状态:** 派生快照（个人翻阅）；**不是**真源  
 **仓库路径:** `web4_project/web4_board`  
 
@@ -8,10 +8,11 @@
 
 1. `metrics/strategy1.py`（叙事分类、脉冲分级、`price_state` / `vol_state`、`_sticky_states`、转移表）
 2. `config/settings.json` → `strategy1`
-3. `docs/superpowers/specs/2026-09-16-web4-board-bottom-top-trend-days-design.md`（bottom/top 趋势天数）
-4. `docs/superpowers/specs/2026-09-16-web4-board-short-slaughter-pulse-floor-design.md`（屠宰场入口补丁）
-5. `docs/superpowers/specs/2026-09-15-web4-board-strategy1-narratives-design.md`（六叙事基线；冲突时以上面为准）
-6. 本文件（冲突时以上面为准）
+3. `docs/superpowers/specs/2026-09-17-web4-board-coil-top-move-design.md`（coil 禁价下；top 5 日 ATR 涨幅；`min_trend_days` 默认 5）
+4. `docs/superpowers/specs/2026-09-16-web4-board-bottom-top-trend-days-design.md`（bottom/top 趋势天数）
+5. `docs/superpowers/specs/2026-09-16-web4-board-short-slaughter-pulse-floor-design.md`（屠宰场入口补丁）
+6. `docs/superpowers/specs/2026-09-15-web4-board-strategy1-narratives-design.md`（六叙事基线；冲突时以上面为准）
+7. 本文件（冲突时以上面为准）
 
 **维护:** 策略级或策略展示契约更新后，与同目录 `CHANGELOG.md` 同日刷新。变动摘要见 `CHANGELOG.md`。
 
@@ -19,21 +20,23 @@
 
 ---
 
+
+
 ## 1. 六叙事条件
 
 
 | narrative         | 中文     | 条件                                                                                                              |
 | ----------------- | ------ | --------------------------------------------------------------------------------------------------------------- |
 | `bottom`          | 经典大底   | `price_state==down` ∧ `price_state_days≥min_trend_days` ∧ 价下一级 ∧ vol 上一级 ∧ `(L1≥90 ∨ L3≥80)`                    |
-| `top`             | 经典大顶   | `price_state==up` ∧ `price_state_days≥min_trend_days` ∧ 连续两交易日价上一级 ∧ 至少一日价上二级；不看 vol；缺 t−1→否                    |
+| `top`             | 经典大顶   | `price_state==up` ∧ `price_state_days≥min_trend_days` ∧ `(close[t]−close[t−5])/ATR[t]>5` ∧ 连续两交易日价上一级 ∧ 至少一日价上二级；不看 vol；缺 t−1/窗口/ATR→否 |
 | `short_slaughter` | 空头屠宰场  | `price_up_max≥1` ∧ `vol_up_max≥1` ∧ **非** `(1,1)` ∧ **非** `(L1≤10 ∨ L3≤20)`；不要求 `price_state`；suppress **仅**本叙事 |
 | `up_stable`       | 市场稳定向上 | `up` ∧ `(L1≤l1_stable_max ∨ L3≤l3_stable_max)`（默认 70/60）∧ `vol_state∈{range,down}`；suppress 不挡；vol 缺→否          |
-| `coil_build`      | 暗度陈仓   | coil ∧ vol 上一级 ∧ `(L1≤80 ∨ L3≤70)`；coil=`range`∧(W缺∨W≤70)                                                       |
+| `coil_build`      | 暗度陈仓   | coil ∧ **非**价下一级 ∧ vol 上一级 ∧ `(L1≤80 ∨ L3≤70)`；coil=`range`∧(W缺∨W≤70)；价下缺→不挡                                   |
 | `dull_knife`      | 钝刀割肉   | `down` ∧ `(L1≤70 ∨ L3≤60)` ∧ `vol_state∈{range,up}`；vol 缺→否                                                     |
 | `none`            | 无名     | 其余                                                                                                              |
 
 
-`bottom` / `coil_build` 仍只消费**一级**脉冲；`short_slaughter` 用价/vol **最高档**并排除 `(1,1)`（见 §1.2）；`top` 额外要求至少一日**二级**。二/三级字段仍计算并暴露。`min_trend_days` 默认 3（`bottom`/`top` 共用）。
+`bottom` / `coil_build` 仍只消费**一级**脉冲；`short_slaughter` 用价/vol **最高档**并排除 `(1,1)`（见 §1.2）；`top` 额外要求至少一日**二级** + 5 日 ATR 涨幅。二/三级字段仍计算并暴露。`min_trend_days` 默认 5（`bottom`/`top` 共用）。`TOP_MOVE_DAYS=5`、`TOP_MOVE_ATR_MULT=5` 为模块常量。
 
 ### 1.1 L 复合谓词
 
@@ -55,10 +58,10 @@ L 缺数：至少一侧有效才参与 OR；一侧缺失该侧为假。双侧都
 | narrative         | 脉冲                                       |
 | ----------------- | ---------------------------------------- |
 | `bottom`          | 价格**向下**一级 + 波动率**向上**一级                 |
-| `top`             | 价格**向上**一级×两日 + 至少一日二级；不要 vol            |
+| `top`             | 价格**向上**一级×两日 + 至少一日二级；不要 vol；另要 5 日涨幅>5·ATR |
 | `short_slaughter` | 价/vol 向上最高档均 ≥1，且**非**两边最高档都为 1（至少一边 ≥2） |
 | `up_stable`       | 不看脉冲                                     |
-| `coil_build`      | 只要波动率向上一级                                |
+| `coil_build`      | 波动率向上一级，且**禁止**价格向下一级                    |
 | `dull_knife`      | 不看脉冲                                     |
 
 
@@ -84,14 +87,19 @@ Tooltip：有脉冲时显示**最高**满足档；无脉冲仍「无」。
 
 - `price_state` ∈ `{range, up, down}`：Donchian(N=20, 因果) + 进场破沿；出场为同段趋势内**累计**满 2 次越过 `2×ATR` 粘性带才回 `range`（中间未越线日**不**清零）。close / tr 各一份。  
 - `price_state_days`：当前 `price_state` 连续交易日长度（含当日）；`None`→`null`；供 `bottom`/`top` 与 tooltip。  
+- `price_move_5d_atr` / `price_move_5d_ok`：`(close[t]−close[t−5])/ATR[t]` 与是否 `>5`；ATR 跟账本；算不出→双 null；供 `top` 与 tooltip。  
 - `vol_state` ∈ `{range, up, down}`：同套 sticky Donchian 跑在波动率指数 OHLC 上（缺 H/L 回落 close）。**本轮起被** `up_stable` **/** `dull_knife` **消费**。  
 - `price_coil`：`price_state == range` 且（W 缺或 `W≤70`）。
+
+
 
 ### 1.5 L / W 原料
 
 - **L1**：vol 收盘近 1 日历年分位；最少 **200**  
 - **L3**：vol 收盘近 3 日历年分位；最少 **252**；`daily.l_pct` **=** `l3_pct` 别名  
 - **W**：近 3 年盒宽分位；`width_pct_max=70`；缺失时只要 `range` 仍可 coil
+
+
 
 ### 1.6 叙事 | 空 | 多（动作表）
 
@@ -107,6 +115,8 @@ Tooltip：有脉冲时显示**最高**满足档；无脉冲仍「无」。
 | 无名 `none`               | `none`   | `none`   |
 
 
+
+
 ### 1.7 仓位（R1 + 可选 ls 反手）
 
 - 单边 `short`/`long`：`open` 开；`flat`/`stop` 平；`hold`/`none` 不动。  
@@ -116,6 +126,8 @@ Tooltip：有脉冲时显示**最高**满足档；无脉冲仍「无」。
 
 ---
 
+
+
 ## 2. Settings 键（现行目标）
 
 ```json
@@ -124,7 +136,7 @@ Tooltip：有脉冲时显示**最高**满足档；无脉冲仍「无」。
 "min_percentile_samples": 252,
 "min_percentile_samples_l1": 200,
 "width_pct_max": 70,
-"min_trend_days": 3,
+"min_trend_days": 5,
 "l1_climax": 90,
 "l3_climax": 80,
 "l1_build_max": 80,
@@ -140,4 +152,4 @@ Tooltip：有脉冲时显示**最高**满足档；无脉冲仍「无」。
 "ls_reverse_dull_knife": false
 ```
 
-已退役作 op 字面：`cover` / `build`。脉冲倍数为模块常量，非 settings。
+已退役作 op 字面：`cover` / `build`。脉冲倍数与 `TOP_MOVE_*` 为模块常量，非 settings。
