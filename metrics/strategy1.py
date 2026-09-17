@@ -23,9 +23,9 @@ NARRATIVE_OPS: dict[str, tuple[str, str]] = {
     "bottom": ("flat", "open"),
     "top": ("open", "flat"),
     "short_slaughter": ("stop", "hold"),
-    "up_stable": ("stop", "hold"),
+    "up_stable": ("stop", "open"),
     "coil_build": ("open", "flat"),
-    "dull_knife": ("hold", "stop"),
+    "dull_knife": ("open", "stop"),
     "none": ("none", "none"),
 }
 BOOKS = ("short", "long", "ls")
@@ -479,19 +479,28 @@ def _transition(
         if old == "flat":
             return "short", marker("sell", "open")
         return "short", None
-    if narrative in {"short_slaughter", "up_stable"} and old == "short":
-        reverse = (
-            reverse_slaughter
-            if narrative == "short_slaughter"
-            else reverse_up_stable
-        )
-        if reverse:
-            return "long", marker("buy", "reverse")
-        return "flat", marker("buy", "close")
-    if narrative == "dull_knife" and old == "long":
-        if reverse_dull:
-            return "short", marker("sell", "reverse")
-        return "flat", marker("sell", "close")
+    if narrative == "short_slaughter":
+        if old == "short":
+            if reverse_slaughter:
+                return "long", marker("buy", "reverse")
+            return "flat", marker("buy", "close")
+        return old, None
+    if narrative == "up_stable":
+        if old == "short":
+            if reverse_up_stable:
+                return "long", marker("buy", "reverse")
+            return "flat", marker("buy", "close")
+        if old == "flat":
+            return "long", marker("buy", "open")
+        return "long", None
+    if narrative == "dull_knife":
+        if old == "long":
+            if reverse_dull:
+                return "short", marker("sell", "reverse")
+            return "flat", marker("sell", "close")
+        if old == "flat":
+            return "short", marker("sell", "open")
+        return "short", None
     return old, None
 
 

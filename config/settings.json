@@ -31,8 +31,8 @@
     "l1_stable_max": 70,
     "l3_stable_max": 60,
     "ls_reverse_short_slaughter": false,
-    "ls_reverse_up_stable": false,
-    "ls_reverse_dull_knife": false
+    "ls_reverse_up_stable": true,
+    "ls_reverse_dull_knife": true
   },
   "regime": {
     "low_percentile": 30,

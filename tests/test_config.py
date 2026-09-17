@@ -64,8 +64,8 @@ def test_strategy1_settings():
     assert st.l1_stable_max == 70
     assert st.l3_stable_max == 60
     assert st.ls_reverse_short_slaughter is False
-    assert st.ls_reverse_up_stable is False
-    assert st.ls_reverse_dull_knife is False
+    assert st.ls_reverse_up_stable is True
+    assert st.ls_reverse_dull_knife is True
     assert not hasattr(st, "l_climax")
     assert not hasattr(st, "l_hold_max")
     assert s.percentile_years == 10

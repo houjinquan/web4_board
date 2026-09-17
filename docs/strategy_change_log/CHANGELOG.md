@@ -88,3 +88,8 @@
 - `min_trend_days` 默认 **3→5**（bottom/top 共用）。
 - daily：`price_move_5d_atr`、`price_move_5d_ok`；PCL tooltip 在 P 状态后显示 `5日涨幅=x.x·ATR`（全 locale）。
 - 真源：`docs/superpowers/specs/2026-09-17-web4-board-coil-top-move-design.md`
+
+- `up_stable` 多 / `dull_knife` 空：动作 `hold→open`（空仓开、有仓不动）；`short_slaughter` 不变。
+- `ls`：flat 时稳定开多、钝刀开空；`ls_reverse_up_stable` / `ls_reverse_dull_knife` **默认 true**（屠宰反手仍默认 false）。
+- 回测 `short`/`long`/`ls` 沿用 settings 反手默认；`ls_rev_all` 仍三反手全开。须 rebuild cache。
+- 真源：`docs/superpowers/specs/2026-09-17-web4-board-hold-open-design.md`

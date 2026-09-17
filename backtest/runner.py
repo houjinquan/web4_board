@@ -17,17 +17,14 @@ from storage.parquet_store import read_bars
 
 
 def _settings_pair(settings: Settings) -> tuple[Settings, Settings]:
+    """Return (default, all_reverse_on).
+
+    short/long/ls 沿用传入 settings（含 ls_reverse_* 默认）；
+    ls_rev_all 强制三反手全开。
+    """
     st = settings.strategy1
-    off = replace(
-        settings,
-        strategy1=replace(
-            st,
-            ls_reverse_short_slaughter=False,
-            ls_reverse_up_stable=False,
-            ls_reverse_dull_knife=False,
-        ),
-    )
-    on = replace(
+    default = settings
+    all_on = replace(
         settings,
         strategy1=replace(
             st,
@@ -36,7 +33,7 @@ def _settings_pair(settings: Settings) -> tuple[Settings, Settings]:
             ls_reverse_dull_knife=True,
         ),
     )
-    return off, on
+    return default, all_on
 
 
 def _book_for_strategy(strategy: str) -> str:
@@ -101,8 +98,8 @@ def run_one(
 ) -> dict[str, Any]:
     """Backtest one market × atr_kind × strategy."""
     cfg = cfg or BacktestConfig()
-    off, on = _settings_pair(settings)
-    use = on if strategy == "ls_rev_all" else off
+    default, all_on = _settings_pair(settings)
+    use = all_on if strategy == "ls_rev_all" else default
     full = compute_strategy1(bars, use, atr_kind=atr_kind)
     opens, closes = _ohlc_lists(bars)
     return _row_from_full(
@@ -127,17 +124,21 @@ def run_market(
 ) -> list[dict[str, Any]]:
     settings = settings or load_settings()
     cfg = cfg or BacktestConfig()
-    off, on = _settings_pair(settings)
+    default, all_on = _settings_pair(settings)
     opens, closes = _ohlc_lists(bars)
     strat_list = list(strategies)
     rows: list[dict[str, Any]] = []
     for atr_kind in atr_kinds:
-        need_off = any(s != "ls_rev_all" for s in strat_list)
-        need_on = any(s == "ls_rev_all" for s in strat_list)
-        full_off = compute_strategy1(bars, off, atr_kind=atr_kind) if need_off else None
-        full_on = compute_strategy1(bars, on, atr_kind=atr_kind) if need_on else None
+        need_default = any(s != "ls_rev_all" for s in strat_list)
+        need_all_on = any(s == "ls_rev_all" for s in strat_list)
+        full_default = (
+            compute_strategy1(bars, default, atr_kind=atr_kind) if need_default else None
+        )
+        full_all_on = (
+            compute_strategy1(bars, all_on, atr_kind=atr_kind) if need_all_on else None
+        )
         for strategy in strat_list:
-            full = full_on if strategy == "ls_rev_all" else full_off
+            full = full_all_on if strategy == "ls_rev_all" else full_default
             assert full is not None
             rows.append(
                 _row_from_full(

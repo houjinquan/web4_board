@@ -361,9 +361,9 @@ def test_ops_table():
     assert _ops_for("bottom") == ("flat", "open")
     assert _ops_for("top") == ("open", "flat")
     assert _ops_for("short_slaughter") == ("stop", "hold")
-    assert _ops_for("up_stable") == ("stop", "hold")
+    assert _ops_for("up_stable") == ("stop", "open")
     assert _ops_for("coil_build") == ("open", "flat")
-    assert _ops_for("dull_knife") == ("hold", "stop")
+    assert _ops_for("dull_knife") == ("open", "stop")
     assert _ops_for("none") == ("none", "none")
 
 
@@ -634,9 +634,11 @@ def test_transition_uses_narratives_for_single_side_books():
         ("short_slaughter", "long", "long", None),
         ("short_slaughter", "flat", "flat", None),
         ("up_stable", "short", "flat", "close"),
+        ("up_stable", "flat", "long", "open"),
+        ("up_stable", "long", "long", None),
         ("dull_knife", "long", "flat", "close"),
         ("dull_knife", "short", "short", None),
-        ("dull_knife", "flat", "flat", None),
+        ("dull_knife", "flat", "short", "open"),
     ],
 )
 def test_ls_r1_transition_table(narrative, old, expected, kind):
@@ -662,6 +664,15 @@ def test_ls_optional_reversals_are_independent():
     assert _transition(
         "short", "short_slaughter", "ls", reverse_up_stable=True
     )[0] == "flat"
+
+
+def test_single_book_up_stable_and_dull_knife_open_from_flat():
+    assert _transition("flat", "up_stable", "long")[0] == "long"
+    assert _transition("long", "up_stable", "long")[0] == "long"
+    assert _transition("flat", "up_stable", "short")[0] == "flat"
+    assert _transition("flat", "dull_knife", "short")[0] == "short"
+    assert _transition("short", "dull_knife", "short")[0] == "short"
+    assert _transition("flat", "dull_knife", "long")[0] == "flat"
 
 
 def test_run_ls_reads_reverse_flags_from_settings():

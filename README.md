@@ -314,9 +314,9 @@ conda run -n web4_vi python -m scripts.sync_to_aliyun --host aliyun --remote-roo
 | `bottom` | 经典大底 | `flat` | `open` |
 | `top` | 经典大顶 | `open` | `flat` |
 | `short_slaughter` | 空头屠宰场 | `stop` | `hold` |
-| `up_stable` | 市场稳定向上 | `stop` | `hold` |
+| `up_stable` | 市场稳定向上 | `stop` | `open` |
 | `coil_build` | 暗度陈仓 | `open` | `flat` |
-| `dull_knife` | 钝刀割肉 | `hold` | `stop` |
+| `dull_knife` | 钝刀割肉 | `open` | `stop` |
 | `none` | 无名 | `none` | `none` |
 
 互斥全序：`bottom → top → short_slaughter → up_stable → coil_build → dull_knife → none`。
@@ -333,6 +333,7 @@ L 门槛在 `config/settings.json` → `strategy1` 各自独立。`bottom` / `co
 
 **脉冲：** 收盘账：上 `Δ>k·ATR`，下 `Δ<−k·ATR`。标准账：上 `TR>k·ATR ∧ Δ>0`，下 `TR>k·ATR ∧ Δ<0`（`k∈{1,1.5,2}`）。  
 **状态：** `price_state` / `vol_state` 均为 sticky Donchian（N=20，2×ATR 粘性）；`vol_state` 被 `up_stable` / `dull_knife` 消费。  
+**仓位：** 单边 `open` 空仓开、有仓不动；`ls` 下 `up_stable`/`dull_knife` flat 亦可开，且 `ls_reverse_up_stable` / `ls_reverse_dull_knife` 默认开（屠宰反手默认关）。  
 L1/L3 为 vol 近 1y/3y 分位（L1 最少 200 样本，L3/W 最少 252）；W 近 3y，收敛阈值 70。
 
 改门槛、脉冲定义或 `vol_state` 消费后须 **rebuild market cache**（不打外网）：
@@ -341,7 +342,7 @@ L1/L3 为 vol 近 1y/3y 分位（L1 最少 200 样本，L3/W 最少 252）；W �
 conda run -n web4_vi python -m scripts.rebuild_cache
 ```
 
-设计真源：`docs/superpowers/specs/2026-09-15-web4-board-strategy1-narratives-design.md`；bottom/top 天数补丁：`docs/superpowers/specs/2026-09-16-web4-board-bottom-top-trend-days-design.md`；coil/top 涨幅补丁：`docs/superpowers/specs/2026-09-17-web4-board-coil-top-move-design.md`。派生快照：`docs/strategy_change_log/CURRENT.md`。
+设计真源：`docs/superpowers/specs/2026-09-15-web4-board-strategy1-narratives-design.md`；bottom/top 天数补丁：`docs/superpowers/specs/2026-09-16-web4-board-bottom-top-trend-days-design.md`；coil/top 涨幅补丁：`docs/superpowers/specs/2026-09-17-web4-board-coil-top-move-design.md`；稳定/钝刀空仓可开：`docs/superpowers/specs/2026-09-17-web4-board-hold-open-design.md`。派生快照：`docs/strategy_change_log/CURRENT.md`。
 
 ### 策略修改后要执行的命令
 
@@ -376,7 +377,7 @@ conda run -n web4_vi python -m scripts.sync_to_aliyun
 
 ### 策略1 回测对比说明
 
-对 7 个市场、`atr_kind∈{close,tr}`、策略 `short` / `long` / `ls`（三反手全关）/ `ls_rev_all`（三反手全开）跑合成仓位回测：信号日定仓 → **次日开盘**成交（缺 open 回退 close），`fee_bps=5`，反手扣 2×fee；输出总收益/年化/夏普(rf=0,√252)/权益 MDD 与 buy&hold 对照。命令见上一节。
+对 7 个市场、`atr_kind∈{close,tr}`、策略 `short` / `long` / `ls`（沿用 settings 的 `ls_reverse_*` 默认）/ `ls_rev_all`（三反手全开）跑合成仓位回测：信号日定仓 → **次日开盘**成交（缺 open 回退 close），`fee_bps=5`，反手扣 2×fee；输出总收益/年化/夏普(rf=0,√252)/权益 MDD 与 buy&hold 对照。命令见上一节。
 
 ## 市场对
 
