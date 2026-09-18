@@ -93,3 +93,11 @@
 - `ls`：flat 时稳定开多、钝刀开空；`ls_reverse_up_stable` / `ls_reverse_dull_knife` **默认 true**（屠宰反手仍默认 false）。
 - 回测 `short`/`long`/`ls` 沿用 settings 反手默认；`ls_rev_all` 仍三反手全开。须 rebuild cache。
 - 真源：`docs/superpowers/specs/2026-09-17-web4-board-hold-open-design.md`
+
+## 2026-09-18
+
+- `up_stable` / `dull_knife`：**叙事不变**；开/损动作加破沿门闩——稳定要当日 `close > donchian_upper`，钝刀要当日 `close < donchian_lower`（因果盒；缺→否；仅当日，非段内曾破）。未武装 → `hold`/`hold`，`ls` 反手同闩。
+- `top`：脉冲由「连续两日 L1 + 至少一日 L2」改为三日窗 `[t−2,t]` 内 ≥2 日 L1（**`t` 必有**，嵌套计）∧ ≥1 日 L2；仍要趋势天数与 5 日 ATR 涨幅。
+- 回测（相对合入前基线）：标准 ATR 多空/只多普遍改善且换手下降；纳指 close 账偏弱。对比产物：`data/backtest/break_gate_compare/`（本地 gitignore）。
+- 须 **rebuild market cache**。
+- 真源：`docs/superpowers/specs/2026-09-18-web4-board-break-gate-top3d-design.md`

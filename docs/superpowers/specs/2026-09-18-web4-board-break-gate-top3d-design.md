@@ -1,7 +1,7 @@
 # Web4 Board — 稳定/钝刀破沿武装 + top 三日脉冲窗
 
 **日期:** 2026-09-18  
-**状态:** 提案 / 待回测（实验分支 `strategy1-break-gate-top3d`；未合入主工作线前不刷 `CURRENT.md` / `CHANGELOG.md`）  
+**状态:** 已落地（合入 `master`；回测对比见 `data/backtest/break_gate_compare/`）  
 **仓库:** `web4_project/web4_board`
 
 ## 背景
@@ -53,4 +53,3 @@
 
 - 不改 Donchian / sticky / 脉冲倍数常量  
 - 不把破沿写进叙事互斥谓词  
-- 合入前不改派生 change log

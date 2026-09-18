@@ -1,23 +1,24 @@
 # Web4 Board — 策略1 最新快照（派生）
 
-**最后同步:** 2026-09-17  
+**最后同步:** 2026-09-18  
 **状态:** 派生快照（个人翻阅）；**不是**真源  
 **仓库路径:** `web4_project/web4_board`  
 
 **真源优先级:**
 
-1. `metrics/strategy1.py`（叙事分类、脉冲分级、`price_state` / `vol_state`、`_sticky_states`、转移表）
+1. `metrics/strategy1.py`（叙事分类、脉冲分级、`price_state` / `vol_state`、`_sticky_states`、转移表、破沿武装 ops）
 2. `config/settings.json` → `strategy1`
-3. `docs/superpowers/specs/2026-09-17-web4-board-coil-top-move-design.md`（coil 禁价下；top 5 日 ATR 涨幅；`min_trend_days` 默认 5）
-4. `docs/superpowers/specs/2026-09-17-web4-board-hold-open-design.md`（`up_stable`/`dull_knife` 空仓可开；稳定/钝刀反手默认开）
-5. `docs/superpowers/specs/2026-09-16-web4-board-bottom-top-trend-days-design.md`（bottom/top 趋势天数）
-6. `docs/superpowers/specs/2026-09-16-web4-board-short-slaughter-pulse-floor-design.md`（屠宰场入口补丁）
-7. `docs/superpowers/specs/2026-09-15-web4-board-strategy1-narratives-design.md`（六叙事基线；冲突时以上面为准）
-8. 本文件（冲突时以上面为准）
+3. `docs/superpowers/specs/2026-09-18-web4-board-break-gate-top3d-design.md`（稳定/钝刀破沿武装；top 三日脉冲窗）
+4. `docs/superpowers/specs/2026-09-17-web4-board-coil-top-move-design.md`（coil 禁价下；top 5 日 ATR 涨幅；`min_trend_days` 默认 5）
+5. `docs/superpowers/specs/2026-09-17-web4-board-hold-open-design.md`（`up_stable`/`dull_knife` 空仓可开；稳定/钝刀反手默认开）
+6. `docs/superpowers/specs/2026-09-16-web4-board-bottom-top-trend-days-design.md`（bottom/top 趋势天数）
+7. `docs/superpowers/specs/2026-09-16-web4-board-short-slaughter-pulse-floor-design.md`（屠宰场入口补丁）
+8. `docs/superpowers/specs/2026-09-15-web4-board-strategy1-narratives-design.md`（六叙事基线；冲突时以上面为准）
+9. 本文件（冲突时以上面为准）
 
 **维护:** 策略级或策略展示契约更新后，与同目录 `CHANGELOG.md` 同日刷新。变动摘要见 `CHANGELOG.md`。
 
-**模型:** 真源是**叙事**（6 + `none`），不是旧「四格」。多空各四操作 `open|flat|stop|hold`（+ `none`）。日线：`narrative` + `short_op` + `long_op`；`cell == short_op`（硬切，无 `cover`/`build`）。互斥：`bottom → top → short_slaughter → up_stable → coil_build → dull_knife → none`。Donchian 20、2×ATR 粘性（累计满 2）、热身 252、W 近 3 年且收敛 70、close/tr 两套账、脉冲分级不变。改门槛 / 脉冲 / `vol_state` 消费后须 **rebuild market cache**。
+**模型:** 真源是**叙事**（6 + `none`），不是旧「四格」。多空各四操作 `open|flat|stop|hold`（+ `none`）。日线：`narrative` + `short_op` + `long_op`；`cell == short_op`（硬切，无 `cover`/`build`）。互斥：`bottom → top → short_slaughter → up_stable → coil_build → dull_knife → none`。Donchian 20、2×ATR 粘性（累计满 2）、热身 252、W 近 3 年且收敛 70、close/tr 两套账、脉冲分级不变。改门槛 / 脉冲 / `vol_state` / 破沿武装后须 **rebuild market cache**。
 
 ---
 
@@ -29,15 +30,15 @@
 | narrative         | 中文     | 条件                                                                                                                                     |
 | ----------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `bottom`          | 经典大底   | `price_state==down` ∧ `price_state_days≥min_trend_days` ∧ 价下一级 ∧ vol 上一级 ∧ `(L1≥90 ∨ L3≥80)`                                           |
-| `top`             | 经典大顶   | `price_state==up` ∧ `price_state_days≥min_trend_days` ∧ `(close[t]−close[t−5])/ATR[t]>5` ∧ 连续两交易日价上一级 ∧ 至少一日价上二级；不看 vol；缺 t−1/窗口/ATR→否 |
+| `top`             | 经典大顶   | `price_state==up` ∧ `price_state_days≥min_trend_days` ∧ `(close[t]−close[t−5])/ATR[t]>5` ∧ 三日窗 `[t−2,t]` 内 ≥2 日价上一级（嵌套）∧ **`t` 必有 L1** ∧ 三日中 ≥1 日价上二级；不看 vol；缺窗/ATR→否 |
 | `short_slaughter` | 空头屠宰场  | `price_up_max≥1` ∧ `vol_up_max≥1` ∧ **非** `(1,1)` ∧ **非** `(L1≤10 ∨ L3≤20)`；不要求 `price_state`；suppress **仅**本叙事                        |
-| `up_stable`       | 市场稳定向上 | `up` ∧ `(L1≤l1_stable_max ∨ L3≤l3_stable_max)`（默认 70/60）∧ `vol_state∈{range,down}`；suppress 不挡；vol 缺→否                                 |
+| `up_stable`       | 市场稳定向上 | 叙事：`up` ∧ `(L1≤l1_stable_max ∨ L3≤l3_stable_max)`（默认 70/60）∧ `vol_state∈{range,down}`；suppress 不挡；vol 缺→否。**动作**另要当日破上沿（见 §1.6） |
 | `coil_build`      | 暗度陈仓   | coil ∧ **非**价下一级 ∧ vol 上一级 ∧ `(L1≤80 ∨ L3≤70)`；coil=`range`∧(W缺∨W≤70)；价下缺→不挡                                                           |
-| `dull_knife`      | 钝刀割肉   | `down` ∧ `(L1≤70 ∨ L3≤60)` ∧ `vol_state∈{range,up}`；vol 缺→否                                                                            |
+| `dull_knife`      | 钝刀割肉   | 叙事：`down` ∧ `(L1≤70 ∨ L3≤60)` ∧ `vol_state∈{range,up}`；vol 缺→否。**动作**另要当日破下沿（见 §1.6）                                            |
 | `none`            | 无名     | 其余                                                                                                                                     |
 
 
-`bottom` / `coil_build` 仍只消费**一级**脉冲；`short_slaughter` 用价/vol **最高档**并排除 `(1,1)`（见 §1.2）；`top` 额外要求至少一日**二级** + 5 日 ATR 涨幅。二/三级字段仍计算并暴露。`min_trend_days` 默认 5（`bottom`/`top` 共用）。`TOP_MOVE_DAYS=5`、`TOP_MOVE_ATR_MULT=5` 为模块常量。
+`bottom` / `coil_build` 仍只消费**一级**脉冲；`short_slaughter` 用价/vol **最高档**并排除 `(1,1)`（见 §1.2）；`top` 用三日窗计数（嵌套 L2/L3 计入 L1）+ 至少一日**二级** + 5 日 ATR 涨幅。二/三级字段仍计算并暴露。`min_trend_days` 默认 5（`bottom`/`top` 共用）。`TOP_MOVE_DAYS=5`、`TOP_MOVE_ATR_MULT=5` 为模块常量。
 
 ### 1.1 L 复合谓词
 
@@ -59,11 +60,11 @@ L 缺数：至少一侧有效才参与 OR；一侧缺失该侧为假。双侧都
 | narrative         | 脉冲                                           |
 | ----------------- | -------------------------------------------- |
 | `bottom`          | 价格**向下**一级 + 波动率**向上**一级                     |
-| `top`             | 价格**向上**一级×两日 + 至少一日二级；不要 vol；另要 5 日涨幅>5·ATR |
+| `top`             | 三日窗内 ≥2 日价上一级（`t` 必有）+ ≥1 日二级（嵌套）；不要 vol；另要 5 日涨幅>5·ATR |
 | `short_slaughter` | 价/vol 向上最高档均 ≥1，且**非**两边最高档都为 1（至少一边 ≥2）     |
-| `up_stable`       | 不看脉冲                                         |
+| `up_stable`       | 不看脉冲（破上沿只武装动作，不进叙事）                          |
 | `coil_build`      | 波动率向上一级，且**禁止**价格向下一级                        |
-| `dull_knife`      | 不看脉冲                                         |
+| `dull_knife`      | 不看脉冲（破下沿只武装动作，不进叙事）                          |
 
 
 `*_up_max` ∈ {0,1,2,3}：`l3→3`，否则 `l2→2`，否则 `l1→1`，否则 `0`（嵌套布尔）。
@@ -116,12 +117,12 @@ Tooltip：有脉冲时显示**最高**满足档；无脉冲仍「无」。
 | 无名 `none`               | `none`   | `none`   |
 
 
-
+**破沿武装（仅稳定 / 钝刀）：** 叙事谓词不变；有效 op 另要当日破沿。破上沿 = `close > donchian_upper`，破下沿 = `close < donchian_lower`（因果盒，与 sticky 进场一致；双账各自；缺→否）。**仅当日**破沿才武装（粘性段内曾经破过不算）。未武装：`short_op`/`long_op`/`cell` = `hold`/`hold`；单边与 `ls`（含反手）均不动。武装时恢复上表。
 
 ### 1.7 仓位（R1 + 可选 ls 反手）
 
 - 单边 `short`/`long`：`open` 开；`flat`/`stop` 平；`hold`/`none` 不动。  
-- `ls` 默认按叙事表一次解释：大底↔反手多；大顶/陈仓↔反手空；屠宰场只平空+持多（空仓不开）；**稳定向上空仓开多 / 有空默认反手多**；**钝刀空仓开空 / 有多默认反手空**。  
+- `ls` 默认按叙事表一次解释：大底↔反手多；大顶/陈仓↔反手空；屠宰场只平空+持多（空仓不开）；**稳定向上空仓开多 / 有空默认反手多**；**钝刀空仓开空 / 有多默认反手空**——均须当日破沿武装，否则不动。  
 - 仅 `ls`：`ls_reverse_short_slaughter` 默认关；`ls_reverse_up_stable` / `ls_reverse_dull_knife` **默认开**（G3，稳定**不**绑屠宰场）。为 true 时该叙事下空 `stop`→反手多，或钝刀多 `stop`→反手空；为 false 时只平到 flat。  
 - 成交须带 `narrative`（建议同带 `short_op`/`long_op`）。
 
