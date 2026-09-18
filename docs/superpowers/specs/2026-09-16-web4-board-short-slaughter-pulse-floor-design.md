@@ -20,10 +20,12 @@ short_slaughter ⟺
   ∧ vol_up_max ≥ 1
   ∧ ¬(price_up_max == 1 ∧ vol_up_max == 1)
   ∧ ¬(L1≤10 ∨ L3≤20)          # l_stop_suppress，仍只挡本叙事
-# 仍不要求 price_state
+# 仍不要求 price_state（已被 2026-09-18 价格状态门取代）
 ```
 
 等价：`两边都有向上脉冲` ∧ `至少一边最高档 ≥ 2` ∧ `非 suppress`。
+
+**后续补丁:** `price_state ∈ {up, down}` 见 `docs/superpowers/specs/2026-09-18-web4-board-short-slaughter-price-state-gate-design.md`。
 
 ### 1.1 `*_up_max`
 

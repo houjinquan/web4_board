@@ -107,3 +107,9 @@
 - 收盘 ATR 账退役、正名归并：`strategy1_ls|long|short` = 原标准账；删除 `*_a` 与 `atr_close`。
 - `compute_strategy1` 无 `atr_kind`；cache 要求 `strategy1_ledger: "tr"`（否则 series 409）。
 - 真源：`docs/superpowers/specs/2026-09-18-web4-board-retire-close-atr-design.md`
+
+## 2026-09-18（屠宰场价格状态门）
+
+- `short_slaughter`：在 09-16 脉冲地板上增加 `price_state ∈ {up, down}`（`range`/`None` 不进；`range` 够格脉冲正常下落，常为 `coil_build`）。
+- 不改 `(1,1)` 排除、suppress、动作表、互斥、`ls` 反手、settings。须 **rebuild market cache**。
+- 真源：`docs/superpowers/specs/2026-09-18-web4-board-short-slaughter-price-state-gate-design.md`

@@ -12,17 +12,16 @@
 4. `docs/superpowers/specs/2026-09-17-web4-board-coil-top-move-design.md`（coil 禁价下；top 5 日 ATR 涨幅；`min_trend_days` 默认 5）
 5. `docs/superpowers/specs/2026-09-17-web4-board-hold-open-design.md`（`up_stable`/`dull_knife` 空仓可开；稳定/钝刀反手默认开）
 6. `docs/superpowers/specs/2026-09-16-web4-board-bottom-top-trend-days-design.md`（bottom/top 趋势天数）
-7. `docs/superpowers/specs/2026-09-16-web4-board-short-slaughter-pulse-floor-design.md`（屠宰场入口补丁）
-8. `docs/superpowers/specs/2026-09-15-web4-board-strategy1-narratives-design.md`（六叙事基线；冲突时以上面为准）
-9. 本文件（冲突时以上面为准）
+7. `docs/superpowers/specs/2026-09-18-web4-board-short-slaughter-price-state-gate-design.md`（屠宰场 `price_state∈{up,down}` 门）
+8. `docs/superpowers/specs/2026-09-16-web4-board-short-slaughter-pulse-floor-design.md`（屠宰场脉冲地板）
+9. `docs/superpowers/specs/2026-09-15-web4-board-strategy1-narratives-design.md`（六叙事基线；冲突时以上面为准）
+10. 本文件（冲突时以上面为准）
 
 **维护:** 策略级或策略展示契约更新后，与同目录 `CHANGELOG.md` 同日刷新。变动摘要见 `CHANGELOG.md`。
 
 **模型:** 真源是**叙事**（6 + `none`），不是旧「四格」。多空各四操作 `open|flat|stop|hold`（+ `none`）。日线：`narrative` + `short_op` + `long_op`；`cell == short_op`（硬切，无 `cover`/`build`）。互斥：`bottom → top → short_slaughter → up_stable → coil_build → dull_knife → none`。Donchian 20、2×ATR 粘性（累计满 2）、热身 252、W 近 3 年且收敛 70、标准 ATR 单账、脉冲分级不变。正名 overlay 仅 `strategy1_ls|long|short`。改门槛 / 脉冲 / `vol_state` / 破沿武装后须 **rebuild market cache**。
 
 ---
-
-
 
 ## 1. 六叙事条件
 
@@ -31,7 +30,7 @@
 | ----------------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `bottom`          | 经典大底   | `price_state==down` ∧ `price_state_days≥min_trend_days` ∧ 价下一级 ∧ vol 上一级 ∧ `(L1≥90 ∨ L3≥80)`                                                                          |
 | `top`             | 经典大顶   | `price_state==up` ∧ `price_state_days≥min_trend_days` ∧ `(close[t]−close[t−5])/ATR[t]>5` ∧ 三日窗 `[t−2,t]` 内 ≥2 日价上一级（嵌套）∧ `t` **必有 L1** ∧ 三日中 ≥1 日价上二级；不看 vol；缺窗/ATR→否 |
-| `short_slaughter` | 空头屠宰场  | `price_up_max≥1` ∧ `vol_up_max≥1` ∧ **非** `(1,1)` ∧ **非** `(L1≤10 ∨ L3≤20)`；不要求 `price_state`；suppress **仅**本叙事                                                       |
+| `short_slaughter` | 空头屠宰场  | `price_state∈{up,down}` ∧ `price_up_max≥1` ∧ `vol_up_max≥1` ∧ **非** `(1,1)` ∧ **非** `(L1≤10 ∨ L3≤20)`；`None`/`range` 不进；suppress **仅**本叙事                             |
 | `up_stable`       | 市场稳定向上 | 叙事：`up` ∧ `(L1≤l1_stable_max ∨ L3≤l3_stable_max)`（默认 70/60）∧ `vol_state∈{range,down}`；suppress 不挡；vol 缺→否。**动作**另要当日破上沿（见 §1.6）                                       |
 | `coil_build`      | 暗度陈仓   | coil ∧ **非**价下一级 ∧ vol 上一级 ∧ `(L1≤80 ∨ L3≤70)`；coil=`range`∧(W缺∨W≤70)；价下缺→不挡                                                                                          |
 | `dull_knife`      | 钝刀割肉   | `down` ∧ `(L1≤70 ∨ L3≤60)` ∧ `vol_state∈{range,up}`；vol 缺→否。**动作**另要当日破下沿（见 §1.6）                                                                                     |
@@ -61,7 +60,7 @@ L 缺数：至少一侧有效才参与 OR；一侧缺失该侧为假。双侧都
 | ----------------- | ------------------------------------------------------- |
 | `bottom`          | 价格**向下**一级 + 波动率**向上**一级                                |
 | `top`             | 三日窗内 ≥2 日价上一级（`t` 必有）+ ≥1 日二级（嵌套）；不要 vol；另要 5 日涨幅>5·ATR |
-| `short_slaughter` | 价/vol 向上最高档均 ≥1，且**非**两边最高档都为 1（至少一边 ≥2）                |
+| `short_slaughter` | `price_state∈{up,down}`；价/vol 向上最高档均 ≥1，且**非**两边最高档都为 1（至少一边 ≥2） |
 | `up_stable`       | 不看脉冲（破上沿只武装动作，不进叙事）                                     |
 | `coil_build`      | 波动率向上一级，且**禁止**价格向下一级                                   |
 | `dull_knife`      | 不看脉冲（破下沿只武装动作，不进叙事）                                     |
@@ -93,15 +92,11 @@ Tooltip：有脉冲时显示**最高**满足档；无脉冲仍「无」。
 - `vol_state` ∈ `{range, up, down}`：同套 sticky Donchian 跑在波动率指数 OHLC 上（缺 H/L 回落 close）。**本轮起被** `up_stable` **/** `dull_knife` **消费**。  
 - `price_coil`：`price_state == range` 且（W 缺或 `W≤70`）。
 
-
-
 ### 1.5 L / W 原料
 
 - **L1**：vol 收盘近 1 日历年分位；最少 **200**  
 - **L3**：vol 收盘近 3 日历年分位；最少 **252**；`daily.l_pct` **=** `l3_pct` 别名  
 - **W**：近 3 年盒宽分位；`width_pct_max=70`；缺失时只要 `range` 仍可 coil
-
-
 
 ### 1.6 叙事 | 空 | 多（动作表）
 
@@ -127,8 +122,6 @@ Tooltip：有脉冲时显示**最高**满足档；无脉冲仍「无」。
 - 成交须带 `narrative`（建议同带 `short_op`/`long_op`）。
 
 ---
-
-
 
 ## 2. Settings 键（现行目标）
 

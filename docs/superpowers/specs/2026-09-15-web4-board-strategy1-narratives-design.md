@@ -10,7 +10,7 @@
 
 改门槛、脉冲定义或 `vol_state` 消费后须 **rebuild market cache**。Donchian 20、2×ATR 粘性（累计满 2 次越线）、热身 252、W 近 3 年且收敛 70、close/tr 两套账、脉冲分级 1/1.5/2×ATR **不变**。
 
-**后续补丁:** `short_slaughter` 入口见 `docs/superpowers/specs/2026-09-16-web4-board-short-slaughter-pulse-floor-design.md`（排除最高档 `(1,1)`）。`bottom` / `top` 趋势天数见 `docs/superpowers/specs/2026-09-16-web4-board-bottom-top-trend-days-design.md`。
+**后续补丁:** `short_slaughter` 入口见 `docs/superpowers/specs/2026-09-16-web4-board-short-slaughter-pulse-floor-design.md`（排除最高档 `(1,1)`）与 `docs/superpowers/specs/2026-09-18-web4-board-short-slaughter-price-state-gate-design.md`（`price_state∈{up,down}`）。`bottom` / `top` 趋势天数见 `docs/superpowers/specs/2026-09-16-web4-board-bottom-top-trend-days-design.md`。
 
 ---
 
@@ -48,7 +48,7 @@
 |-----------|------|
 | `bottom` | `price_state==down` ∧ `price_state_days≥min_trend_days` ∧ 价下一级 ∧ vol 上一级 ∧ `(L1≥90 ∨ L3≥80)`（天数见 2026-09-16 补丁） |
 | `top` | `price_state==up` ∧ `price_state_days≥min_trend_days` ∧ `price_atr_up[t]∧price_atr_up[t−1]` ∧ `(price_atr_up_l2[t]∨price_atr_up_l2[t−1])`；**不看 vol**；缺 t−1 → 否（天数见 2026-09-16 补丁） |
-| `short_slaughter` | ~~价上一级 ∧ vol 上一级~~ → **见 2026-09-16 补丁**：`price_up_max≥1` ∧ `vol_up_max≥1` ∧ **非** `(1,1)` ∧ **非** suppress；**不要求** `price_state`；`l_stop_suppress` **仅**挡本叙事 |
+| `short_slaughter` | ~~价上一级 ∧ vol 上一级~~ → **见 2026-09-16 / 2026-09-18 补丁**：`price_state∈{up,down}` ∧ `price_up_max≥1` ∧ `vol_up_max≥1` ∧ **非** `(1,1)` ∧ **非** suppress；`l_stop_suppress` **仅**挡本叙事 |
 | `up_stable` | `price_state==up` ∧ `(L1≤l1_stable_max ∨ L3≤l3_stable_max)` ∧ `vol_state∈{range,down}`；suppress **不**挡；`vol_state` 缺 → 否 |
 | `coil_build` | coil ∧ vol 上一级 ∧ `(L1≤80 ∨ L3≤70)`；coil = `range` ∧（W 缺 ∨ `W≤70`） |
 | `dull_knife` | `price_state==down` ∧ `(L1≤70 ∨ L3≤60)` ∧ `vol_state∈{range,up}`；`vol_state` 缺 → 否 |
@@ -72,7 +72,7 @@ L 缺数规则同前：至少一侧有效才参与 OR；一侧缺失该侧为假
 |-----------|------|
 | `bottom` | 价格**向下**一级 + 波动率**向上**一级 |
 | `top` | 价格**向上**一级连续两交易日，且至少一日达**二级**；不要 vol |
-| `short_slaughter` | ~~价格向上一级 + 波动率向上一级~~ → **见 2026-09-16**：两边最高档均 ≥1 且非 `(1,1)` |
+| `short_slaughter` | ~~价格向上一级 + 波动率向上一级~~ → **见 2026-09-16 / 2026-09-18**：`price_state∈{up,down}` 且两边最高档均 ≥1 且非 `(1,1)` |
 | `up_stable` | 不看脉冲（看 `price_state` + `vol_state` + L） |
 | `coil_build` | 只要波动率向上一级 |
 | `dull_knife` | 不看脉冲（看 `price_state` + `vol_state` + L） |

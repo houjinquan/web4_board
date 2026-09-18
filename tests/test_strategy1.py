@@ -364,6 +364,30 @@ def test_classify_slaughter_suppress_still_blocks():
     assert narr == ["none"]
 
 
+def test_classify_slaughter_requires_non_range_price_state():
+    """range / None 不进屠宰场；够格脉冲在 range 下落到 coil_build。"""
+    pulses = dict(
+        price_atr_up=[True],
+        price_atr_up_l2=[True],
+        vol_atr_up=[True],
+    )
+    in_up = _classify(price_state=["up"], vol_state=[None], **pulses)
+    in_down = _classify(price_state=["down"], vol_state=[None], **pulses)
+    in_range = _classify(
+        price_state=["range"],
+        width_pct=[50],
+        l1=[50],
+        l3=[50],
+        vol_state=[None],
+        **pulses,
+    )
+    missing = _classify(price_state=[None], vol_state=[None], **pulses)
+    assert in_up == ["short_slaughter"]
+    assert in_down == ["short_slaughter"]
+    assert in_range == ["coil_build"]
+    assert missing == ["none"]
+
+
 def test_mutex_bottom_beats_top():
     class DownAndUp:
         def __eq__(self, other):

@@ -440,7 +440,8 @@ def _classify_narratives(
             and l2_in_window
         )
         slaughter = (
-            price_up_max >= 1
+            ps in ("up", "down")
+            and price_up_max >= 1
             and vol_up_max >= 1
             and not (price_up_max == 1 and vol_up_max == 1)
             and not l_stop_suppress
