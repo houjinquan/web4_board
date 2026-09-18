@@ -18,7 +18,7 @@
 
 **维护:** 策略级或策略展示契约更新后，与同目录 `CHANGELOG.md` 同日刷新。变动摘要见 `CHANGELOG.md`。
 
-**模型:** 真源是**叙事**（6 + `none`），不是旧「四格」。多空各四操作 `open|flat|stop|hold`（+ `none`）。日线：`narrative` + `short_op` + `long_op`；`cell == short_op`（硬切，无 `cover`/`build`）。互斥：`bottom → top → short_slaughter → up_stable → coil_build → dull_knife → none`。Donchian 20、2×ATR 粘性（累计满 2）、热身 252、W 近 3 年且收敛 70、close/tr 两套账、脉冲分级不变。改门槛 / 脉冲 / `vol_state` / 破沿武装后须 **rebuild market cache**。
+**模型:** 真源是**叙事**（6 + `none`），不是旧「四格」。多空各四操作 `open|flat|stop|hold`（+ `none`）。日线：`narrative` + `short_op` + `long_op`；`cell == short_op`（硬切，无 `cover`/`build`）。互斥：`bottom → top → short_slaughter → up_stable → coil_build → dull_knife → none`。Donchian 20、2×ATR 粘性（累计满 2）、热身 252、W 近 3 年且收敛 70、标准 ATR 单账、脉冲分级不变。正名 overlay 仅 `strategy1_ls|long|short`。改门槛 / 脉冲 / `vol_state` / 破沿武装后须 **rebuild market cache**。
 
 ---
 
@@ -34,7 +34,7 @@
 | `short_slaughter` | 空头屠宰场  | `price_up_max≥1` ∧ `vol_up_max≥1` ∧ **非** `(1,1)` ∧ **非** `(L1≤10 ∨ L3≤20)`；不要求 `price_state`；suppress **仅**本叙事                                                       |
 | `up_stable`       | 市场稳定向上 | 叙事：`up` ∧ `(L1≤l1_stable_max ∨ L3≤l3_stable_max)`（默认 70/60）∧ `vol_state∈{range,down}`；suppress 不挡；vol 缺→否。**动作**另要当日破上沿（见 §1.6）                                       |
 | `coil_build`      | 暗度陈仓   | coil ∧ **非**价下一级 ∧ vol 上一级 ∧ `(L1≤80 ∨ L3≤70)`；coil=`range`∧(W缺∨W≤70)；价下缺→不挡                                                                                          |
-| `dull_knife`      | 钝刀割肉   | 叙事：`down` ∧ `(L1≤70 ∨ L3≤60)` ∧ `vol_state∈{range,up}`；vol 缺→否。**动作**另要当日破下沿（见 §1.6）                                                                                  |
+| `dull_knife`      | 钝刀割肉   | `down` ∧ `(L1≤70 ∨ L3≤60)` ∧ `vol_state∈{range,up}`；vol 缺→否。**动作**另要当日破下沿（见 §1.6）                                                                                     |
 | `none`            | 无名     | 其余                                                                                                                                                                    |
 
 
@@ -71,25 +71,25 @@ L 缺数：至少一侧有效才参与 OR；一侧缺失该侧为假。双侧都
 
 波动率向下从不单独开叙事。脉冲 / ATR 缺失 → 对应布尔当假。
 
-### 1.3 脉冲分级（价 / 波对称；close / tr 各用本账公式）
+### 1.3 脉冲分级（价 / 波对称；标准 ATR）
 
 倍数常量 `PULSE_ATR_MULT = (1.0, 1.5, 2.0)`（不进 settings）。**嵌套**：更高等级成立时更低等级亦成立。
 
 
-| 级   | k   | 收盘账 close                      | 标准账 tr               | daily 字段（示例向上）                  |
-| --- | --- | ------------------------------ | -------------------- | ------------------------------- |
-| 一   | 1   | `Δ > ATR` / `Δ < −ATR`         | `TR > ATR ∧ Δ≷0`     | `*_atr_up` / `*_atr_down`       |
-| 二   | 1.5 | `Δ > 1.5·ATR` / `Δ < −1.5·ATR` | `TR > 1.5·ATR ∧ Δ≷0` | `*_atr_up_l2` / `*_atr_down_l2` |
-| 三   | 2   | `Δ > 2·ATR` / `Δ < −2·ATR`     | `TR > 2·ATR ∧ Δ≷0`   | `*_atr_up_l3` / `*_atr_down_l3` |
+| 级   | k   | 标准 ATR 脉冲            | daily 字段（示例向上）                  |
+| --- | --- | -------------------- | ------------------------------- |
+| 一   | 1   | `TR > ATR ∧ Δ≷0`     | `*_atr_up` / `*_atr_down`       |
+| 二   | 1.5 | `TR > 1.5·ATR ∧ Δ≷0` | `*_atr_up_l2` / `*_atr_down_l2` |
+| 三   | 2   | `TR > 2·ATR ∧ Δ≷0`   | `*_atr_up_l3` / `*_atr_down_l3` |
 
 
 Tooltip：有脉冲时显示**最高**满足档；无脉冲仍「无」。
 
 ### 1.4 价格 / 波动率 status
 
-- `price_state` ∈ `{range, up, down}`：Donchian(N=20, 因果) + 进场破沿；出场为同段趋势内**累计**满 2 次越过 `2×ATR` 粘性带才回 `range`（中间未越线日**不**清零）。close / tr 各一份。  
+- `price_state` ∈ `{range, up, down}`：Donchian(N=20, 因果) + 进场破沿；出场为同段趋势内**累计**满 2 次越过 `2×ATR` 粘性带才回 `range`（中间未越线日**不**清零）。
 - `price_state_days`：当前 `price_state` 连续交易日长度（含当日）；`None`→`null`；供 `bottom`/`top` 与 tooltip。  
-- `price_move_5d_atr` / `price_move_5d_ok`：`(close[t]−close[t−5])/ATR[t]` 与是否 `>5`；ATR 跟账本；算不出→双 null；供 `top` 与 tooltip。  
+- `price_move_5d_atr` / `price_move_5d_ok`：`(close[t]−close[t−5])/ATR[t]` 与是否 `>5`；使用标准 ATR；算不出→双 null；供 `top` 与 tooltip。
 - `vol_state` ∈ `{range, up, down}`：同套 sticky Donchian 跑在波动率指数 OHLC 上（缺 H/L 回落 close）。**本轮起被** `up_stable` **/** `dull_knife` **消费**。  
 - `price_coil`：`price_state == range` 且（W 缺或 `W≤70`）。
 
@@ -117,7 +117,7 @@ Tooltip：有脉冲时显示**最高**满足档；无脉冲仍「无」。
 | 无名 `none`               | `none`   | `none`   |
 
 
-**破沿武装（仅稳定 / 钝刀）：** 叙事谓词不变；有效 op 另要当日破沿。破上沿 = `close > donchian_upper`，破下沿 = `close < donchian_lower`（因果盒，与 sticky 进场一致；双账各自；缺→否）。**仅当日**破沿才武装（粘性段内曾经破过不算）。未武装：`short_op`/`long_op`/`cell` = `hold`/`hold`；单边与 `ls`（含反手）均不动。武装时恢复上表。
+**破沿武装（仅稳定 / 钝刀）：** 叙事谓词不变；有效 op 另要当日破沿。破上沿 = `close > donchian_upper`，破下沿 = `close < donchian_lower`（因果盒，与 sticky 进场一致；缺→否）。**仅当日**破沿才武装（粘性段内曾经破过不算）。未武装：`short_op`/`long_op`/`cell` = `hold`/`hold`；单边与 `ls`（含反手）均不动。武装时恢复上表。
 
 ### 1.7 仓位（R1 + 可选 ls 反手）
 

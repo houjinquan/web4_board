@@ -10,7 +10,7 @@ from typing import Any, Iterable
 
 import pandas as pd
 
-from backtest.config import ATR_KINDS, STRATEGIES, BacktestConfig
+from backtest.config import STRATEGIES, BacktestConfig
 from backtest.engine import result_to_summary, simulate_positions
 from config import PROJECT_ROOT, Settings, load_markets, load_settings
 from metrics.strategy1 import compute_strategy1
@@ -70,7 +70,6 @@ def _row_from_full(
     full: dict[str, Any],
     *,
     market_id: str,
-    atr_kind: str,
     strategy: str,
     opens: list,
     closes: list,
@@ -88,7 +87,7 @@ def _row_from_full(
     summary = result_to_summary(sim)
     return {
         "market_id": market_id,
-        "atr_kind": atr_kind,
+        "atr_kind": "tr",
         "strategy": strategy,
         "book": book,
         "fee_bps": cfg.fee_bps,
@@ -100,21 +99,19 @@ def run_one(
     bars: pd.DataFrame,
     *,
     market_id: str,
-    atr_kind: str,
     strategy: str,
     settings: Settings,
     cfg: BacktestConfig | None = None,
 ) -> dict[str, Any]:
-    """Backtest one market × atr_kind × strategy."""
+    """Backtest one market × strategy."""
     cfg = cfg or BacktestConfig()
     default, all_on = _settings_pair(settings)
     use = all_on if strategy == "ls_rev_all" else default
-    full = compute_strategy1(bars, use, atr_kind=atr_kind)
+    full = compute_strategy1(bars, use)
     opens, closes = _ohlc_lists(bars)
     return _row_from_full(
         full,
         market_id=market_id,
-        atr_kind=atr_kind,
         strategy=strategy,
         opens=opens,
         closes=closes,
@@ -128,7 +125,6 @@ def run_market(
     market_id: str,
     settings: Settings | None = None,
     cfg: BacktestConfig | None = None,
-    atr_kinds: Iterable[str] = ATR_KINDS,
     strategies: Iterable[str] = STRATEGIES,
 ) -> list[dict[str, Any]]:
     settings = settings or load_settings()
@@ -137,29 +133,23 @@ def run_market(
     opens, closes = _ohlc_lists(bars)
     strat_list = list(strategies)
     rows: list[dict[str, Any]] = []
-    for atr_kind in atr_kinds:
-        need_default = any(s != "ls_rev_all" for s in strat_list)
-        need_all_on = any(s == "ls_rev_all" for s in strat_list)
-        full_default = (
-            compute_strategy1(bars, default, atr_kind=atr_kind) if need_default else None
-        )
-        full_all_on = (
-            compute_strategy1(bars, all_on, atr_kind=atr_kind) if need_all_on else None
-        )
-        for strategy in strat_list:
-            full = full_all_on if strategy == "ls_rev_all" else full_default
-            assert full is not None
-            rows.append(
-                _row_from_full(
-                    full,
-                    market_id=market_id,
-                    atr_kind=atr_kind,
-                    strategy=strategy,
-                    opens=opens,
-                    closes=closes,
-                    cfg=cfg,
-                )
+    need_default = any(s != "ls_rev_all" for s in strat_list)
+    need_all_on = any(s == "ls_rev_all" for s in strat_list)
+    full_default = compute_strategy1(bars, default) if need_default else None
+    full_all_on = compute_strategy1(bars, all_on) if need_all_on else None
+    for strategy in strat_list:
+        full = full_all_on if strategy == "ls_rev_all" else full_default
+        assert full is not None
+        rows.append(
+            _row_from_full(
+                full,
+                market_id=market_id,
+                strategy=strategy,
+                opens=opens,
+                closes=closes,
+                cfg=cfg,
             )
+        )
     return rows
 
 
@@ -191,7 +181,7 @@ def run_all_markets(
     return {
         "config": asdict(cfg),
         "strategies": list(STRATEGIES),
-        "atr_kinds": list(ATR_KINDS),
+        "atr_kinds": ["tr"],
         "rows": rows,
         "skipped": skipped,
     }

@@ -121,7 +121,7 @@ web4_board/
 │   └── strategy1.py     六叙事 + short/long/ls 仓位
 ├── backtest/            策略1 回测（次日开盘；JSON + Excel）
 │   ├── engine.py        仓位 → 权益 / 夏普 / MDD
-│   ├── runner.py        市场 × close/tr × 4 策略
+│   ├── runner.py        市场 × 4 策略（标准 ATR）
 │   ├── export_excel.py  summary + pivot sheets
 │   └── __main__.py      `python -m backtest`
 ├── storage/             落盘与导出
@@ -323,26 +323,26 @@ conda run -n web4_vi python -m scripts.sync_to_aliyun --host aliyun --remote-roo
 
 **门槛（摘要）：**  
 - `bottom`：`price_state==down` + `price_state_days≥min_trend_days`（默认 5）+ 价下一级脉冲 + vol 上一级 + `(L1≥90 ∨ L3≥80)`  
-- `top`：`up` + `price_state_days≥min_trend_days`（默认 5）+ `(close[t]−close[t−5])/ATR[t]>5` + 连续两交易日价上一级，且至少一日价上**二级**；不看 vol  
+- `top`：`up` + `price_state_days≥min_trend_days`（默认 5）+ `(close[t]−close[t−5])/ATR[t]>5` + 三日窗内至少两日价上一级（当日必有），且至少一日价上**二级**；不看 vol
 - `short_slaughter`：价/vol 向上最高档均 ≥1 且非恰好 `(1,1)`（至少一边 ≥2），且非 `(L1≤10 ∨ L3≤20)`（suppress 仅挡本叙事）  
 - `up_stable`：`up` + `(L1≤70 ∨ L3≤60)`（可配）+ `vol_state∈{range,down}`  
 - `coil_build`：横盘 coil + **非**价下一级 + vol 上一级 + `(L1≤80 ∨ L3≤70)`  
 - `dull_knife`：`down` + `(L1≤70 ∨ L3≤60)` + `vol_state∈{range,up}`  
 
-L 门槛在 `config/settings.json` → `strategy1` 各自独立。`bottom` / `coil_build` 脉冲只认**一级**；`short_slaughter` 用最高档并排除 `(1,1)`；`top` 要双日一级 + 至少一日二级 + 5 日涨幅>5·ATR。二/三级（1.5× / 2× ATR，嵌套）仍写入 daily 与 tooltip。  
+L 门槛在 `config/settings.json` → `strategy1` 各自独立。`bottom` / `coil_build` 脉冲只认**一级**；`short_slaughter` 用最高档并排除 `(1,1)`；`top` 要三日窗内至少两日一级（当日必有）+ 至少一日二级 + 5 日涨幅>5·ATR。二/三级（1.5× / 2× ATR，嵌套）仍写入 daily 与 tooltip。
 
-**脉冲：** 收盘账：上 `Δ>k·ATR`，下 `Δ<−k·ATR`。标准账：上 `TR>k·ATR ∧ Δ>0`，下 `TR>k·ATR ∧ Δ<0`（`k∈{1,1.5,2}`）。  
+**脉冲：** 唯一标准 ATR 账：上 `TR>k·ATR ∧ Δ>0`，下 `TR>k·ATR ∧ Δ<0`（`k∈{1,1.5,2}`）。Overlay 正名为 `strategy1_ls` / `strategy1_long` / `strategy1_short`。
 **状态：** `price_state` / `vol_state` 均为 sticky Donchian（N=20，2×ATR 粘性）；`vol_state` 被 `up_stable` / `dull_knife` 消费。  
 **仓位：** 单边 `open` 空仓开、有仓不动；`ls` 下 `up_stable`/`dull_knife` flat 亦可开，且 `ls_reverse_up_stable` / `ls_reverse_dull_knife` 默认开（屠宰反手默认关）。  
 L1/L3 为 vol 近 1y/3y 分位（L1 最少 200 样本，L3/W 最少 252）；W 近 3y，收敛阈值 70。
 
-改门槛、脉冲定义或 `vol_state` 消费后须 **rebuild market cache**（不打外网）：
+收盘 ATR 账退役并正名归并后，**必须 rebuild market cache**；否则 series API 会因缺少 `strategy1_ledger: "tr"` 返回 409。改门槛、脉冲定义或 `vol_state` 消费后也须重建（不打外网）：
 
 ```bash
 conda run -n web4_vi python -m scripts.rebuild_cache
 ```
 
-设计真源：`docs/superpowers/specs/2026-09-15-web4-board-strategy1-narratives-design.md`；bottom/top 天数补丁：`docs/superpowers/specs/2026-09-16-web4-board-bottom-top-trend-days-design.md`；coil/top 涨幅补丁：`docs/superpowers/specs/2026-09-17-web4-board-coil-top-move-design.md`；稳定/钝刀空仓可开：`docs/superpowers/specs/2026-09-17-web4-board-hold-open-design.md`。派生快照：`docs/strategy_change_log/CURRENT.md`。
+设计真源：`docs/superpowers/specs/2026-09-15-web4-board-strategy1-narratives-design.md`；bottom/top 天数补丁：`docs/superpowers/specs/2026-09-16-web4-board-bottom-top-trend-days-design.md`；coil/top 涨幅补丁：`docs/superpowers/specs/2026-09-17-web4-board-coil-top-move-design.md`；稳定/钝刀空仓可开：`docs/superpowers/specs/2026-09-17-web4-board-hold-open-design.md`；标准 ATR 单账归并：`docs/superpowers/specs/2026-09-18-web4-board-retire-close-atr-design.md`。派生快照：`docs/strategy_change_log/CURRENT.md`。
 
 ### 策略修改后要执行的命令
 
@@ -378,7 +378,7 @@ conda run -n web4_vi python -m scripts.sync_to_aliyun
 
 ### 策略1 回测对比说明
 
-对 7 个市场、`atr_kind∈{close,tr}`、策略 `short` / `long` / `ls`（沿用 settings 的 `ls_reverse_*` 默认）/ `ls_rev_all`（三反手全开）跑合成仓位回测：信号日定仓 → **次日开盘**成交（缺 open 回退 close），`fee_bps=5`，反手扣 2×fee；输出总收益/年化/夏普(rf=0,√252)/权益 MDD 与 buy&hold 对照。命令见上一节。
+对 7 个市场、唯一标准 ATR 账、策略 `short` / `long` / `ls`（沿用 settings 的 `ls_reverse_*` 默认）/ `ls_rev_all`（三反手全开）跑 28 行合成仓位回测：信号日定仓 → **次日开盘**成交（缺 open 回退 close），`fee_bps=5`，反手扣 2×fee；输出总收益/年化/夏普(rf=0,√252)/权益 MDD 与 buy&hold 对照。命令见上一节。
 
 ## 市场对
 

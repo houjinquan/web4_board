@@ -19,7 +19,7 @@ from config import PROJECT_ROOT, load_settings
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Strategy1 backtest: short/long/ls/ls_rev_all × close/tr × markets"
+        description="Strategy1 backtest: short/long/ls/ls_rev_all × markets"
     )
     parser.add_argument(
         "--market",

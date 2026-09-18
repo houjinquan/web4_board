@@ -15,7 +15,17 @@ export const UI_SESSION_KEY = "web4_board_ui_session";
 export const MACRO_TABS = ["rates", "inflation", "labor", "growth"];
 export const RANGE_MONTHS = { "1M": 1, "3M": 3, "6M": 6, "1Y": 12, "3Y": 36, "5Y": 60, "10Y": 120, "20Y": 240 };
 export const DEFAULT_MARKET_ID = "us_spx_vix";
-export const SUBPLOT_IDS = new Set(["atr", "atr_close", "rv"]);
+export const SUBPLOT_IDS = new Set(["atr", "rv"]);
+export const STRATEGY1_OVERLAYS = new Set([
+  "strategy1_ls",
+  "strategy1_long",
+  "strategy1_short",
+]);
+export const RETIRED_STRATEGY1_OVERLAYS = new Set([
+  "strategy1_ls_a",
+  "strategy1_long_a",
+  "strategy1_short_a",
+]);
 
 export const LEGACY_TO_FAMILY = {
   us_10y: "us_yields",
@@ -140,8 +150,16 @@ export function restoreSessionUi() {
   if (MACRO_RANGES.includes(saved.macroSelectedRange)) {
     appState.macroSelectedRange = saved.macroSelectedRange;
   }
-  if (typeof saved.overlay === "string") appState.overlay = saved.overlay;
-  if (SUBPLOT_IDS.has(saved.selectedSubplot)) appState.selectedSubplot = saved.selectedSubplot;
+  if (RETIRED_STRATEGY1_OVERLAYS.has(saved.overlay)) {
+    appState.overlay = "strategy1_ls";
+  } else if (typeof saved.overlay === "string") {
+    appState.overlay = saved.overlay;
+  }
+  if (saved.selectedSubplot === "atr_close") {
+    appState.selectedSubplot = "atr";
+  } else if (SUBPLOT_IDS.has(saved.selectedSubplot)) {
+    appState.selectedSubplot = saved.selectedSubplot;
+  }
   if (typeof saved.riskChartCollapsed === "boolean") {
     appState.riskChartCollapsed = saved.riskChartCollapsed;
   }

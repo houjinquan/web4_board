@@ -120,6 +120,11 @@ def market_series(
         raise HTTPException(status_code=400, detail="Invalid range")
     path = _data_dir(request) / "cache" / "markets" / f"{market_id}.json"
     payload = _read_json(path)
+    if payload.get("strategy1_ledger") != "tr":
+        raise HTTPException(
+            status_code=409,
+            detail="market cache missing strategy1_ledger=tr; rebuild market cache",
+        )
     series = payload.get("series_by_range", {}).get(range)
     if not series:
         raise HTTPException(status_code=404, detail="Series not found")
@@ -131,9 +136,6 @@ def market_series(
         "strategy1_short": ("strategy1", "short"),
         "strategy1_long": ("strategy1", "long"),
         "strategy1_ls": ("strategy1", "ls"),
-        "strategy1_short_a": ("strategy1_tr", "short"),
-        "strategy1_long_a": ("strategy1_tr", "long"),
-        "strategy1_ls_a": ("strategy1_tr", "ls"),
     }
     s1_markers: list = []
     s1_holds: list = []
@@ -164,7 +166,6 @@ def market_series(
         underlying_return_pct=series["underlying_return_pct"],
         realized_vol_pct=series.get("realized_vol_pct") or [],
         atr=series.get("atr") or [],
-        atr_close=series.get("atr_close") or [],
         divergence_markers=markers,
         source=payload.get("source", ""),
         as_of=payload.get("as_of"),

@@ -51,7 +51,7 @@ class RegimeSettings:
 
 @dataclass(frozen=True)
 class Strategy1Settings:
-    """策略1：Donchian 盒子、收盘 ATR、L 分位与热身。"""
+    """策略1：Donchian 盒子、标准 ATR、L 分位与热身。"""
     donchian_n: int
     atr_n: int
     percentile_years: int

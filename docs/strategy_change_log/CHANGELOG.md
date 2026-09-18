@@ -101,3 +101,9 @@
 - 回测（相对合入前基线）：标准 ATR 多空/只多普遍改善且换手下降；纳指 close 账偏弱。对比产物：`data/backtest/break_gate_compare/`（本地 gitignore）。
 - 须 **rebuild market cache**。
 - 真源：`docs/superpowers/specs/2026-09-18-web4-board-break-gate-top3d-design.md`
+
+## 2026-09-18（收盘账退役）
+
+- 收盘 ATR 账退役、正名归并：`strategy1_ls|long|short` = 原标准账；删除 `*_a` 与 `atr_close`。
+- `compute_strategy1` 无 `atr_kind`；cache 要求 `strategy1_ledger: "tr"`（否则 series 409）。
+- 真源：`docs/superpowers/specs/2026-09-18-web4-board-retire-close-atr-design.md`

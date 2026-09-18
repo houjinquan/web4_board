@@ -179,7 +179,7 @@ def test_refresh_status_heals_stale_running(tmp_path):
     assert r.json()["state"] == "idle"
 
 
-def test_series_strategy1_tr_overlay_and_atr_close(tmp_path):
+def test_series_strategy1_canonical_overlay_and_no_atr_close(tmp_path):
     prefix_n = 252
     underlying_close = (
         [95.0] * prefix_n + [100.0 + i * 5.0 for i in range(16)] + [176.0]
@@ -202,25 +202,30 @@ def test_series_strategy1_tr_overlay_and_atr_close(tmp_path):
     write_market_cache(tmp_path, cache)
     client = TestClient(create_app(data_dir=tmp_path))
     body = client.get("/api/markets/us_spx_vix/series?range=3M").json()
-    assert "atr_close" in body
+    assert cache.get("strategy1_ledger") == "tr"
+    assert "atr_close" not in body
     assert body["strategy1_markers"] == []
+    ls = client.get(
+        "/api/markets/us_spx_vix/series?range=3M&overlays=strategy1_ls"
+    ).json()
+    assert ls["strategy1_status"]["overlay"] == "strategy1_ls"
+    assert ls["strategy1_status"]["position"] in {"flat", "long", "short"}
     a = client.get(
         "/api/markets/us_spx_vix/series?range=3M&overlays=strategy1_ls_a"
     ).json()
-    assert a["strategy1_status"]["overlay"] == "strategy1_ls_a"
-    assert a["strategy1_status"]["position"] in {"flat", "long", "short"}
-    assert a["strategy1_status"]["cell"] in {"open", "flat", "stop", "hold", "none"}
-    close_ls = client.get(
-        "/api/markets/us_spx_vix/series?range=3M&overlays=strategy1_ls"
-    ).json()
-    assert close_ls["strategy1_status"]["overlay"] == "strategy1_ls"
-    assert (
-        close_ls["strategy1_daily"]["price_atr_up"]
-        != a["strategy1_daily"]["price_atr_up"]
-    )
-    junk = client.get(
-        "/api/markets/us_spx_vix/series?range=3M&overlays=strategy1_ls_a,not_a_token"
-    )
-    assert junk.status_code == 200
-    assert junk.json()["strategy1_status"]["overlay"] == "strategy1_ls_a"
+    assert a.get("strategy1_status", {}) == {}
+    assert a["strategy1_markers"] == []
+
+
+def test_series_rejects_cache_without_tr_ledger(tmp_path):
+    _seed(tmp_path)
+    path = tmp_path / "cache" / "markets" / "us_spx_vix.json"
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    payload.pop("strategy1_ledger", None)
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    client = TestClient(create_app(data_dir=tmp_path))
+    r = client.get("/api/markets/us_spx_vix/series?range=3M&overlays=strategy1_ls")
+    assert r.status_code == 409
+    detail = str(r.json()["detail"]).lower()
+    assert "rebuild" in detail or "strategy1_ledger" in detail
 

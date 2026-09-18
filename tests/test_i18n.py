@@ -39,10 +39,10 @@ def test_i18n_files_share_keys():
     assert "theme.dark" in base
     assert "nav.skip" in base
     assert "detail.overlayStrategy1Ls" in base
-    assert "detail.overlayStrategy1LsA" in base
-    assert "detail.overlayStrategy1LongA" in base
-    assert "detail.overlayStrategy1ShortA" in base
-    assert "detail.legendCloseAtr" in base
+    assert "detail.overlayStrategy1LsA" not in base
+    assert "detail.overlayStrategy1LongA" not in base
+    assert "detail.overlayStrategy1ShortA" not in base
+    assert "detail.legendCloseAtr" not in base
     assert "detail.subplotLabel" in base
     assert "detail.legendRealizedVol" in base
     assert "detail.candleClose" in base
@@ -168,13 +168,13 @@ def test_detail_ui_polish_i18n_keys():
         assert "{body}" in pcl["vStateLine"]
         assert "{n}" in pcl["pricePulseUp"]
         assert "{n}" in pcl["volPulseUp"]
-        assert "pulseClose" in pcl, lang
         assert "pulseTr" in pcl, lang
-        assert "pulseCloseVol" in pcl, lang
         assert "pulseTrVol" in pcl, lang
+        assert "pulseClose" not in pcl, lang
+        assert "pulseCloseVol" not in pcl, lang
         assert "box" in pcl, lang
-        assert "{left}" in pcl["pulseClose"] and "{right}" in pcl["pulseClose"]
-        assert "{op}" in pcl["pulseClose"]
+        assert "{left}" in pcl["pulseTr"] and "{right}" in pcl["pulseTr"]
+        assert "{op}" in pcl["pulseTr"]
         assert "{upper}" in pcl["box"] and "{lower}" in pcl["box"]
 
 
@@ -192,9 +192,7 @@ def test_pulse_direction_i18n_keys():
         "volPulseNone",
         "vStateLine",
         "vStateMissing",
-        "pulseClose",
         "pulseTr",
-        "pulseCloseVol",
         "pulseTrVol",
         "pulseDeltaPos",
         "pulseDeltaNeg",
@@ -211,10 +209,10 @@ def test_pulse_direction_i18n_keys():
         assert "noPricePulse" not in pcl, lang
         assert "volPulse" not in pcl, lang
         assert "noVolPulse" not in pcl, lang
-        assert "|ΔC|" not in pcl["pulseClose"]
-        assert "|ΔV|" not in pcl["pulseCloseVol"]
-        assert "{left}" in pcl["pulseClose"] and "{op}" in pcl["pulseClose"]
-        assert "ΔC" in pcl["pulseClose"] or "ΔC" in pcl["pulseDeltaPos"]
+        assert "pulseClose" not in pcl, lang
+        assert "pulseCloseVol" not in pcl, lang
+        assert "{left}" in pcl["pulseTr"] and "{op}" in pcl["pulseTr"]
+        assert "ΔC" in pcl["pulseDeltaPos"]
         assert "{n}" in pcl["pricePulseUp"]
         assert "{n}" in pcl["volPulseUp"]
     zh = packs["zh-CN"]["strategy1"]["pcl"]
@@ -225,8 +223,6 @@ def test_pulse_direction_i18n_keys():
     assert zh["volPulseDown"] == "波动率脉冲：下 · {n} 级"
     assert zh["volPulseNone"] == "波动率脉冲：无"
     assert zh["vStateLine"] == "V：statu {body}"
-    assert zh["pulseClose"].startswith("ΔC=")
-    assert zh["pulseCloseVol"].startswith("ΔV=")
     assert zh["pulseDeltaPos"] == "ΔC>0"
     assert zh["pulseDeltaNeg"] == "ΔC<0"
     assert zh["pulseDeltaZero"] == "ΔC=0"
@@ -244,13 +240,11 @@ def test_overlay_codes_are_identical_across_langs():
         "overlayStrategy1Ls": "策略1-LS",
         "overlayStrategy1Long": "策略1-OL",
         "overlayStrategy1Short": "策略1-OS",
-        "overlayStrategy1LsA": "策略1-LS-A",
-        "overlayStrategy1LongA": "策略1-OL-A",
-        "overlayStrategy1ShortA": "策略1-OS-A",
     }
     for lang in LANGS:
         for key, label in expected.items():
             assert packs[lang]["detail"][key] == label, (lang, key)
+        assert not any(key.endswith("A") for key in packs[lang]["detail"]), lang
 
 
 def test_i18n_chart_templates_use_pair_names():
@@ -320,14 +314,16 @@ def test_fastapi_serves_frontend_modules(tmp_path):
 
 def test_app_js_default_range_and_no_stats_table():
     text = _frontend_js()
-    assert 'selectedRange: "6M"' in text or 'selectedRange = "6M"' in text
+    assert 'selectedRange: "1Y"' in text or 'selectedRange = "1Y"' in text
     assert "renderStatsTable" not in text
     assert "stats-wrap" not in text
     assert 'value="strategy1_ls"' in text
-    assert 'value="strategy1_ls_a"' in text
-    assert 'value="strategy1_long_a"' in text
-    assert 'value="strategy1_short_a"' in text
-    assert 'value="atr_close"' in text
+    assert 'value="strategy1_long"' in text
+    assert 'value="strategy1_short"' in text
+    assert 'value="strategy1_ls_a"' not in text
+    assert 'value="strategy1_long_a"' not in text
+    assert 'value="strategy1_short_a"' not in text
+    assert 'value="atr_close"' not in text
     assert "function isStrategyOverlay" in text
     assert "rgba(128,128,128,0.16)" in text
     assert "renderOverlayNote" in text
@@ -344,6 +340,18 @@ def test_app_js_default_range_and_no_stats_table():
     assert "th.signalLong" in text
     assert "th.signalShort" in text
     assert 'color0: "transparent"' in text
+
+
+def test_retired_overlay_and_subplot_restore_contracts():
+    state = (JS_DIR / "state.js").read_text(encoding="utf-8")
+    assert 'SUBPLOT_IDS = new Set(["atr", "rv"])' in state
+    assert '"strategy1_ls_a"' in state
+    assert '"strategy1_long_a"' in state
+    assert '"strategy1_short_a"' in state
+    assert 'RETIRED_STRATEGY1_OVERLAYS.has(saved.overlay)' in state
+    assert 'appState.overlay = "strategy1_ls"' in state
+    assert 'saved.selectedSubplot === "atr_close"' in state
+    assert 'appState.selectedSubplot = "atr"' in state
 
 
 def test_strategy1_align_ui_frontend_contracts():
@@ -396,10 +404,10 @@ def test_volume_subplot_only_on_underlying_chart():
 
 def test_detail_ui_polish_pcl_contracts():
     risk = (JS_DIR / "risk.js").read_text(encoding="utf-8")
-    assert "function formatClosePulseLine" in risk
+    assert "function formatClosePulseLine" not in risk
     assert "function formatTrPulseLine" in risk
-    assert "strategy1.pcl.pulseClose" in risk
     assert "strategy1.pcl.pulseTr" in risk
+    assert "strategy1.pcl.pulseClose" not in risk
     assert "strategy1.pcl.box" in risk
     assert "price_diff" in risk
     assert "donchian_upper" in risk
@@ -408,7 +416,7 @@ def test_detail_ui_polish_pcl_contracts():
 def test_risk_js_pulse_direction_helpers():
     risk = (JS_DIR / "risk.js").read_text(encoding="utf-8")
     assert "function pulseDirectionKey" in risk
-    assert "function closePulseOp" in risk
+    assert "function closePulseOp" not in risk
     assert "pricePulseUp" in risk
     assert "volPulseDown" in risk
     assert "pulseDeltaNegVol" in risk
@@ -515,7 +523,7 @@ def test_p_state_and_pulse_are_separate_lines():
     body = pcl.group(0)
     assert body.index("formatPStateLine") < body.index("formatMove5dLine") < body.index(
         "formatVStateLine"
-    ) < body.index("formatPPulseLine") < body.index("formatClosePulseLine")
+    ) < body.index("formatPPulseLine") < body.index("formatTrPulseLine")
     assert "price_move_5d_atr" in risk
     assert "strategy1.pcl.move5dLine" in risk
     assert "strategy1.pcl.move5dMissing" in risk

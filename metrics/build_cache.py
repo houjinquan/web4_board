@@ -48,6 +48,7 @@ def rebuild_market_cache(
     if bars.empty:
         return {
             "id": market_id,
+            "strategy1_ledger": "tr",
             "stale": True,
             "source": source,
             "as_of": None,
@@ -96,6 +97,7 @@ def rebuild_market_cache(
 
     return {
         "id": market_id,
+        "strategy1_ledger": "tr",
         "display_name": market.display_name,
         "timezone": market.timezone,
         "job_group": market.job_group,

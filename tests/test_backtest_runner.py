@@ -50,12 +50,11 @@ def _bars(n: int = 40) -> pd.DataFrame:
     )
 
 
-def test_run_market_emits_8_rows():
+def test_run_market_emits_4_rows():
     rows = run_market(_bars(), market_id="us_spx_vix", settings=_tiny_settings())
-    assert len(rows) == 8  # 2 atr × 4 strategies
-    keys = {(r["atr_kind"], r["strategy"]) for r in rows}
-    assert ("close", "ls") in keys
-    assert ("tr", "ls_rev_all") in keys
+    assert len(rows) == 4
+    keys = {(r.get("atr_kind"), r["strategy"]) for r in rows}
+    assert keys == {("tr", strategy) for strategy in STRATEGIES}
     for r in rows:
         assert "sharpe" in r
         assert "max_drawdown" in r
@@ -67,7 +66,6 @@ def test_ls_rev_all_uses_ls_book():
     row = run_one(
         _bars(),
         market_id="x",
-        atr_kind="close",
         strategy="ls_rev_all",
         settings=_tiny_settings(),
     )
@@ -87,7 +85,7 @@ def test_write_excel_four_sheets(tmp_path):
         "回撤_pivot_mdd",
     }
     summary = pd.read_excel(path, sheet_name="汇总_summary", header=[0, 1])
-    assert len(summary) == 8
+    assert len(summary) == 4
     zh = [c[0] for c in summary.columns]
     en = [c[1] for c in summary.columns]
     assert "市场ID" in zh
@@ -95,8 +93,8 @@ def test_write_excel_four_sheets(tmp_path):
     assert "market_id" in en
     assert "annualized_return" in en
     piv = pd.read_excel(path, sheet_name="年化_pivot_return", header=[0, 1])
-    assert any("close|ls" in str(c[1]) for c in piv.columns)
-    assert any("收盘账" in str(c[0]) for c in piv.columns)
+    assert not any("close|" in str(c[1]) for c in piv.columns)
+    assert any("tr|ls" in str(c[1]) for c in piv.columns)
     assert list(STRATEGIES) == ["short", "long", "ls", "ls_rev_all"]
 
     from openpyxl import load_workbook

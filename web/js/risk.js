@@ -1,6 +1,6 @@
 /** Volatility board, market detail, candles, strategy overlays. */
 import {
-  RANGES, DEFAULT_MARKET_ID, appState, hub, saveSessionUi,
+  RANGES, DEFAULT_MARKET_ID, STRATEGY1_OVERLAYS, appState, hub, saveSessionUi,
 } from "./state.js";
 import {
   t, tm, api, isAdmin, fmtNum, fmtPct, signedClass, parseHash,
@@ -465,16 +465,12 @@ export function chartToolbarHtml({
       <option value="">${t("detail.overlayNone")}</option>
       <option value="divergence">${t("detail.overlayDiv")}</option>
       <option value="strategy1_ls">${t("detail.overlayStrategy1Ls")}</option>
-      <option value="strategy1_ls_a">${t("detail.overlayStrategy1LsA")}</option>
       <option value="strategy1_long">${t("detail.overlayStrategy1Long")}</option>
-      <option value="strategy1_long_a">${t("detail.overlayStrategy1LongA")}</option>
       <option value="strategy1_short">${t("detail.overlayStrategy1Short")}</option>
-      <option value="strategy1_short_a">${t("detail.overlayStrategy1ShortA")}</option>
     </select></label>` : "";
   const sub = subplot ? `<label class="toolbar-overlay">${t("detail.subplotLabel")}
     <select class="subplot-select">
       <option value="atr">${t("detail.legendRv")}</option>
-      <option value="atr_close">${t("detail.legendCloseAtr")}</option>
       <option value="rv">${t("detail.legendRealizedVol")}</option>
     </select></label>` : "";
   const selects = subplot
@@ -500,7 +496,7 @@ export function bindSubplotSelects() {
   document.querySelectorAll(".subplot-select").forEach((sel) => {
     sel.value = appState.selectedSubplot;
     sel.onchange = () => {
-      const allowed = new Set(["atr", "atr_close", "rv"]);
+      const allowed = new Set(["atr", "rv"]);
       appState.selectedSubplot = allowed.has(sel.value) ? sel.value : "atr";
       document.querySelectorAll(".subplot-select").forEach((s) => { s.value = appState.selectedSubplot; });
       saveSessionUi();
@@ -537,8 +533,7 @@ export function bindRangePills() {
 }
 
 export function isStrategyOverlay(ov) {
-  return ov === "strategy1_ls" || ov === "strategy1_long" || ov === "strategy1_short"
-    || ov === "strategy1_ls_a" || ov === "strategy1_long_a" || ov === "strategy1_short_a";
+  return STRATEGY1_OVERLAYS.has(ov);
 }
 
 export function holdMarkArea(holds) {
@@ -584,7 +579,7 @@ export function markerActionLines(m, overlay) {
   const withNarrative = (lines) => lines.map(
     (line, i) => (i === 0 && narrative ? `${narrative} · ${line}` : line),
   );
-  const isLong = overlay === "strategy1_long" || overlay === "strategy1_long_a";
+  const isLong = overlay === "strategy1_long";
   if (m.kind === "reverse") {
     if (m.narrative === "bottom") {
       return withNarrative([`${shortS} · ${op(m.short_op, "flat")}`, `${longS} · ${op("open")}`]);
@@ -629,36 +624,12 @@ export function pulseDirectionKey(up, down, upKey, downKey, noneKey) {
   return noneKey;
 }
 
-/** Spec §5.1：上 > ；下 <− ；无且 Δ≥0 → ≤ ；无且 Δ<0 → ≥− */
-export function closePulseOp(diff, atr) {
-  if (diff == null || atr == null || Number.isNaN(Number(diff)) || Number.isNaN(Number(atr))) {
-    return null;
-  }
-  const d = Number(diff);
-  const a = Number(atr);
-  if (d > a) return ">";
-  if (d < -a) return "<−";
-  if (d >= 0) return "≤";
-  return "≥−";
-}
-
 export function deltaSignKey(diff, posKey, negKey, zeroKey) {
   if (diff == null || Number.isNaN(Number(diff))) return null;
   const d = Number(diff);
   if (d > 0) return posKey;
   if (d < 0) return negKey;
   return zeroKey;
-}
-
-export function formatClosePulseLine(diff, atr, tplKey) {
-  const op = closePulseOp(diff, atr);
-  if (op == null) return t("strategy1.pcl.dash");
-  const right = op === "<−" || op === "≥−" ? Math.abs(Number(atr)) : atr;
-  return t(tplKey, {
-    left: fmtChartValue(diff),
-    right: fmtChartValue(right),
-    op,
-  });
 }
 
 export function formatTrPulseLine(tr, atr, diff, trTplKey, posKey, negKey, zeroKey) {
@@ -789,11 +760,6 @@ export function strategyPclHtml(date, extra, { includeSignal = false } = {}) {
     daily.price_atr_up_l3?.[i],
     daily.price_atr_down_l3?.[i],
   ));
-  const pTailClose = formatClosePulseLine(
-    daily.price_diff?.[i],
-    daily.price_close_atr?.[i],
-    "strategy1.pcl.pulseClose",
-  );
   const pTailTr = formatTrPulseLine(
     daily.price_tr?.[i],
     daily.price_true_atr?.[i],
@@ -803,8 +769,7 @@ export function strategyPclHtml(date, extra, { includeSignal = false } = {}) {
     "strategy1.pcl.pulseDeltaNeg",
     "strategy1.pcl.pulseDeltaZero",
   );
-  const pTail = [pTailClose, pTailTr].filter(Boolean).join("<br/>");
-  if (pTail) lines.push(pTail);
+  if (pTailTr) lines.push(pTailTr);
   let cLine = formatCLine(
     daily.vol_atr_up?.[i],
     daily.vol_atr_down?.[i],
@@ -814,11 +779,6 @@ export function strategyPclHtml(date, extra, { includeSignal = false } = {}) {
     daily.vol_atr_down_l3?.[i],
   );
   lines.push(cLine);
-  const cTailClose = formatClosePulseLine(
-    daily.vol_diff?.[i],
-    daily.vol_close_atr?.[i],
-    "strategy1.pcl.pulseCloseVol",
-  );
   const cTailTr = formatTrPulseLine(
     daily.vol_tr?.[i],
     daily.vol_true_atr?.[i],
@@ -828,8 +788,7 @@ export function strategyPclHtml(date, extra, { includeSignal = false } = {}) {
     "strategy1.pcl.pulseDeltaNegVol",
     "strategy1.pcl.pulseDeltaZeroVol",
   );
-  const cTail = [cTailClose, cTailTr].filter(Boolean).join("<br/>");
-  if (cTail) lines.push(cTail);
+  if (cTailTr) lines.push(cTailTr);
   lines.push(formatL1Line(daily.l1_pct?.[i]));
   lines.push(formatL3Line(daily.l3_pct?.[i]));
   lines.push(formatWLine(daily.w_pct?.[i]));
@@ -929,9 +888,6 @@ export function overlayDisplayName(ov) {
   if (ov === "strategy1_ls") return t("detail.overlayStrategy1Ls");
   if (ov === "strategy1_long") return t("detail.overlayStrategy1Long");
   if (ov === "strategy1_short") return t("detail.overlayStrategy1Short");
-  if (ov === "strategy1_ls_a") return t("detail.overlayStrategy1LsA");
-  if (ov === "strategy1_long_a") return t("detail.overlayStrategy1LongA");
-  if (ov === "strategy1_short_a") return t("detail.overlayStrategy1ShortA");
   return "";
 }
 
@@ -1277,9 +1233,6 @@ export async function loadSeries() {
     legendSub = t("detail.legendRealizedVol");
     subSeries = s.realized_vol_pct || [];
     subAxisName = "%";
-  } else if (appState.selectedSubplot === "atr_close") {
-    legendSub = t("detail.legendCloseAtr");
-    subSeries = s.atr_close || [];
   }
   const mainHint = tm("detail.chartMainHint");
   const seriesNames = [legendVol, legendRet, legendSub];

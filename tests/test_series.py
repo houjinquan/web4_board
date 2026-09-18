@@ -87,13 +87,11 @@ def test_atr_uses_history_before_window():
     assert len(p6["dates"]) == s.range_trading_days["6M"]
     assert p6["atr"][0] is not None
     assert all(v is not None for v in p6["atr"])
-    assert "atr_close" in p6
-    assert all(v is not None for v in p6["atr_close"])
     assert p6["realized_vol_pct"][0] is not None
     assert p6["atr"] != p6["realized_vol_pct"]
 
 
-def test_payload_has_atr_close_and_strategy1_tr():
+def test_payload_strategy1_is_tr_only():
     bars = pd.DataFrame(
         {
             "date": pd.date_range("2026-05-01", periods=10, freq="B"),
@@ -103,31 +101,21 @@ def test_payload_has_atr_close_and_strategy1_tr():
         }
     )
     payload = build_series_payload(bars, "1M", load_settings())
-    assert "atr_close" in payload
-    assert len(payload["atr_close"]) == len(payload["dates"])
-    assert "strategy1_tr" in payload
-    assert set(payload["strategy1_tr"]) >= {"ls", "long", "short", "daily"}
-    assert payload["atr"] == payload["atr_close"]
+    assert "strategy1" in payload
+    assert "strategy1_tr" not in payload
+    assert "atr_close" not in payload
+    assert "atr" in payload
+    assert set(payload["strategy1"]) >= {"ls", "long", "short", "daily"}
+    assert "price_true_atr" in payload["strategy1"]["daily"]
+    assert "price_close_atr" not in payload["strategy1"]["daily"]
 
 
-def test_atr_differs_from_atr_close_when_wicks_exist():
-    n = 200
-    close = [100.0 + i * 0.1 for i in range(n)]
-    bars = pd.DataFrame(
-        {
-            "date": pd.date_range("2025-01-01", periods=n, freq="B"),
-            "underlying_open": close,
-            "underlying_high": [c + 5.0 for c in close],
-            "underlying_low": [c - 5.0 for c in close],
-            "underlying_close": close,
-            "vol_close": [15.0] * n,
-            "source": ["t"] * n,
-        }
-    )
-    payload = build_series_payload(bars, "6M", load_settings())
-    assert payload["atr"] != payload["atr_close"]
-    assert payload["atr"][0] is not None
-    assert payload["atr_close"][0] is not None
+def test_empty_payload_omits_retired_close_atr_keys():
+    payload = build_series_payload(pd.DataFrame(), "1M", load_settings())
+    assert "strategy1" in payload
+    assert "strategy1_tr" not in payload
+    assert "atr_close" not in payload
+    assert "atr" in payload
 
 
 def test_realized_vol_uses_history_before_window():

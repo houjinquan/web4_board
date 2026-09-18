@@ -8,7 +8,7 @@ from typing import Any
 
 import pandas as pd
 
-from backtest.config import ATR_KINDS, STRATEGIES
+from backtest.config import STRATEGIES
 from config import load_markets
 
 METRIC_COLS = (
@@ -50,7 +50,7 @@ SUMMARY_ZH: dict[str, str] = {
     "open_position": "期末仓位",
 }
 
-ATR_ZH = {"close": "收盘账", "tr": "标准账(TR)"}
+ATR_ZH = {"tr": "标准账(TR)"}
 STRATEGY_ZH = {
     "short": "只空",
     "long": "只多",
@@ -128,7 +128,7 @@ def _pivot(df: pd.DataFrame, value: str) -> pd.DataFrame:
         return pd.DataFrame()
     work = df.copy()
     work["col"] = work["atr_kind"].astype(str) + "|" + work["strategy"].astype(str)
-    col_order = [f"{a}|{s}" for a in ATR_KINDS for s in STRATEGIES]
+    col_order = [f"tr|{s}" for s in STRATEGIES]
     piv = work.pivot_table(
         index="market_id",
         columns="col",

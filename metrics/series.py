@@ -1,4 +1,4 @@
-"""按交易日窗口切序列：波动率、累计收益、收盘 ATR、OHLC、背离点。"""
+"""按交易日窗口切序列：波动率、累计收益、标准 ATR、OHLC、背离点。"""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import pandas as pd
 from config import Settings
 from metrics.divergence import detect_divergence
 from metrics.realized_vol import realized_vol_annualized
-from metrics.strategy1 import slice_strategy1, compute_strategy1, close_atr, true_atr
+from metrics.strategy1 import compute_strategy1, slice_strategy1, true_atr
 
 
 def _tolist(series: pd.Series) -> list[float | None]:
@@ -104,14 +104,12 @@ def build_series_payload(
             "underlying_return_pct": [],
             "realized_vol_pct": [],
             "atr": [],
-            "atr_close": [],
             "divergence_markers": [],
             "underlying_ohlc": _empty_ohlc(),
             "vol_ohlc": _empty_ohlc(),
             "underlying_ohlc_available": False,
             "vol_ohlc_available": False,
             "strategy1": _empty_strategy1(),
-            "strategy1_tr": _empty_strategy1(),
         }
 
     window = window.copy()
@@ -135,7 +133,6 @@ def build_series_payload(
 
     u_high, u_low, u_close = _hlc("underlying")
     atr_list = _tolist(pd.Series(true_atr(u_high, u_low, u_close, atr_n).iloc[-n:]).reset_index(drop=True))
-    atr_close_list = _tolist(pd.Series(close_atr(u_close, atr_n).iloc[-n:]).reset_index(drop=True))
     rv_list = _tolist(pd.Series(realized_vol_annualized(u_close, rv_n).iloc[-n:]).reset_index(drop=True))
 
     markers: list[dict] = []
@@ -171,12 +168,10 @@ def build_series_payload(
         "underlying_return_pct": _tolist(ret_pct),
         "realized_vol_pct": rv_list,
         "atr": atr_list,
-        "atr_close": atr_close_list,
         "divergence_markers": markers,
         "underlying_ohlc": _ohlc_block(window, "underlying"),
         "vol_ohlc": _ohlc_block(window, "vol"),
         "underlying_ohlc_available": _ohlc_available(window, "underlying"),
         "vol_ohlc_available": _ohlc_available(window, "vol"),
-        "strategy1": slice_strategy1(compute_strategy1(bars, settings, "close"), dates),
-        "strategy1_tr": slice_strategy1(compute_strategy1(bars, settings, "tr"), dates),
+        "strategy1": slice_strategy1(compute_strategy1(bars, settings), dates),
     }

@@ -1,4 +1,4 @@
-"""策略1：因果 Donchian 价格状态 + 收盘 ATR 脉冲 + L 分位 → 三本账。"""
+"""策略1：因果 Donchian 价格状态 + 标准 ATR/TR 脉冲 + L 分位 → 三本账。"""
 
 from __future__ import annotations
 
@@ -64,12 +64,10 @@ DAILY_KEYS = (
     "w_pct",
     "price_abs_diff",
     "price_diff",
-    "price_close_atr",
     "price_tr",
     "price_true_atr",
     "vol_abs_diff",
     "vol_diff",
-    "vol_close_atr",
     "vol_tr",
     "vol_true_atr",
     "donchian_upper",
@@ -87,12 +85,6 @@ def _nullable_floats(series: pd.Series) -> list[float | None]:
 
 def _empty_daily() -> dict[str, list]:
     return {k: [] for k in DAILY_KEYS}
-
-
-def close_atr(close: pd.Series, n: int) -> pd.Series:
-    """收盘 ATR：|ΔC| 的 n 日均值，窗口止于 t-1（不含当日振幅）。"""
-    amp = close.diff().abs()
-    return amp.shift(1).rolling(n, min_periods=n).mean()
 
 
 def true_range(high: pd.Series, low: pd.Series, close: pd.Series) -> pd.Series:
@@ -115,13 +107,6 @@ def donchian_upper_lower(
     upper = high.shift(1).rolling(n, min_periods=n).max()
     lower = low.shift(1).rolling(n, min_periods=n).min()
     return upper, lower
-
-
-def _close_pulse_pair(diff: pd.Series, atr: pd.Series, k: float) -> tuple[pd.Series, pd.Series]:
-    """收盘账：向上 Δ > k·ATR；向下 Δ < −k·ATR。"""
-    thr = k * atr
-    ok = atr.notna() & diff.notna()
-    return (diff > thr).where(ok), (diff < -thr).where(ok)
 
 
 def _tr_pulse_pair(
@@ -157,12 +142,9 @@ def _sticky_states(
     lower: pd.Series,
     atr: pd.Series,
     *,
-    atr_kind: str,
     high: pd.Series | None = None,
     low: pd.Series | None = None,
 ) -> list[str | None]:
-    if atr_kind not in {"close", "tr"}:
-        raise ValueError(f"atr_kind must be 'close' or 'tr', got {atr_kind!r}")
     hi = high if high is not None else close
     lo_bar = low if low is not None else close
     prev = "range"
@@ -192,12 +174,8 @@ def _sticky_states(
         elif prev == "up":
             if a_ok:
                 band = uf - STICKY_ATR_MULT * float(a)
-                if atr_kind == "close":
-                    px = cf
-                    px_ok = True
-                else:
-                    px_ok = not pd.isna(lo_bar.iloc[i])
-                    px = float(lo_bar.iloc[i]) if px_ok else None
+                px_ok = not pd.isna(lo_bar.iloc[i])
+                px = float(lo_bar.iloc[i]) if px_ok else None
                 if px_ok and px is not None and px < band:
                     up_n += 1
             if up_n >= 2:
@@ -209,12 +187,8 @@ def _sticky_states(
         elif prev == "down":
             if a_ok:
                 band = lf + STICKY_ATR_MULT * float(a)
-                if atr_kind == "close":
-                    px = cf
-                    px_ok = True
-                else:
-                    px_ok = not pd.isna(hi.iloc[i])
-                    px = float(hi.iloc[i]) if px_ok else None
+                px_ok = not pd.isna(hi.iloc[i])
+                px = float(hi.iloc[i]) if px_ok else None
                 if px_ok and px is not None and px > band:
                     down_n += 1
             if down_n >= 2:
@@ -641,12 +615,7 @@ def _run_book(
     }
 
 
-def compute_strategy1(
-    bars: pd.DataFrame, settings: Settings, atr_kind: str = "close"
-) -> dict[str, Any]:
-    if atr_kind not in {"close", "tr"}:
-        raise ValueError(f"atr_kind must be 'close' or 'tr', got {atr_kind!r}")
-
+def compute_strategy1(bars: pd.DataFrame, settings: Settings) -> dict[str, Any]:
     st = settings.strategy1
     df = bars.copy()
     df["date"] = pd.to_datetime(df["date"]).dt.normalize()
@@ -680,52 +649,42 @@ def compute_strategy1(
     v_abs = v_diff.abs()
     p_tr_all = true_range(high, low, close)
     v_tr_all = true_range(v_high, v_low, vol)
-    p_close_atr = close_atr(close, st.atr_n)
-    v_close_atr = close_atr(vol, st.atr_n)
     p_true_atr = true_atr(high, low, close, st.atr_n)
     v_true_atr = true_atr(v_high, v_low, vol, st.atr_n)
     k1, k2, k3 = PULSE_ATR_MULT
-    if atr_kind == "tr":
-        price_atr_up, price_atr_down = _tr_pulse_pair(p_tr_all, p_true_atr, p_diff, k1)
-        vol_atr_up, vol_atr_down = _tr_pulse_pair(v_tr_all, v_true_atr, v_diff, k1)
-        price_atr_up_l2, price_atr_down_l2 = _tr_pulse_pair(
-            p_tr_all, p_true_atr, p_diff, k2
-        )
-        vol_atr_up_l2, vol_atr_down_l2 = _tr_pulse_pair(v_tr_all, v_true_atr, v_diff, k2)
-        price_atr_up_l3, price_atr_down_l3 = _tr_pulse_pair(
-            p_tr_all, p_true_atr, p_diff, k3
-        )
-        vol_atr_up_l3, vol_atr_down_l3 = _tr_pulse_pair(v_tr_all, v_true_atr, v_diff, k3)
-    else:
-        price_atr_up, price_atr_down = _close_pulse_pair(p_diff, p_close_atr, k1)
-        vol_atr_up, vol_atr_down = _close_pulse_pair(v_diff, v_close_atr, k1)
-        price_atr_up_l2, price_atr_down_l2 = _close_pulse_pair(p_diff, p_close_atr, k2)
-        vol_atr_up_l2, vol_atr_down_l2 = _close_pulse_pair(v_diff, v_close_atr, k2)
-        price_atr_up_l3, price_atr_down_l3 = _close_pulse_pair(p_diff, p_close_atr, k3)
-        vol_atr_up_l3, vol_atr_down_l3 = _close_pulse_pair(v_diff, v_close_atr, k3)
+    price_atr_up, price_atr_down = _tr_pulse_pair(p_tr_all, p_true_atr, p_diff, k1)
+    vol_atr_up, vol_atr_down = _tr_pulse_pair(v_tr_all, v_true_atr, v_diff, k1)
+    price_atr_up_l2, price_atr_down_l2 = _tr_pulse_pair(
+        p_tr_all, p_true_atr, p_diff, k2
+    )
+    vol_atr_up_l2, vol_atr_down_l2 = _tr_pulse_pair(
+        v_tr_all, v_true_atr, v_diff, k2
+    )
+    price_atr_up_l3, price_atr_down_l3 = _tr_pulse_pair(
+        p_tr_all, p_true_atr, p_diff, k3
+    )
+    vol_atr_up_l3, vol_atr_down_l3 = _tr_pulse_pair(
+        v_tr_all, v_true_atr, v_diff, k3
+    )
 
-    p_sticky_atr = p_true_atr if atr_kind == "tr" else p_close_atr
     price_state = _sticky_states(
         close,
         upper,
         lower,
-        p_sticky_atr,
-        atr_kind=atr_kind,
+        p_true_atr,
         high=high,
         low=low,
     )
     v_upper, v_lower = donchian_upper_lower(v_high, v_low, st.donchian_n)
-    v_sticky_atr = v_true_atr if atr_kind == "tr" else v_close_atr
     vol_state = _sticky_states(
         vol,
         v_upper,
         v_lower,
-        v_sticky_atr,
-        atr_kind=atr_kind,
+        v_true_atr,
         high=v_high,
         low=v_low,
     )
-    price_move_5d_atr, price_move_5d_ok = _price_move_5d(close, p_sticky_atr)
+    price_move_5d_atr, price_move_5d_ok = _price_move_5d(close, p_true_atr)
     narratives = _classify_narratives(
         price_state,
         vol_state,
@@ -801,12 +760,10 @@ def compute_strategy1(
             "w_pct": _nullable_floats(width_pct),
             "price_abs_diff": _nullable_floats(p_abs),
             "price_diff": _nullable_floats(p_diff),
-            "price_close_atr": _nullable_floats(p_close_atr),
             "price_tr": _nullable_floats(p_tr_all),
             "price_true_atr": _nullable_floats(p_true_atr),
             "vol_abs_diff": _nullable_floats(v_abs),
             "vol_diff": _nullable_floats(v_diff),
-            "vol_close_atr": _nullable_floats(v_close_atr),
             "vol_tr": _nullable_floats(v_tr_all),
             "vol_true_atr": _nullable_floats(v_true_atr),
             "donchian_upper": _nullable_floats(upper),

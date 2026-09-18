@@ -11,4 +11,3 @@ class BacktestConfig:
 
 
 STRATEGIES = ("short", "long", "ls", "ls_rev_all")
-ATR_KINDS = ("close", "tr")
