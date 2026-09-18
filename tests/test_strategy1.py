@@ -9,6 +9,7 @@ from metrics.strategy1 import (
     STICKY_ATR_MULT,
     TOP_MOVE_ATR_MULT,
     TOP_MOVE_DAYS,
+    _armed_ops,
     _classify_narratives,
     _ops_for,
     _price_move_5d,
@@ -175,13 +176,42 @@ def test_classify_bottom_needs_min_trend_days():
     assert narr == ["none", "none"]
 
 
-def test_classify_top_needs_two_day_l1_and_one_l2():
+def test_classify_top_needs_two_of_three_l1_and_one_l2():
     narr = _classify(
         price_state=["up"] * 5,
         price_atr_up=[False, False, False, True, True],
         price_atr_up_l2=[False, False, False, False, True],
     )
     assert narr == ["none", "none", "none", "none", "top"]
+
+
+def test_classify_top_allows_l1_gap_in_three_day_window():
+    """窗 [t-2,t]：L1 在 t-2 与 t，t-1 无；L2 在 t-2 → top。"""
+    narr = _classify(
+        price_state=["up"] * 5,
+        price_atr_up=[False, False, True, False, True],
+        price_atr_up_l2=[False, False, True, False, False],
+    )
+    assert narr == ["none", "none", "none", "none", "top"]
+
+
+def test_classify_top_requires_t_has_l1():
+    narr = _classify(
+        price_state=["up"] * 5,
+        price_atr_up=[False, False, True, True, False],
+        price_atr_up_l2=[False, False, True, False, False],
+    )
+    assert narr[-1] == "none"
+
+
+def test_classify_top_l2_counts_as_l1_via_nesting():
+    """仅标 L2 的日仍计入「价上一级」（嵌套）。"""
+    narr = _classify(
+        price_state=["up"] * 5,
+        price_atr_up=[False, False, False, False, False],
+        price_atr_up_l2=[False, False, True, False, True],
+    )
+    assert narr[-1] == "top"
 
 
 def test_classify_top_needs_move_5d_ok():
@@ -194,13 +224,13 @@ def test_classify_top_needs_move_5d_ok():
     assert narr == ["none", "none", "none", "none", "none"]
 
 
-def test_classify_top_fails_without_prior_day():
+def test_classify_top_fails_without_three_day_window():
     narr = _classify(
-        price_state=["up"],
-        price_atr_up=[True],
-        price_atr_up_l2=[True],
+        price_state=["up", "up"],
+        price_atr_up=[True, True],
+        price_atr_up_l2=[True, True],
     )
-    assert narr == ["none"]
+    assert narr == ["none", "none"]
 
 
 def test_classify_top_needs_min_trend_days():
@@ -367,6 +397,26 @@ def test_ops_table():
     assert _ops_for("none") == ("none", "none")
 
 
+def test_armed_ops_gate_up_stable_and_dull_knife():
+    assert _armed_ops("up_stable", break_upper=True, break_lower=False) == (
+        "stop",
+        "open",
+    )
+    assert _armed_ops("up_stable", break_upper=False, break_lower=False) == (
+        "hold",
+        "hold",
+    )
+    assert _armed_ops("dull_knife", break_upper=False, break_lower=True) == (
+        "open",
+        "stop",
+    )
+    assert _armed_ops("dull_knife", break_upper=False, break_lower=False) == (
+        "hold",
+        "hold",
+    )
+    assert _armed_ops("top", break_upper=False, break_lower=False) == ("open", "flat")
+
+
 def test_close_atr_excludes_today():
     s = pd.Series([10.0, 11.0, 12.0, 16.0])
     atr = close_atr(s, 2)
@@ -501,19 +551,23 @@ def test_flat_hold_and_stop_do_not_enter():
 
 
 def test_long_stop_closes_without_opening_short():
-    # bottom opens long; dull_knife emits long stop and closes it later
-    close = [100.0] * 12 + [90.0, 88.0, 86.0, 84.0, 82.0, 70.0] + [70.0] * 10
-    vol = [30.0] * 12 + [10.0, 10.0, 10.0, 10.0, 10.0, 50.0] + [20.0] * 10
-    full = compute_strategy1(_bars(close, vol), _s())
+    # bottom 开多；之后 dull_knife 且当日破下沿 → 多损平仓（ls 反手关，断言 close）
+    close = [100.0] * 12 + [90.0, 88.0, 86.0, 84.0, 82.0, 70.0]
+    close += [75.0, 76.0, 77.0, 78.0, 79.0, 80.0, 55.0]
+    vol = [30.0] * 12 + [10.0, 10.0, 10.0, 10.0, 10.0, 50.0]
+    vol += [20.0] * 6 + [22.0]
+    full = compute_strategy1(
+        _bars(close, vol), _s(ls_reverse_dull_knife=False)
+    )
     long_closes = [m for m in full["long"]["markers"] if m["kind"] == "close"]
     assert long_closes
-    for m in long_closes:
-        if m["cell"] == "stop":
-            idx = full["dates"].index(m["date"])
-            assert full["short"]["positions"][idx] == "flat"
-            assert full["ls"]["positions"][idx] == "flat"
-            ls = [x for x in full["ls"]["markers"] if x["date"] == m["date"]]
-            assert ls and ls[0]["kind"] == "close" and ls[0]["side"] == "sell"
+    stop_close = next(m for m in long_closes if m["narrative"] == "dull_knife")
+    idx = full["dates"].index(stop_close["date"])
+    assert full["daily"]["long_op"][idx] == "stop"
+    assert full["long"]["positions"][idx] == "flat"
+    assert full["ls"]["positions"][idx] == "flat"
+    ls = [x for x in full["ls"]["markers"] if x["date"] == stop_close["date"]]
+    assert ls and ls[0]["kind"] == "close" and ls[0]["side"] == "sell"
 
 
 def test_short_stop_closes_without_opening_long():
@@ -617,7 +671,9 @@ def test_transition_uses_narratives_for_single_side_books():
     assert _transition("flat", "coil_build", "short")[0] == "short"
     assert _transition("short", "bottom", "short")[0] == "flat"
     assert _transition("flat", "bottom", "long")[0] == "long"
-    assert _transition("long", "dull_knife", "long")[0] == "flat"
+    assert _transition(
+        "long", "dull_knife", "long", break_lower=True
+    )[0] == "flat"
 
 
 @pytest.mark.parametrize(
@@ -642,7 +698,9 @@ def test_transition_uses_narratives_for_single_side_books():
     ],
 )
 def test_ls_r1_transition_table(narrative, old, expected, kind):
-    state, marker = _transition(old, narrative, "ls")
+    state, marker = _transition(
+        old, narrative, "ls", break_upper=True, break_lower=True
+    )
     assert state == expected
     assert (marker and marker["kind"]) == kind
     if marker:
@@ -656,10 +714,14 @@ def test_ls_optional_reversals_are_independent():
         "short", "short_slaughter", "ls", reverse_slaughter=True
     )[0] == "long"
     assert _transition(
-        "short", "up_stable", "ls", reverse_up_stable=True
+        "short",
+        "up_stable",
+        "ls",
+        reverse_up_stable=True,
+        break_upper=True,
     )[0] == "long"
     assert _transition(
-        "long", "dull_knife", "ls", reverse_dull=True
+        "long", "dull_knife", "ls", reverse_dull=True, break_lower=True
     )[0] == "short"
     assert _transition(
         "short", "short_slaughter", "ls", reverse_up_stable=True
@@ -667,12 +729,25 @@ def test_ls_optional_reversals_are_independent():
 
 
 def test_single_book_up_stable_and_dull_knife_open_from_flat():
-    assert _transition("flat", "up_stable", "long")[0] == "long"
-    assert _transition("long", "up_stable", "long")[0] == "long"
-    assert _transition("flat", "up_stable", "short")[0] == "flat"
-    assert _transition("flat", "dull_knife", "short")[0] == "short"
-    assert _transition("short", "dull_knife", "short")[0] == "short"
-    assert _transition("flat", "dull_knife", "long")[0] == "flat"
+    assert _transition("flat", "up_stable", "long", break_upper=True)[0] == "long"
+    assert _transition("long", "up_stable", "long", break_upper=True)[0] == "long"
+    assert _transition("flat", "up_stable", "short", break_upper=True)[0] == "flat"
+    assert _transition("flat", "dull_knife", "short", break_lower=True)[0] == "short"
+    assert _transition("short", "dull_knife", "short", break_lower=True)[0] == "short"
+    assert _transition("flat", "dull_knife", "long", break_lower=True)[0] == "flat"
+
+
+def test_unarmed_break_holds_positions():
+    assert _transition("flat", "up_stable", "long", break_upper=False)[0] == "flat"
+    assert _transition("short", "up_stable", "short", break_upper=False)[0] == "short"
+    assert _transition(
+        "short", "up_stable", "ls", reverse_up_stable=True, break_upper=False
+    ) == ("short", None)
+    assert _transition("flat", "dull_knife", "short", break_lower=False)[0] == "flat"
+    assert _transition("long", "dull_knife", "long", break_lower=False)[0] == "long"
+    assert _transition(
+        "long", "dull_knife", "ls", reverse_dull=True, break_lower=False
+    ) == ("long", None)
 
 
 def test_run_ls_reads_reverse_flags_from_settings():
@@ -688,6 +763,8 @@ def test_run_ls_reads_reverse_flags_from_settings():
         0,
         "ls",
         st,
+        break_upper=[False, False],
+        break_lower=[False, False],
     )
     assert ran["positions"] == ["short", "long"]
 

@@ -254,6 +254,37 @@ def _ops_for(narrative: str) -> tuple[str, str]:
     return NARRATIVE_OPS[narrative]
 
 
+def _armed_ops(
+    narrative: str, *, break_upper: bool, break_lower: bool
+) -> tuple[str, str]:
+    """动作表 + 稳定/钝刀破沿门闩：未武装 → hold/hold。"""
+    if narrative == "up_stable" and not break_upper:
+        return ("hold", "hold")
+    if narrative == "dull_knife" and not break_lower:
+        return ("hold", "hold")
+    return _ops_for(narrative)
+
+
+def _break_upper_lower(
+    close: pd.Series, upper: pd.Series, lower: pd.Series
+) -> tuple[list[bool], list[bool]]:
+    """当日 close 相对因果 Donchian：破上沿 / 破下沿；缺数 → False。"""
+    bu: list[bool] = []
+    bl: list[bool] = []
+    for i in range(len(close)):
+        c = close.iloc[i]
+        u = upper.iloc[i]
+        lo = lower.iloc[i]
+        if pd.isna(c) or pd.isna(u) or pd.isna(lo):
+            bu.append(False)
+            bl.append(False)
+            continue
+        cf, uf, lf = float(c), float(u), float(lo)
+        bu.append(cf > uf)
+        bl.append(cf < lf)
+    return bu, bl
+
+
 def _bool_at(series: pd.Series, i: int) -> bool:
     value = series.iloc[i]
     return False if pd.isna(value) else bool(value)
@@ -267,6 +298,24 @@ def _pulse_up_max(level1: bool, level2: bool, level3: bool) -> int:
     if level1:
         return 1
     return 0
+
+
+def _price_up_at_least(
+    price_atr_up: pd.Series,
+    price_atr_up_l2: pd.Series,
+    price_atr_up_l3: pd.Series,
+    i: int,
+    level: int,
+) -> bool:
+    """嵌套脉冲：level 1 ← L1|L2|L3；level 2 ← L2|L3。"""
+    return (
+        _pulse_up_max(
+            _bool_at(price_atr_up, i),
+            _bool_at(price_atr_up_l2, i),
+            _bool_at(price_atr_up_l3, i),
+        )
+        >= level
+    )
 
 
 def _price_state_days(price_state: list[str | None]) -> list[int | None]:
@@ -386,14 +435,35 @@ def _classify_narratives(
         coil = ps == "range" and (not w_ok or float(w) <= st.width_pct_max)
         trend_ok = days is not None and days >= st.min_trend_days
         bottom = ps == "down" and trend_ok and pad and vau and l_bottom
+        if i >= 2:
+            l1_days = sum(
+                1
+                for j in (i - 2, i - 1, i)
+                if _price_up_at_least(
+                    price_atr_up, price_atr_up_l2, price_atr_up_l3, j, 1
+                )
+            )
+            l2_in_window = any(
+                _price_up_at_least(
+                    price_atr_up, price_atr_up_l2, price_atr_up_l3, j, 2
+                )
+                for j in (i - 2, i - 1, i)
+            )
+            t_has_l1 = _price_up_at_least(
+                price_atr_up, price_atr_up_l2, price_atr_up_l3, i, 1
+            )
+        else:
+            l1_days = 0
+            l2_in_window = False
+            t_has_l1 = False
         top = (
             ps == "up"
             and trend_ok
             and move_ok
-            and i >= 1
-            and pau
-            and _bool_at(price_atr_up, i - 1)
-            and (pau_l2 or _bool_at(price_atr_up_l2, i - 1))
+            and i >= 2
+            and t_has_l1
+            and l1_days >= 2
+            and l2_in_window
         )
         slaughter = (
             price_up_max >= 1
@@ -435,10 +505,14 @@ def _transition(
     reverse_slaughter: bool = False,
     reverse_up_stable: bool = False,
     reverse_dull: bool = False,
+    break_upper: bool = False,
+    break_lower: bool = False,
 ) -> tuple[str, dict[str, str] | None]:
     if book not in BOOKS:
         raise ValueError(f"unknown book: {book!r}")
-    short_op, long_op = _ops_for(narrative)
+    short_op, long_op = _armed_ops(
+        narrative, break_upper=break_upper, break_lower=break_lower
+    )
 
     def marker(side: str, kind: str) -> dict[str, str]:
         return {
@@ -486,6 +560,8 @@ def _transition(
             return "flat", marker("buy", "close")
         return old, None
     if narrative == "up_stable":
+        if not break_upper:
+            return old, None
         if old == "short":
             if reverse_up_stable:
                 return "long", marker("buy", "reverse")
@@ -494,6 +570,8 @@ def _transition(
             return "long", marker("buy", "open")
         return "long", None
     if narrative == "dull_knife":
+        if not break_lower:
+            return old, None
         if old == "long":
             if reverse_dull:
                 return "short", marker("sell", "reverse")
@@ -526,6 +604,9 @@ def _run_book(
     warmup_bars: int,
     book: str,
     st,
+    *,
+    break_upper: list[bool],
+    break_lower: list[bool],
 ) -> dict[str, Any]:
     pos = "flat"
     positions: list[str] = []
@@ -546,6 +627,8 @@ def _run_book(
             reverse_slaughter=st.ls_reverse_short_slaughter,
             reverse_up_stable=st.ls_reverse_up_stable,
             reverse_dull=st.ls_reverse_dull_knife,
+            break_upper=break_upper[i],
+            break_lower=break_lower[i],
         )
         pos = new
         positions.append(pos)
@@ -660,7 +743,11 @@ def compute_strategy1(
         st,
     )
     price_state_days = _price_state_days(price_state)
-    ops = [_ops_for(narrative) for narrative in narratives]
+    break_upper, break_lower = _break_upper_lower(close, upper, lower)
+    ops = [
+        _armed_ops(n, break_upper=bu, break_lower=bl)
+        for n, bu, bl in zip(narratives, break_upper, break_lower)
+    ]
     short_ops = [short_op for short_op, _ in ops]
     long_ops = [long_op for _, long_op in ops]
     dates = [d.strftime("%Y-%m-%d") for d in df["date"]]
@@ -728,7 +815,14 @@ def compute_strategy1(
     }
     for book in BOOKS:
         ran = _run_book(
-            narratives, dates, valid, st.warmup_bars, book, st
+            narratives,
+            dates,
+            valid,
+            st.warmup_bars,
+            book,
+            st,
+            break_upper=break_upper,
+            break_lower=break_lower,
         )
         out[book] = {
             "markers": ran["markers"],
