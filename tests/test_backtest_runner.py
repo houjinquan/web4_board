@@ -2,13 +2,16 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import date
 
 import pandas as pd
+import pytest
 
 from backtest.config import STRATEGIES
 from backtest.export_excel import write_excel
-from backtest.runner import run_market, run_one
+from backtest.runner import bars_from_start, run_all_markets, run_market, run_one
 from config import load_settings
+from storage.parquet_store import upsert_bars
 
 
 def _tiny_settings():
@@ -115,3 +118,35 @@ def test_write_excel_four_sheets(tmp_path):
     ws_mdd = wb["回撤_pivot_mdd"]
     if ws_mdd.max_row >= 3 and ws_mdd.max_column >= 2:
         assert ws_mdd.cell(3, 2).number_format == "0.00%"
+
+
+def test_bars_from_start_inclusive():
+    bars = _bars(5)
+    out = bars_from_start(bars, date(2020, 1, 3))
+    assert list(pd.to_datetime(out["date"]).dt.date) == [
+        date(2020, 1, 3),
+        date(2020, 1, 6),
+        date(2020, 1, 7),
+    ]
+
+
+def test_run_all_markets_start_empty_skipped(tmp_path):
+    upsert_bars("us_spx_vix", _bars(5), tmp_path)
+    payload = run_all_markets(
+        data_dir=tmp_path,
+        settings=_tiny_settings(),
+        market_ids=["us_spx_vix"],
+        start=date(2030, 1, 1),
+    )
+    assert payload["rows"] == []
+    assert payload["skipped"] == [
+        {"market_id": "us_spx_vix", "reason": "empty_bars"}
+    ]
+
+
+def test_cli_invalid_start_errors():
+    from backtest.__main__ import main
+
+    with pytest.raises(SystemExit) as exc:
+        main(["--start", "2020-13-01"])
+    assert exc.value.code != 0

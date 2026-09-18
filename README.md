@@ -359,8 +359,9 @@ conda run -n web4_vi pytest tests/test_strategy1.py tests/test_backtest_engine.p
 
 # 3) 重跑回测对比（读 parquet，不依赖 cache；写出 JSON + Excel）
 conda run -n web4_vi python -m backtest
-# 单市场：
+# 单市场 / 从指定日起硬截断 bars（含当日）：
 # conda run -n web4_vi python -m backtest --market us_spx_vix
+# conda run -n web4_vi python -m backtest --start 2020-01-01
 
 # 4) 若本机要同步到阿里云看板（改了 metrics/web/config 等源码或 cache）
 conda run -n web4_vi python -m scripts.sync_to_aliyun

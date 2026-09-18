@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -24,6 +25,13 @@ def main(argv: list[str] | None = None) -> int:
         "--market",
         default="all",
         help="market id or 'all'",
+    )
+    parser.add_argument(
+        "--start",
+        type=date.fromisoformat,
+        default=None,
+        metavar="YYYY-MM-DD",
+        help="hard-truncate bars to date >= START (omit = full history)",
     )
     parser.add_argument(
         "--fee-bps",
@@ -49,6 +57,7 @@ def main(argv: list[str] | None = None) -> int:
         settings=settings,
         cfg=cfg,
         market_ids=market_ids,
+        start=args.start,
     )
     json_path = out_dir / "summary.json"
     json_path.write_text(

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, replace
+from datetime import date
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -14,6 +15,14 @@ from backtest.engine import result_to_summary, simulate_positions
 from config import PROJECT_ROOT, Settings, load_markets, load_settings
 from metrics.strategy1 import compute_strategy1
 from storage.parquet_store import read_bars
+
+
+def bars_from_start(bars: pd.DataFrame, start: date | None) -> pd.DataFrame:
+    """Hard-truncate bars to ``date >= start`` (inclusive). ``None`` = no filter."""
+    if start is None or bars.empty:
+        return bars
+    dates = pd.to_datetime(bars["date"]).dt.normalize()
+    return bars.loc[dates >= pd.Timestamp(start)].copy()
 
 
 def _settings_pair(settings: Settings) -> tuple[Settings, Settings]:
@@ -160,6 +169,7 @@ def run_all_markets(
     settings: Settings | None = None,
     cfg: BacktestConfig | None = None,
     market_ids: Iterable[str] | None = None,
+    start: date | None = None,
 ) -> dict[str, Any]:
     settings = settings or load_settings()
     cfg = cfg or BacktestConfig()
@@ -172,7 +182,7 @@ def run_all_markets(
     rows: list[dict[str, Any]] = []
     skipped: list[dict[str, str]] = []
     for m in markets:
-        bars = read_bars(m.id, data_dir)
+        bars = bars_from_start(read_bars(m.id, data_dir), start)
         if bars.empty:
             skipped.append({"market_id": m.id, "reason": "empty_bars"})
             continue
