@@ -24,6 +24,8 @@
 
 ---
 
+
+
 ## 1. 六叙事条件
 
 
@@ -93,11 +95,15 @@ Tooltip：有脉冲时显示**最高**满足档；无脉冲仍「无」。
 - `vol_state` ∈ `{range, up, down}`：同套 sticky Donchian 跑在波动率指数 OHLC 上（缺 H/L 回落 close）。**本轮起被** `up_stable` **/** `dull_knife` **消费**。  
 - `price_coil`：`price_state == range` 且（W 缺或 `W≤70`）。
 
+
+
 ### 1.5 L / W 原料
 
 - **L1**：vol 收盘近 1 日历年分位；最少 **200**  
 - **L3**：vol 收盘近 3 日历年分位；最少 **252**；`daily.l_pct` **=** `l3_pct` 别名  
 - **W**：近 3 年盒宽分位；`width_pct_max=70`；缺失时只要 `range` 仍可 coil
+
+
 
 ### 1.6 叙事 | 空 | 多（动作表）
 
@@ -123,6 +129,8 @@ Tooltip：有脉冲时显示**最高**满足档；无脉冲仍「无」。
 - 成交须带 `narrative`（建议同带 `short_op`/`long_op`）。
 
 ---
+
+
 
 ## 2. Settings 键（现行目标）
 
