@@ -241,25 +241,22 @@ def test_classify_top_needs_min_trend_days():
     assert narr == ["none", "none"]
 
 
-def test_classify_coil_build_blocked_by_price_down_pulse():
-    ok = _classify(
+def test_classify_coil_build_requires_quiet_price():
+    base = dict(
         price_state=["range"],
         width_pct=[50],
         l1=[50],
         l3=[50],
         vol_atr_up=[True],
-        price_atr_down=[False],
     )
-    blocked = _classify(
-        price_state=["range"],
-        width_pct=[50],
-        l1=[50],
-        l3=[50],
-        vol_atr_up=[True],
-        price_atr_down=[True],
-    )
-    assert ok == ["coil_build"]
-    assert blocked == ["none"]
+    quiet = _classify(**base, price_atr_up=[False], price_atr_down=[False])
+    blocked_down = _classify(**base, price_atr_up=[False], price_atr_down=[True])
+    blocked_up = _classify(**base, price_atr_up=[True], price_atr_down=[False])
+    assert quiet == ["coil_build"]
+    assert blocked_down == ["none"]
+    assert blocked_up == ["none"]
+
+
 def test_classify_up_stable():
     narr = _classify(
         price_state=["up"],
@@ -365,7 +362,7 @@ def test_classify_slaughter_suppress_still_blocks():
 
 
 def test_classify_slaughter_requires_non_range_price_state():
-    """range / None 不进屠宰场；够格脉冲在 range 下落到 coil_build。"""
+    """range / None 不进屠宰场；range 够格价上脉冲因陈仓须静 → none。"""
     pulses = dict(
         price_atr_up=[True],
         price_atr_up_l2=[True],
@@ -384,7 +381,7 @@ def test_classify_slaughter_requires_non_range_price_state():
     missing = _classify(price_state=[None], vol_state=[None], **pulses)
     assert in_up == ["short_slaughter"]
     assert in_down == ["short_slaughter"]
-    assert in_range == ["coil_build"]
+    assert in_range == ["none"]
     assert missing == ["none"]
 
 

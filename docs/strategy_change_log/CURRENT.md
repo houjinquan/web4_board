@@ -1,6 +1,6 @@
 # Web4 Board — 策略1 最新快照（派生）
 
-**最后同步:** 2026-09-18  
+**最后同步:** 2026-09-20  
 **状态:** 派生快照（个人翻阅）；**不是**真源  
 **仓库路径:** `web4_project/web4_board`  
 
@@ -8,14 +8,15 @@
 
 1. `metrics/strategy1.py`（叙事分类、脉冲分级、`price_state` / `vol_state`、`_sticky_states`、转移表、破沿武装 ops）
 2. `config/settings.json` → `strategy1`
-3. `docs/superpowers/specs/2026-09-18-web4-board-break-gate-top3d-design.md`（稳定/钝刀破沿武装；top 三日脉冲窗）
-4. `docs/superpowers/specs/2026-09-17-web4-board-coil-top-move-design.md`（coil 禁价下；top 5 日 ATR 涨幅；`min_trend_days` 默认 5）
-5. `docs/superpowers/specs/2026-09-17-web4-board-hold-open-design.md`（`up_stable`/`dull_knife` 空仓可开；稳定/钝刀反手默认开）
-6. `docs/superpowers/specs/2026-09-16-web4-board-bottom-top-trend-days-design.md`（bottom/top 趋势天数）
-7. `docs/superpowers/specs/2026-09-18-web4-board-short-slaughter-price-state-gate-design.md`（屠宰场 `price_state∈{up,down}` 门）
-8. `docs/superpowers/specs/2026-09-16-web4-board-short-slaughter-pulse-floor-design.md`（屠宰场脉冲地板）
-9. `docs/superpowers/specs/2026-09-15-web4-board-strategy1-narratives-design.md`（六叙事基线；冲突时以上面为准）
-10. 本文件（冲突时以上面为准）
+3. `docs/superpowers/specs/2026-09-20-web4-board-coil-build-quiet-price-design.md`（coil 价格须静：¬价上∧¬价下）
+4. `docs/superpowers/specs/2026-09-18-web4-board-break-gate-top3d-design.md`（稳定/钝刀破沿武装；top 三日脉冲窗）
+5. `docs/superpowers/specs/2026-09-17-web4-board-coil-top-move-design.md`（coil 禁价下；top 5 日 ATR 涨幅；`min_trend_days` 默认 5；**coil 价格门见 09-20**）
+6. `docs/superpowers/specs/2026-09-17-web4-board-hold-open-design.md`（`up_stable`/`dull_knife` 空仓可开；稳定/钝刀反手默认开）
+7. `docs/superpowers/specs/2026-09-16-web4-board-bottom-top-trend-days-design.md`（bottom/top 趋势天数）
+8. `docs/superpowers/specs/2026-09-18-web4-board-short-slaughter-price-state-gate-design.md`（屠宰场 `price_state∈{up,down}` 门）
+9. `docs/superpowers/specs/2026-09-16-web4-board-short-slaughter-pulse-floor-design.md`（屠宰场脉冲地板）
+10. `docs/superpowers/specs/2026-09-15-web4-board-strategy1-narratives-design.md`（六叙事基线；冲突时以上面为准）
+11. 本文件（冲突时以上面为准）
 
 **维护:** 策略级或策略展示契约更新后，与同目录 `CHANGELOG.md` 同日刷新。变动摘要见 `CHANGELOG.md`。
 
@@ -32,7 +33,7 @@
 | `top`             | 经典大顶   | `price_state==up` ∧ `price_state_days≥min_trend_days` ∧ `(close[t]−close[t−5])/ATR[t]>5` ∧ 三日窗 `[t−2,t]` 内 ≥2 日价上一级（嵌套）∧ `t` **必有 L1** ∧ 三日中 ≥1 日价上二级；不看 vol；缺窗/ATR→否 |
 | `short_slaughter` | 空头屠宰场  | `price_state∈{up,down}` ∧ `price_up_max≥1` ∧ `vol_up_max≥1` ∧ **非** `(1,1)` ∧ **非** `(L1≤10 ∨ L3≤20)`；`None`/`range` 不进；suppress **仅**本叙事                             |
 | `up_stable`       | 市场稳定向上 | 叙事：`up` ∧ `(L1≤l1_stable_max ∨ L3≤l3_stable_max)`（默认 70/60）∧ `vol_state∈{range,down}`；suppress 不挡；vol 缺→否。**动作**另要当日破上沿（见 §1.6）                                       |
-| `coil_build`      | 暗度陈仓   | coil ∧ **非**价下一级 ∧ vol 上一级 ∧ `(L1≤80 ∨ L3≤70)`；coil=`range`∧(W缺∨W≤70)；价下缺→不挡                                                                                          |
+| `coil_build`      | 暗度陈仓   | coil ∧ **非**价上一级 ∧ **非**价下一级 ∧ vol 上一级 ∧ `(L1≤80 ∨ L3≤70)`；coil=`range`∧(W缺∨W≤70)；价上/价下缺→不挡                                                                           |
 | `dull_knife`      | 钝刀割肉   | `down` ∧ `(L1≤70 ∨ L3≤60)` ∧ `vol_state∈{range,up}`；vol 缺→否。**动作**另要当日破下沿（见 §1.6）                                                                                     |
 | `none`            | 无名     | 其余                                                                                                                                                                    |
 
@@ -56,14 +57,14 @@ L 缺数：至少一侧有效才参与 OR；一侧缺失该侧为假。双侧都
 ### 1.2 脉冲谁进叙事
 
 
-| narrative         | 脉冲                                                      |
-| ----------------- | ------------------------------------------------------- |
-| `bottom`          | 价格**向下**一级 + 波动率**向上**一级                                |
-| `top`             | 三日窗内 ≥2 日价上一级（`t` 必有）+ ≥1 日二级（嵌套）；不要 vol；另要 5 日涨幅>5·ATR |
+| narrative         | 脉冲                                                               |
+| ----------------- | ---------------------------------------------------------------- |
+| `bottom`          | 价格**向下**一级 + 波动率**向上**一级                                         |
+| `top`             | 三日窗内 ≥2 日价上一级（`t` 必有）+ ≥1 日二级（嵌套）；不要 vol；另要 5 日涨幅>5·ATR          |
 | `short_slaughter` | `price_state∈{up,down}`；价/vol 向上最高档均 ≥1，且**非**两边最高档都为 1（至少一边 ≥2） |
-| `up_stable`       | 不看脉冲（破上沿只武装动作，不进叙事）                                     |
-| `coil_build`      | 波动率向上一级，且**禁止**价格向下一级                                   |
-| `dull_knife`      | 不看脉冲（破下沿只武装动作，不进叙事）                                     |
+| `up_stable`       | 不看脉冲（破上沿只武装动作，不进叙事）                                              |
+| `coil_build`      | 波动率向上一级，且**禁止**价格向上一级与向下一级（价格须静）                                 |
+| `dull_knife`      | 不看脉冲（破下沿只武装动作，不进叙事）                                              |
 
 
 `*_up_max` ∈ {0,1,2,3}：`l3→3`，否则 `l2→2`，否则 `l1→1`，否则 `0`（嵌套布尔）。

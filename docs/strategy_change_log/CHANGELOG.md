@@ -110,6 +110,13 @@
 
 ## 2026-09-18（屠宰场价格状态门）
 
-- `short_slaughter`：在 09-16 脉冲地板上增加 `price_state ∈ {up, down}`（`range`/`None` 不进；`range` 够格脉冲正常下落，常为 `coil_build`）。
+- `short_slaughter`：在 09-16 脉冲地板上增加 `price_state ∈ {up, down}`（`range`/`None` 不进；`range` 够格脉冲正常下落——09-20 起因陈仓须静多为 `none`）。
 - 不改 `(1,1)` 排除、suppress、动作表、互斥、`ls` 反手、settings。须 **rebuild market cache**。
 - 真源：`docs/superpowers/specs/2026-09-18-web4-board-short-slaughter-price-state-gate-design.md`
+
+## 2026-09-20（陈仓价格须静）
+
+- `coil_build`：价格门从「禁价下一级」扩成「价格须静」：`¬price_atr_up ∧ ¬price_atr_down`（缺→不挡）；`range` + 价上一级不再陈仓 → `none`。
+- 不改 coil / L / vol / 动作表 / 互斥 / settings / daily / tooltip。须 **rebuild market cache**。
+- 回测对比（`--start 2020-01-01`）：`data/backtest/coil_quiet_price_compare/`（baseline=改前 summary；candidate=须静）。
+- 真源：`docs/superpowers/specs/2026-09-20-web4-board-coil-build-quiet-price-design.md`

@@ -6,6 +6,8 @@
 **补丁对象:** `docs/superpowers/specs/2026-09-15-web4-board-strategy1-narratives-design.md` 中 `coil_build` / `top`；叠加 2026-09-16 趋势天数补丁  
 **真源落地后:** `metrics/strategy1.py` + `config/settings.json` → `strategy1`（冲突时以代码为准）
 
+**后续补丁:** `coil_build` 价格门已由 2026-09-20 扩成「价格须静」（`¬价上 ∧ ¬价下`）；见 `docs/superpowers/specs/2026-09-20-web4-board-coil-build-quiet-price-design.md`。下文 §1 中 coil 谓词以 09-20 为准。
+
 **Grill 结论:**
 
 1. `coil_build` 增加「当日价格不能向下脉冲」：`not price_atr_down`（一级；嵌套下亦排除二/三级向下）。缺脉冲当假 → 不挡 coil_build。  

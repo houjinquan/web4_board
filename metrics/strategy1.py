@@ -451,7 +451,7 @@ def _classify_narratives(
             and l_up_stable
             and vs in ("range", "down")
         )
-        coil_build = coil and (not pad) and vau and l_coil
+        coil_build = coil and (not pau) and (not pad) and vau and l_coil
         dull_knife = ps == "down" and l_dull and vs in ("range", "up")
 
         if bottom:
