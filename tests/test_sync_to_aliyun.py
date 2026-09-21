@@ -1,4 +1,7 @@
+import subprocess
 from pathlib import Path
+
+import pytest
 
 from scripts.sync_to_aliyun import (
     auto_sync_enabled,
@@ -7,6 +10,8 @@ from scripts.sync_to_aliyun import (
     iter_sync_relpaths,
     maybe_auto_sync,
     sync_code_if_changed,
+    sync_directories,
+    _run,
 )
 
 
@@ -70,3 +75,54 @@ def test_sync_code_if_changed_skips_unchanged(monkeypatch, tmp_path: Path):
     calls.clear()
     assert sync_code_if_changed(tmp_path, "aliyun", "/opt/projects/web4_board") is False
     assert calls == []
+
+
+def test_sync_directories_uses_recursive_scp_without_rsync(monkeypatch, tmp_path: Path):
+    cache = tmp_path / "cache"
+    parquet = tmp_path / "parquet"
+    cache.mkdir()
+    parquet.mkdir()
+    (cache / "summary.json").write_text("{}", encoding="utf-8")
+    (cache / "refresh_status.json").write_text('{"state":"idle"}', encoding="utf-8")
+    (parquet / "us_spx_vix.parquet").write_bytes(b"pq")
+    calls: list[list[str]] = []
+    monkeypatch.setattr("scripts.sync_to_aliyun.shutil.which", lambda _name: None)
+    monkeypatch.setattr("scripts.sync_to_aliyun._run", lambda cmd, **_kw: calls.append(list(cmd)))
+
+    sync_directories(tmp_path, "aliyun", "/opt/projects/web4_board")
+
+    scp_calls = [c for c in calls if c and c[0] == "scp"]
+    assert len(scp_calls) == 2
+    assert all("-r" in c for c in scp_calls)
+    assert any(str(cache) in c for c in scp_calls)
+    assert any(str(parquet) in c for c in scp_calls)
+    assert not any("summary.json" in part for c in scp_calls for part in c)
+    prune = [c for c in calls if c[:2] == ["ssh", "aliyun"] and "refresh_status.json" in c[-1]]
+    assert len(prune) == 1
+
+
+def test_run_retries_then_succeeds(monkeypatch):
+    attempts = {"n": 0}
+
+    def fake_run(cmd, check=True):  # noqa: ARG001
+        attempts["n"] += 1
+        if attempts["n"] < 3:
+            raise subprocess.CalledProcessError(255, cmd)
+        return subprocess.CompletedProcess(cmd, 0)
+
+    sleeps: list[float] = []
+    monkeypatch.setattr("scripts.sync_to_aliyun.subprocess.run", fake_run)
+    monkeypatch.setattr("scripts.sync_to_aliyun.time.sleep", sleeps.append)
+    _run(["scp", "a", "host:b"], retries=3)
+    assert attempts["n"] == 3
+    assert sleeps == [2.0, 4.0]
+
+
+def test_run_raises_after_retries(monkeypatch):
+    def always_fail(cmd, check=True):  # noqa: ARG001
+        raise subprocess.CalledProcessError(255, cmd)
+
+    monkeypatch.setattr("scripts.sync_to_aliyun.subprocess.run", always_fail)
+    monkeypatch.setattr("scripts.sync_to_aliyun.time.sleep", lambda _s: None)
+    with pytest.raises(subprocess.CalledProcessError):
+        _run(["ssh", "aliyun", "true"], retries=2)

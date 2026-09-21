@@ -9,6 +9,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from config import PROJECT_ROOT
@@ -22,6 +23,8 @@ CODE_FILES = ("requirements.txt", "README.md")
 DEFAULT_HOST = "aliyun"
 DEFAULT_REMOTE_ROOT = "/opt/projects/web4_board"
 CODE_SIG_NAME = ".code_sync_sig"
+SSH_RETRIES = 3
+SSH_RETRY_BASE_DELAY_SEC = 2.0
 
 
 def iter_sync_relpaths(data_dir: Path) -> list[str]:
@@ -78,8 +81,28 @@ def code_signature(project_root: Path) -> str:
     return digest.hexdigest()
 
 
-def _run(cmd: list[str]) -> None:
-    subprocess.run(cmd, check=True)
+def _run(cmd: list[str], *, retries: int = SSH_RETRIES) -> None:
+    """跑 ssh/scp/rsync；连接类失败时有限次退避重试。"""
+    last: BaseException | None = None
+    for attempt in range(1, retries + 1):
+        try:
+            subprocess.run(cmd, check=True)
+            return
+        except subprocess.CalledProcessError as exc:
+            last = exc
+            if attempt >= retries:
+                break
+            delay = SSH_RETRY_BASE_DELAY_SEC * attempt
+            logger.warning(
+                "sync command failed (attempt %s/%s), retry in %.1fs: %s",
+                attempt,
+                retries,
+                delay,
+                cmd,
+            )
+            time.sleep(delay)
+    assert last is not None
+    raise last
 
 
 def auto_sync_enabled() -> bool:
@@ -89,26 +112,38 @@ def auto_sync_enabled() -> bool:
     return os.environ.get("WEB4_BOARD_AUTO_SYNC", "1") != "0"
 
 
+def _prune_remote_data_excludes(host: str, remote_data: str) -> None:
+    """scp -r 可能带上 status/sqlite/tmp；上传后在远端删掉，与 iter_sync_relpaths 一致。"""
+    cache = f"{remote_data}/cache"
+    parquet = f"{remote_data}/parquet"
+    script = (
+        f"rm -f {cache}/refresh_status.json {cache}/macro_refresh_status.json; "
+        f"find {cache} {parquet} "
+        f"\\( -name '*.sqlite' -o -name '*.tmp' -o -name '*.pyc' \\) -type f -delete 2>/dev/null || true; "
+        f"find {cache} {parquet} -type d -name '__pycache__' -prune -exec rm -rf {{}} + 2>/dev/null || true; "
+        f"true"
+    )
+    _run(["ssh", host, script])
+
+
 def sync_directories(
     data_dir: Path,
     host: str,
     remote_root: str,
 ) -> None:
-    """rsync 优先，否则逐文件 scp cache 与 parquet。"""
+    """rsync 优先；否则整目录 scp -r cache 与 parquet（避免逐文件反复建连）。"""
     rels = iter_sync_relpaths(data_dir)
     if not rels:
         raise SystemExit("nothing to sync")
     remote_data = f"{remote_root.rstrip('/')}/data"
-    dirs = sorted({str(Path(rel).parent).replace("\\", "/") for rel in rels})
-    mkdir = " && ".join(f"mkdir -p {remote_data}/{d}" for d in dirs)
+    folders = [name for name in ("cache", "parquet") if (data_dir / name).exists()]
+    mkdir = " && ".join(f"mkdir -p {remote_data}/{name}" for name in folders)
     _run(["ssh", host, mkdir])
 
     rsync = shutil.which("rsync")
     if rsync:
-        for folder in ("cache", "parquet"):
+        for folder in folders:
             local = data_dir / folder
-            if not local.exists():
-                continue
             _run(
                 [
                     rsync,
@@ -119,15 +154,20 @@ def sync_directories(
                     "__pycache__",
                     "--exclude",
                     "*.sqlite",
+                    "--exclude",
+                    "refresh_status.json",
+                    "--exclude",
+                    "macro_refresh_status.json",
                     f"{local}/",
                     f"{host}:{remote_data}/{folder}/",
                 ]
             )
         return
 
-    for rel in rels:
-        local = data_dir / rel
-        _run(["scp", str(local), f"{host}:{remote_data}/{rel}"])
+    for folder in folders:
+        local = data_dir / folder
+        _run(["scp", "-r", str(local), f"{host}:{remote_data}/"])
+    _prune_remote_data_excludes(host, remote_data)
 
 
 def _upload_code(project_root: Path, host: str, remote_root: str) -> None:
