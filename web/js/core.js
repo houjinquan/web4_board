@@ -1,6 +1,6 @@
 /** i18n, API, auth, theme, header chrome. */
 import {
-  LANGS, MACRO_TABS, DEFAULT_MARKET_ID, THEME_KEY, TOKEN_KEY,
+  LANGS, MACRO_TABS, DEFAULT_MARKET_ID, DEFAULT_OPTION_TICKER, THEME_KEY, TOKEN_KEY,
   appState, hub,
 } from "./state.js";
 
@@ -105,10 +105,14 @@ export function latestMarketAsOf(markets) {
 }
 
 export function parseHash() {
-  /** #/ 波动率首页；#/m/{id} 市场详情；#/macro/{tab}；#/macro/i/{id}。 */
+  /** #/ 波动率首页；#/m/{id} 市场详情；#/options/{ticker}；#/macro/{tab}；#/macro/i/{id}。 */
   const raw = (location.hash || "#/").replace(/^#/, "");
   const parts = raw.split("/").filter(Boolean);
   if (parts[0] === "m" && parts[1]) return { view: "market", id: parts[1] };
+  if (parts[0] === "options") {
+    const ticker = (parts[1] || DEFAULT_OPTION_TICKER).toUpperCase();
+    return { view: "options", ticker };
+  }
   if (parts[0] === "macro" && parts[1] === "i" && parts[2]) {
     return { view: "macro-detail", id: parts[2] };
   }
@@ -126,6 +130,11 @@ export function renderTabs(route) {
       id: "risk",
       href: `#/m/${DEFAULT_MARKET_ID}`,
       active: route.view === "home" || route.view === "market",
+    },
+    {
+      id: "options",
+      href: `#/options/${DEFAULT_OPTION_TICKER}`,
+      active: route.view === "options",
     },
     ...MACRO_TABS.map((tab) => ({
       id: tab,

@@ -15,6 +15,8 @@ export const UI_SESSION_KEY = "web4_board_ui_session";
 export const MACRO_TABS = ["rates", "inflation", "labor", "growth"];
 export const RANGE_MONTHS = { "1M": 1, "3M": 3, "6M": 6, "1Y": 12, "3Y": 36, "5Y": 60, "10Y": 120, "20Y": 240 };
 export const DEFAULT_MARKET_ID = "us_spx_vix";
+export const DEFAULT_OPTION_TICKER = "QQQ";
+export const OPTION_TICKERS = ["QQQ", "SPY", "USAR", "MP", "RKLB"];
 export const SUBPLOT_IDS = new Set(["atr", "rv"]);
 export const STRATEGY1_OVERLAYS = new Set([
   "strategy1_ls",
@@ -115,6 +117,8 @@ export const appState = {
   macroComboEmphasizeTimer: null,
   detailChartTrio: [],
   detailZoom: { start: 0, end: 100 },
+  optionsSummaryCache: null,
+  optionsFocusTicker: DEFAULT_OPTION_TICKER,
 };
 
 /** Persist board UI across refresh (tab close clears sessionStorage). */

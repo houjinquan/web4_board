@@ -1,6 +1,6 @@
 /** Board entry: hash routing, refresh polling, boot. */
 import {
-  DEFAULT_MARKET_ID, FAMILY_TAB, REFRESH_STALE_MS, appState, hub,
+  DEFAULT_MARKET_ID, DEFAULT_OPTION_TICKER, FAMILY_TAB, REFRESH_STALE_MS, appState, hub,
   restoreSessionUi, saveSessionUi,
 } from "./state.js";
 import {
@@ -11,6 +11,7 @@ import {
 import { disposeCharts, refitAllLegendCharts } from "./charts.js";
 import { renderHome, renderMarketDetail, loadSeries } from "./risk.js";
 import { redirectMacroDetail, renderMacroTable } from "./macro.js";
+import { renderOptionsBoard, loadOptionsSeries } from "./options.js";
 
 async function postRefresh(scope, marketId) {
   /** 管理员触发全部或单市场刷新。 */
@@ -257,11 +258,12 @@ function bindRefreshMenu() {
 }
 
 function render() {
-  /** 按 hash 画首页、宏观或市场详情（不重新请求）。 */
+  /** 按 hash 画首页、宏观、期权或市场详情（不重新请求）。 */
   disposeCharts();
   renderHeader();
   const route = parseHash();
   if (route.view === "market") renderMarketDetail();
+  else if (route.view === "options") renderOptionsBoard(route.ticker);
   else if (route.view === "macro") renderMacroTable(route.tab);
   else if (route.view === "macro-detail") redirectMacroDetail(route.id);
   else renderHome();
@@ -269,6 +271,7 @@ function render() {
 
 function boardKey(route) {
   if (route.view === "market" || route.view === "home") return "sentiment";
+  if (route.view === "options") return `options:${route.ticker || ""}`;
   if (route.view === "macro") return `macro:${route.tab || ""}`;
   return "";
 }
@@ -344,6 +347,25 @@ async function routeTo() {
       console.error(err);
       appState.detailCache = null;
     }
+  } else if (route.view === "options") {
+    appState.detailCache = null;
+    appState.optionsFocusTicker = (route.ticker || DEFAULT_OPTION_TICKER).toUpperCase();
+    if (!appState.optionsSummaryCache) {
+      try {
+        appState.optionsSummaryCache = await api("/api/options");
+      } catch (err) {
+        console.error(err);
+        appState.optionsSummaryCache = {
+          default: DEFAULT_OPTION_TICKER,
+          tickers: [DEFAULT_OPTION_TICKER],
+          missing: [],
+        };
+      }
+    }
+    if (!route.ticker) {
+      location.replace(`#/options/${appState.optionsSummaryCache.default || DEFAULT_OPTION_TICKER}`);
+      return;
+    }
   } else if (route.view === "macro") {
     appState.detailCache = null;
     appState.macroDetailCache = null;
@@ -376,6 +398,7 @@ async function routeTo() {
 hub.render = render;
 hub.routeTo = routeTo;
 hub.loadSeries = loadSeries;
+hub.loadOptionsSeries = loadOptionsSeries;
 hub.setLang = setLang;
 hub.startRefresh = startRefresh;
 hub.startMacroRefresh = startMacroRefresh;

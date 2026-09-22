@@ -48,6 +48,11 @@ def test_i18n_files_share_keys():
     assert "detail.candleClose" in base
     assert "detail.candleChange" in base
     assert "detail.legendVolume" in base
+    assert "tabs.options" in base
+    assert "options.chartPrice" in base
+    assert "options.legendOiPcr" in base
+    assert "options.feat.VolPCR" in base
+    assert "options.feat.CallOI_ChgMean3" in base
     for narrative in (
         "bottom",
         "top",
@@ -273,7 +278,7 @@ def test_i18n_chart_templates_use_pair_names():
 
 WEB = Path(__file__).resolve().parents[1] / "web"
 JS_DIR = WEB / "js"
-FRONTEND_MODULES = ["state.js", "core.js", "charts.js", "risk.js", "macro.js", "app.js"]
+FRONTEND_MODULES = ["state.js", "core.js", "charts.js", "risk.js", "macro.js", "options.js", "app.js"]
 
 
 def _frontend_js():
@@ -310,6 +315,7 @@ def test_fastapi_serves_frontend_modules(tmp_path):
     assert 'from "./core.js"' in entry.text
     assert 'from "./risk.js"' in entry.text
     assert 'from "./macro.js"' in entry.text
+    assert 'from "./options.js"' in entry.text
 
 
 def test_app_js_default_range_and_no_stats_table():
@@ -637,3 +643,25 @@ def test_shared_state_not_left_bare_in_ternaries():
         assert f"? {name} :" not in text, name
     risk = (JS_DIR / "risk.js").read_text(encoding="utf-8")
     assert "appState.detailCache.id === marketId ? appState.detailCache" in risk
+
+
+def test_options_tab_contracts():
+    core = (JS_DIR / "core.js").read_text(encoding="utf-8")
+    app = (JS_DIR / "app.js").read_text(encoding="utf-8")
+    options = (JS_DIR / "options.js").read_text(encoding="utf-8")
+    state = (JS_DIR / "state.js").read_text(encoding="utf-8")
+    assert 'parts[0] === "options"' in core
+    assert 'id: "options"' in core
+    assert "DEFAULT_OPTION_TICKER" in state
+    assert "renderOptionsBoard" in app
+    assert "opt-chart-price" in options
+    assert "opt-chart-oi" in options
+    assert "opt-chart-vol" in options
+    assert 'symbol: "diamond"' in options
+    assert "optionMarkerPoints" in options
+    assert "optionFeatureFooter" in options
+    assert "bindDetailCursorPin" in options
+    assert "donchianChannelSeries" in options
+    assert "legendOiPcr" in options
+    assert "oi_pcr" in options
+    assert "CallOI_ChgMean3" in options

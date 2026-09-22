@@ -322,6 +322,7 @@ body::before {
   background: color-mix(in srgb, var(--surface) 88%, var(--accent) 12%);
 }
 .summary-chip.stale { opacity: 0.62; }
+.summary-chip.is-missing { opacity: 0.45; }
 .summary-chip-name {
   font-size: 0.76rem;
   color: var(--text);

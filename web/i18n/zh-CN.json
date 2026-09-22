@@ -283,6 +283,7 @@
   },
   "tabs": {
     "risk": "情绪与风险偏好",
+    "options": "美股期权",
     "rates": "利率与流动性",
     "inflation": "通胀",
     "labor": "就业",
@@ -398,6 +399,43 @@
       "thousands": "千人",
       "index": "点",
       "trillions": "万亿"
+    }
+  },
+  "options": {
+    "chartPrice": "{ticker} 价格",
+    "chartOi": "{ticker} 期权 OI",
+    "chartVol": "{ticker} VolPCR",
+    "legendCallOi": "Call OI",
+    "legendPutOi": "Put OI",
+    "legendOiPcr": "OI PCR",
+    "legendVolPcr": "VolPCR",
+    "chipMissing": "缓存缺失，请运行 options_rebuild",
+    "errorMissing": "期权缓存不可用",
+    "tip": {
+      "signal": "信号",
+      "patterns": "形态",
+      "score": "强度分",
+      "reason": "原因",
+      "close": "收盘"
+    },
+    "feat": {
+      "VolPCR": "成交量 PCR",
+      "OIPCR": "持仓 PCR",
+      "VolMed5_Pctile": "Vol 五日中位分位",
+      "OIMed5_Pctile": "OI 五日中位分位",
+      "OI_Vol_Div5_Rel": "OI相对Vol背离",
+      "OIPCR_JumpPct": "OIPCR跳升%",
+      "Vol_OI_GapPct": "Vol相对OI缺口",
+      "PCR_AbsDiff_Pctile": "PCR绝对差分位",
+      "VolPCR_Pctile": "VolPCR分位",
+      "PricePctileToDate": "价格历史分位",
+      "Ret20": "20日收益",
+      "DownDays5": "近5日下跌天数",
+      "DistFrom20HighPct": "距20日高%",
+      "Range20Pctile": "20日波幅分位",
+      "BothOI_UpDays5": "双边OI同增天数",
+      "CallOI_UpDays3": "Call OI连增天数",
+      "CallOI_ChgMean3": "Call OI变动均值(3日)"
     }
   }
 }

@@ -283,6 +283,7 @@
   },
   "tabs": {
     "risk": "심리·리스크",
+    "options": "미주 옵션",
     "rates": "금리·유동성",
     "inflation": "인플레이션",
     "labor": "고용",
@@ -399,5 +400,42 @@
       "index": "pt",
       "trillions": "조"
     }
+  },
+  "options": {
+    "chartPrice": "{ticker} 가격",
+    "chartOi": "{ticker} 옵션 OI",
+    "chartVol": "{ticker} VolPCR",
+    "legendCallOi": "Call OI",
+    "legendPutOi": "Put OI",
+    "legendVolPcr": "VolPCR",
+    "chipMissing": "캐시 없음 — options_rebuild 실행",
+    "errorMissing": "옵션 캐시 없음",
+    "tip": {
+      "signal": "신호",
+      "patterns": "패턴",
+      "score": "점수",
+      "reason": "사유",
+      "close": "종가"
+    },
+    "feat": {
+      "VolPCR": "成交量 PCR",
+      "OIPCR": "持仓 PCR",
+      "VolMed5_Pctile": "Vol 五日中位分位",
+      "OIMed5_Pctile": "OI 五日中位分位",
+      "OI_Vol_Div5_Rel": "OI相对Vol背离",
+      "OIPCR_JumpPct": "OIPCR跳升%",
+      "Vol_OI_GapPct": "Vol相对OI缺口",
+      "PCR_AbsDiff_Pctile": "PCR绝对差分位",
+      "VolPCR_Pctile": "VolPCR分位",
+      "PricePctileToDate": "价格历史分位",
+      "Ret20": "20日收益",
+      "DownDays5": "近5日下跌天数",
+      "DistFrom20HighPct": "距20日高%",
+      "Range20Pctile": "20日波幅分位",
+      "BothOI_UpDays5": "双边OI同增天数",
+      "CallOI_UpDays3": "Call OI连增天数",
+      "CallOI_ChgMean3": "Call OI变动均值(3日)"
+    },
+    "legendOiPcr": "OI PCR"
   }
 }

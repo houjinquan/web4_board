@@ -311,3 +311,34 @@ class AuthTokenResponse(BaseModel):
 class ForgotResponse(BaseModel):
     ok: bool = True
     reset_token: str | None = None
+
+
+class OptionsSummaryResponse(BaseModel):
+    """GET /api/options：美股期权 tab 名单。"""
+    generated_at_bj: str
+    default: str = "QQQ"
+    tickers: list[str] = Field(default_factory=list)
+    as_of: str | None = None
+    missing: list[str] = Field(default_factory=list)
+    option_root: str | None = None
+
+
+class OptionsSeriesResponse(BaseModel):
+    """GET /api/options/{ticker}：三图序列 + 日特征 + 信号标记。"""
+    ticker: str
+    range: str
+    dates: list[str] = Field(default_factory=list)
+    ohlc: OhlcBlock = Field(default_factory=OhlcBlock)
+    ohlc_available: bool = False
+    volume: list[float | None] = Field(default_factory=list)
+    call_oi: list[float | None] = Field(default_factory=list)
+    put_oi: list[float | None] = Field(default_factory=list)
+    oi_pcr: list[float | None] = Field(default_factory=list)
+    vol_pcr: list[float | None] = Field(default_factory=list)
+    donchian_upper: list[float | None] = Field(default_factory=list)
+    donchian_lower: list[float | None] = Field(default_factory=list)
+    markers: list[dict[str, Any]] = Field(default_factory=list)
+    daily: dict[str, list[Any]] = Field(default_factory=dict)
+    source: str = ""
+    as_of: str | None = None
+    missing: bool = False

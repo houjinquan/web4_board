@@ -1,0 +1,549 @@
+/** US equity options tab: price K + Call/Put OI + VolPCR. */
+import {
+  DEFAULT_OPTION_TICKER, appState, hub, saveSessionUi,
+} from "./state.js";
+import {
+  t, api, parseHash, subtabEqualHtml, syncStickyOffsets, scrollActiveSubtabIntoView,
+  fmtNum, fmtPct,
+} from "./core.js";
+import {
+  chartTheme, fmtChartValue, fmtCompactNumber, tooltipCommon, tooltipSeriesValue,
+  axisCommon, chartGrid, ensureChart, detailInsideDataZoom, bindDetailZoomLink,
+  restoreDetailZoom, bindDetailCursorPin, clearDetailCursorPin, resetDetailZoom, footnote,
+  resizeDetailCharts,
+} from "./charts.js";
+import {
+  donchianChannelSeries, volumeSma, hasEffectiveVolume, closeChangePct, rangePillsHtml,
+} from "./risk.js";
+
+const OPT_CHART_IDS = ["opt-chart-price", "opt-chart-oi", "opt-chart-vol"];
+
+const FEATURE_KEYS = [
+  "VolPCR",
+  "OIPCR",
+  "VolMed5_Pctile",
+  "OIMed5_Pctile",
+  "OI_Vol_Div5_Rel",
+  "OIPCR_JumpPct",
+  "Vol_OI_GapPct",
+  "PCR_AbsDiff_Pctile",
+  "VolPCR_Pctile",
+  "PricePctileToDate",
+  "Ret20",
+  "DownDays5",
+  "DistFrom20HighPct",
+  "Range20Pctile",
+  "BothOI_UpDays5",
+  "CallOI_UpDays3",
+  "CallOI_ChgMean3",
+];
+
+function volumeBarColor(th, ohlc, available, i) {
+  if (available && ohlc?.close && ohlc?.open
+      && ohlc.close[i] != null && ohlc.open[i] != null) {
+    return Number(ohlc.close[i]) >= Number(ohlc.open[i]) ? th.up : th.down;
+  }
+  const closes = ohlc?.close || [];
+  const pct = closeChangePct(closes, i);
+  if (pct == null) return th.muted;
+  return pct >= 0 ? th.up : th.down;
+}
+
+function candleYForIndex(ohlc, available) {
+  return (idx, side) => {
+    if (available && ohlc) {
+      if (side === "long" || side === "buy") {
+        const prefer = ohlc.low?.[idx];
+        if (prefer != null && Number.isFinite(Number(prefer))) return prefer;
+      } else if (side === "short" || side === "sell") {
+        const prefer = ohlc.high?.[idx];
+        if (prefer != null && Number.isFinite(Number(prefer))) return prefer;
+      }
+    }
+    return ohlc?.close?.[idx];
+  };
+}
+
+export function optionMarkerPoints(dates, yForIndex, markers, th) {
+  const waitColor = th.muted || "#9ca3af";
+  return (markers || []).map((m) => {
+    const idx = dates.indexOf(m.date);
+    if (idx < 0) return null;
+    const side = m.side;
+    const y = yForIndex(idx, side);
+    if (y == null || !Number.isFinite(Number(y))) return null;
+    if (side === "wait") {
+      return {
+        name: "wait",
+        date: m.date,
+        coord: [m.date, y],
+        symbol: "diamond",
+        symbolSize: 10,
+        symbolOffset: [0, 0],
+        itemStyle: { color: waitColor, borderColor: waitColor },
+        label: { show: false },
+      };
+    }
+    const isLong = side === "long" || side === "buy";
+    return {
+      name: isLong ? "long" : "short",
+      date: m.date,
+      coord: [m.date, y],
+      symbol: "path://M4 0 L8 6 L5.2 6 L5.2 20 L2.8 20 L2.8 6 L0 6 Z",
+      symbolSize: [8, 20],
+      symbolOffset: isLong ? [0, 14] : [0, -14],
+      symbolRotate: isLong ? 0 : 180,
+      itemStyle: { color: isLong ? th.signalLong : th.signalShort },
+      label: { show: false },
+    };
+  }).filter(Boolean);
+}
+
+function optionMarkExtras(dates, yForIndex, markers, th) {
+  return {
+    markPoint: {
+      z: 8,
+      label: { show: false },
+      tooltip: { show: false },
+      data: optionMarkerPoints(dates, yForIndex, markers, th),
+    },
+  };
+}
+
+function optionFeatureFooter(date, daily, dates) {
+  if (!daily || !dates?.length) return "";
+  const i = dates.indexOf(date);
+  if (i < 0) return "";
+  const rows = [];
+  const signal = daily.signal?.[i];
+  const patterns = daily.patterns?.[i];
+  const score = daily.score?.[i];
+  const reason = daily.reason_cn?.[i];
+  rows.push(`${t("options.tip.signal")}: ${signal || "—"}`);
+  rows.push(`${t("options.tip.patterns")}: ${patterns || "—"}`);
+  rows.push(`${t("options.tip.score")}: ${score == null ? "—" : fmtNum(Number(score), 1)}`);
+  rows.push(`${t("options.tip.reason")}: ${reason || "—"}`);
+  for (const key of FEATURE_KEYS) {
+    const label = t(`options.feat.${key}`);
+    let raw = daily[key]?.[i];
+    let display;
+    if (raw == null || raw === "") {
+      display = "—";
+    } else if (key === "Ret20") {
+      display = fmtPct(Number(raw) * 100);
+    } else if (key === "OI_Vol_Div5_Rel" || key === "OIPCR_JumpPct" || key === "Vol_OI_GapPct") {
+      display = fmtPct(Number(raw) * 100);
+    } else if (
+      key.endsWith("Pctile")
+      || key === "DistFrom20HighPct"
+      || key === "CallOI_ChgMean3"
+    ) {
+      display = fmtNum(Number(raw), 1);
+    } else if (
+      key === "DownDays5"
+      || key === "BothOI_UpDays5"
+      || key === "CallOI_UpDays3"
+    ) {
+      display = fmtNum(Number(raw), 0);
+    } else {
+      display = fmtNum(Number(raw), 3);
+    }
+    rows.push(`${label}: ${display}`);
+  }
+  return rows.join("<br/>");
+}
+
+function optionAxisTooltip(th, dates, daily, seriesFormatter) {
+  const cfg = tooltipCommon(th);
+  cfg.formatter = (params) => {
+    const list = Array.isArray(params) ? params : [params];
+    const date = list[0]?.axisValueLabel || list[0]?.axisValue || "";
+    const rows = [date];
+    if (seriesFormatter) {
+      const extra = seriesFormatter(list, date);
+      if (extra) rows.push(...(Array.isArray(extra) ? extra : [extra]));
+    } else {
+      list.forEach((p) => {
+        if (p.seriesType === "candlestick") return;
+        if (p.componentType === "markPoint") return;
+        const name = p.seriesName || "";
+        if (!name) return;
+        rows.push(`${p.marker} ${name}&nbsp;&nbsp;<b>${tooltipSeriesValue(p)}</b>`);
+      });
+    }
+    const footer = optionFeatureFooter(date, daily, dates);
+    if (footer) rows.push(footer);
+    return rows.join("<br/>");
+  };
+  return cfg;
+}
+
+function candleSeriesFormatter(ohlc, closes) {
+  return (list, date) => {
+    const idx = list[0]?.dataIndex;
+    const close = closes?.[idx];
+    const pct = closeChangePct(closes || [], idx);
+    const rows = [];
+    if (close != null) {
+      rows.push(`${t("options.tip.close")}: <b>${fmtNum(Number(close), 2)}</b>${pct == null ? "" : ` (${fmtPct(pct)})`}`);
+    }
+    return rows;
+  };
+}
+
+function syncOptRangePillsUI() {
+  document.querySelectorAll(".options-panel .range-pills button[data-range]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.range === appState.selectedRange);
+  });
+}
+
+function bindOptRangePills() {
+  syncOptRangePillsUI();
+  document.querySelectorAll(".options-panel .range-pills button[data-range]").forEach((btn) => {
+    btn.onclick = () => {
+      if (btn.dataset.range === appState.selectedRange) {
+        resetDetailZoom(appState.detailChartTrio);
+        return;
+      }
+      appState.selectedRange = btn.dataset.range;
+      appState.detailZoom = { start: 0, end: 100 };
+      saveSessionUi();
+      syncOptRangePillsUI();
+      loadOptionsSeries();
+    };
+  });
+}
+
+function optionsToolbarHtml(title) {
+  return `<div class="chart-toolbar">${rangePillsHtml()}<div class="chart-toolbar-title">${title}</div></div>`;
+}
+
+export function renderOptionsBoard(ticker) {
+  const focus = (ticker || DEFAULT_OPTION_TICKER).toUpperCase();
+  const summary = appState.optionsSummaryCache || {
+    tickers: [DEFAULT_OPTION_TICKER],
+    missing: [],
+    default: DEFAULT_OPTION_TICKER,
+  };
+  const missing = new Set(summary.missing || []);
+  const chips = (summary.tickers || []).map((id) => {
+    const isMissing = missing.has(id);
+    const active = id === focus;
+    const cls = [
+      "summary-chip",
+      active ? "active" : "",
+      isMissing ? "is-missing" : "",
+    ].filter(Boolean).join(" ");
+    return `<a class="${cls}" href="#/options/${id}" role="tab" aria-selected="${active}"${isMissing ? ` title="${t("options.chipMissing")}"` : ""}><span class="summary-chip-name">${id}</span></a>`;
+  }).join("");
+
+  const app = document.getElementById("app");
+  if (!app) return;
+  app.innerHTML = `
+    <section class="board-panel options-panel">
+      <div class="subtabs overview-tools">
+        <h2 class="panel-title">${t("tabs.options")}</h2>
+      </div>
+      <div class="subtab-strip sticky-subtabs" role="tablist">
+        ${subtabEqualHtml(chips || `<p class="muted">${t("detail.loading")}</p>`)}
+      </div>
+      <div class="detail-inline">
+        <section class="chart-section wide-charts">
+          <div class="chart-wrap">
+            ${optionsToolbarHtml(t("options.chartPrice", { ticker: focus }))}
+            <div id="opt-chart-price" class="chart kline detail-primary"></div>
+          </div>
+          <p class="footnote" id="fn-opt-price"></p>
+          <div class="chart-wrap">
+            ${optionsToolbarHtml(t("options.chartOi", { ticker: focus }))}
+            <div id="opt-chart-oi" class="chart detail-primary"></div>
+          </div>
+          <p class="footnote" id="fn-opt-oi"></p>
+          <div class="chart-wrap">
+            ${optionsToolbarHtml(t("options.chartVol", { ticker: focus }))}
+            <div id="opt-chart-vol" class="chart"></div>
+          </div>
+          <p class="footnote" id="fn-opt-vol"></p>
+        </section>
+      </div>
+    </section>`;
+  syncStickyOffsets();
+  scrollActiveSubtabIntoView();
+  bindOptRangePills();
+  loadOptionsSeries();
+}
+
+export async function loadOptionsSeries() {
+  clearDetailCursorPin();
+  const route = parseHash();
+  const ticker = (route.ticker || appState.optionsFocusTicker || DEFAULT_OPTION_TICKER).toUpperCase();
+  appState.optionsFocusTicker = ticker;
+  let s;
+  try {
+    const bust = `?range=${encodeURIComponent(appState.selectedRange)}`;
+    s = await api(`/api/options/${ticker}${bust}`);
+  } catch (err) {
+    console.error(err);
+    const meta = document.getElementById("page-meta");
+    if (meta) meta.textContent = t("options.errorMissing");
+    return;
+  }
+  if (s.missing) {
+    ["fn-opt-price", "fn-opt-oi", "fn-opt-vol"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = t("options.chipMissing");
+    });
+  }
+
+  const dates = s.dates || [];
+  const ohlc = s.ohlc || {};
+  const available = !!s.ohlc_available;
+  const volume = s.volume || [];
+  const daily = s.daily || {};
+  const markers = s.markers || [];
+  const th = chartTheme();
+  const extra = {
+    daily: {
+      donchian_upper: s.donchian_upper,
+      donchian_lower: s.donchian_lower,
+    },
+  };
+
+  const price = ensureChart("opt-chart-price");
+  const oiChart = ensureChart("opt-chart-oi");
+  const volChart = ensureChart("opt-chart-vol");
+
+  paintPriceChart(price, dates, ohlc, available, volume, markers, daily, extra, th, ticker);
+  paintOiChart(oiChart, dates, s.call_oi || [], s.put_oi || [], s.oi_pcr || [], daily, th);
+  paintVolPcrChart(volChart, dates, s.vol_pcr || [], daily, th);
+
+  footnote("fn-opt-price", s.source, s.as_of, !available);
+  footnote("fn-opt-oi", s.source, s.as_of, false);
+  footnote("fn-opt-vol", s.source, s.as_of, false);
+
+  const trio = [price, oiChart, volChart].filter(Boolean);
+  appState.detailChartTrio = trio;
+  bindDetailZoomLink(trio);
+  restoreDetailZoom(trio);
+  bindDetailCursorPin({ charts: trio, dates });
+  requestAnimationFrame(() => {
+    resizeOptCharts();
+  });
+}
+
+function resizeOptCharts() {
+  OPT_CHART_IDS.forEach((id) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const inst = window.echarts?.getInstanceByDom?.(el);
+    if (inst) inst.resize();
+  });
+  resizeDetailCharts();
+}
+
+function paintPriceChart(chart, dates, ohlc, available, volume, markers, daily, extra, th, ticker) {
+  if (!chart) return;
+  const marks = optionMarkExtras(dates, candleYForIndex(ohlc, available), markers, th);
+  const showVol = hasEffectiveVolume(volume);
+  const name = ticker;
+  const candleData = available
+    ? dates.map((_, i) => [ohlc.open?.[i], ohlc.close?.[i], ohlc.low?.[i], ohlc.high?.[i]])
+    : (ohlc.close || []);
+  const donchian = donchianChannelSeries(dates, extra, th);
+  const mainSeries = available
+    ? {
+        name,
+        type: "candlestick",
+        data: candleData,
+        itemStyle: {
+          color: th.up,
+          color0: "transparent",
+          borderColor: th.up,
+          borderColor0: th.down,
+          borderWidth: 1.5,
+        },
+        z: 4,
+        ...marks,
+      }
+    : {
+        name,
+        type: "line",
+        data: candleData,
+        showSymbol: false,
+        lineStyle: { color: th.linePrimary, width: th.lineWidthPrimary },
+        itemStyle: { color: th.linePrimary },
+        z: 4,
+        ...marks,
+      };
+  const legendVol = t("detail.legendVolume");
+  const legendMa10 = t("detail.legendVolumeMa10");
+  const legendMa20 = t("detail.legendVolumeMa20");
+  const volumeSeries = showVol
+    ? [
+        {
+          name: legendVol,
+          type: "bar",
+          xAxisIndex: 1,
+          yAxisIndex: 1,
+          data: dates.map((_, i) => {
+            const v = volume[i];
+            if (v == null || !(Number(v) > 0)) return null;
+            return { value: v, itemStyle: { color: volumeBarColor(th, ohlc, available, i) } };
+          }),
+        },
+        {
+          name: legendMa10,
+          type: "line",
+          xAxisIndex: 1,
+          yAxisIndex: 1,
+          data: volumeSma(volume, 10),
+          showSymbol: false,
+          lineStyle: { color: th.lineSecondary, width: th.lineWidthSecondary },
+          itemStyle: { color: th.lineSecondary },
+        },
+        {
+          name: legendMa20,
+          type: "line",
+          xAxisIndex: 1,
+          yAxisIndex: 1,
+          data: volumeSma(volume, 20),
+          showSymbol: false,
+          lineStyle: { color: th.lineTertiary, width: th.lineWidthTertiary },
+          itemStyle: { color: th.lineTertiary },
+        },
+      ]
+    : [];
+  const legendData = [];
+  if (donchian.length) legendData.push(t("detail.legendDonchian"));
+  if (showVol) legendData.push(legendVol, legendMa10, legendMa20);
+  const plotTop = legendData.length ? 36 : 22;
+  chart.setOption({
+    backgroundColor: th.chartBg,
+    legend: legendData.length
+      ? { data: legendData, top: 8, textStyle: { color: th.text, fontSize: 11 } }
+      : undefined,
+    tooltip: optionAxisTooltip(th, dates, daily, candleSeriesFormatter(ohlc, ohlc.close || [])),
+    dataZoom: detailInsideDataZoom(showVol ? [0, 1] : 0),
+    xAxis: showVol
+      ? [
+          { type: "category", data: dates, gridIndex: 0, ...axisCommon(), splitLine: { show: false }, axisLabel: { show: false } },
+          { type: "category", data: dates, gridIndex: 1, ...axisCommon(), splitLine: { show: false } },
+        ]
+      : { type: "category", data: dates, ...axisCommon(), splitLine: { show: false } },
+    yAxis: showVol
+      ? [
+          { type: "value", scale: true, gridIndex: 0, ...axisCommon() },
+          {
+            type: "value",
+            scale: true,
+            gridIndex: 1,
+            splitNumber: 2,
+            ...axisCommon(),
+            axisLabel: { color: th.axis, fontSize: 11, formatter: (v) => fmtCompactNumber(v) },
+          },
+        ]
+      : { type: "value", scale: true, ...axisCommon() },
+    grid: showVol
+      ? [
+          { top: plotTop, left: 56, right: 56, height: "56%" },
+          { top: "74%", left: 56, right: 56, height: "18%" },
+        ]
+      : { ...chartGrid(), top: plotTop },
+    axisPointer: showVol ? { link: [{ xAxisIndex: [0, 1] }] } : undefined,
+    series: [...donchian, mainSeries, ...volumeSeries],
+  }, { notMerge: true });
+}
+
+function paintOiChart(chart, dates, callOi, putOi, oiPcr, daily, th) {
+  if (!chart) return;
+  const callName = t("options.legendCallOi");
+  const putName = t("options.legendPutOi");
+  const pcrName = t("options.legendOiPcr");
+  const pcrColor = th.linePrimary || th.accent;
+  chart.setOption({
+    backgroundColor: th.chartBg,
+    legend: {
+      data: [callName, putName, pcrName],
+      top: 8,
+      textStyle: { color: th.text, fontSize: 11 },
+    },
+    tooltip: optionAxisTooltip(th, dates, daily),
+    dataZoom: detailInsideDataZoom(0),
+    xAxis: { type: "category", data: dates, ...axisCommon(), splitLine: { show: false } },
+    yAxis: [
+      {
+        type: "value",
+        scale: true,
+        ...axisCommon(),
+        axisLabel: { color: th.axis, fontSize: 11, formatter: (v) => fmtCompactNumber(v) },
+      },
+      {
+        type: "value",
+        scale: true,
+        ...axisCommon(),
+        splitLine: { show: false },
+        axisLabel: { color: th.axis, fontSize: 11, formatter: (v) => fmtChartValue(v) },
+      },
+    ],
+    grid: { ...chartGrid(), top: 36 },
+    series: [
+      {
+        name: callName,
+        type: "line",
+        yAxisIndex: 0,
+        data: callOi,
+        showSymbol: false,
+        lineStyle: { color: th.signalLong, width: th.lineWidthPrimary },
+        itemStyle: { color: th.signalLong },
+      },
+      {
+        name: putName,
+        type: "line",
+        yAxisIndex: 0,
+        data: putOi,
+        showSymbol: false,
+        lineStyle: { color: th.signalShort, width: th.lineWidthPrimary },
+        itemStyle: { color: th.signalShort },
+      },
+      {
+        name: pcrName,
+        type: "line",
+        yAxisIndex: 1,
+        data: oiPcr,
+        showSymbol: false,
+        lineStyle: { color: pcrColor, width: th.lineWidthSecondary, type: "dashed" },
+        itemStyle: { color: pcrColor },
+      },
+    ],
+  }, { notMerge: true });
+}
+
+function paintVolPcrChart(chart, dates, volPcr, daily, th) {
+  if (!chart) return;
+  const name = t("options.legendVolPcr");
+  chart.setOption({
+    backgroundColor: th.chartBg,
+    legend: {
+      data: [name],
+      top: 8,
+      textStyle: { color: th.text, fontSize: 11 },
+    },
+    tooltip: optionAxisTooltip(th, dates, daily),
+    dataZoom: detailInsideDataZoom(0),
+    xAxis: { type: "category", data: dates, ...axisCommon(), splitLine: { show: false } },
+    yAxis: { type: "value", scale: true, ...axisCommon(), axisLabel: { color: th.axis, formatter: (v) => fmtChartValue(v) } },
+    grid: { ...chartGrid(), top: 36 },
+    series: [
+      {
+        name,
+        type: "line",
+        data: volPcr,
+        showSymbol: false,
+        lineStyle: { color: th.linePrimary, width: th.lineWidthPrimary },
+        itemStyle: { color: th.linePrimary },
+      },
+    ],
+  }, { notMerge: true });
+}
+
+hub.loadOptionsSeries = loadOptionsSeries;

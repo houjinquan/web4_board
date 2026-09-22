@@ -283,6 +283,7 @@
   },
   "tabs": {
     "risk": "Sentiment & risk",
+    "options": "US options",
     "rates": "Rates & liquidity",
     "inflation": "Inflation",
     "labor": "Labor",
@@ -398,6 +399,43 @@
       "thousands": "k",
       "index": "pts",
       "trillions": "T"
+    }
+  },
+  "options": {
+    "chartPrice": "{ticker} price",
+    "chartOi": "{ticker} option OI",
+    "chartVol": "{ticker} VolPCR",
+    "legendCallOi": "Call OI",
+    "legendPutOi": "Put OI",
+    "legendOiPcr": "OI PCR",
+    "legendVolPcr": "VolPCR",
+    "chipMissing": "Cache missing — run options_rebuild",
+    "errorMissing": "Options cache unavailable",
+    "tip": {
+      "signal": "Signal",
+      "patterns": "Patterns",
+      "score": "Score",
+      "reason": "Reason",
+      "close": "Close"
+    },
+    "feat": {
+      "VolPCR": "Volume PCR",
+      "OIPCR": "OI PCR",
+      "VolMed5_Pctile": "Vol 5d median pctile",
+      "OIMed5_Pctile": "OI 5d median pctile",
+      "OI_Vol_Div5_Rel": "OI vs Vol divergence",
+      "OIPCR_JumpPct": "OIPCR jump %",
+      "Vol_OI_GapPct": "Vol vs OI gap",
+      "PCR_AbsDiff_Pctile": "PCR abs-diff pctile",
+      "VolPCR_Pctile": "VolPCR pctile",
+      "PricePctileToDate": "Price pctile to date",
+      "Ret20": "20d return",
+      "DownDays5": "Down days (5)",
+      "DistFrom20HighPct": "Dist from 20d high %",
+      "Range20Pctile": "20d range pctile",
+      "BothOI_UpDays5": "Both OI up days (5)",
+      "CallOI_UpDays3": "Call OI up days (3)",
+      "CallOI_ChgMean3": "Call OI chg mean (3d)"
     }
   }
 }
