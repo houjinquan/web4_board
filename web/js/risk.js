@@ -561,6 +561,29 @@ export function closeChangePct(closes, i) {
   return null;
 }
 
+/** Slightly bold tooltip field labels (prefix before ： / : / =). */
+export function boldTipLabel(line) {
+  if (line == null || line === "") return line;
+  if (line.includes("<br/>")) {
+    return line.split("<br/>").map(boldTipLabel).join("<br/>");
+  }
+  if (line.startsWith("- ") || line.startsWith("<")) return line;
+  const keyed = line.match(/^(.+?[：:=])/);
+  if (keyed) {
+    return `<span style="font-weight:600">${keyed[1]}</span>${line.slice(keyed[1].length)}`;
+  }
+  return line;
+}
+
+/** Indent P/V child rows so text lines up under "statu". */
+export function tipChild(line) {
+  if (line == null || line === "") return line;
+  if (line.includes("<br/>")) {
+    return line.split("<br/>").map(tipChild).join("<br/>");
+  }
+  return `<span style="display:inline-block;padding-left:1.75em">${line}</span>`;
+}
+
 export function formatChangePct(pct) {
   if (pct == null || Number.isNaN(Number(pct))) return t("strategy1.pcl.dash");
   const n = Number(pct);
@@ -581,9 +604,10 @@ export function formatChangePctHtml(pct, th) {
 }
 
 export function formatCloseWithChange(closeLabel, closeValue, pct, th) {
+  const label = boldTipLabel(closeLabel);
   const pctHtml = formatChangePctHtml(pct, th);
-  if (pctHtml == null) return `${closeLabel}${closeValue}`;
-  return `${closeLabel}${closeValue}${t("strategy1.pcl.pulseParen", { body: pctHtml })}`;
+  if (pctHtml == null) return `${label}${closeValue}`;
+  return `${label}${closeValue}${t("strategy1.pcl.pulseParen", { body: pctHtml })}`;
 }
 
 export function markerActionLines(m, overlay) {
@@ -809,16 +833,16 @@ export function strategyPclHtml(date, extra, { includeSignal = false } = {}) {
     }
   }
   const narrative = daily.narrative[i] || "none";
-  lines.push(t("strategy1.pcl.day", {
+  lines.push(boldTipLabel(t("strategy1.pcl.day", {
     narrative: t(`strategy1.narrative.${narrative}`),
-  }));
-  lines.push(formatPStateLine(
+  })));
+  lines.push(boldTipLabel(formatPStateLine(
     daily.price_state?.[i],
     daily.price_coil?.[i],
     daily.price_state_days?.[i],
-  ));
-  lines.push(formatMove5dLine(daily.price_move_5d_atr?.[i]));
-  lines.push(formatPPulseLine(
+  )));
+  lines.push(tipChild(formatMove5dLine(daily.price_move_5d_atr?.[i])));
+  lines.push(tipChild(formatPPulseLine(
     daily.price_atr_up?.[i],
     daily.price_atr_down?.[i],
     daily.price_atr_up_l2?.[i],
@@ -828,9 +852,9 @@ export function strategyPclHtml(date, extra, { includeSignal = false } = {}) {
     daily.price_tr?.[i],
     daily.price_true_atr?.[i],
     daily.price_diff?.[i],
-  ));
-  lines.push(formatVStateLine(daily.vol_state?.[i]));
-  lines.push(formatCLine(
+  )));
+  lines.push(boldTipLabel(formatVStateLine(daily.vol_state?.[i])));
+  lines.push(tipChild(formatCLine(
     daily.vol_atr_up?.[i],
     daily.vol_atr_down?.[i],
     daily.vol_atr_up_l2?.[i],
@@ -840,16 +864,16 @@ export function strategyPclHtml(date, extra, { includeSignal = false } = {}) {
     daily.vol_tr?.[i],
     daily.vol_true_atr?.[i],
     daily.vol_diff?.[i],
-  ));
-  lines.push(formatLLine(daily.l1_pct?.[i], daily.l3_pct?.[i]));
-  lines.push(formatWLine(daily.w_pct?.[i]));
+  )));
+  lines.push(boldTipLabel(formatLLine(daily.l1_pct?.[i], daily.l3_pct?.[i])));
+  lines.push(boldTipLabel(formatWLine(daily.w_pct?.[i])));
   if (daily.donchian_upper || daily.donchian_lower) {
     const up = daily.donchian_upper?.[i];
     const lo = daily.donchian_lower?.[i];
-    lines.push(t("strategy1.pcl.box", {
+    lines.push(boldTipLabel(t("strategy1.pcl.box", {
       upper: up == null ? t("strategy1.pcl.dash") : fmtChartValue(up),
       lower: lo == null ? t("strategy1.pcl.dash") : fmtChartValue(lo),
-    }));
+    })));
   }
   return lines.join("<br/>");
 }

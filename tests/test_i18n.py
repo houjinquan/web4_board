@@ -543,17 +543,32 @@ def test_p_state_and_pulse_are_separate_lines():
     assert "function formatPPulseLine" in risk
     assert "function pulseHighestTier" in risk
     assert "function formatCloseWithChange" in risk
+    assert "function boldTipLabel" in risk
+    assert "function tipChild" in risk
+    assert "font-weight:600" in risk
+    assert "padding-left:1.75em" in risk
     pcl = re.search(
         r"export function strategyPclHtml[\s\S]*?(?=\nexport function )",
         risk,
     )
     assert pcl
     body = pcl.group(0)
+    assert "boldTipLabel" in body
+    assert "tipChild" in body
     assert body.index("formatPStateLine") < body.index("formatMove5dLine") < body.index(
         "formatPPulseLine"
     ) < body.index("formatVStateLine") < body.index("formatCLine") < body.index(
         "formatLLine"
     )
+    assert "tipChild(formatMove5dLine" in body
+    assert "tipChild(formatPPulseLine" in body
+    assert "tipChild(formatCLine" in body
+    assert "boldTipLabel(formatPStateLine" in body
+    assert "boldTipLabel(formatVStateLine" in body
+    assert "boldTipLabel(formatMove5dLine" not in body
+    assert "boldTipLabel(formatPPulseLine" not in body
+    assert "boldTipLabel(formatCLine" not in body
+
     assert "price_move_5d_atr" in risk
     assert "strategy1.pcl.move5dLine" in risk
     assert "strategy1.pcl.move5dMissing" in risk
