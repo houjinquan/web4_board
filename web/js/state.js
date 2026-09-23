@@ -121,6 +121,7 @@ export const appState = {
   optionsFocusTicker: DEFAULT_OPTION_TICKER,
   optionsRefreshPollTimer: null,
   optionsRefreshPollStartedAt: null,
+  optionStrategyProfile: "strategy1",
 };
 
 /** Persist board UI across refresh (tab close clears sessionStorage). */
@@ -134,6 +135,7 @@ export function saveSessionUi() {
       riskChartCollapsed: !!appState.riskChartCollapsed,
       macroChartCollapsed: !!appState.macroChartCollapsed,
       detailZoom: appState.detailZoom || { start: 0, end: 100 },
+      optionStrategyProfile: appState.optionStrategyProfile,
       hash: location.hash || "",
     };
     sessionStorage.setItem(UI_SESSION_KEY, JSON.stringify(payload));
@@ -165,6 +167,11 @@ export function restoreSessionUi() {
     appState.selectedSubplot = "atr";
   } else if (SUBPLOT_IDS.has(saved.selectedSubplot)) {
     appState.selectedSubplot = saved.selectedSubplot;
+  }
+  if (saved.optionStrategyProfile === "strategy1" || saved.optionStrategyProfile === "strategy2") {
+    appState.optionStrategyProfile = saved.optionStrategyProfile;
+  } else {
+    appState.optionStrategyProfile = "strategy1";
   }
   if (typeof saved.riskChartCollapsed === "boolean") {
     appState.riskChartCollapsed = saved.riskChartCollapsed;

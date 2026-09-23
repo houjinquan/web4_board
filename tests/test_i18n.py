@@ -51,6 +51,9 @@ def test_i18n_files_share_keys():
     assert "tabs.options" in base
     assert "options.chartPrice" in base
     assert "options.legendOiPcr" in base
+    assert "options.strategyLabel" in base
+    assert "options.strategy1" in base
+    assert "options.strategy2" in base
     assert "options.cacheGenerated" in base
     assert "refresh.options" in base
     assert "options.feat.VolPCR" in base
@@ -675,6 +678,7 @@ SHARED_STATE_NAMES = [
     "macroChartCollapsed",
     "macroFocusId",
     "overviewPctWindow",
+    "optionStrategyProfile",
 ]
 
 
@@ -709,3 +713,15 @@ def test_options_tab_contracts():
     assert "options-tab-refresh" in options
     assert "startOptionsRefresh" in (JS_DIR / "app.js").read_text(encoding="utf-8")
     assert "CallOI_ChgMean3" in options
+    assert 'optionStrategyProfile: "strategy1"' in state
+    assert "option-strategy-select" in options
+    assert "bindOptionStrategySelect" in options
+    assert "appState.optionStrategyProfile" in options
+
+
+def test_option_strategy_profile_session_contracts():
+    state = (JS_DIR / "state.js").read_text(encoding="utf-8")
+    assert 'optionStrategyProfile: "strategy1"' in state
+    assert "optionStrategyProfile: appState.optionStrategyProfile" in state
+    assert 'saved.optionStrategyProfile === "strategy2"' in state or 'saved.optionStrategyProfile === "strategy1"' in state
+

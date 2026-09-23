@@ -118,10 +118,12 @@ function optionFeatureFooter(date, daily, dates) {
   const i = dates.indexOf(date);
   if (i < 0) return "";
   const rows = [];
-  const signal = daily.signal?.[i];
-  const patterns = daily.patterns?.[i];
-  const score = daily.score?.[i];
-  const reason = daily.reason_cn?.[i];
+  const profile = appState.optionStrategyProfile || "strategy1";
+  const strat = daily[profile] || (daily.signal ? daily : {});
+  const signal = strat.signal?.[i];
+  const patterns = strat.patterns?.[i];
+  const score = strat.score?.[i];
+  const reason = strat.reason_cn?.[i];
   rows.push(`${t("options.tip.signal")}: ${signal || "—"}`);
   rows.push(`${t("options.tip.patterns")}: ${patterns || "—"}`);
   rows.push(`${t("options.tip.score")}: ${score == null ? "—" : fmtNum(Number(score), 1)}`);
@@ -222,8 +224,36 @@ function bindOptRangePills() {
   });
 }
 
+export function syncOptionStrategySelectUI() {
+  const profile = appState.optionStrategyProfile || "strategy1";
+  document.querySelectorAll(".option-strategy-select").forEach((sel) => {
+    sel.value = profile;
+  });
+}
+
+export function bindOptionStrategySelect() {
+  syncOptionStrategySelectUI();
+  document.querySelectorAll(".option-strategy-select").forEach((sel) => {
+    sel.onchange = () => {
+      const allowed = new Set(["strategy1", "strategy2"]);
+      appState.optionStrategyProfile = allowed.has(sel.value) ? sel.value : "strategy1";
+      syncOptionStrategySelectUI();
+      saveSessionUi();
+      loadOptionsSeries();
+    };
+  });
+}
+
+function optionStrategySelectHtml() {
+  return `<label class="toolbar-overlay">${t("options.strategyLabel")}
+    <select class="option-strategy-select">
+      <option value="strategy1">${t("options.strategy1")}</option>
+      <option value="strategy2">${t("options.strategy2")}</option>
+    </select></label>`;
+}
+
 function optionsToolbarHtml(title) {
-  return `<div class="chart-toolbar">${rangePillsHtml()}<div class="chart-toolbar-title">${title}</div></div>`;
+  return `<div class="chart-toolbar">${rangePillsHtml()}<div class="chart-toolbar-title">${title}</div>${optionStrategySelectHtml()}</div>`;
 }
 
 export function renderOptionsBoard(ticker) {
@@ -279,6 +309,7 @@ export function renderOptionsBoard(ticker) {
   syncStickyOffsets();
   scrollActiveSubtabIntoView();
   bindOptRangePills();
+  bindOptionStrategySelect();
   bindOptionsTabRefresh();
   loadOptionsSeries();
 }
@@ -291,6 +322,7 @@ export function bindOptionsTabRefresh() {
 
 export async function loadOptionsSeries() {
   clearDetailCursorPin();
+  syncOptionStrategySelectUI();
   const route = parseHash();
   const ticker = (route.ticker || appState.optionsFocusTicker || DEFAULT_OPTION_TICKER).toUpperCase();
   appState.optionsFocusTicker = ticker;
@@ -311,12 +343,16 @@ export async function loadOptionsSeries() {
     });
   }
 
+  const profile = appState.optionStrategyProfile || "strategy1";
   const dates = s.dates || [];
   const ohlc = s.ohlc || {};
   const available = !!s.ohlc_available;
   const volume = s.volume || [];
   const daily = s.daily || {};
-  const markers = s.markers || [];
+  const rawMarkers = s.markers;
+  const markers = Array.isArray(rawMarkers)
+    ? rawMarkers
+    : (rawMarkers?.[profile] || []);
   const th = chartTheme();
   const extra = {
     daily: {

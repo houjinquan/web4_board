@@ -415,6 +415,9 @@
     "legendCallOi": "Call OI",
     "legendPutOi": "Put OI",
     "legendVolPcr": "VolPCR",
+    "strategyLabel": "策略",
+    "strategy1": "策略1",
+    "strategy2": "策略2",
     "chipMissing": "キャッシュなし — options_rebuild を実行",
     "errorMissing": "オプションキャッシュ不可",
     "tip": {

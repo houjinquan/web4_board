@@ -415,6 +415,9 @@
     "legendCallOi": "Call OI",
     "legendPutOi": "Put OI",
     "legendVolPcr": "VolPCR",
+    "strategyLabel": "策略",
+    "strategy1": "策略1",
+    "strategy2": "策略2",
     "chipMissing": "快取缺失，請執行 options_rebuild",
     "errorMissing": "期權快取不可用",
     "tip": {

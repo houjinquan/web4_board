@@ -415,6 +415,9 @@
     "legendCallOi": "Call OI",
     "legendPutOi": "Put OI",
     "legendVolPcr": "VolPCR",
+    "strategyLabel": "策略",
+    "strategy1": "策略1",
+    "strategy2": "策略2",
     "chipMissing": "캐시 없음 — options_rebuild 실행",
     "errorMissing": "옵션 캐시 없음",
     "tip": {
