@@ -17,7 +17,17 @@ import pandas as pd
 from config import PROJECT_ROOT, Settings, load_settings
 from ingest.yahoo import fetch_yahoo_ohlc
 from metrics.series import chart_range_codes, slice_bars_by_range
-from metrics.strategy1 import donchian_upper_lower
+from metrics.strategy1 import compute_strategy1, donchian_upper_lower, true_atr
+
+GEOMETRY_DAILY_KEYS = [
+    "price_state",
+    "price_state_days",
+    "price_atr_down",
+    "price_atr_up",
+    "narrative",
+    "price_move_5d_atr",
+    "price_move_5d_ok",
+]
 
 OPTION_TICKERS = ["QQQ", "SPY", "USAR", "MP", "RKLB"]
 DEFAULT_OPTION_TICKER = "QQQ"
@@ -67,6 +77,39 @@ def default_option_root() -> Path:
     if env:
         return Path(env).expanduser().resolve()
     return (PROJECT_ROOT.parent / "web4_option").resolve()
+
+
+def build_vol_proxy_bars(aligned: pd.DataFrame, atr_n: int) -> pd.DataFrame:
+    high = aligned["high"].astype(float)
+    low = aligned["low"].astype(float)
+    close = aligned["close"].astype(float)
+    atr = true_atr(high, low, close, atr_n)
+    return pd.DataFrame(
+        {
+            "date": pd.to_datetime(aligned["Date"]).dt.normalize(),
+            "underlying_open": aligned["open"].astype(float),
+            "underlying_high": high,
+            "underlying_low": low,
+            "underlying_close": close,
+            "vol_close": atr,
+            "vol_high": atr,
+            "vol_low": atr,
+        }
+    )
+
+
+def attach_strategy1_geometry(aligned: pd.DataFrame, settings: Settings) -> pd.DataFrame:
+    work = aligned.copy()
+    atr_n = int(settings.strategy1.atr_n)
+    bars = build_vol_proxy_bars(work, atr_n)
+    s1 = compute_strategy1(bars, settings)
+    geo = pd.DataFrame({"Date": pd.to_datetime(s1["dates"])})
+    for key in GEOMETRY_DAILY_KEYS:
+        geo[key] = s1["daily"][key]
+    work["Date"] = pd.to_datetime(work["Date"]).dt.normalize()
+    geo["Date"] = pd.to_datetime(geo["Date"]).dt.normalize()
+    out = work.merge(geo, on="Date", how="left")
+    return out
 
 
 @contextmanager
