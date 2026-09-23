@@ -253,7 +253,8 @@
     "failed": "更新失敗：{error}",
     "timeout": "更新がタイムアウトしました。しばらくしてから再試行してください。",
     "busy": "別の更新処理が実行中です",
-    "macro": "マクロ更新"
+    "macro": "マクロ更新",
+    "options": "オプションK線を更新"
   },
   "ui": {
     "collapseChart": "チャートを折りたたむ",
@@ -436,6 +437,7 @@
       "CallOI_UpDays3": "Call OI连增天数",
       "CallOI_ChgMean3": "Call OI变动均值(3日)"
     },
-    "legendOiPcr": "OI PCR"
+    "legendOiPcr": "OI PCR",
+    "cacheGenerated": "オプションキャッシュ（北京時間）{time}"
   }
 }

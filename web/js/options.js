@@ -4,7 +4,7 @@ import {
 } from "./state.js";
 import {
   t, api, parseHash, subtabEqualHtml, syncStickyOffsets, scrollActiveSubtabIntoView,
-  fmtNum, fmtPct,
+  fmtNum, fmtPct, optionsTabRefreshBtn,
 } from "./core.js";
 import {
   chartTheme, fmtChartValue, fmtCompactNumber, tooltipCommon, tooltipSeriesValue,
@@ -52,7 +52,7 @@ function volumeBarColor(th, ohlc, available, i) {
 function candleYForIndex(ohlc, available) {
   return (idx, side) => {
     if (available && ohlc) {
-      if (side === "long" || side === "buy") {
+      if (side === "long" || side === "buy" || side === "wait") {
         const prefer = ohlc.low?.[idx];
         if (prefer != null && Number.isFinite(Number(prefer))) return prefer;
       } else if (side === "short" || side === "sell") {
@@ -66,6 +66,7 @@ function candleYForIndex(ohlc, available) {
 
 export function optionMarkerPoints(dates, yForIndex, markers, th) {
   const waitColor = th.muted || "#9ca3af";
+  const arrowOffset = 14;
   return (markers || []).map((m) => {
     const idx = dates.indexOf(m.date);
     if (idx < 0) return null;
@@ -79,7 +80,8 @@ export function optionMarkerPoints(dates, yForIndex, markers, th) {
         coord: [m.date, y],
         symbol: "diamond",
         symbolSize: 10,
-        symbolOffset: [0, 0],
+        // Same pixel gap below the bar as LONG arrows (offset +14 from low).
+        symbolOffset: [0, arrowOffset],
         itemStyle: { color: waitColor, borderColor: waitColor },
         label: { show: false },
       };
@@ -91,7 +93,7 @@ export function optionMarkerPoints(dates, yForIndex, markers, th) {
       coord: [m.date, y],
       symbol: "path://M4 0 L8 6 L5.2 6 L5.2 20 L2.8 20 L2.8 6 L0 6 Z",
       symbolSize: [8, 20],
-      symbolOffset: isLong ? [0, 14] : [0, -14],
+      symbolOffset: isLong ? [0, arrowOffset] : [0, -arrowOffset],
       symbolRotate: isLong ? 0 : 180,
       itemStyle: { color: isLong ? th.signalLong : th.signalShort },
       label: { show: false },
@@ -243,6 +245,7 @@ export function renderOptionsBoard(ticker) {
     <section class="board-panel options-panel">
       <div class="subtabs overview-tools">
         <h2 class="panel-title">${t("tabs.options")}</h2>
+        ${optionsTabRefreshBtn()}
       </div>
       <div class="subtab-strip sticky-subtabs" role="tablist">
         ${subtabEqualHtml(chips || `<p class="muted">${t("detail.loading")}</p>`)}
@@ -270,7 +273,14 @@ export function renderOptionsBoard(ticker) {
   syncStickyOffsets();
   scrollActiveSubtabIntoView();
   bindOptRangePills();
+  bindOptionsTabRefresh();
   loadOptionsSeries();
+}
+
+export function bindOptionsTabRefresh() {
+  document.querySelector(".options-tab-refresh")?.addEventListener("click", () => {
+    hub.startOptionsRefresh();
+  });
 }
 
 export async function loadOptionsSeries() {

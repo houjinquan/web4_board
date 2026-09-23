@@ -119,6 +119,8 @@ export const appState = {
   detailZoom: { start: 0, end: 100 },
   optionsSummaryCache: null,
   optionsFocusTicker: DEFAULT_OPTION_TICKER,
+  optionsRefreshPollTimer: null,
+  optionsRefreshPollStartedAt: null,
 };
 
 /** Persist board UI across refresh (tab close clears sessionStorage). */
@@ -188,8 +190,10 @@ export const hub = {
   render() {},
   routeTo() {},
   loadSeries() {},
+  loadOptionsSeries() {},
   setLang() {},
   startRefresh() {},
   startMacroRefresh() {},
+  startOptionsRefresh() {},
   startCombinedRefresh() {},
 };

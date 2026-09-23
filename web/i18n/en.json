@@ -247,6 +247,7 @@
     "combined": "Refresh all",
     "menu": "Refresh",
     "tab": "Refresh this tab",
+    "options": "Refresh options OHLC",
     "market": "Refresh",
     "running": "Refreshing… ({done}/{total})",
     "done": "Refresh complete",
@@ -411,6 +412,7 @@
     "legendVolPcr": "VolPCR",
     "chipMissing": "Cache missing — run options_rebuild",
     "errorMissing": "Options cache unavailable",
+    "cacheGenerated": "Options cache (Beijing) {time}",
     "tip": {
       "signal": "Signal",
       "patterns": "Patterns",

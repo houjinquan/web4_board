@@ -51,6 +51,8 @@ def test_i18n_files_share_keys():
     assert "tabs.options" in base
     assert "options.chartPrice" in base
     assert "options.legendOiPcr" in base
+    assert "options.cacheGenerated" in base
+    assert "refresh.options" in base
     assert "options.feat.VolPCR" in base
     assert "options.feat.CallOI_ChgMean3" in base
     for narrative in (
@@ -664,4 +666,6 @@ def test_options_tab_contracts():
     assert "donchianChannelSeries" in options
     assert "legendOiPcr" in options
     assert "oi_pcr" in options
+    assert "options-tab-refresh" in options
+    assert "startOptionsRefresh" in (JS_DIR / "app.js").read_text(encoding="utf-8")
     assert "CallOI_ChgMean3" in options

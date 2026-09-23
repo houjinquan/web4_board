@@ -247,6 +247,7 @@
     "combined": "一键刷新",
     "menu": "刷新",
     "tab": "刷新本 tab",
+    "options": "刷新期权K线",
     "market": "刷新",
     "running": "正在刷新…（{done}/{total}）",
     "done": "刷新完成",
@@ -411,6 +412,7 @@
     "legendVolPcr": "VolPCR",
     "chipMissing": "缓存缺失，请运行 options_rebuild",
     "errorMissing": "期权缓存不可用",
+    "cacheGenerated": "期权缓存（北京时间）{time}",
     "tip": {
       "signal": "信号",
       "patterns": "形态",

@@ -138,6 +138,48 @@ def test_options_summary_without_cache(tmp_path):
     assert set(body["missing"]) == set(OPTION_TICKERS)
 
 
+def test_options_refresh_requires_admin(tmp_path):
+    _seed_options_cache(tmp_path)
+    client = TestClient(create_app(data_dir=tmp_path))
+    anon = client.post("/api/options/refresh", json={})
+    assert anon.status_code in (401, 403)
+
+
+def test_options_refresh_status_idle(tmp_path):
+    client = TestClient(create_app(data_dir=tmp_path))
+    body = client.get("/api/options/refresh/status").json()
+    assert body["state"] == "idle"
+
+
+def test_options_refresh_starts(tmp_path, monkeypatch):
+    _seed_options_cache(tmp_path)
+    client = TestClient(create_app(data_dir=tmp_path))
+    monkeypatch.setenv("WEB4_BOARD_ADMIN_EMAIL", "boss@example.com")
+    token = client.post(
+        "/api/auth/register",
+        json={"email": "boss@example.com", "password": "password1"},
+    ).json()["token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    def fake_rebuild(data_dir, *, ticker=None):
+        from api.options_refresh_service import idle_options_refresh_status, write_options_refresh_status
+
+        write_options_refresh_status(
+            data_dir,
+            {
+                **idle_options_refresh_status(),
+                "state": "done",
+                "scope": "options",
+                "progress": {"done": 5, "total": 5},
+            },
+        )
+
+    monkeypatch.setattr("api.options_routes.run_options_rebuild", fake_rebuild)
+    r = client.post("/api/options/refresh", json={}, headers=headers)
+    assert r.status_code == 202
+    assert r.json()["state"] == "running"
+
+
 def test_write_options_cache_partial_keeps_full_summary(tmp_path, monkeypatch):
     monkeypatch.setenv("WEB4_OPTION_ROOT", str(tmp_path / "no_option_repo"))
     # Seed SPY as present so partial QQQ rebuild does not drop it from summary list.

@@ -479,6 +479,11 @@ export function riskTabRefreshBtn() {
   return `<button type="button" class="btn-refresh tab-refresh risk-tab-refresh" title="${t("refresh.tab")}">↻ ${t("refresh.tab")}</button>`;
 }
 
+export function optionsTabRefreshBtn() {
+  if (!isAdmin()) return "";
+  return `<button type="button" class="btn-refresh tab-refresh options-tab-refresh" title="${t("refresh.options")}">↻ ${t("refresh.options")}</button>`;
+}
+
 export function renderHeader() {
   /** 页头：标题、五主 tab、管理员刷新按钮；页脚放更新/缓存时间。 */
   document.getElementById("site-title").textContent = t("meta.title");
@@ -507,6 +512,12 @@ export function renderPageMeta(route) {
   const onMacro = route.view === "macro";
   if (onMacro && appState.macroSummaryCache?.generated_at_bj) {
     parts.push(t("macro.cacheGenerated", { time: appState.macroSummaryCache.generated_at_bj }));
+  }
+  if (route.view === "options" && appState.optionsSummaryCache) {
+    const opt = appState.optionsSummaryCache;
+    parts.push(t("options.cacheGenerated", {
+      time: opt.generated_at_bj || opt.as_of || "—",
+    }));
   }
   el.textContent = parts.join(" · ");
 }

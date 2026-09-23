@@ -253,7 +253,8 @@
     "failed": "刷新失敗：{error}",
     "timeout": "刷新超時，請稍後重試",
     "busy": "其他刷新任務進行中，請稍候",
-    "macro": "刷新宏觀"
+    "macro": "刷新宏觀",
+    "options": "刷新期權K線"
   },
   "ui": {
     "collapseChart": "摺疊圖表",
@@ -436,6 +437,7 @@
       "CallOI_UpDays3": "Call OI连增天数",
       "CallOI_ChgMean3": "Call OI变动均值(3日)"
     },
-    "legendOiPcr": "OI PCR"
+    "legendOiPcr": "OI PCR",
+    "cacheGenerated": "期權快取（北京時間）{time}"
   }
 }
