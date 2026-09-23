@@ -235,6 +235,7 @@
       "pulseTr": "TR={left}{op}stdATR {right}",
       "pulseTrVol": "TR={left}{op}stdATR {right}",
       "pulseParen": "({body})",
+      "pulseDash": "- {body}",
       "pulseDeltaPos": "AC>0",
       "pulseDeltaNeg": "AC<0",
       "pulseDeltaZero": "AC=0",

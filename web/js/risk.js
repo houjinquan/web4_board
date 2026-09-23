@@ -658,9 +658,10 @@ export function formatTrPulseLine(tr, atr, diff, trTplKey, posKey, negKey, zeroK
   const dKey = deltaSignKey(diff, posKey, negKey, zeroKey);
   const deltaPart = dKey == null ? null : t(dKey);
   if (trPart == null && deltaPart == null) return "";
-  if (trPart == null) return t("strategy1.pcl.pulseParen", { body: deltaPart });
-  if (deltaPart == null) return t("strategy1.pcl.pulseParen", { body: trPart });
-  return t("strategy1.pcl.pulseParen", { body: `${trPart} · ${deltaPart}` });
+  const body = trPart == null
+    ? deltaPart
+    : (deltaPart == null ? trPart : `${trPart} · ${deltaPart}`);
+  return t("strategy1.pcl.pulseDash", { body });
 }
 
 export function formatPStateLine(state, coil, days) {
@@ -747,7 +748,7 @@ export function formatPPulseLine(up, down, up2, down2, up3, down3, tr, atr, diff
     "strategy1.pcl.pulseDeltaNeg",
     "strategy1.pcl.pulseDeltaZero",
   );
-  return `${head}${tail}`;
+  return tail ? `${head}<br/>${tail}` : head;
 }
 
 export function formatCLine(up, down, up2, down2, up3, down3, tr, atr, diff) {
@@ -765,7 +766,7 @@ export function formatCLine(up, down, up2, down2, up3, down3, tr, atr, diff) {
     "strategy1.pcl.pulseDeltaNegVol",
     "strategy1.pcl.pulseDeltaZeroVol",
   );
-  return `${head}${tail}`;
+  return tail ? `${head}<br/>${tail}` : head;
 }
 
 export function formatL1Line(l) {

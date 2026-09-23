@@ -83,6 +83,7 @@ def test_i18n_files_share_keys():
     assert "strategy1.pcl.rangeCoilWithDays" in base
     assert "strategy1.pcl.lLine" in base
     assert "strategy1.pcl.pulseParen" in base
+    assert "strategy1.pcl.pulseDash" in base
     for lang in LANGS[1:]:
         assert set(_flatten(packs[lang])) == base, lang
 
@@ -244,11 +245,14 @@ def test_pulse_direction_i18n_keys():
     assert zh["pulseDeltaNegVol"] == "AV<0"
     assert zh["pulseDeltaZeroVol"] == "AV=0"
     assert zh["pulseParen"] == "（{body}）"
+    assert zh["pulseDash"] == "- {body}"
     for lang, pack in packs.items():
         pcl = pack["strategy1"]["pcl"]
         assert "AC" in pcl["pulseDeltaPos"], lang
         assert "AV" in pcl["pulseDeltaPosVol"], lang
         assert "{body}" in pcl["pulseParen"], lang
+        assert pcl["pulseDash"].startswith("- "), lang
+        assert "{body}" in pcl["pulseDash"], lang
 
 
 
@@ -560,6 +564,8 @@ def test_p_state_and_pulse_are_separate_lines():
     assert pulse_fn
     assert "strategy1.pcl.pricePulseUp" in pulse_fn.group(0)
     assert "strategy1.pcl.pulseTr" in pulse_fn.group(0)
+    assert "strategy1.pcl.pulseDash" in risk
+    assert "<br/>" in pulse_fn.group(0)
     assert "pulseHighestTier" in pulse_fn.group(0)
     assert "strategy1.pcl.pLine" not in pulse_fn.group(0)
     state_fn = re.search(

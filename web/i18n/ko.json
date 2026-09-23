@@ -235,6 +235,7 @@
       "pulseTr": "TR={left}{op}표준ATR {right}",
       "pulseTrVol": "TR={left}{op}표준ATR {right}",
       "pulseParen": "（{body}）",
+      "pulseDash": "- {body}",
       "pulseDeltaPos": "AC>0",
       "pulseDeltaNeg": "AC<0",
       "pulseDeltaZero": "AC=0",
