@@ -167,6 +167,7 @@ web4_board/
 | 首页 Regime + 卡片 | `metrics.build_cache.rebuild_summary` |
 | 管理员点刷新 | `POST /api/refresh` → `api.refresh_service.run_refresh_*` / `run_rebuild_*` |
 | 本机同步到阿里云 | `scripts.sync_to_aliyun.maybe_auto_sync` |
+| 重建期权 tab cache | `python -m jobs.options_rebuild` — 对 Yahoo OHLC 跑 `compute_strategy1`，写入 `geometry` 供兄弟项目 `web4_option` 策略2 价格门 |
 
 ## Setup
 
