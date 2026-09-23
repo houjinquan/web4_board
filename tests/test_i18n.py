@@ -72,7 +72,7 @@ def test_i18n_files_share_keys():
     assert "strategy1.kind.open" in base
     assert "strategy1.pcl.day" in base
     assert "strategy1.pcl.pStateLine" in base
-    assert "strategy1.pcl.pStateLineWithDays" in base
+    assert "strategy1.pcl.stateWithDays" in base
     assert "strategy1.pcl.pStateDays" in base
     assert "strategy1.pcl.pStateMissing" in base
     assert "strategy1.pcl.move5dLine" in base
@@ -80,6 +80,9 @@ def test_i18n_files_share_keys():
     assert "strategy1.pcl.rangeCoil" in base
     assert "strategy1.pcl.rangeNotCoil" in base
     assert "strategy1.pcl.rangeCoilUnknown" in base
+    assert "strategy1.pcl.rangeCoilWithDays" in base
+    assert "strategy1.pcl.lLine" in base
+    assert "strategy1.pcl.pulseParen" in base
     for lang in LANGS[1:]:
         assert set(_flatten(packs[lang])) == base, lang
 
@@ -91,28 +94,32 @@ def test_p_state_line_copy():
     }
     zh = packs["zh-CN"]["strategy1"]["pcl"]
     assert zh["pStateLine"] == "P：statu {body}"
-    assert zh["pStateLineWithDays"] == "P：statu {body} · {days}"
+    assert zh["stateWithDays"] == "{state}（{days}）"
     assert zh["pStateDays"] == "{n}日"
     assert zh["pStateMissing"] == "P：statu —"
-    assert zh["move5dLine"] == "5日涨幅={n}·ATR"
+    assert zh["move5dLine"] == "5日涨幅（{n} ATR）"
     assert zh["move5dMissing"] == "5日涨幅：—"
     assert zh["rangeCoil"] == "range（收敛）"
     assert zh["rangeNotCoil"] == "range（未收敛）"
     assert zh["rangeCoilUnknown"] == "range（收敛未知）"
+    assert zh["rangeCoilWithDays"] == "range（收敛 {n} 日）"
+    assert zh["lLine"] == "L：L1={l1} L3={l3}"
     en = packs["en"]["strategy1"]["pcl"]
     assert en["pStateLine"] == "P：statu {body}"
-    assert en["pStateLineWithDays"] == "P：statu {body} · {days}"
+    assert en["stateWithDays"] == "{state} ({days})"
     assert en["pStateDays"] == "{n}d"
-    assert en["move5dLine"] == "5d move={n}·ATR"
+    assert en["move5dLine"] == "5d move ({n} ATR)"
     assert en["move5dMissing"] == "5d move: —"
     assert en["rangeCoil"] == "range (coiling)"
     assert en["rangeNotCoil"] == "range (not coiled)"
     assert en["rangeCoilUnknown"] == "range (coil unknown)"
+    assert en["rangeCoilWithDays"] == "range (coiling {n}d)"
     for lang, pack in packs.items():
         assert pack["strategy1"]["pcl"]["pStateLine"] == "P：statu {body}"
-        assert pack["strategy1"]["pcl"]["pStateLineWithDays"] == "P：statu {body} · {days}"
+        assert "{state}" in pack["strategy1"]["pcl"]["stateWithDays"]
         assert "{n}" in pack["strategy1"]["pcl"]["pStateDays"]
-        assert pack["strategy1"]["pcl"]["pLine"].startswith("P:")
+        assert "{l1}" in pack["strategy1"]["pcl"]["lLine"]
+        assert "{l3}" in pack["strategy1"]["pcl"]["lLine"]
     assert packs["ko"]["strategy1"]["pcl"]["pStateDays"] == "{n}일"
 
 def test_strategy1_day_and_note_use_narrative_placeholder():
@@ -127,11 +134,12 @@ def test_strategy1_day_and_note_use_narrative_placeholder():
         assert "{action}" not in note, lang
         assert "{cell}" not in day and "{cell}" not in note
         assert "{narrative}" in day and "{narrative}" in note
-    assert packs["zh-CN"]["strategy1"]["pcl"]["day"] == "当日：{narrative}"
+    assert packs["zh-CN"]["strategy1"]["pcl"]["day"] == "叙事：{narrative}"
     assert (
         packs["zh-CN"]["strategy1"]["note"]
-        == "{name} · {position} · 当日：{narrative}"
+        == "{name} · {position} · 叙事：{narrative}"
     )
+    assert packs["zh-CN"]["strategy1"]["pcl"]["dayNone"] == "叙事：无名"
     assert packs["zh-CN"]["strategy1"]["narrative"] == {
         "bottom": "经典大底",
         "top": "经典大顶",
@@ -148,8 +156,7 @@ def test_strategy1_day_and_note_use_narrative_placeholder():
         "hold": "持",
         "none": "",
     }
-    assert packs["zh-CN"]["strategy1"]["pcl"]["l1Line"] == "L1: {n}"
-    assert packs["zh-CN"]["strategy1"]["pcl"]["l3Line"] == "L3: {n}"
+    assert packs["zh-CN"]["strategy1"]["pcl"]["lLine"] == "L：L1={l1} L3={l3}"
     assert packs["zh-CN"]["detail"]["candleClose"] == "收盘："
     assert packs["zh-CN"]["detail"]["candleChange"] == "涨幅："
     assert packs["zh-CN"]["detail"]["legendVolume"] == "成交量"
@@ -219,23 +226,30 @@ def test_pulse_direction_i18n_keys():
         assert "pulseClose" not in pcl, lang
         assert "pulseCloseVol" not in pcl, lang
         assert "{left}" in pcl["pulseTr"] and "{op}" in pcl["pulseTr"]
-        assert "ΔC" in pcl["pulseDeltaPos"]
+        assert "AC" in pcl["pulseDeltaPos"]
         assert "{n}" in pcl["pricePulseUp"]
         assert "{n}" in pcl["volPulseUp"]
     zh = packs["zh-CN"]["strategy1"]["pcl"]
-    assert zh["pricePulseUp"] == "价格脉冲：上 · {n} 级"
-    assert zh["pricePulseDown"] == "价格脉冲：下 · {n} 级"
-    assert zh["pricePulseNone"] == "价格脉冲：无"
-    assert zh["volPulseUp"] == "波动率脉冲：上 · {n} 级"
-    assert zh["volPulseDown"] == "波动率脉冲：下 · {n} 级"
-    assert zh["volPulseNone"] == "波动率脉冲：无"
+    assert zh["pricePulseUp"] == "价格脉冲=上{n}"
+    assert zh["pricePulseDown"] == "价格脉冲=下{n}"
+    assert zh["pricePulseNone"] == "价格脉冲=无"
+    assert zh["volPulseUp"] == "波动率脉冲=上{n}"
+    assert zh["volPulseDown"] == "波动率脉冲=下{n}"
+    assert zh["volPulseNone"] == "波动率脉冲=无"
     assert zh["vStateLine"] == "V：statu {body}"
-    assert zh["pulseDeltaPos"] == "ΔC>0"
-    assert zh["pulseDeltaNeg"] == "ΔC<0"
-    assert zh["pulseDeltaZero"] == "ΔC=0"
-    assert zh["pulseDeltaPosVol"] == "ΔV>0"
-    assert zh["pulseDeltaNegVol"] == "ΔV<0"
-    assert zh["pulseDeltaZeroVol"] == "ΔV=0"
+    assert zh["pulseDeltaPos"] == "AC>0"
+    assert zh["pulseDeltaNeg"] == "AC<0"
+    assert zh["pulseDeltaZero"] == "AC=0"
+    assert zh["pulseDeltaPosVol"] == "AV>0"
+    assert zh["pulseDeltaNegVol"] == "AV<0"
+    assert zh["pulseDeltaZeroVol"] == "AV=0"
+    assert zh["pulseParen"] == "（{body}）"
+    for lang, pack in packs.items():
+        pcl = pack["strategy1"]["pcl"]
+        assert "AC" in pcl["pulseDeltaPos"], lang
+        assert "AV" in pcl["pulseDeltaPosVol"], lang
+        assert "{body}" in pcl["pulseParen"], lang
+
 
 
 def test_overlay_codes_are_identical_across_langs():
@@ -380,7 +394,8 @@ def test_strategy1_align_ui_frontend_contracts():
     assert 'm.cell === "build"' not in risk
     assert "function closeChangePct" in text
     assert "detail.candleClose" in text
-    assert "detail.candleChange" in text
+    assert "formatCloseWithChange" in text
+    assert "formatChangePctHtml" in text
     assert "open ${" not in text
     assert "lowest ${" not in text
     assert "highest ${" not in text
@@ -457,19 +472,20 @@ def test_strategy1_l1_l3_pcl_keys():
     }
     for lang, pack in packs.items():
         pcl = pack["strategy1"]["pcl"]
-        for key in ("l1Line", "l3Line", "l1Missing", "l3Missing"):
+        for key in ("lLine", "l1Line", "l3Line", "l1Missing", "l3Missing"):
             assert key in pcl, (lang, key)
+        assert "{l1}" in pcl["lLine"] and "{l3}" in pcl["lLine"], lang
+    assert packs["zh-CN"]["strategy1"]["pcl"]["lLine"] == "L：L1={l1} L3={l3}"
     assert packs["zh-CN"]["strategy1"]["pcl"]["l1Line"] == "L1: {n}"
     assert packs["zh-CN"]["strategy1"]["pcl"]["l3Line"] == "L3: {n}"
 
 
 def test_risk_js_uses_l1_l3():
     risk = (JS_DIR / "risk.js").read_text(encoding="utf-8")
-    assert "formatL1Line" in risk
-    assert "formatL3Line" in risk
+    assert "formatLLine" in risk
     assert "daily.l1_pct" in risk
     assert "daily.l3_pct" in risk
-    assert "formatLLine" not in risk
+    assert "formatLLine(daily.l1_pct" in risk
 
 
 def test_strategy1_w_line_frontend_contracts():
@@ -478,14 +494,12 @@ def test_strategy1_w_line_frontend_contracts():
     assert "strategy1.pcl.wCoil" in risk
     assert "strategy1.pcl.wWide" in risk
     assert "strategy1.pcl.wMissing" in risk
-    assert "formatL1Line(daily.l1_pct" in risk
-    assert "formatL3Line(daily.l3_pct" in risk
+    assert "formatLLine(daily.l1_pct" in risk
     assert "formatWLine(daily.w_pct" in risk
     assert "Number(w) <= 70" in risk
-    i_l1 = risk.index("formatL1Line(daily.l1_pct")
-    i_l3 = risk.index("formatL3Line(daily.l3_pct")
+    i_l = risk.index("formatLLine(daily.l1_pct")
     i_w = risk.index("formatWLine(daily.w_pct")
-    assert i_l1 < i_l3 < i_w
+    assert i_l < i_w
 
 
 def test_volume_ma_and_compact_contracts():
@@ -500,7 +514,7 @@ def test_volume_ma_and_compact_contracts():
 
 
 def test_candle_tooltip_omits_donchian_and_volume_rows():
-    """K 线 tooltip 只留收盘/涨幅 + PCL；Donchian 盒与量/均线不进 tooltip。"""
+    """K 线 tooltip 只留收盘(+涨幅) + PCL；Donchian 盒与量/均线不进 tooltip。"""
     risk = (JS_DIR / "risk.js").read_text(encoding="utf-8")
     m = re.search(
         r"export function candleAxisTooltip[\s\S]*?(?=\nexport function )",
@@ -509,7 +523,8 @@ def test_candle_tooltip_omits_donchian_and_volume_rows():
     assert m
     body = m.group(0)
     assert "detail.candleClose" in body
-    assert "detail.candleChange" in body
+    assert "formatCloseWithChange" in body
+    assert "detail.candleChange" not in body
     assert "strategyPclHtml" in body
     assert "compactNames" not in body
     assert "fmtCompactNumber" not in body
@@ -523,6 +538,7 @@ def test_p_state_and_pulse_are_separate_lines():
     assert "function formatVStateLine" in risk
     assert "function formatPPulseLine" in risk
     assert "function pulseHighestTier" in risk
+    assert "function formatCloseWithChange" in risk
     pcl = re.search(
         r"export function strategyPclHtml[\s\S]*?(?=\nexport function )",
         risk,
@@ -530,8 +546,10 @@ def test_p_state_and_pulse_are_separate_lines():
     assert pcl
     body = pcl.group(0)
     assert body.index("formatPStateLine") < body.index("formatMove5dLine") < body.index(
-        "formatVStateLine"
-    ) < body.index("formatPPulseLine") < body.index("formatTrPulseLine")
+        "formatPPulseLine"
+    ) < body.index("formatVStateLine") < body.index("formatCLine") < body.index(
+        "formatLLine"
+    )
     assert "price_move_5d_atr" in risk
     assert "strategy1.pcl.move5dLine" in risk
     assert "strategy1.pcl.move5dMissing" in risk
@@ -540,9 +558,10 @@ def test_p_state_and_pulse_are_separate_lines():
         risk,
     )
     assert pulse_fn
-    assert "strategy1.pcl.pLine" in pulse_fn.group(0)
     assert "strategy1.pcl.pricePulseUp" in pulse_fn.group(0)
+    assert "strategy1.pcl.pulseTr" in pulse_fn.group(0)
     assert "pulseHighestTier" in pulse_fn.group(0)
+    assert "strategy1.pcl.pLine" not in pulse_fn.group(0)
     state_fn = re.search(
         r"export function formatPStateLine[\s\S]*?(?=\nexport function )",
         risk,
@@ -550,14 +569,14 @@ def test_p_state_and_pulse_are_separate_lines():
     assert state_fn
     body = state_fn.group(0)
     assert "strategy1.pcl.pStateLine" in body
-    assert "strategy1.pcl.pStateLineWithDays" in body
+    assert "strategy1.pcl.stateWithDays" in body
     assert "strategy1.pcl.pStateDays" in body
+    assert "strategy1.pcl.rangeCoilWithDays" in body
     assert "price_state_days" in risk
     assert "strategy1.pcl.rangeCoilUnknown" in body
     assert '"up"' in body and '"down"' in body and '"range"' in body
     assert "strategy1.pcl.notCoil" not in body
     assert "pricePulseUp" not in body
-    assert "strategy1.pcl.pLine" in pulse_fn.group(0)
 
 
 def test_donchian_channel_contracts():

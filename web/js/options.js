@@ -14,6 +14,7 @@ import {
 } from "./charts.js";
 import {
   donchianChannelSeries, volumeSma, hasEffectiveVolume, closeChangePct, rangePillsHtml,
+  formatCloseWithChange,
 } from "./risk.js";
 
 const OPT_CHART_IDS = ["opt-chart-price", "opt-chart-oi", "opt-chart-vol"];
@@ -180,14 +181,19 @@ function optionAxisTooltip(th, dates, daily, seriesFormatter) {
   return cfg;
 }
 
-function candleSeriesFormatter(ohlc, closes) {
+function candleSeriesFormatter(th, ohlc, closes) {
   return (list, date) => {
     const idx = list[0]?.dataIndex;
     const close = closes?.[idx];
     const pct = closeChangePct(closes || [], idx);
     const rows = [];
     if (close != null) {
-      rows.push(`${t("options.tip.close")}: <b>${fmtNum(Number(close), 2)}</b>${pct == null ? "" : ` (${fmtPct(pct)})`}`);
+      rows.push(formatCloseWithChange(
+        `${t("options.tip.close")}：`,
+        `<b>${fmtNum(Number(close), 2)}</b>`,
+        pct,
+        th,
+      ));
     }
     return rows;
   };
@@ -432,7 +438,7 @@ function paintPriceChart(chart, dates, ohlc, available, volume, markers, daily, 
     legend: legendData.length
       ? { data: legendData, top: 8, textStyle: { color: th.text, fontSize: 11 } }
       : undefined,
-    tooltip: optionAxisTooltip(th, dates, daily, candleSeriesFormatter(ohlc, ohlc.close || [])),
+    tooltip: optionAxisTooltip(th, dates, daily, candleSeriesFormatter(th, ohlc, ohlc.close || [])),
     dataZoom: detailInsideDataZoom(showVol ? [0, 1] : 0),
     xAxis: showVol
       ? [
