@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any, Iterator
 from zoneinfo import ZoneInfo
 
+import numpy as np
 import pandas as pd
 
 from config import PROJECT_ROOT, Settings, load_settings
@@ -32,12 +33,9 @@ GEOMETRY_DAILY_KEYS = [
 OPTION_TICKERS = ["QQQ", "SPY", "USAR", "MP", "RKLB"]
 DEFAULT_OPTION_TICKER = "QQQ"
 DONCHIAN_N = 20
+SIGNAL_KEYS = ["signal", "patterns", "score", "reason_cn"]
 
 DAILY_FEATURE_KEYS = [
-    "signal",
-    "patterns",
-    "score",
-    "reason_cn",
     "VolPCR",
     "OIPCR",
     "VolMed5_Pctile",
@@ -55,6 +53,7 @@ DAILY_FEATURE_KEYS = [
     "BothOI_UpDays5",
     "CallOI_UpDays3",
     "CallOI_ChgMean3",
+    *GEOMETRY_DAILY_KEYS,
 ]
 
 _OPTION_PKG_PREFIXES = (
@@ -168,12 +167,37 @@ def _nullable_str(value: Any) -> str | None:
     return text if text else None
 
 
+def _nullable_value(value: Any) -> Any:
+    if value is None:
+        return None
+    try:
+        if pd.isna(value):
+            return None
+    except (TypeError, ValueError):
+        pass
+    if isinstance(value, (bool, np.bool_)):
+        return bool(value)
+    if isinstance(value, (int, np.integer)):
+        return int(value)
+    if isinstance(value, (float, np.floating)):
+        if not math.isfinite(value):
+            return None
+        return float(value)
+    if isinstance(value, str):
+        return value if value else None
+    return value
+
+
 def _tolist_float(series: pd.Series) -> list[float | None]:
     return [_nullable_float(v) for v in series]
 
 
 def _tolist_str(series: pd.Series) -> list[str | None]:
     return [_nullable_str(v) for v in series]
+
+
+def _tolist_value(series: pd.Series) -> list[Any]:
+    return [_nullable_value(v) for v in series]
 
 
 def _signal_side(signal: str | None) -> str | None:
@@ -186,17 +210,34 @@ def _signal_side(signal: str | None) -> str | None:
     return None
 
 
-def load_option_frame(ticker: str, option_root: Path) -> pd.DataFrame:
-    """Features + daily signals for one ticker (requires web4_option on path)."""
+def _markers_from_signals(dates: list[str], signals: list[str | None]) -> list[dict[str, str]]:
+    markers: list[dict[str, str]] = []
+    for d, sig in zip(dates, signals):
+        s = _nullable_str(sig) or "FLAT"
+        side = _signal_side(s)
+        if not side:
+            continue
+        markers.append(
+            {
+                "date": d,
+                "side": side,
+                "signal": s,
+            }
+        )
+    return markers
+
+
+def load_option_features(ticker: str, option_root: Path) -> pd.DataFrame:
+    """Load preprocessed features without signals (requires web4_option on path)."""
     with web4_option_path(option_root):
         from features.pipeline import load_features  # noqa: WPS433
-        from strategy.signals import build_daily_signals  # noqa: WPS433
 
         features = load_features(ticker, data_root=option_root / "data")
-        signals = build_daily_signals(features, ticker=ticker)
-        merged = features.merge(signals, on="Date", how="left")
-        merged["CallOI_ChgMean3"] = merged["CallOI_Chg"].rolling(3, min_periods=1).mean()
-        return merged
+        features["CallOI_ChgMean3"] = features["CallOI_Chg"].rolling(3, min_periods=1).mean()
+        return features
+
+
+load_option_frame = load_option_features
 
 
 def _align_with_yahoo(option_df: pd.DataFrame, ticker: str) -> pd.DataFrame:
@@ -226,6 +267,9 @@ def _slice_payload(frame: pd.DataFrame, range_code: str, settings: Settings) -> 
     bars = frame.rename(columns={"Date": "date"})
     window = slice_bars_by_range(bars, range_code, settings)
     if window.empty:
+        empty_daily: dict[str, Any] = {key: [] for key in DAILY_FEATURE_KEYS}
+        empty_daily["strategy1"] = {key: [] for key in SIGNAL_KEYS}
+        empty_daily["strategy2"] = {key: [] for key in SIGNAL_KEYS}
         return {
             "dates": [],
             "ohlc": {"open": [], "high": [], "low": [], "close": []},
@@ -237,8 +281,8 @@ def _slice_payload(frame: pd.DataFrame, range_code: str, settings: Settings) -> 
             "vol_pcr": [],
             "donchian_upper": [],
             "donchian_lower": [],
-            "markers": [],
-            "daily": {key: [] for key in DAILY_FEATURE_KEYS},
+            "markers": {"strategy1": [], "strategy2": []},
+            "daily": empty_daily,
         }
 
     dates = [pd.Timestamp(d).strftime("%Y-%m-%d") for d in window["date"]]
@@ -248,26 +292,30 @@ def _slice_payload(frame: pd.DataFrame, range_code: str, settings: Settings) -> 
         "low": _tolist_float(window["low"]),
         "close": _tolist_float(window["close"]),
     }
-    markers: list[dict[str, str]] = []
-    for _, row in window.iterrows():
-        signal = _nullable_str(row.get("signal")) or "FLAT"
-        side = _signal_side(signal)
-        if not side:
-            continue
-        markers.append(
-            {
-                "date": pd.Timestamp(row["date"]).strftime("%Y-%m-%d"),
-                "side": side,
-                "signal": signal,
-            }
-        )
 
-    daily: dict[str, list] = {}
+    markers: dict[str, list[dict[str, str]]] = {
+        "strategy1": [],
+        "strategy2": [],
+    }
+
+    daily: dict[str, Any] = {}
     for key in DAILY_FEATURE_KEYS:
-        if key in ("signal", "patterns", "reason_cn"):
-            daily[key] = _tolist_str(window[key]) if key in window.columns else [None] * len(window)
-        else:
-            daily[key] = _tolist_float(window[key]) if key in window.columns else [None] * len(window)
+        daily[key] = _tolist_value(window[key]) if key in window.columns else [None] * len(window)
+
+    for profile in ("strategy1", "strategy2"):
+        profile_daily: dict[str, list] = {}
+        for key in SIGNAL_KEYS:
+            col = f"{key}_{profile}"
+            if key in ("signal", "patterns", "reason_cn"):
+                profile_daily[key] = (
+                    _tolist_str(window[col]) if col in window.columns else [None] * len(window)
+                )
+            else:
+                profile_daily[key] = (
+                    _tolist_float(window[col]) if col in window.columns else [None] * len(window)
+                )
+        daily[profile] = profile_daily
+        markers[profile] = _markers_from_signals(dates, profile_daily["signal"])
 
     return {
         "dates": dates,
@@ -300,32 +348,50 @@ def build_ticker_cache(
     series_by_range: dict[str, dict] = {}
 
     try:
-        option_df = load_option_frame(ticker, option_root)
+        option_df = load_option_features(ticker, option_root)
         aligned = _align_with_yahoo(option_df, ticker)
+        aligned = attach_strategy1_geometry(aligned, settings)
+        with web4_option_path(option_root):
+            from strategy.signals import build_daily_signals  # noqa: WPS433
+
+            sig1 = build_daily_signals(aligned, ticker=ticker, profile="strategy1")
+            sig2 = build_daily_signals(aligned, ticker=ticker, profile="strategy2")
+            sig1 = sig1[["Date", *SIGNAL_KEYS]].rename(
+                columns={k: f"{k}_strategy1" for k in SIGNAL_KEYS}
+            )
+            sig2 = sig2[["Date", *SIGNAL_KEYS]].rename(
+                columns={k: f"{k}_strategy2" for k in SIGNAL_KEYS}
+            )
+            aligned = aligned.merge(sig1, on="Date", how="left").merge(
+                sig2, on="Date", how="left"
+            )
+
         as_of = pd.Timestamp(aligned["Date"].iloc[-1]).strftime("%Y-%m-%d")
         for range_code in chart_range_codes(settings):
             series_by_range[range_code] = _slice_payload(aligned, range_code, settings)
     except Exception as exc:  # noqa: BLE001
         missing = True
         source = f"error:{exc}"
+        empty_cols = [
+            "Date",
+            "open",
+            "high",
+            "low",
+            "close",
+            "volume",
+            "Call OI",
+            "Put OI",
+            "Option Volume Put-Call Ratio",
+            "donchian_upper",
+            "donchian_lower",
+            *[f"{k}_strategy1" for k in SIGNAL_KEYS],
+            *[f"{k}_strategy2" for k in SIGNAL_KEYS],
+            *DAILY_FEATURE_KEYS,
+        ]
+        empty_df = pd.DataFrame(columns=empty_cols)
         for range_code in chart_range_codes(settings):
             series_by_range[range_code] = _slice_payload(
-                pd.DataFrame(
-                    columns=[
-                        "Date",
-                        "open",
-                        "high",
-                        "low",
-                        "close",
-                        "volume",
-                        "Call OI",
-                        "Put OI",
-                        "Option Volume Put-Call Ratio",
-                        "donchian_upper",
-                        "donchian_lower",
-                        "signal",
-                    ]
-                ),
+                empty_df,
                 range_code,
                 settings,
             )

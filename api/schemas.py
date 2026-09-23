@@ -337,8 +337,8 @@ class OptionsSeriesResponse(BaseModel):
     vol_pcr: list[float | None] = Field(default_factory=list)
     donchian_upper: list[float | None] = Field(default_factory=list)
     donchian_lower: list[float | None] = Field(default_factory=list)
-    markers: list[dict[str, Any]] = Field(default_factory=list)
-    daily: dict[str, list[Any]] = Field(default_factory=dict)
+    markers: dict[str, list[dict[str, Any]]] = Field(default_factory=dict)
+    daily: dict[str, Any] = Field(default_factory=dict)
     source: str = ""
     as_of: str | None = None
     missing: bool = False

@@ -154,7 +154,7 @@ def options_series(
         vol_pcr=series.get("vol_pcr") or [],
         donchian_upper=series.get("donchian_upper") or [],
         donchian_lower=series.get("donchian_lower") or [],
-        markers=series.get("markers") or [],
+        markers=series.get("markers") or {},
         daily=series.get("daily") or {},
         source=payload.get("source") or "",
         as_of=payload.get("as_of"),
