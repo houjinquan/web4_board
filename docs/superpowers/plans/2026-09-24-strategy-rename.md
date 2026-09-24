@@ -1,5 +1,7 @@
 # Strategy Rename P_V_LINK / P_OPTION_LINK Implementation Plan
 
+> **路径注记（2026-09-24）：** 文中 `metrics/p_v_link.py` 已迁至 `strategy/p_v_link.py`。见 `docs/superpowers/specs/2026-09-24-strategy-package-align-design.md`。正文旧路径不改。
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 全链路把 board「策略1」改为 `P_V_LINK`（子 overlay LS/OL/OS），把 option「策略1/2」改为 `P_OPTION_LINK_V1/V2`；语义零变更。

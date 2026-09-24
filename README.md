@@ -19,6 +19,7 @@
         │
         ▼
    metrics/  分位、已实现波动、背离、Regime、分窗口统计
+   strategy/  P_V_LINK 策略入口（与 web4_option/strategy 对齐）
         │
         ▼
    data/cache/  summary.json + markets/{id}.json（前端直接消费）
@@ -117,8 +118,9 @@ web4_board/
 │   ├── divergence.py    下跌未恐慌 / 无跌却恐慌
 │   ├── regime.py        全球 Regime 文案
 │   ├── market_regime.py 单市场 vol 高低区 + 5 日方向
-│   ├── window_stats.py  分窗口统计表
-│   └── p_v_link.py      P_V_LINK 六叙事 + short/long/ls 仓位
+│   └── window_stats.py  分窗口统计表
+├── strategy/            P_V_LINK 策略入口（与 web4_option/strategy 对齐）
+│   └── p_v_link.py      六叙事 + short/long/ls 仓位
 ├── backtest/            P_V_LINK 回测（次日开盘；JSON + Excel）
 │   ├── engine.py        仓位 → 权益 / 夏普 / MDD
 │   ├── runner.py        市场 × 4 策略（标准 ATR）
@@ -372,7 +374,7 @@ conda run -n web4_vi python -m scripts.sync_to_aliyun
 
 | 改了什么 | 必跑 | 建议 |
 |----------|------|------|
-| `metrics/p_v_link.py` 或 `config/settings.json` → `p_v_link`（门槛/脉冲/`vol_state`/叙事） | `markets_cache_rebuild` | `pytest` + `python -m backtest` |
+| `strategy/p_v_link.py` 或 `config/settings.json` → `p_v_link`（门槛/脉冲/`vol_state`/叙事） | `markets_cache_rebuild` | `pytest` + `python -m backtest` |
 | 仅 `ls_reverse_*` 或回测成交假设（`backtest/`） | `python -m backtest` | 不必 rebuild（反手只影响仓位解释/回测，看板默认 settings 若也改了则仍要 rebuild） |
 | 前端展示文案 / i18n | 无 | 同步源码即可 |
 | 要上线阿里云 | `sync_to_aliyun` | 先完成本机 rebuild（若需要） |

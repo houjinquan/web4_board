@@ -1,5 +1,7 @@
 # 策略命名统一：P_V_LINK / P_OPTION_LINK（纯重命名）
 
+> **路径注记（2026-09-24）：** 文中 `metrics/p_v_link.py` 已迁至 `strategy/p_v_link.py`。见 `docs/superpowers/specs/2026-09-24-strategy-package-align-design.md`。正文旧路径不改。
+
 **日期：** 2026-09-24  
 **状态：** 已落地（grilling 已确认；实现计划：`docs/superpowers/plans/2026-09-24-strategy-rename.md`）  
 **范围：**

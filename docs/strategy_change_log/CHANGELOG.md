@@ -1,7 +1,7 @@
 # P_V_LINK 变动日志（派生）
 
 **角色:** 个人翻阅用派生摘要，**不是**真源。  
-**真源优先级:** `metrics/p_v_link.py` + `config/settings.json` → `docs/superpowers/specs/` → 本文件。  
+**真源优先级:** `strategy/p_v_link.py` + `config/settings.json` → `docs/superpowers/specs/` → 本文件。  
 **收录:** 策略规则（格子 / 仓位 / 脉冲 / 粘性 / L·W / settings 语义）与策略展示契约（overlay 账本、daily 脉冲字段等）。纯 UI 不记。  
 **维护:** 策略级更新落地后，在**文件末尾**追加当日条目，并同步刷新同目录 `CURRENT.md`。  
 **对照:** 历史条目中的「策略1」= 现名 P_V_LINK。
@@ -125,3 +125,4 @@
 ## 2026-09-24
 
 - **纯重命名：** 策略1 → `P_V_LINK`（overlay `P_V_LINK_LS/OL/OS`；模块 `p_v_link`）；语义不变。见 `docs/superpowers/specs/2026-09-24-strategy-rename-design.md`。
+- **布局对齐（纯搬迁）：** `metrics/p_v_link.py` → `strategy/p_v_link.py`；语义不变。见 `docs/superpowers/specs/2026-09-24-strategy-package-align-design.md`。

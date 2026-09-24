@@ -8,7 +8,7 @@
 
 **真源优先级:**
 
-1. `metrics/p_v_link.py`（叙事分类、脉冲分级、`price_state` / `vol_state`、`_sticky_states`、转移表、破沿武装 ops）
+1. `strategy/p_v_link.py`（叙事分类、脉冲分级、`price_state` / `vol_state`、`_sticky_states`、转移表、破沿武装 ops）
 2. `config/settings.json` → `p_v_link`
 3. `docs/superpowers/specs/2026-09-20-web4-board-coil-build-quiet-price-design.md`（coil 价格须静：¬价上∧¬价下）
 4. `docs/superpowers/specs/2026-09-18-web4-board-break-gate-top3d-design.md`（稳定/钝刀破沿武装；top 三日脉冲窗）
