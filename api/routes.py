@@ -114,16 +114,16 @@ def market_series(
     range: str = Query(default="3M", alias="range"),
     overlays: str = Query(default=""),
 ) -> SeriesResponse:
-    """主图/K 线序列。`overlays` 按 token 过滤背离点或策略1 账本。"""
+    """主图/K 线序列。`overlays` 按 token 过滤背离点或 P_V_LINK 账本。"""
     settings = load_settings()
     if range not in chart_range_codes(settings):
         raise HTTPException(status_code=400, detail="Invalid range")
     path = _data_dir(request) / "cache" / "markets" / f"{market_id}.json"
     payload = _read_json(path)
-    if payload.get("strategy1_ledger") != "tr":
+    if payload.get("p_v_link_ledger") != "tr":
         raise HTTPException(
             status_code=409,
-            detail="market cache missing strategy1_ledger=tr; rebuild market cache",
+            detail="market cache missing p_v_link_ledger=tr; rebuild market cache",
         )
     series = payload.get("series_by_range", {}).get(range)
     if not series:
@@ -133,14 +133,14 @@ def market_series(
     if "divergence" not in tokens:
         markers = []
     book_map = {
-        "strategy1_short": ("strategy1", "short"),
-        "strategy1_long": ("strategy1", "long"),
-        "strategy1_ls": ("strategy1", "ls"),
+        "p_v_link_os": ("p_v_link", "short"),
+        "p_v_link_ol": ("p_v_link", "long"),
+        "p_v_link_ls": ("p_v_link", "ls"),
     }
-    s1_markers: list = []
-    s1_holds: list = []
-    s1_status: dict = {}
-    s1_daily: dict = {}
+    pv_markers: list = []
+    pv_holds: list = []
+    pv_status: dict = {}
+    pv_daily: dict = {}
     for tok in tokens:
         mapped = book_map.get(tok)
         if not mapped:
@@ -148,15 +148,15 @@ def market_series(
         blob_key, book_key = mapped
         blob = series.get(blob_key) or {}
         book = blob.get(book_key) or {}
-        s1_markers = book.get("markers") or []
-        s1_holds = book.get("holds") or []
-        s1_status = {
+        pv_markers = book.get("markers") or []
+        pv_holds = book.get("holds") or []
+        pv_status = {
             "overlay": tok,
             "position": book.get("position") or "flat",
             "cell": book.get("cell") or "none",
             "warmup": bool(book.get("warmup")),
         }
-        s1_daily = blob.get("daily") or {}
+        pv_daily = blob.get("daily") or {}
         break
     return SeriesResponse(
         range=range,
@@ -177,10 +177,10 @@ def market_series(
         margin_values=series.get("margin_values") or [],
         margin_source=series.get("margin_source") or "",
         margin_excited_line=float(series.get("margin_excited_line") or 10.0),
-        strategy1_markers=s1_markers,
-        strategy1_holds=s1_holds,
-        strategy1_status=s1_status,
-        strategy1_daily=s1_daily,
+        p_v_link_markers=pv_markers,
+        p_v_link_holds=pv_holds,
+        p_v_link_status=pv_status,
+        p_v_link_daily=pv_daily,
     )
 
 

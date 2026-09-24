@@ -91,7 +91,7 @@ def test_atr_uses_history_before_window():
     assert p6["atr"] != p6["realized_vol_pct"]
 
 
-def test_payload_strategy1_is_tr_only():
+def test_payload_p_v_link_is_tr_only():
     bars = pd.DataFrame(
         {
             "date": pd.date_range("2026-05-01", periods=10, freq="B"),
@@ -101,19 +101,19 @@ def test_payload_strategy1_is_tr_only():
         }
     )
     payload = build_series_payload(bars, "1M", load_settings())
-    assert "strategy1" in payload
-    assert "strategy1_tr" not in payload
+    assert "p_v_link" in payload
+    assert "p_v_link_tr" not in payload
     assert "atr_close" not in payload
     assert "atr" in payload
-    assert set(payload["strategy1"]) >= {"ls", "long", "short", "daily"}
-    assert "price_true_atr" in payload["strategy1"]["daily"]
-    assert "price_close_atr" not in payload["strategy1"]["daily"]
+    assert set(payload["p_v_link"]) >= {"ls", "long", "short", "daily"}
+    assert "price_true_atr" in payload["p_v_link"]["daily"]
+    assert "price_close_atr" not in payload["p_v_link"]["daily"]
 
 
 def test_empty_payload_omits_retired_close_atr_keys():
     payload = build_series_payload(pd.DataFrame(), "1M", load_settings())
-    assert "strategy1" in payload
-    assert "strategy1_tr" not in payload
+    assert "p_v_link" in payload
+    assert "p_v_link_tr" not in payload
     assert "atr_close" not in payload
     assert "atr" in payload
 
@@ -136,7 +136,7 @@ def test_realized_vol_uses_history_before_window():
     assert p6["realized_vol_pct"][-1] == pytest.approx(float(expected.iloc[-1]))
 
 
-def test_series_payload_includes_strategy1():
+def test_series_payload_includes_p_v_link():
     bars = pd.DataFrame({
         "date": pd.date_range("2016-01-01", periods=400, freq="B"),
         "underlying_close": [100.0 + i * 0.01 for i in range(400)],
@@ -144,10 +144,10 @@ def test_series_payload_includes_strategy1():
         "source": ["t"] * 400,
     })
     payload = build_series_payload(bars, "3M", load_settings())
-    s1 = payload["strategy1"]
-    assert set(s1) == {"short", "long", "ls", "daily"}
-    assert len(s1["daily"]["cell"]) == len(payload["dates"])
-    for book in (s1["short"], s1["long"], s1["ls"]):
+    pv = payload["p_v_link"]
+    assert set(pv) == {"short", "long", "ls", "daily"}
+    assert len(pv["daily"]["cell"]) == len(payload["dates"])
+    for book in (pv["short"], pv["long"], pv["ls"]):
         assert "markers" in book and "holds" in book
         assert book["position"] in {"flat", "long", "short"}
         assert book["cell"] in {"open", "flat", "stop", "hold", "none"}

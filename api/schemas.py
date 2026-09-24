@@ -102,10 +102,10 @@ class SeriesResponse(BaseModel):
     margin_values: list[float | None] = Field(default_factory=list)
     margin_source: str = ""
     margin_excited_line: float = 10.0
-    strategy1_markers: list[dict[str, Any]] = Field(default_factory=list)
-    strategy1_holds: list[dict[str, Any]] = Field(default_factory=list)
-    strategy1_status: dict[str, Any] = Field(default_factory=dict)
-    strategy1_daily: dict[str, Any] = Field(default_factory=dict)
+    p_v_link_markers: list[dict[str, Any]] = Field(default_factory=list)
+    p_v_link_holds: list[dict[str, Any]] = Field(default_factory=list)
+    p_v_link_status: dict[str, Any] = Field(default_factory=dict)
+    p_v_link_daily: dict[str, Any] = Field(default_factory=dict)
 
 
 class RefreshProgressModel(BaseModel):

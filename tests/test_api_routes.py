@@ -87,34 +87,34 @@ def test_series_6m_and_ohlc_fields(tmp_path):
     assert "vol_ohlc_available" in body
 
 
-def test_series_strategy1_overlay_filter(tmp_path):
+def test_series_p_v_link_overlay_filter(tmp_path):
     _seed(tmp_path)
     client = TestClient(create_app(data_dir=tmp_path))
     none = client.get("/api/markets/us_spx_vix/series?range=3M").json()
-    assert none["strategy1_markers"] == []
-    assert none["strategy1_holds"] == []
+    assert none["p_v_link_markers"] == []
+    assert none["p_v_link_holds"] == []
     assert none["divergence_markers"] == []
     short = client.get(
-        "/api/markets/us_spx_vix/series?range=3M&overlays=strategy1_short"
+        "/api/markets/us_spx_vix/series?range=3M&overlays=p_v_link_os"
     ).json()
-    assert "strategy1_markers" in short
-    assert "strategy1_holds" in short
-    assert short["strategy1_status"]["overlay"] == "strategy1_short"
-    assert short["strategy1_status"]["position"] in {"flat", "long", "short"}
-    assert short["strategy1_status"]["cell"] in {"open", "flat", "stop", "hold", "none"}
-    assert isinstance(short["strategy1_status"]["warmup"], bool)
+    assert "p_v_link_markers" in short
+    assert "p_v_link_holds" in short
+    assert short["p_v_link_status"]["overlay"] == "p_v_link_os"
+    assert short["p_v_link_status"]["position"] in {"flat", "long", "short"}
+    assert short["p_v_link_status"]["cell"] in {"open", "flat", "stop", "hold", "none"}
+    assert isinstance(short["p_v_link_status"]["warmup"], bool)
     div = client.get(
         "/api/markets/us_spx_vix/series?range=3M&overlays=divergence"
     ).json()
-    assert div["strategy1_markers"] == []
-    assert short["strategy1_daily"]["cell"]
-    assert len(short["strategy1_daily"]["cell"]) == len(short["dates"])
-    assert "price_state" in short["strategy1_daily"]
-    assert "price_state_days" in short["strategy1_daily"]
-    assert "price_move_5d_atr" in short["strategy1_daily"]
-    assert "price_move_5d_ok" in short["strategy1_daily"]
-    assert "l_pct" in short["strategy1_daily"]
-    none_daily = none.get("strategy1_daily") or {}
+    assert div["p_v_link_markers"] == []
+    assert short["p_v_link_daily"]["cell"]
+    assert len(short["p_v_link_daily"]["cell"]) == len(short["dates"])
+    assert "price_state" in short["p_v_link_daily"]
+    assert "price_state_days" in short["p_v_link_daily"]
+    assert "price_move_5d_atr" in short["p_v_link_daily"]
+    assert "price_move_5d_ok" in short["p_v_link_daily"]
+    assert "l_pct" in short["p_v_link_daily"]
+    none_daily = none.get("p_v_link_daily") or {}
     assert none_daily.get("cell") in (None, [])
 
 
@@ -179,7 +179,7 @@ def test_refresh_status_heals_stale_running(tmp_path):
     assert r.json()["state"] == "idle"
 
 
-def test_series_strategy1_canonical_overlay_and_no_atr_close(tmp_path):
+def test_series_p_v_link_canonical_overlay_and_no_atr_close(tmp_path):
     prefix_n = 252
     underlying_close = (
         [95.0] * prefix_n + [100.0 + i * 5.0 for i in range(16)] + [176.0]
@@ -202,30 +202,30 @@ def test_series_strategy1_canonical_overlay_and_no_atr_close(tmp_path):
     write_market_cache(tmp_path, cache)
     client = TestClient(create_app(data_dir=tmp_path))
     body = client.get("/api/markets/us_spx_vix/series?range=3M").json()
-    assert cache.get("strategy1_ledger") == "tr"
+    assert cache.get("p_v_link_ledger") == "tr"
     assert "atr_close" not in body
-    assert body["strategy1_markers"] == []
+    assert body["p_v_link_markers"] == []
     ls = client.get(
-        "/api/markets/us_spx_vix/series?range=3M&overlays=strategy1_ls"
+        "/api/markets/us_spx_vix/series?range=3M&overlays=p_v_link_ls"
     ).json()
-    assert ls["strategy1_status"]["overlay"] == "strategy1_ls"
-    assert ls["strategy1_status"]["position"] in {"flat", "long", "short"}
+    assert ls["p_v_link_status"]["overlay"] == "p_v_link_ls"
+    assert ls["p_v_link_status"]["position"] in {"flat", "long", "short"}
     a = client.get(
-        "/api/markets/us_spx_vix/series?range=3M&overlays=strategy1_ls_a"
+        "/api/markets/us_spx_vix/series?range=3M&overlays=p_v_link_ls_a"
     ).json()
-    assert a.get("strategy1_status", {}) == {}
-    assert a["strategy1_markers"] == []
+    assert a.get("p_v_link_status", {}) == {}
+    assert a["p_v_link_markers"] == []
 
 
 def test_series_rejects_cache_without_tr_ledger(tmp_path):
     _seed(tmp_path)
     path = tmp_path / "cache" / "markets" / "us_spx_vix.json"
     payload = json.loads(path.read_text(encoding="utf-8"))
-    payload.pop("strategy1_ledger", None)
+    payload.pop("p_v_link_ledger", None)
     path.write_text(json.dumps(payload), encoding="utf-8")
     client = TestClient(create_app(data_dir=tmp_path))
-    r = client.get("/api/markets/us_spx_vix/series?range=3M&overlays=strategy1_ls")
+    r = client.get("/api/markets/us_spx_vix/series?range=3M&overlays=p_v_link_ls")
     assert r.status_code == 409
     detail = str(r.json()["detail"]).lower()
-    assert "rebuild" in detail or "strategy1_ledger" in detail
+    assert "rebuild" in detail or "p_v_link_ledger" in detail
 

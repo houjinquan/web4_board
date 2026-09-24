@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Run strategy1 backtests across markets / books / reverse modes."""
+"""Run P_V_LINK backtests across markets / books / reverse modes."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ import pandas as pd
 from backtest.config import STRATEGIES, BacktestConfig
 from backtest.engine import result_to_summary, simulate_positions
 from config import PROJECT_ROOT, Settings, load_markets, load_settings
-from metrics.strategy1 import compute_strategy1
+from metrics.p_v_link import compute_p_v_link
 from storage.parquet_store import read_bars
 
 
@@ -31,11 +31,11 @@ def _settings_pair(settings: Settings) -> tuple[Settings, Settings]:
     short/long/ls 沿用传入 settings（含 ls_reverse_* 默认）；
     ls_rev_all 强制三反手全开。
     """
-    st = settings.strategy1
+    st = settings.p_v_link
     default = settings
     all_on = replace(
         settings,
-        strategy1=replace(
+        p_v_link=replace(
             st,
             ls_reverse_short_slaughter=True,
             ls_reverse_up_stable=True,
@@ -107,7 +107,7 @@ def run_one(
     cfg = cfg or BacktestConfig()
     default, all_on = _settings_pair(settings)
     use = all_on if strategy == "ls_rev_all" else default
-    full = compute_strategy1(bars, use)
+    full = compute_p_v_link(bars, use)
     opens, closes = _ohlc_lists(bars)
     return _row_from_full(
         full,
@@ -135,8 +135,8 @@ def run_market(
     rows: list[dict[str, Any]] = []
     need_default = any(s != "ls_rev_all" for s in strat_list)
     need_all_on = any(s == "ls_rev_all" for s in strat_list)
-    full_default = compute_strategy1(bars, default) if need_default else None
-    full_all_on = compute_strategy1(bars, all_on) if need_all_on else None
+    full_default = compute_p_v_link(bars, default) if need_default else None
+    full_all_on = compute_p_v_link(bars, all_on) if need_all_on else None
     for strategy in strat_list:
         full = full_all_on if strategy == "ls_rev_all" else full_default
         assert full is not None

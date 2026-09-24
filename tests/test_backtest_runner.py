@@ -17,7 +17,7 @@ from storage.parquet_store import upsert_bars
 def _tiny_settings():
     base = load_settings()
     st = replace(
-        base.strategy1,
+        base.p_v_link,
         warmup_bars=2,
         donchian_n=3,
         atr_n=3,
@@ -28,7 +28,7 @@ def _tiny_settings():
         ls_reverse_up_stable=False,
         ls_reverse_dull_knife=False,
     )
-    return replace(base, strategy1=st)
+    return replace(base, p_v_link=st)
 
 
 def _bars(n: int = 40) -> pd.DataFrame:

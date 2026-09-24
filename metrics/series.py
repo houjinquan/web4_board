@@ -8,7 +8,7 @@ import pandas as pd
 from config import Settings
 from metrics.divergence import detect_divergence
 from metrics.realized_vol import realized_vol_annualized
-from metrics.strategy1 import compute_strategy1, slice_strategy1, true_atr
+from metrics.p_v_link import compute_p_v_link, slice_p_v_link, true_atr
 
 
 def _tolist(series: pd.Series) -> list[float | None]:
@@ -58,8 +58,8 @@ def _empty_ohlc() -> dict:
     return {"open": [], "high": [], "low": [], "close": []}
 
 
-def _empty_strategy1() -> dict:
-    return slice_strategy1({}, [])
+def _empty_p_v_link() -> dict:
+    return slice_p_v_link({}, [])
 
 
 def slice_bars_by_range(
@@ -109,14 +109,14 @@ def build_series_payload(
             "vol_ohlc": _empty_ohlc(),
             "underlying_ohlc_available": False,
             "vol_ohlc_available": False,
-            "strategy1": _empty_strategy1(),
+            "p_v_link": _empty_p_v_link(),
         }
 
     window = window.copy()
     window["date"] = pd.to_datetime(window["date"])
     base = float(window["underlying_close"].iloc[0])
     ret_pct = (window["underlying_close"] / base - 1.0) * 100.0
-    atr_n = int(settings.strategy1.atr_n)
+    atr_n = int(settings.p_v_link.atr_n)
     rv_n = int(settings.realized_vol_window)
     n = len(window)
     warm_n = n + max(atr_n, rv_n) + 1
@@ -173,5 +173,5 @@ def build_series_payload(
         "vol_ohlc": _ohlc_block(window, "vol"),
         "underlying_ohlc_available": _ohlc_available(window, "underlying"),
         "vol_ohlc_available": _ohlc_available(window, "vol"),
-        "strategy1": slice_strategy1(compute_strategy1(bars, settings), dates),
+        "p_v_link": slice_p_v_link(compute_p_v_link(bars, settings), dates),
     }

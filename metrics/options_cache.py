@@ -18,7 +18,7 @@ import pandas as pd
 from config import PROJECT_ROOT, Settings, load_settings
 from ingest.yahoo import fetch_yahoo_ohlc
 from metrics.series import chart_range_codes, slice_bars_by_range
-from metrics.strategy1 import compute_strategy1, donchian_upper_lower, true_atr
+from metrics.p_v_link import compute_p_v_link, donchian_upper_lower, true_atr
 
 GEOMETRY_DAILY_KEYS = [
     "price_state",
@@ -99,9 +99,9 @@ def build_vol_proxy_bars(aligned: pd.DataFrame, atr_n: int) -> pd.DataFrame:
 
 def attach_strategy1_geometry(aligned: pd.DataFrame, settings: Settings) -> pd.DataFrame:
     work = aligned.copy()
-    atr_n = int(settings.strategy1.atr_n)
+    atr_n = int(settings.p_v_link.atr_n)
     bars = build_vol_proxy_bars(work, atr_n)
-    s1 = compute_strategy1(bars, settings)
+    s1 = compute_p_v_link(bars, settings)
     geo = pd.DataFrame({"Date": pd.to_datetime(s1["dates"])})
     for key in GEOMETRY_DAILY_KEYS:
         geo[key] = s1["daily"][key]
