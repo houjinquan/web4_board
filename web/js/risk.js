@@ -1,6 +1,6 @@
 /** Volatility board, market detail, candles, strategy overlays. */
 import {
-  RANGES, DEFAULT_MARKET_ID, STRATEGY1_OVERLAYS, appState, hub, saveSessionUi,
+  RANGES, DEFAULT_MARKET_ID, PV_LINK_OVERLAYS, appState, hub, saveSessionUi,
 } from "./state.js";
 import {
   t, tm, api, isAdmin, fmtNum, fmtPct, signedClass, parseHash,
@@ -464,9 +464,9 @@ export function chartToolbarHtml({
     <select class="overlay-select">
       <option value="">${t("detail.overlayNone")}</option>
       <option value="divergence">${t("detail.overlayDiv")}</option>
-      <option value="strategy1_ls">${t("detail.overlayStrategy1Ls")}</option>
-      <option value="strategy1_long">${t("detail.overlayStrategy1Long")}</option>
-      <option value="strategy1_short">${t("detail.overlayStrategy1Short")}</option>
+      <option value="p_v_link_ls">${t("detail.overlayPVLinkLs")}</option>
+      <option value="p_v_link_ol">${t("detail.overlayPVLinkOl")}</option>
+      <option value="p_v_link_os">${t("detail.overlayPVLinkOs")}</option>
     </select></label>` : "";
   const sub = subplot ? `<label class="toolbar-overlay">${t("detail.subplotLabel")}
     <select class="subplot-select">
@@ -533,7 +533,7 @@ export function bindRangePills() {
 }
 
 export function isStrategyOverlay(ov) {
-  return STRATEGY1_OVERLAYS.has(ov);
+  return PV_LINK_OVERLAYS.has(ov);
 }
 
 export function holdMarkArea(holds) {
@@ -585,7 +585,7 @@ export function tipChild(line) {
 }
 
 export function formatChangePct(pct) {
-  if (pct == null || Number.isNaN(Number(pct))) return t("strategy1.pcl.dash");
+  if (pct == null || Number.isNaN(Number(pct))) return t("p_v_link.pcl.dash");
   const n = Number(pct);
   const sign = n > 0 ? "+" : "";
   return `${sign}${n.toFixed(2)}%`;
@@ -607,21 +607,21 @@ export function formatCloseWithChange(closeLabel, closeValue, pct, th) {
   const label = boldTipLabel(closeLabel);
   const pctHtml = formatChangePctHtml(pct, th);
   if (pctHtml == null) return `${label}${closeValue}`;
-  return `${label}${closeValue}${t("strategy1.pcl.pulseParen", { body: pctHtml })}`;
+  return `${label}${closeValue}${t("p_v_link.pcl.pulseParen", { body: pctHtml })}`;
 }
 
 export function markerActionLines(m, overlay) {
   if (!m) return [];
-  const longS = t("strategy1.signal.long");
-  const shortS = t("strategy1.signal.short");
-  const op = (value, fallback) => t(`strategy1.op.${cellAction(value || fallback)}`);
+  const longS = t("p_v_link.signal.long");
+  const shortS = t("p_v_link.signal.short");
+  const op = (value, fallback) => t(`p_v_link.op.${cellAction(value || fallback)}`);
   const narrative = m.narrative && m.narrative !== "none"
-    ? t(`strategy1.narrative.${m.narrative}`)
+    ? t(`p_v_link.narrative.${m.narrative}`)
     : "";
   const withNarrative = (lines) => lines.map(
     (line, i) => (i === 0 && narrative ? `${narrative} · ${line}` : line),
   );
-  const isLong = overlay === "strategy1_long";
+  const isLong = overlay === "p_v_link_ol";
   if (m.kind === "reverse") {
     if (m.narrative === "bottom") {
       return withNarrative([`${shortS} · ${op(m.short_op, "flat")}`, `${longS} · ${op("open")}`]);
@@ -635,7 +635,7 @@ export function markerActionLines(m, overlay) {
     if (m.narrative === "dull_knife") {
       return withNarrative([`${longS} · ${op(m.long_op, "stop")}`, `${shortS} · ${op("open")}`]);
     }
-    return [`${m.side === "buy" ? longS : shortS} · ${t("strategy1.kind.reverse")}`];
+    return [`${m.side === "buy" ? longS : shortS} · ${t("p_v_link.kind.reverse")}`];
   }
   const book = m.kind === "close"
     ? (m.side === "buy" ? shortS : longS)
@@ -647,9 +647,9 @@ export function markerActionLines(m, overlay) {
 }
 
 export function markerKindLabel(kind) {
-  if (kind === "reverse") return t("strategy1.kind.reverse");
-  if (kind === "close") return t("strategy1.kind.close");
-  return t("strategy1.kind.open");
+  if (kind === "reverse") return t("p_v_link.kind.reverse");
+  if (kind === "close") return t("p_v_link.kind.close");
+  return t("p_v_link.kind.open");
 }
 
 export function pulseOp(left, right) {
@@ -685,51 +685,51 @@ export function formatTrPulseLine(tr, atr, diff, trTplKey, posKey, negKey, zeroK
   const body = trPart == null
     ? deltaPart
     : (deltaPart == null ? trPart : `${trPart} · ${deltaPart}`);
-  return t("strategy1.pcl.pulseDash", { body });
+  return t("p_v_link.pcl.pulseDash", { body });
 }
 
 export function formatPStateLine(state, coil, days) {
-  if (state == null) return t("strategy1.pcl.pStateMissing");
+  if (state == null) return t("p_v_link.pcl.pStateMissing");
   const hasDays = days != null && !Number.isNaN(Number(days));
   const n = hasDays ? Number(days) : null;
-  let body = t("strategy1.pcl.dash");
+  let body = t("p_v_link.pcl.dash");
   if (state === "up" || state === "down") {
     body = hasDays
-      ? t("strategy1.pcl.stateWithDays", {
+      ? t("p_v_link.pcl.stateWithDays", {
         state,
-        days: t("strategy1.pcl.pStateDays", { n }),
+        days: t("p_v_link.pcl.pStateDays", { n }),
       })
       : state;
   } else if (state === "range") {
     if (coil === true) {
       body = hasDays
-        ? t("strategy1.pcl.rangeCoilWithDays", { n })
-        : t("strategy1.pcl.rangeCoil");
+        ? t("p_v_link.pcl.rangeCoilWithDays", { n })
+        : t("p_v_link.pcl.rangeCoil");
     } else if (coil === false) {
       body = hasDays
-        ? t("strategy1.pcl.rangeNotCoilWithDays", { n })
-        : t("strategy1.pcl.rangeNotCoil");
+        ? t("p_v_link.pcl.rangeNotCoilWithDays", { n })
+        : t("p_v_link.pcl.rangeNotCoil");
     } else {
       body = hasDays
-        ? t("strategy1.pcl.rangeCoilUnknownWithDays", { n })
-        : t("strategy1.pcl.rangeCoilUnknown");
+        ? t("p_v_link.pcl.rangeCoilUnknownWithDays", { n })
+        : t("p_v_link.pcl.rangeCoilUnknown");
     }
   }
-  return t("strategy1.pcl.pStateLine", { body });
+  return t("p_v_link.pcl.pStateLine", { body });
 }
 
 export function formatMove5dLine(ratio) {
   if (ratio == null || Number.isNaN(Number(ratio))) {
-    return t("strategy1.pcl.move5dMissing");
+    return t("p_v_link.pcl.move5dMissing");
   }
-  return t("strategy1.pcl.move5dLine", { n: Number(ratio).toFixed(1) });
+  return t("p_v_link.pcl.move5dLine", { n: Number(ratio).toFixed(1) });
 }
 
 export function formatVStateLine(state) {
-  if (state == null) return t("strategy1.pcl.vStateMissing");
-  let body = t("strategy1.pcl.dash");
+  if (state == null) return t("p_v_link.pcl.vStateMissing");
+  let body = t("p_v_link.pcl.dash");
   if (state === "up" || state === "down" || state === "range") body = state;
-  return t("strategy1.pcl.vStateLine", { body });
+  return t("p_v_link.pcl.vStateLine", { body });
 }
 
 /** Highest nested pulse tier (1/2/3) and direction; null = missing, level 0 = none. */
@@ -750,7 +750,7 @@ function pulseHead(tier, upKey, downKey, noneKey) {
     const none = t(noneKey);
     const i = none.lastIndexOf("=");
     const prefix = i >= 0 ? none.slice(0, i + 1) : `${none}=`;
-    return `${prefix}${t("strategy1.pcl.dash")}`;
+    return `${prefix}${t("p_v_link.pcl.dash")}`;
   }
   if (tier.level === 0) return t(noneKey);
   const key = tier.dir === "up" ? upKey : downKey;
@@ -761,16 +761,16 @@ export function formatPPulseLine(up, down, up2, down2, up3, down3, tr, atr, diff
   const tier = pulseHighestTier(up, down, up2, down2, up3, down3);
   const head = pulseHead(
     tier,
-    "strategy1.pcl.pricePulseUp",
-    "strategy1.pcl.pricePulseDown",
-    "strategy1.pcl.pricePulseNone",
+    "p_v_link.pcl.pricePulseUp",
+    "p_v_link.pcl.pricePulseDown",
+    "p_v_link.pcl.pricePulseNone",
   );
   const tail = formatTrPulseLine(
     tr, atr, diff,
-    "strategy1.pcl.pulseTr",
-    "strategy1.pcl.pulseDeltaPos",
-    "strategy1.pcl.pulseDeltaNeg",
-    "strategy1.pcl.pulseDeltaZero",
+    "p_v_link.pcl.pulseTr",
+    "p_v_link.pcl.pulseDeltaPos",
+    "p_v_link.pcl.pulseDeltaNeg",
+    "p_v_link.pcl.pulseDeltaZero",
   );
   return tail ? `${head}<br/>${tail}` : head;
 }
@@ -779,45 +779,45 @@ export function formatCLine(up, down, up2, down2, up3, down3, tr, atr, diff) {
   const tier = pulseHighestTier(up, down, up2, down2, up3, down3);
   const head = pulseHead(
     tier,
-    "strategy1.pcl.volPulseUp",
-    "strategy1.pcl.volPulseDown",
-    "strategy1.pcl.volPulseNone",
+    "p_v_link.pcl.volPulseUp",
+    "p_v_link.pcl.volPulseDown",
+    "p_v_link.pcl.volPulseNone",
   );
   const tail = formatTrPulseLine(
     tr, atr, diff,
-    "strategy1.pcl.pulseTrVol",
-    "strategy1.pcl.pulseDeltaPosVol",
-    "strategy1.pcl.pulseDeltaNegVol",
-    "strategy1.pcl.pulseDeltaZeroVol",
+    "p_v_link.pcl.pulseTrVol",
+    "p_v_link.pcl.pulseDeltaPosVol",
+    "p_v_link.pcl.pulseDeltaNegVol",
+    "p_v_link.pcl.pulseDeltaZeroVol",
   );
   return tail ? `${head}<br/>${tail}` : head;
 }
 
 export function formatL1Line(l) {
-  if (l == null || Number.isNaN(Number(l))) return t("strategy1.pcl.l1Missing");
-  return t("strategy1.pcl.l1Line", { n: Number(l).toFixed(0) });
+  if (l == null || Number.isNaN(Number(l))) return t("p_v_link.pcl.l1Missing");
+  return t("p_v_link.pcl.l1Line", { n: Number(l).toFixed(0) });
 }
 
 export function formatL3Line(l) {
-  if (l == null || Number.isNaN(Number(l))) return t("strategy1.pcl.l3Missing");
-  return t("strategy1.pcl.l3Line", { n: Number(l).toFixed(0) });
+  if (l == null || Number.isNaN(Number(l))) return t("p_v_link.pcl.l3Missing");
+  return t("p_v_link.pcl.l3Line", { n: Number(l).toFixed(0) });
 }
 
 export function formatLLine(l1, l3) {
   const a = (l1 == null || Number.isNaN(Number(l1)))
-    ? t("strategy1.pcl.dash")
+    ? t("p_v_link.pcl.dash")
     : Number(l1).toFixed(0);
   const b = (l3 == null || Number.isNaN(Number(l3)))
-    ? t("strategy1.pcl.dash")
+    ? t("p_v_link.pcl.dash")
     : Number(l3).toFixed(0);
-  return t("strategy1.pcl.lLine", { l1: a, l3: b });
+  return t("p_v_link.pcl.lLine", { l1: a, l3: b });
 }
 
 export function formatWLine(w) {
-  if (w == null || Number.isNaN(Number(w))) return t("strategy1.pcl.wMissing");
+  if (w == null || Number.isNaN(Number(w))) return t("p_v_link.pcl.wMissing");
   const n = Number(w).toFixed(0);
-  if (Number(w) <= 70) return t("strategy1.pcl.wCoil", { n });
-  return t("strategy1.pcl.wWide", { n });
+  if (Number(w) <= 70) return t("p_v_link.pcl.wCoil", { n });
+  return t("p_v_link.pcl.wWide", { n });
 }
 
 export function strategyPclHtml(date, extra, { includeSignal = false } = {}) {
@@ -833,8 +833,8 @@ export function strategyPclHtml(date, extra, { includeSignal = false } = {}) {
     }
   }
   const narrative = daily.narrative[i] || "none";
-  lines.push(boldTipLabel(t("strategy1.pcl.day", {
-    narrative: t(`strategy1.narrative.${narrative}`),
+  lines.push(boldTipLabel(t("p_v_link.pcl.day", {
+    narrative: t(`p_v_link.narrative.${narrative}`),
   })));
   lines.push(boldTipLabel(formatPStateLine(
     daily.price_state?.[i],
@@ -870,9 +870,9 @@ export function strategyPclHtml(date, extra, { includeSignal = false } = {}) {
   if (daily.donchian_upper || daily.donchian_lower) {
     const up = daily.donchian_upper?.[i];
     const lo = daily.donchian_lower?.[i];
-    lines.push(boldTipLabel(t("strategy1.pcl.box", {
-      upper: up == null ? t("strategy1.pcl.dash") : fmtChartValue(up),
-      lower: lo == null ? t("strategy1.pcl.dash") : fmtChartValue(lo),
+    lines.push(boldTipLabel(t("p_v_link.pcl.box", {
+      upper: up == null ? t("p_v_link.pcl.dash") : fmtChartValue(up),
+      lower: lo == null ? t("p_v_link.pcl.dash") : fmtChartValue(lo),
     })));
   }
   return lines.join("<br/>");
@@ -964,9 +964,9 @@ export function candleYForIndex(ohlc, available) {
 }
 
 export function overlayDisplayName(ov) {
-  if (ov === "strategy1_ls") return t("detail.overlayStrategy1Ls");
-  if (ov === "strategy1_long") return t("detail.overlayStrategy1Long");
-  if (ov === "strategy1_short") return t("detail.overlayStrategy1Short");
+  if (ov === "p_v_link_ls") return t("detail.overlayPVLinkLs");
+  if (ov === "p_v_link_ol") return t("detail.overlayPVLinkOl");
+  if (ov === "p_v_link_os") return t("detail.overlayPVLinkOs");
   return "";
 }
 
@@ -990,20 +990,20 @@ export function renderOverlayNote(s) {
     note.style.display = "none";
     return;
   }
-  const st = s.strategy1_status || {};
+  const st = s.p_v_link_status || {};
   const name = overlayDisplayName(appState.overlay);
-  const position = t(`strategy1.position.${st.position || "flat"}`);
+  const position = t(`p_v_link.position.${st.position || "flat"}`);
   if (st.warmup) {
-    note.textContent = t("strategy1.warmup", { name, position });
+    note.textContent = t("p_v_link.warmup", { name, position });
     note.style.display = "block";
     return;
   }
-  const narratives = s.strategy1_daily?.narrative || [];
+  const narratives = s.p_v_link_daily?.narrative || [];
   const narrative = narratives[narratives.length - 1] || "none";
-  note.textContent = t("strategy1.note", {
+  note.textContent = t("p_v_link.note", {
     name,
     position,
-    narrative: t(`strategy1.narrative.${narrative}`),
+    narrative: t(`p_v_link.narrative.${narrative}`),
   });
   note.style.display = "block";
 }
@@ -1320,9 +1320,9 @@ export async function loadSeries() {
   const extra = isStrategyOverlay(appState.overlay)
     ? {
       overlay: appState.overlay,
-      markers: s.strategy1_markers || [],
-      holds: s.strategy1_holds || [],
-      daily: s.strategy1_daily || {},
+      markers: s.p_v_link_markers || [],
+      holds: s.p_v_link_holds || [],
+      daily: s.p_v_link_daily || {},
       dates: s.dates,
     }
     : null;

@@ -18,12 +18,20 @@ export const DEFAULT_MARKET_ID = "us_spx_vix";
 export const DEFAULT_OPTION_TICKER = "QQQ";
 export const OPTION_TICKERS = ["QQQ", "SPY", "USAR", "MP", "RKLB"];
 export const SUBPLOT_IDS = new Set(["atr", "rv"]);
-export const STRATEGY1_OVERLAYS = new Set([
+export const PV_LINK_OVERLAYS = new Set([
+  "p_v_link_ls",
+  "p_v_link_ol",
+  "p_v_link_os",
+]);
+export const RETIRED_PV_LINK_OVERLAYS = new Set([
+  "p_v_link_ls_a",
+  "p_v_link_ol_a",
+  "p_v_link_os_a",
+]);
+const LEGACY_OVERLAYS = new Set([
   "strategy1_ls",
   "strategy1_long",
   "strategy1_short",
-]);
-export const RETIRED_STRATEGY1_OVERLAYS = new Set([
   "strategy1_ls_a",
   "strategy1_long_a",
   "strategy1_short_a",
@@ -158,8 +166,11 @@ export function restoreSessionUi() {
   if (MACRO_RANGES.includes(saved.macroSelectedRange)) {
     appState.macroSelectedRange = saved.macroSelectedRange;
   }
-  if (RETIRED_STRATEGY1_OVERLAYS.has(saved.overlay)) {
-    appState.overlay = "strategy1_ls";
+  if (
+    RETIRED_PV_LINK_OVERLAYS.has(saved.overlay)
+    || LEGACY_OVERLAYS.has(saved.overlay)
+  ) {
+    appState.overlay = "p_v_link_ls";
   } else if (typeof saved.overlay === "string") {
     appState.overlay = saved.overlay;
   }

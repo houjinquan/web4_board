@@ -49,9 +49,9 @@
     "overlayLabel": "指標",
     "overlayNone": "なし",
     "overlayDiv": "ダイバージェンス",
-    "overlayStrategy1Ls": "策略1-LS",
-    "overlayStrategy1Long": "策略1-OL",
-    "overlayStrategy1Short": "策略1-OS",
+    "overlayPVLinkLs": "P_V_LINK_LS",
+    "overlayPVLinkOl": "P_V_LINK_OL",
+    "overlayPVLinkOs": "P_V_LINK_OS",
     "subplotLabel": "副次チャート",
     "chartMain": "{underlying}と{vol}の変化率",
     "chartMainHint": "左軸は{vol}、右軸は期間始点からの{underlying}騰落率。",
@@ -159,7 +159,7 @@
     "down_no_panic": "{underlying}は下落したが、{vol}は大きく高まっていない。",
     "flat_but_panic": "{underlying}の動きは小さいが、{vol}は高め。"
   },
-  "strategy1": {
+  "p_v_link": {
     "position": {
       "flat": "ノーポジ",
       "long": "ロング保有",

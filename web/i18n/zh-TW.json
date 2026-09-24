@@ -49,9 +49,9 @@
     "overlayLabel": "指標",
     "overlayNone": "無",
     "overlayDiv": "背離",
-    "overlayStrategy1Ls": "策略1-LS",
-    "overlayStrategy1Long": "策略1-OL",
-    "overlayStrategy1Short": "策略1-OS",
+    "overlayPVLinkLs": "P_V_LINK_LS",
+    "overlayPVLinkOl": "P_V_LINK_OL",
+    "overlayPVLinkOs": "P_V_LINK_OS",
     "subplotLabel": "副圖",
     "chartMain": "{underlying}和{vol}變化率",
     "chartMainHint": "左軸{vol}點位；右軸{underlying}相對區間起點漲跌幅。",
@@ -159,7 +159,7 @@
     "down_no_panic": "{underlying}下跌但{vol}未顯著升溫（下跌未顯著恐慌）",
     "flat_but_panic": "{underlying}變化有限但{vol}偏高（無跌卻恐慌）"
   },
-  "strategy1": {
+  "p_v_link": {
     "position": {
       "flat": "空倉",
       "long": "多頭持倉",

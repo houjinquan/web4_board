@@ -49,9 +49,9 @@
     "overlayLabel": "Overlay",
     "overlayNone": "None",
     "overlayDiv": "Divergence",
-    "overlayStrategy1Ls": "策略1-LS",
-    "overlayStrategy1Long": "策略1-OL",
-    "overlayStrategy1Short": "策略1-OS",
+    "overlayPVLinkLs": "P_V_LINK_LS",
+    "overlayPVLinkOl": "P_V_LINK_OL",
+    "overlayPVLinkOs": "P_V_LINK_OS",
     "subplotLabel": "Subplot",
     "chartMain": "{underlying} and {vol} change",
     "chartMainHint": "Left axis: {vol} level. Right axis: {underlying} return from the start of the range.",
@@ -159,7 +159,7 @@
     "down_no_panic": "{underlying} fell without a clear {vol} spike.",
     "flat_but_panic": "{underlying} was steady but {vol} is elevated."
   },
-  "strategy1": {
+  "p_v_link": {
     "position": {
       "flat": "Flat",
       "long": "Long",

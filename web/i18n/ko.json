@@ -49,9 +49,9 @@
     "overlayLabel": "지표",
     "overlayNone": "없음",
     "overlayDiv": "괴리",
-    "overlayStrategy1Ls": "策略1-LS",
-    "overlayStrategy1Long": "策略1-OL",
-    "overlayStrategy1Short": "策略1-OS",
+    "overlayPVLinkLs": "P_V_LINK_LS",
+    "overlayPVLinkOl": "P_V_LINK_OL",
+    "overlayPVLinkOs": "P_V_LINK_OS",
     "subplotLabel": "보조차트",
     "chartMain": "{underlying}와 {vol} 변화율",
     "chartMainHint": "좌축은 {vol}, 우축은 구간 시작 대비 {underlying} 수익률.",
@@ -159,7 +159,7 @@
     "down_no_panic": "{underlying}는 하락했지만 {vol}는 크게 오르지 않았습니다.",
     "flat_but_panic": "{underlying} 움직임은 작은데 {vol}는 높습니다."
   },
-  "strategy1": {
+  "p_v_link": {
     "position": {
       "flat": "무포지션",
       "long": "롱 보유",
