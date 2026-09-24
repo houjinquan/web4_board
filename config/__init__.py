@@ -50,8 +50,8 @@ class RegimeSettings:
 
 
 @dataclass(frozen=True)
-class Strategy1Settings:
-    """策略1：Donchian 盒子、标准 ATR、L 分位与热身。"""
+class PVLinkSettings:
+    """P_V_LINK：Donchian 盒子、标准 ATR、L 分位与热身。"""
     donchian_n: int
     atr_n: int
     percentile_years: int
@@ -104,7 +104,7 @@ class Settings:
     ingest_overlap_days: int
     ohlc_heal_lookback_days: int
     stats_windows: dict[str, dict[str, int]]
-    strategy1: Strategy1Settings
+    p_v_link: PVLinkSettings
 
 
 @dataclass(frozen=True)
@@ -212,7 +212,7 @@ def get_market(market_id: str, config_dir: Path | None = None) -> MarketConfig:
 def _min_trend_days(raw) -> int:
     days = int(raw)
     if days < 1:
-        raise ValueError(f"strategy1.min_trend_days must be >= 1, got {days}")
+        raise ValueError(f"p_v_link.min_trend_days must be >= 1, got {days}")
     return days
 
 
@@ -224,7 +224,7 @@ def load_settings(config_dir: Path | None = None) -> Settings:
     reg = raw["regime"]
     asia = raw["asia_window"]
     us = raw["us_window"]
-    s1 = raw["strategy1"]
+    s1 = raw["p_v_link"]
     return Settings(
         percentile_years=raw["percentile_years"],
         realized_vol_window=raw["realized_vol_window"],
@@ -262,7 +262,7 @@ def load_settings(config_dir: Path | None = None) -> Settings:
         ingest_overlap_days=int(raw.get("ingest_overlap_days", 5)),
         ohlc_heal_lookback_days=int(raw.get("ohlc_heal_lookback_days", 90)),
         stats_windows=raw["stats_windows"],
-        strategy1=Strategy1Settings(
+        p_v_link=PVLinkSettings(
             donchian_n=int(s1["donchian_n"]),
             atr_n=int(s1["atr_n"]),
             percentile_years=int(s1["percentile_years"]),

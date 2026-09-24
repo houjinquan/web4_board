@@ -41,9 +41,9 @@ def test_ingest_overlap_days_in_settings():
     assert s.backfill_years == 20
 
 
-def test_strategy1_settings():
+def test_p_v_link_settings():
     s = load_settings()
-    st = s.strategy1
+    st = s.p_v_link
     assert st.donchian_n == 20
     assert st.atr_n == 20
     assert st.percentile_years == 3

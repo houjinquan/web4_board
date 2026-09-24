@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 
 from config import load_settings
-from metrics.strategy1 import (
+from metrics.p_v_link import (
     STICKY_ATR_MULT,
     TOP_MOVE_ATR_MULT,
     TOP_MOVE_DAYS,
@@ -17,9 +17,9 @@ from metrics.strategy1 import (
     _run_book,
     _sticky_states,
     _transition,
-    compute_strategy1,
+    compute_p_v_link,
     donchian_upper_lower,
-    slice_strategy1,
+    slice_p_v_link,
     true_atr,
     true_range,
 )
@@ -28,7 +28,7 @@ from metrics.strategy1 import (
 def _s(**kwargs):
     base = load_settings()
     st = replace(
-        base.strategy1,
+        base.p_v_link,
         warmup_bars=5,
         donchian_n=3,
         atr_n=3,
@@ -38,7 +38,7 @@ def _s(**kwargs):
     )
     if kwargs:
         st = replace(st, **kwargs)
-    return replace(base, strategy1=st)
+    return replace(base, p_v_link=st)
 
 
 def _bars(close, vol, high=None, low=None, vol_high=None, vol_low=None):
@@ -110,7 +110,7 @@ def _classify(
         vals(vol_atr_up_l3, [False] * n),
         vals(price_atr_down, [False] * n),
         move_ok,
-        (st or _s()).strategy1,
+        (st or _s()).p_v_link,
     )
 
 
@@ -143,7 +143,7 @@ def test_price_move_5d_ratio_and_ok():
 
 
 def test_classify_bottom():
-    st = _s().strategy1
+    st = _s().p_v_link
     n = 5
     narr = _classify_narratives(
         ["down"] * n,
@@ -472,9 +472,9 @@ def test_no_lookahead_prefix_stable():
     close = [100.0 + (i % 5) for i in range(n)]
     vol = [20.0 + (i % 3) * 0.2 for i in range(n)]
     settings = _s()
-    full = compute_strategy1(_bars(close, vol), settings)
+    full = compute_p_v_link(_bars(close, vol), settings)
     extra = _bars(close + [200.0], vol + [80.0])
-    again = compute_strategy1(extra, settings)
+    again = compute_p_v_link(extra, settings)
     assert again["cells"][:n] == full["cells"]
     assert again["short"]["positions"][:n] == full["short"]["positions"]
 
@@ -483,7 +483,7 @@ def test_bottom_emits_real_narrative_ops():
     # stay in down long enough for min_trend_days, then climax pulse → bottom
     close = [100.0] * 12 + [90.0, 88.0, 86.0, 84.0, 82.0, 70.0]
     vol = [10.0] * 17 + [40.0]
-    full = compute_strategy1(_bars(close, vol), _s())
+    full = compute_p_v_link(_bars(close, vol), _s())
     assert full["daily"]["price_state"][-1] == "down"
     assert full["daily"]["price_state_days"][-1] >= 5
     assert full["daily"]["price_atr_down"][-1] is True
@@ -496,7 +496,7 @@ def test_bottom_emits_real_narrative_ops():
 
 def test_coil_build_emits_short_open():
     close, vol = _coil_close_vol(high_l=False)
-    full = compute_strategy1(_bars(close, vol), _s())
+    full = compute_p_v_link(_bars(close, vol), _s())
     assert full["daily"]["narrative"][-1] == "coil_build"
     assert full["cells"][-1] == "open"
     assert full["daily"]["l_pct"][-1] < 80
@@ -504,7 +504,7 @@ def test_coil_build_emits_short_open():
 
 def test_high_l_coil_vol_pulse_is_none():
     close, vol = _coil_close_vol(high_l=True)
-    full = compute_strategy1(_bars(close, vol), _s())
+    full = compute_p_v_link(_bars(close, vol), _s())
     assert full["daily"]["l_pct"][-1] >= 80
     assert full["daily"]["price_coil"][-1] is True
     assert full["daily"]["vol_atr_up"][-1] is True
@@ -518,7 +518,7 @@ def test_wide_range_vol_atr_is_none_not_open_or_hold():
         close.append(80.0 if i % 2 == 0 else 120.0)
     close.append(100.0)
     vol = [40.0] * 8 + [15.0] * 8 + [18.0]
-    full = compute_strategy1(_bars(close, vol), _s())
+    full = compute_p_v_link(_bars(close, vol), _s())
     assert full["daily"]["price_state"][-1] == "range"
     assert full["cells"][-1] == "none"
     assert full["cells"][-1] != "open"
@@ -528,7 +528,7 @@ def test_wide_range_vol_atr_is_none_not_open_or_hold():
 def test_stop_on_dual_tr_pulse():
     close = [100.0] * 16 + [110.0]
     vol = [20.0] * 16 + [28.0]
-    full = compute_strategy1(_bars(close, vol), _s())
+    full = compute_p_v_link(_bars(close, vol), _s())
     assert full["cells"][-1] == "stop"
 
 
@@ -537,7 +537,7 @@ def test_short_book_open_flat():
     close, vol = _coil_close_vol(high_l=False)
     close2 = list(close) + [90.0, 88.0, 86.0, 84.0, 82.0, 50.0]
     vol2 = list(vol) + [15.0, 15.0, 15.0, 15.0, 15.0, 50.0]
-    full = compute_strategy1(_bars(close2, vol2), _s())
+    full = compute_p_v_link(_bars(close2, vol2), _s())
     sides = {(m["date"], m["side"], m["kind"]) for m in full["short"]["markers"]}
     assert any(s == "sell" and k == "open" for _, s, k in sides)
     assert any(s == "buy" and k == "close" for _, s, k in sides)
@@ -547,7 +547,7 @@ def test_short_book_open_flat():
 def test_long_book_bottom_is_open():
     close = [100.0] * 12 + [90.0, 88.0, 86.0, 84.0, 82.0, 70.0]
     vol = [10.0] * 17 + [40.0]
-    full = compute_strategy1(_bars(close, vol), _s())
+    full = compute_p_v_link(_bars(close, vol), _s())
     opens = [m for m in full["long"]["markers"] if m["kind"] == "open"]
     assert opens
     assert opens[0]["side"] == "buy"
@@ -557,7 +557,7 @@ def test_long_book_bottom_is_open():
 def test_flat_hold_and_stop_do_not_enter():
     close = [100.0] * 16 + [80.0] * 4
     vol = [20.0] * 16 + [18.0] * 4
-    full = compute_strategy1(_bars(close, vol), _s())
+    full = compute_p_v_link(_bars(close, vol), _s())
     assert full["cells"][-1] in {"hold", "none"}
     assert full["short"]["positions"][-1] == "flat"
     assert full["long"]["positions"][-1] == "flat"
@@ -570,7 +570,7 @@ def test_long_stop_closes_without_opening_short():
     close += [75.0, 76.0, 77.0, 78.0, 79.0, 80.0, 55.0]
     vol = [30.0] * 12 + [10.0, 10.0, 10.0, 10.0, 10.0, 50.0]
     vol += [20.0] * 6 + [22.0]
-    full = compute_strategy1(
+    full = compute_p_v_link(
         _bars(close, vol), _s(ls_reverse_dull_knife=False)
     )
     long_closes = [m for m in full["long"]["markers"] if m["kind"] == "close"]
@@ -588,7 +588,7 @@ def test_short_stop_closes_without_opening_long():
     close, vol = _coil_close_vol(high_l=False)
     close2 = list(close) + [100.0, 112.0]
     vol2 = list(vol) + [16.0, 28.0]
-    full = compute_strategy1(_bars(close2, vol2), _s())
+    full = compute_p_v_link(_bars(close2, vol2), _s())
     assert full["cells"][-1] == "stop"
     assert full["short"]["positions"][-1] == "flat"
     assert full["long"]["positions"][-1] == "flat"
@@ -601,7 +601,7 @@ def test_bottom_opens_long_and_reverses_ls_short():
     close, vol = _coil_close_vol(high_l=False)
     close2 = list(close) + [90.0, 88.0, 86.0, 84.0, 82.0, 50.0]
     vol2 = list(vol) + [15.0, 15.0, 15.0, 15.0, 15.0, 50.0]
-    full = compute_strategy1(_bars(close2, vol2), _s())
+    full = compute_p_v_link(_bars(close2, vol2), _s())
     assert full["cells"][-1] == "flat"
     assert full["short"]["positions"][-1] == "flat"
     assert full["long"]["positions"][-1] == "long"
@@ -612,7 +612,7 @@ def test_ls_default_r1_reverses_on_bottom():
     close, vol = _coil_close_vol(high_l=False)
     close2 = list(close) + [90.0, 88.0, 86.0, 84.0, 82.0, 50.0]
     vol2 = list(vol) + [15.0, 15.0, 15.0, 15.0, 15.0, 50.0]
-    full = compute_strategy1(_bars(close2, vol2), _s())
+    full = compute_p_v_link(_bars(close2, vol2), _s())
     reversals = [m for m in full["ls"]["markers"] if m["kind"] == "reverse"]
     assert reversals
     assert reversals[-1]["side"] == "buy"
@@ -627,7 +627,7 @@ def test_ls_default_r1_reverses_on_bottom():
 def test_warmup_blocks_entries():
     close = [100.0] * 5
     vol = [20.0] * 5
-    full = compute_strategy1(_bars(close, vol), _s(warmup_bars=5))
+    full = compute_p_v_link(_bars(close, vol), _s(warmup_bars=5))
     assert full["short"]["positions"] == ["flat"] * 5
     assert full["short"]["markers"] == []
 
@@ -635,7 +635,7 @@ def test_warmup_blocks_entries():
 def test_insufficient_percentile_samples_cannot_enter_or_exit():
     close, vol = _coil_close_vol(high_l=False)
     n = len(close) + 1
-    full = compute_strategy1(
+    full = compute_p_v_link(
         _bars(close, vol),
         _s(min_percentile_samples=n, min_percentile_samples_l1=n),
     )
@@ -648,7 +648,7 @@ def test_insufficient_percentile_samples_cannot_enter_or_exit():
 
 def test_l1_populates_when_one_year_has_200_bars_but_not_252():
     n = 220
-    full = compute_strategy1(
+    full = compute_p_v_link(
         _bars([100.0] * n, [20.0] * n),
         _s(
             min_percentile_samples=252,
@@ -664,7 +664,7 @@ def test_l1_populates_when_one_year_has_200_bars_but_not_252():
 
 def test_l1_still_missing_below_l1_floor():
     n = 199
-    full = compute_strategy1(
+    full = compute_p_v_link(
         _bars([100.0] * n, [20.0] * n),
         _s(
             min_percentile_samples=252,
@@ -769,7 +769,7 @@ def test_run_ls_reads_reverse_flags_from_settings():
         warmup_bars=0,
         ls_reverse_short_slaughter=True,
         ls_reverse_up_stable=False,
-    ).strategy1
+    ).p_v_link
     ran = _run_book(
         ["coil_build", "short_slaughter"],
         ["2026-01-01", "2026-01-02"],
@@ -784,7 +784,7 @@ def test_run_ls_reads_reverse_flags_from_settings():
 
 
 def test_compute_cells_use_only_new_ops():
-    full = compute_strategy1(_bars([100.0] * 20, [20.0] * 20), _s())
+    full = compute_p_v_link(_bars([100.0] * 20, [20.0] * 20), _s())
     assert set(full["cells"]) <= {"open", "flat", "stop", "hold", "none"}
 
 
@@ -792,9 +792,9 @@ def test_slice_intersects_holds():
     close, vol = _coil_close_vol(high_l=False)
     close2 = list(close) + [100.0] * 6
     vol2 = list(vol) + [16.0] * 6
-    full = compute_strategy1(_bars(close2, vol2), _s())
+    full = compute_p_v_link(_bars(close2, vol2), _s())
     window = full["dates"][-4:]
-    sliced = slice_strategy1(full, window)
+    sliced = slice_p_v_link(full, window)
     for h in sliced["short"]["holds"]:
         assert h["start"] >= window[0]
         assert h["end"] <= window[-1]
@@ -807,7 +807,7 @@ def test_missing_vol_is_none():
     close, vol = _coil_close_vol(high_l=False)
     df = _bars(close + [100.0], vol + [16.0])
     df.loc[df.index[-1], "vol_close"] = np.nan
-    full = compute_strategy1(df, _s())
+    full = compute_p_v_link(df, _s())
     assert full["cells"][-1] == "none"
     if full["short"]["positions"][-2] == "short":
         assert full["short"]["positions"][-1] == "short"
@@ -842,10 +842,10 @@ DIR_KEYS = (
 )
 
 
-def test_compute_strategy1_exposes_daily_pcl():
+def test_compute_p_v_link_exposes_daily_pcl():
     close = [100.0] * 16 + [110.0]
     vol = [20.0] * 16 + [28.0]
-    full = compute_strategy1(_bars(close, vol), _s())
+    full = compute_p_v_link(_bars(close, vol), _s())
     daily = full["daily"]
     n = len(full["dates"])
     assert len(daily["cell"]) == n
@@ -896,7 +896,7 @@ def test_pulse_tiers_nested_tr_book():
     """TR just above 1.5×ATR → L1+L2 true, L3 false."""
     close = [100.0] * 10 + [100.0, 101.0, 102.0, 103.0, 104.7]
     vol = [20.0] * 14 + [20.0]
-    full = compute_strategy1(_bars(close, vol), _s(atr_n=3, donchian_n=3))
+    full = compute_p_v_link(_bars(close, vol), _s(atr_n=3, donchian_n=3))
     daily = full["daily"]
     # Last ΔC = 1.7; ATR≈1 → 1.7 > 1.5, 1.7 < 2
     assert daily["price_true_atr"][-1] == pytest.approx(1.0)
@@ -907,7 +907,7 @@ def test_pulse_tiers_nested_tr_book():
 
 
 def test_l_pct_aliases_l3():
-    full = compute_strategy1(_bars([100.0] * 20, [20.0] * 20), _s())
+    full = compute_p_v_link(_bars([100.0] * 20, [20.0] * 20), _s())
     assert full["daily"]["l_pct"] == full["daily"]["l3_pct"]
     assert "l1_pct" in full["daily"]
 
@@ -919,19 +919,19 @@ def test_tr_crash_sets_price_atr_down():
     vol = [20.0] * 16 + [28.0]
     vol_high = [20.0] * 16 + [32.0]
     vol_low = [20.0] * 16 + [20.0]
-    full = compute_strategy1(_bars(close, vol, high, low, vol_high, vol_low), _s())
+    full = compute_p_v_link(_bars(close, vol, high, low, vol_high, vol_low), _s())
     assert full["daily"]["price_atr_up"][-1] is False
     assert full["daily"]["price_atr_down"][-1] is True
     assert full["cells"][-1] != "stop"
 
 
-def test_slice_strategy1_daily_aligns_to_window():
+def test_slice_p_v_link_daily_aligns_to_window():
     n = 40
     close = [100.0 + (i % 5) for i in range(n)]
     vol = [20.0 + (i % 3) * 0.2 for i in range(n)]
-    full = compute_strategy1(_bars(close, vol), _s())
+    full = compute_p_v_link(_bars(close, vol), _s())
     window = full["dates"][-10:]
-    sliced = slice_strategy1(full, window)
+    sliced = slice_p_v_link(full, window)
     assert len(sliced["daily"]["cell"]) == 10
     assert sliced["daily"]["cell"] == full["cells"][-10:]
     assert sliced["daily"]["price_state"] == full["daily"]["price_state"][-10:]
@@ -956,7 +956,7 @@ def test_tr_crash_is_not_stop():
     vol = [20.0] * 16 + [28.0]
     vol_high = [20.0] * 16 + [32.0]
     vol_low = [20.0] * 16 + [20.0]
-    full = compute_strategy1(_bars(close, vol, high, low, vol_high, vol_low), _s())
+    full = compute_p_v_link(_bars(close, vol, high, low, vol_high, vol_low), _s())
     assert full["daily"]["price_atr_up"][-1] is False
     assert full["cells"][-1] != "stop"
 
@@ -968,7 +968,7 @@ def test_tr_stop_on_up_day_true_range():
     vol = [20.0 + i * 1.0 for i in range(16)] + [36.0]
     vol_high = [v for v in vol[:-1]] + [50.0]
     vol_low = list(vol)
-    full = compute_strategy1(_bars(close, vol, high, low, vol_high, vol_low), _s())
+    full = compute_p_v_link(_bars(close, vol, high, low, vol_high, vol_low), _s())
     assert full["daily"]["price_atr_up"][-1] is True
     assert full["daily"]["vol_atr_up"][-1] is True
     assert full["cells"][-1] == "stop"
@@ -984,7 +984,7 @@ def test_tr_no_lookahead_prefix_stable():
     vol_low = [v - 0.5 for v in vol]
     settings = _s()
     bars = _bars(close, vol, high, low, vol_high, vol_low)
-    full = compute_strategy1(bars, settings)
+    full = compute_p_v_link(bars, settings)
     extra = _bars(
         close + [200.0],
         vol + [80.0],
@@ -993,7 +993,7 @@ def test_tr_no_lookahead_prefix_stable():
         vol_high + [90.0],
         vol_low + [70.0],
     )
-    again = compute_strategy1(extra, settings)
+    again = compute_p_v_link(extra, settings)
     assert again["cells"][:n] == full["cells"]
     assert again["short"]["positions"][:n] == full["short"]["positions"]
 
@@ -1078,7 +1078,7 @@ def test_sticky_flip_down_to_up_same_day():
 def test_daily_includes_w_pct():
     close = [100.0] * 16 + [110.0]
     vol = [20.0] * 16 + [28.0]
-    full = compute_strategy1(_bars(close, vol), _s())
+    full = compute_p_v_link(_bars(close, vol), _s())
     assert "w_pct" in full["daily"]
     assert len(full["daily"]["w_pct"]) == len(full["dates"])
 
@@ -1086,20 +1086,20 @@ def test_daily_includes_w_pct():
 def test_slice_preserves_w_pct():
     close = [100.0 + i for i in range(30)]
     vol = [20.0] * 30
-    full = compute_strategy1(_bars(close, vol), _s())
-    sliced = slice_strategy1(full, full["dates"][-10:])
+    full = compute_p_v_link(_bars(close, vol), _s())
+    sliced = slice_p_v_link(full, full["dates"][-10:])
     assert sliced["daily"]["w_pct"] == full["daily"]["w_pct"][-10:]
 
 
-def test_compute_strategy1_has_no_atr_kind_param():
+def test_compute_p_v_link_has_no_atr_kind_param():
     import inspect
 
-    sig = inspect.signature(compute_strategy1)
+    sig = inspect.signature(compute_p_v_link)
     assert "atr_kind" not in sig.parameters
 
 
 def test_daily_omits_close_atr_fields():
-    full = compute_strategy1(_bars([100.0] * 30, [20.0] * 30), _s())
+    full = compute_p_v_link(_bars([100.0] * 30, [20.0] * 30), _s())
     daily = full["daily"]
     assert "price_close_atr" not in daily
     assert "vol_close_atr" not in daily

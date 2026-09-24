@@ -1,4 +1,4 @@
-"""策略1：因果 Donchian 价格状态 + 标准 ATR/TR 脉冲 + L 分位 → 三本账。"""
+"""P_V_LINK：因果 Donchian 价格状态 + 标准 ATR/TR 脉冲 + L 分位 → 三本账。"""
 
 from __future__ import annotations
 
@@ -616,8 +616,8 @@ def _run_book(
     }
 
 
-def compute_strategy1(bars: pd.DataFrame, settings: Settings) -> dict[str, Any]:
-    st = settings.strategy1
+def compute_p_v_link(bars: pd.DataFrame, settings: Settings) -> dict[str, Any]:
+    st = settings.p_v_link
     df = bars.copy()
     df["date"] = pd.to_datetime(df["date"]).dt.normalize()
     df = df.sort_values("date").reset_index(drop=True)
@@ -811,7 +811,7 @@ def _slice_daily(full: dict[str, Any], dates: list[str]) -> dict[str, list]:
     return out
 
 
-def slice_strategy1(full: dict[str, Any], dates: list[str]) -> dict[str, Any]:
+def slice_p_v_link(full: dict[str, Any], dates: list[str]) -> dict[str, Any]:
     if not dates:
         empty = {k: _empty_book() for k in BOOKS}
         empty["daily"] = _empty_daily()

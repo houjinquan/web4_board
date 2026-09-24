@@ -10,7 +10,7 @@
     "flat_but_panic_vol_pct_min": 80,
     "flat_but_panic_vol_change_min": 2.0
   },
-  "strategy1": {
+  "p_v_link": {
     "donchian_n": 20,
     "atr_n": 20,
     "percentile_years": 3,
