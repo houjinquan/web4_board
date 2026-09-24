@@ -1,9 +1,10 @@
-# 策略1 变动日志（派生）
+# P_V_LINK 变动日志（派生）
 
 **角色:** 个人翻阅用派生摘要，**不是**真源。  
-**真源优先级:** `metrics/strategy1.py` + `config/settings.json` → `docs/superpowers/specs/` → 本文件。  
+**真源优先级:** `metrics/p_v_link.py` + `config/settings.json` → `docs/superpowers/specs/` → 本文件。  
 **收录:** 策略规则（格子 / 仓位 / 脉冲 / 粘性 / L·W / settings 语义）与策略展示契约（overlay 账本、daily 脉冲字段等）。纯 UI 不记。  
-**维护:** 策略级更新落地后，在**文件末尾**追加当日条目，并同步刷新同目录 `CURRENT.md`。
+**维护:** 策略级更新落地后，在**文件末尾**追加当日条目，并同步刷新同目录 `CURRENT.md`。  
+**对照:** 历史条目中的「策略1」= 现名 P_V_LINK。
 
 ---
 
@@ -120,3 +121,7 @@
 - 不改 coil / L / vol / 动作表 / 互斥 / settings / daily / tooltip。须 **rebuild market cache**。
 - 回测对比（`--start 2020-01-01`）：`data/backtest/coil_quiet_price_compare/`（baseline=改前 summary；candidate=须静）。
 - 真源：`docs/superpowers/specs/2026-09-20-web4-board-coil-build-quiet-price-design.md`
+
+## 2026-09-24
+
+- **纯重命名：** 策略1 → `P_V_LINK`（overlay `P_V_LINK_LS/OL/OS`；模块 `p_v_link`）；语义不变。见 `docs/superpowers/specs/2026-09-24-strategy-rename-design.md`。

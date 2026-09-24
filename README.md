@@ -118,8 +118,8 @@ web4_board/
 │   ├── regime.py        全球 Regime 文案
 │   ├── market_regime.py 单市场 vol 高低区 + 5 日方向
 │   ├── window_stats.py  分窗口统计表
-│   └── strategy1.py     六叙事 + short/long/ls 仓位
-├── backtest/            策略1 回测（次日开盘；JSON + Excel）
+│   └── p_v_link.py      P_V_LINK 六叙事 + short/long/ls 仓位
+├── backtest/            P_V_LINK 回测（次日开盘；JSON + Excel）
 │   ├── engine.py        仓位 → 权益 / 夏普 / MDD
 │   ├── runner.py        市场 × 4 策略（标准 ATR）
 │   ├── export_excel.py  summary + pivot sheets
@@ -167,7 +167,7 @@ web4_board/
 | 首页 Regime + 卡片 | `metrics.build_cache.rebuild_summary` |
 | 管理员点刷新 | `POST /api/refresh` → `api.refresh_service.run_refresh_*` / `run_rebuild_*` |
 | 本机同步到阿里云 | `scripts.sync_to_aliyun.maybe_auto_sync` |
-| 重建期权 tab cache | `python -m jobs.options_rebuild` — 对 Yahoo OHLC 跑 `compute_strategy1`，写入 `geometry` 供兄弟项目 `web4_option` 策略2 价格门 |
+| 重建期权 tab cache | `python -m jobs.options_rebuild` — 对 Yahoo OHLC 跑 `compute_p_v_link`，写入 `geometry` 供兄弟项目 `web4_option` `P_OPTION_LINK_V2` 价格门 |
 
 ## Setup
 
@@ -306,9 +306,9 @@ conda run -n web4_vi python -m scripts.sync_to_aliyun
 conda run -n web4_vi python -m scripts.sync_to_aliyun --host aliyun --remote-root /opt/projects/web4_board
 ```
 
-## 策略1（六叙事 × 价格×波动率）
+## P_V_LINK（六叙事 × 价格×波动率）
 
-分类真源是**叙事**（6 + `none`），不是旧四格。同一条日线驱动只空 / 只多 / 多空（`book=ls` 按叙事表一次解释）。多空各四操作 `open` | `flat` | `stop` | `hold`（+ `none`）；日线字段 `narrative` + `short_op` + `long_op`；兼容字段 `cell == short_op`（硬切，不再使用 `cover` / `build`）。
+旧称「策略1」= 现名 **P_V_LINK**（纯重命名）。分类真源是**叙事**（6 + `none`），不是旧四格。同一条日线驱动只空 / 只多 / 多空（`book=ls` 按叙事表一次解释）。多空各四操作 `open` | `flat` | `stop` | `hold`（+ `none`）；日线字段 `narrative` + `short_op` + `long_op`；兼容字段 `cell == short_op`（硬切，不再使用 `cover` / `build`）。
 
 | 叙事 `narrative` | 中文 | short_op | long_op |
 |------------------|------|----------|---------|
@@ -330,20 +330,20 @@ conda run -n web4_vi python -m scripts.sync_to_aliyun --host aliyun --remote-roo
 - `coil_build`：横盘 coil + **非**价上一级 + **非**价下一级 + vol 上一级 + `(L1≤80 ∨ L3≤70)`  
 - `dull_knife`：`down` + `(L1≤70 ∨ L3≤60)` + `vol_state∈{range,up}`  
 
-L 门槛在 `config/settings.json` → `strategy1` 各自独立。`bottom` / `coil_build` 脉冲只认**一级**；`short_slaughter` 用最高档并排除 `(1,1)`；`top` 要三日窗内至少两日一级（当日必有）+ 至少一日二级 + 5 日涨幅>5·ATR。二/三级（1.5× / 2× ATR，嵌套）仍写入 daily 与 tooltip。
+L 门槛在 `config/settings.json` → `p_v_link` 各自独立。`bottom` / `coil_build` 脉冲只认**一级**；`short_slaughter` 用最高档并排除 `(1,1)`；`top` 要三日窗内至少两日一级（当日必有）+ 至少一日二级 + 5 日涨幅>5·ATR。二/三级（1.5× / 2× ATR，嵌套）仍写入 daily 与 tooltip。
 
-**脉冲：** 唯一标准 ATR 账：上 `TR>k·ATR ∧ Δ>0`，下 `TR>k·ATR ∧ Δ<0`（`k∈{1,1.5,2}`）。Overlay 正名为 `strategy1_ls` / `strategy1_long` / `strategy1_short`。
+**脉冲：** 唯一标准 ATR 账：上 `TR>k·ATR ∧ Δ>0`，下 `TR>k·ATR ∧ Δ<0`（`k∈{1,1.5,2}`）。Overlay 正名为 `p_v_link_ls` / `p_v_link_ol` / `p_v_link_os`（映射内部账本 `ls` / `long` / `short`）。
 **状态：** `price_state` / `vol_state` 均为 sticky Donchian（N=20，2×ATR 粘性）；`vol_state` 被 `up_stable` / `dull_knife` 消费。  
 **仓位：** 单边 `open` 空仓开、有仓不动；`ls` 下 `up_stable`/`dull_knife` flat 亦可开，且 `ls_reverse_up_stable` / `ls_reverse_dull_knife` 默认开（屠宰反手默认关）。  
 L1/L3 为 vol 近 1y/3y 分位（L1 最少 200 样本，L3/W 最少 252）；W 近 3y，收敛阈值 70。
 
-收盘 ATR 账退役并正名归并后，**必须 rebuild market cache**；否则 series API 会因缺少 `strategy1_ledger: "tr"` 返回 409。改门槛、脉冲定义或 `vol_state` 消费后也须重建（不打外网）：
+收盘 ATR 账退役并正名归并后，**必须 rebuild market cache**；否则 series API 会因缺少 `p_v_link_ledger: "tr"` 返回 409。改门槛、脉冲定义或 `vol_state` 消费后也须重建（不打外网）：
 
 ```bash
 conda run -n web4_vi python -m scripts.rebuild_cache
 ```
 
-设计真源：`docs/superpowers/specs/2026-09-15-web4-board-strategy1-narratives-design.md`；bottom/top 天数补丁：`docs/superpowers/specs/2026-09-16-web4-board-bottom-top-trend-days-design.md`；coil/top 涨幅补丁：`docs/superpowers/specs/2026-09-17-web4-board-coil-top-move-design.md`；稳定/钝刀空仓可开：`docs/superpowers/specs/2026-09-17-web4-board-hold-open-design.md`；标准 ATR 单账归并：`docs/superpowers/specs/2026-09-18-web4-board-retire-close-atr-design.md`。派生快照：`docs/strategy_change_log/CURRENT.md`。
+改名真源：`docs/superpowers/specs/2026-09-24-strategy-rename-design.md`。叙事基线（历史文件名保留）：`docs/superpowers/specs/2026-09-15-web4-board-strategy1-narratives-design.md`；bottom/top 天数补丁：`docs/superpowers/specs/2026-09-16-web4-board-bottom-top-trend-days-design.md`；coil/top 涨幅补丁：`docs/superpowers/specs/2026-09-17-web4-board-coil-top-move-design.md`；稳定/钝刀空仓可开：`docs/superpowers/specs/2026-09-17-web4-board-hold-open-design.md`；标准 ATR 单账归并：`docs/superpowers/specs/2026-09-18-web4-board-retire-close-atr-design.md`。派生快照：`docs/strategy_change_log/CURRENT.md`。
 
 ### 策略修改后要执行的命令
 
@@ -356,7 +356,7 @@ cd c:\Users\13127\PycharmProjects\web4_project\web4_board
 conda run -n web4_vi python -m scripts.rebuild_cache
 
 # 2) 可选：跑策略单测
-conda run -n web4_vi pytest tests/test_strategy1.py tests/test_backtest_engine.py tests/test_backtest_runner.py -q
+conda run -n web4_vi pytest tests/test_p_v_link.py tests/test_backtest_engine.py tests/test_backtest_runner.py -q
 
 # 3) 重跑回测对比（读 parquet，不依赖 cache；写出 JSON + Excel）
 conda run -n web4_vi python -m backtest
@@ -370,14 +370,14 @@ conda run -n web4_vi python -m scripts.sync_to_aliyun
 
 | 改了什么 | 必跑 | 建议 |
 |----------|------|------|
-| `metrics/strategy1.py` 或 `config/settings.json` → `strategy1`（门槛/脉冲/`vol_state`/叙事） | `rebuild_cache` | `pytest` + `python -m backtest` |
+| `metrics/p_v_link.py` 或 `config/settings.json` → `p_v_link`（门槛/脉冲/`vol_state`/叙事） | `rebuild_cache` | `pytest` + `python -m backtest` |
 | 仅 `ls_reverse_*` 或回测成交假设（`backtest/`） | `python -m backtest` | 不必 rebuild（反手只影响仓位解释/回测，看板默认 settings 若也改了则仍要 rebuild） |
 | 前端展示文案 / i18n | 无 | 同步源码即可 |
 | 要上线阿里云 | `sync_to_aliyun` | 先完成本机 rebuild（若需要） |
 
 回测产物：`data/backtest/summary.json`、`data/backtest/comparison.xlsx`（表头中英双语；收益/夏普/回撤等为 `0.00%` 格式）。`data/` 在 `.gitignore` 中，请用资源管理器打开该路径。
 
-### 策略1 回测对比说明
+### P_V_LINK 回测对比说明
 
 对 7 个市场、唯一标准 ATR 账、策略 `short` / `long` / `ls`（沿用 settings 的 `ls_reverse_*` 默认）/ `ls_rev_all`（三反手全开）跑 28 行合成仓位回测：信号日定仓 → **次日开盘**成交（缺 open 回退 close），`fee_bps=5`，反手扣 2×fee；输出总收益/年化/夏普(rf=0,√252)/权益 MDD 与 buy&hold 对照。命令见上一节。
 

@@ -1,13 +1,15 @@
-# Web4 Board — 策略1 最新快照（派生）
+# Web4 Board — P_V_LINK 最新快照（派生）
 
-**最后同步:** 2026-09-20  
+**最后同步:** 2026-09-24  
 **状态:** 派生快照（个人翻阅）；**不是**真源  
 **仓库路径:** `web4_project/web4_board`  
 
+**对照:** 历史稿中的「策略1」= 现名 **P_V_LINK**（纯重命名，语义不变）。改名真源：`docs/superpowers/specs/2026-09-24-strategy-rename-design.md`。
+
 **真源优先级:**
 
-1. `metrics/strategy1.py`（叙事分类、脉冲分级、`price_state` / `vol_state`、`_sticky_states`、转移表、破沿武装 ops）
-2. `config/settings.json` → `strategy1`
+1. `metrics/p_v_link.py`（叙事分类、脉冲分级、`price_state` / `vol_state`、`_sticky_states`、转移表、破沿武装 ops）
+2. `config/settings.json` → `p_v_link`
 3. `docs/superpowers/specs/2026-09-20-web4-board-coil-build-quiet-price-design.md`（coil 价格须静：¬价上∧¬价下）
 4. `docs/superpowers/specs/2026-09-18-web4-board-break-gate-top3d-design.md`（稳定/钝刀破沿武装；top 三日脉冲窗）
 5. `docs/superpowers/specs/2026-09-17-web4-board-coil-top-move-design.md`（coil 禁价下；top 5 日 ATR 涨幅；`min_trend_days` 默认 5；**coil 价格门见 09-20**）
@@ -20,7 +22,7 @@
 
 **维护:** 策略级或策略展示契约更新后，与同目录 `CHANGELOG.md` 同日刷新。变动摘要见 `CHANGELOG.md`。
 
-**模型:** 真源是**叙事**（6 + `none`），不是旧「四格」。多空各四操作 `open|flat|stop|hold`（+ `none`）。日线：`narrative` + `short_op` + `long_op`；`cell == short_op`（硬切，无 `cover`/`build`）。互斥：`bottom → top → short_slaughter → up_stable → coil_build → dull_knife → none`。Donchian 20、2×ATR 粘性（累计满 2）、热身 252、W 近 3 年且收敛 70、标准 ATR 单账、脉冲分级不变。正名 overlay 仅 `strategy1_ls|long|short`。改门槛 / 脉冲 / `vol_state` / 破沿武装后须 **rebuild market cache**。
+**模型:** 真源是**叙事**（6 + `none`），不是旧「四格」。多空各四操作 `open|flat|stop|hold`（+ `none`）。日线：`narrative` + `short_op` + `long_op`；`cell == short_op`（硬切，无 `cover`/`build`）。互斥：`bottom → top → short_slaughter → up_stable → coil_build → dull_knife → none`。Donchian 20、2×ATR 粘性（累计满 2）、热身 252、W 近 3 年且收敛 70、标准 ATR 单账、脉冲分级不变。正名 overlay 仅 `p_v_link_ls|ol|os`（映射内部账本 `ls|long|short`）。改门槛 / 脉冲 / `vol_state` / 破沿武装后须 **rebuild market cache**。
 
 ---
 

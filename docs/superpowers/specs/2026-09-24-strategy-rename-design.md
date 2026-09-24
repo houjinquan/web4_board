@@ -1,7 +1,7 @@
 # 策略命名统一：P_V_LINK / P_OPTION_LINK（纯重命名）
 
 **日期：** 2026-09-24  
-**状态：** 设计稿（grilling 已确认；实现计划：`docs/superpowers/plans/2026-09-24-strategy-rename.md`）  
+**状态：** 已落地（grilling 已确认；实现计划：`docs/superpowers/plans/2026-09-24-strategy-rename.md`）  
 **范围：**
 
 - `web4_board` — 波动率策略与 overlay、settings、几何入口、期权页下拉与 options cache 键
