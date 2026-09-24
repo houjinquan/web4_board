@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
@@ -26,6 +27,8 @@ from storage.file_lock import RefreshLock
 
 router = APIRouter(prefix="/api", tags=["options"])
 
+_SIGNAL_KEYS = ("signal", "patterns", "score", "reason_cn")
+
 
 class OptionsRefreshRequest(BaseModel):
     """POST /api/options/refresh：全量或单个 ticker。"""
@@ -44,6 +47,35 @@ def _read_json(path: Path) -> dict:
     if not path.exists():
         raise HTTPException(status_code=503, detail="Options cache not ready; run jobs.options_rebuild")
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def normalize_options_markers(raw: Any) -> dict[str, list[dict[str, Any]]]:
+    """Coerce legacy list markers to strategy1/strategy2 dict (pre-dual-track cache)."""
+    if isinstance(raw, list):
+        return {"strategy1": raw, "strategy2": []}
+    if isinstance(raw, dict):
+        out: dict[str, list[dict[str, Any]]] = {}
+        for key in ("strategy1", "strategy2"):
+            val = raw.get(key)
+            out[key] = val if isinstance(val, list) else []
+        return out
+    return {"strategy1": [], "strategy2": []}
+
+
+def normalize_options_daily(raw: Any) -> dict[str, Any]:
+    """Ensure daily.strategy1/strategy2 exist; lift flat signal keys into strategy1."""
+    if not isinstance(raw, dict):
+        return {}
+    daily = dict(raw)
+    if "strategy1" not in daily and any(k in daily for k in _SIGNAL_KEYS):
+        daily["strategy1"] = {k: daily.get(k) or [] for k in _SIGNAL_KEYS}
+    if "strategy1" not in daily:
+        daily["strategy1"] = {k: [] for k in _SIGNAL_KEYS}
+    elif not isinstance(daily["strategy1"], dict):
+        daily["strategy1"] = {k: [] for k in _SIGNAL_KEYS}
+    if "strategy2" not in daily or not isinstance(daily["strategy2"], dict):
+        daily["strategy2"] = {k: [] for k in _SIGNAL_KEYS}
+    return daily
 
 
 def _options_lock(request: Request) -> RefreshLock:
@@ -154,8 +186,8 @@ def options_series(
         vol_pcr=series.get("vol_pcr") or [],
         donchian_upper=series.get("donchian_upper") or [],
         donchian_lower=series.get("donchian_lower") or [],
-        markers=series.get("markers") or {},
-        daily=series.get("daily") or {},
+        markers=normalize_options_markers(series.get("markers")),
+        daily=normalize_options_daily(series.get("daily")),
         source=payload.get("source") or "",
         as_of=payload.get("as_of"),
         missing=bool(payload.get("missing")),

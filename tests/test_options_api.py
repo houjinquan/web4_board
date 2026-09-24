@@ -169,6 +169,63 @@ def test_options_invalid_range(tmp_path):
     assert client.get("/api/options/QQQ?range=99Y").status_code == 400
 
 
+def test_options_series_accepts_legacy_list_markers(tmp_path):
+    """Pre-dual-track cache used markers as a flat list; must not 500."""
+    out = tmp_path / "cache" / "options"
+    out.mkdir(parents=True, exist_ok=True)
+    dates = [f"2026-01-{i:02d}" for i in range(2, 6)]
+    n = len(dates)
+    markers = [
+        {"date": dates[1], "side": "long", "signal": "LONG_BIAS"},
+        {"date": dates[2], "side": "short", "signal": "SHORT_BIAS"},
+    ]
+    daily = {
+        "signal": ["FLAT"] * n,
+        "patterns": [""] * n,
+        "score": [0.0] * n,
+        "reason_cn": [""] * n,
+        "VolPCR": [1.0] * n,
+    }
+    daily["signal"][1] = "LONG_BIAS"
+    series = {
+        "dates": dates,
+        "ohlc": {
+            "open": [100.0] * n,
+            "high": [101.0] * n,
+            "low": [99.0] * n,
+            "close": [100.5] * n,
+        },
+        "ohlc_available": True,
+        "volume": [1_000_000] * n,
+        "call_oi": [10_000] * n,
+        "put_oi": [8_000] * n,
+        "oi_pcr": [0.8] * n,
+        "vol_pcr": [0.9] * n,
+        "donchian_upper": [102.0] * n,
+        "donchian_lower": [98.0] * n,
+        "markers": markers,
+        "daily": daily,
+    }
+    payload = {
+        "ticker": "SPY",
+        "as_of": dates[-1],
+        "source": "legacy",
+        "missing": False,
+        "series_by_range": {code: series for code in ("1M", "3M", "6M", "1Y", "3Y", "5Y", "10Y", "YTD")},
+    }
+    (out / "SPY.json").write_text(json.dumps(payload), encoding="utf-8")
+    client = TestClient(create_app(data_dir=tmp_path))
+    resp = client.get("/api/options/SPY?range=6M")
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["markers"]["strategy1"] == markers
+    assert body["markers"]["strategy2"] == []
+    assert body["daily"]["strategy1"]["signal"][1] == "LONG_BIAS"
+    assert body["daily"]["strategy2"]["signal"] == []
+    assert len(body["dates"]) == n
+    assert body["ohlc_available"] is True
+
+
 def test_options_summary_without_cache(tmp_path):
     client = TestClient(create_app(data_dir=tmp_path))
     body = client.get("/api/options").json()
