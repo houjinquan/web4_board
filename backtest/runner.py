@@ -13,7 +13,7 @@ import pandas as pd
 from backtest.config import STRATEGIES, BacktestConfig
 from backtest.engine import result_to_summary, simulate_positions
 from config import PROJECT_ROOT, Settings, load_markets, load_settings
-from metrics.p_v_link import compute_p_v_link
+from strategy.p_v_link import compute_p_v_link
 from storage.parquet_store import read_bars
 
 

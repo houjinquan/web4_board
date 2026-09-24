@@ -18,7 +18,11 @@ import pandas as pd
 from config import PROJECT_ROOT, Settings, load_settings
 from ingest.yahoo import fetch_yahoo_ohlc
 from metrics.series import chart_range_codes, slice_bars_by_range
-from metrics.p_v_link import compute_p_v_link, donchian_upper_lower, true_atr
+import strategy.p_v_link as board_p_v_link
+
+compute_p_v_link = board_p_v_link.compute_p_v_link
+donchian_upper_lower = board_p_v_link.donchian_upper_lower
+true_atr = board_p_v_link.true_atr
 
 GEOMETRY_DAILY_KEYS = [
     "price_state",
@@ -114,7 +118,14 @@ def attach_p_v_link_geometry(aligned: pd.DataFrame, settings: Settings) -> pd.Da
 
 @contextmanager
 def web4_option_path(option_root: Path) -> Iterator[None]:
-    """Temporarily prefer web4_option packages over board ``config``/``storage``/``ingest``."""
+    """Prefer web4_option packages over board same-named top-level packages.
+
+    While active, ``strategy`` resolves to *option*'s package (see
+    ``_OPTION_PKG_PREFIXES``). Board P_V_LINK must be imported and bound
+    *before* entering this context (e.g. ``board_p_v_link`` above);
+    never ``import strategy.p_v_link`` inside the ``with`` block.
+    ``attach_p_v_link_geometry`` must run outside this context.
+    """
     root = str(option_root.resolve())
     saved = {
         key: sys.modules.pop(key)

@@ -8,7 +8,7 @@ import pandas as pd
 from config import Settings
 from metrics.divergence import detect_divergence
 from metrics.realized_vol import realized_vol_annualized
-from metrics.p_v_link import compute_p_v_link, slice_p_v_link, true_atr
+from strategy.p_v_link import compute_p_v_link, slice_p_v_link, true_atr
 
 
 def _tolist(series: pd.Series) -> list[float | None]:

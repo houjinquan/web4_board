@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 
 from config import load_settings
-from metrics.p_v_link import (
+from strategy.p_v_link import (
     STICKY_ATR_MULT,
     TOP_MOVE_ATR_MULT,
     TOP_MOVE_DAYS,
