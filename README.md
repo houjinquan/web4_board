@@ -96,7 +96,7 @@ web4_board/
 │   ├── auth_routes.py   注册 / 登录 / 忘记密码
 │   ├── user_store.py    SQLite 用户与重置令牌（data/auth.sqlite）
 │   └── schemas.py       请求/响应 Pydantic 模型
-├── config/              市场对与阈值（改完需 rebuild_cache）
+├── config/              市场对与阈值（改完需 markets_cache_rebuild）
 │   ├── markets.json     7 对标的 ↔ 波动率指数及数据源
 │   ├── settings.json    分位窗口、背离阈值、亚/美盘时段
 │   └── __init__.py      加载为 dataclass
@@ -129,14 +129,15 @@ web4_board/
 │   ├── margin_store.py  A 股融资比 parquet
 │   ├── file_lock.py     刷新互斥锁、原子写 JSON
 │   └── export_xlsx.py   导出 Excel
-├── jobs/                本机定时入口（任务计划调用）
+├── jobs/                本机定时与正式数据任务入口
 │   ├── backfill_all.py  首次/补历史；也提供分组刷新
 │   ├── asia_refresh.py  亚盘窗口内刷新
 │   ├── us_refresh.py    美盘窗口内刷新
-│   └── schedule.py      是否落在亚/美盘时段
-├── scripts/             运维脚本
+│   ├── schedule.py      是否落在亚/美盘时段
+│   ├── markets_cache_rebuild.py 不打外网，按 parquet 重建市场 cache + summary
+│   └── options_cache_rebuild.py 期权 tab cache（Yahoo OHLC → geometry）
+├── scripts/             运维脚本（同步、改密、探源）
 │   ├── sync_to_aliyun.py  scp cache/parquet；源码哈希变了才重启 API
-│   ├── rebuild_cache.py 不打外网，按 parquet 重建 cache
 │   └── set_password.py  应急改密（不发信）
 ├── web/                 静态前端（FastAPI StaticFiles 挂载）
 │   ├── index.html       壳：页头、hash 路由容器、登录弹层
@@ -167,7 +168,8 @@ web4_board/
 | 首页 Regime + 卡片 | `metrics.build_cache.rebuild_summary` |
 | 管理员点刷新 | `POST /api/refresh` → `api.refresh_service.run_refresh_*` / `run_rebuild_*` |
 | 本机同步到阿里云 | `scripts.sync_to_aliyun.maybe_auto_sync` |
-| 重建期权 tab cache | `python -m jobs.options_rebuild` — 对 Yahoo OHLC 跑 `compute_p_v_link`，写入 `geometry` 供兄弟项目 `web4_option` `P_OPTION_LINK_V2` 价格门 |
+| 重建市场 cache（不打外网） | `python -m jobs.markets_cache_rebuild` |
+| 重建期权 tab cache | `python -m jobs.options_cache_rebuild` — 对 Yahoo OHLC 跑 `compute_p_v_link`，写入 `geometry` 供兄弟项目 `web4_option` `P_OPTION_LINK_V2` 价格门 |
 
 ## Setup
 
@@ -262,7 +264,7 @@ conda run -n web4_vi python -m scripts.set_password --email 13127891253@163.com 
 - 后端字段变更后重建 cache（不打外网，需已有 parquet）：
 
 ```bash
-conda run -n web4_vi python -m scripts.rebuild_cache
+conda run -n web4_vi python -m jobs.markets_cache_rebuild
 ```
 
 补历史 OHLC 需再跑 `python -m jobs.backfill_all`。页脚免责声明随语言变化。
@@ -340,7 +342,7 @@ L1/L3 为 vol 近 1y/3y 分位（L1 最少 200 样本，L3/W 最少 252）；W �
 收盘 ATR 账退役并正名归并后，**必须 rebuild market cache**；否则 series API 会因缺少 `p_v_link_ledger: "tr"` 返回 409。改门槛、脉冲定义或 `vol_state` 消费后也须重建（不打外网）：
 
 ```bash
-conda run -n web4_vi python -m scripts.rebuild_cache
+conda run -n web4_vi python -m jobs.markets_cache_rebuild
 ```
 
 改名真源：`docs/superpowers/specs/2026-09-24-strategy-rename-design.md`。叙事基线（历史文件名保留）：`docs/superpowers/specs/2026-09-15-web4-board-strategy1-narratives-design.md`；bottom/top 天数补丁：`docs/superpowers/specs/2026-09-16-web4-board-bottom-top-trend-days-design.md`；coil/top 涨幅补丁：`docs/superpowers/specs/2026-09-17-web4-board-coil-top-move-design.md`；稳定/钝刀空仓可开：`docs/superpowers/specs/2026-09-17-web4-board-hold-open-design.md`；标准 ATR 单账归并：`docs/superpowers/specs/2026-09-18-web4-board-retire-close-atr-design.md`。派生快照：`docs/strategy_change_log/CURRENT.md`。
@@ -353,7 +355,7 @@ conda run -n web4_vi python -m scripts.rebuild_cache
 cd c:\Users\13127\PycharmProjects\web4_project\web4_board
 
 # 1) 策略逻辑 / settings 门槛 / 脉冲 / vol_state 消费有变 → 重建看板 cache（不打外网）
-conda run -n web4_vi python -m scripts.rebuild_cache
+conda run -n web4_vi python -m jobs.markets_cache_rebuild
 
 # 2) 可选：跑策略单测
 conda run -n web4_vi pytest tests/test_p_v_link.py tests/test_backtest_engine.py tests/test_backtest_runner.py -q
@@ -370,7 +372,7 @@ conda run -n web4_vi python -m scripts.sync_to_aliyun
 
 | 改了什么 | 必跑 | 建议 |
 |----------|------|------|
-| `metrics/p_v_link.py` 或 `config/settings.json` → `p_v_link`（门槛/脉冲/`vol_state`/叙事） | `rebuild_cache` | `pytest` + `python -m backtest` |
+| `metrics/p_v_link.py` 或 `config/settings.json` → `p_v_link`（门槛/脉冲/`vol_state`/叙事） | `markets_cache_rebuild` | `pytest` + `python -m backtest` |
 | 仅 `ls_reverse_*` 或回测成交假设（`backtest/`） | `python -m backtest` | 不必 rebuild（反手只影响仓位解释/回测，看板默认 settings 若也改了则仍要 rebuild） |
 | 前端展示文案 / i18n | 无 | 同步源码即可 |
 | 要上线阿里云 | `sync_to_aliyun` | 先完成本机 rebuild（若需要） |

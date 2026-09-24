@@ -49,7 +49,7 @@
 | 缺口 | 锁定 |
 |---|---|
 | 无 SMTP 如何完成忘记密码 | 见 §5.4：重置令牌写入 SQLite；仅当 `WEB4_BOARD_EXPOSE_RESET_TOKEN=1` 时响应带回明文 token（本地测流）。生产默认不回传。应急：`python -m scripts.set_password`。 |
-| 本机 vs 服务器刷新语义 | `WEB4_BOARD_REFRESH_INGEST=1`（本机默认）走现有 ingest；`=0`（阿里云）只 `rebuild_cache`。 |
+| 本机 vs 服务器刷新语义 | `WEB4_BOARD_REFRESH_INGEST=1`（本机默认）走现有 ingest；`=0`（阿里云）只 `markets_cache_rebuild`。 |
 | 谁是 admin | 环境变量 `WEB4_BOARD_ADMIN_EMAIL`；该邮箱注册时 `role=admin`，或启动时若用户已存在则提升。 |
 | JWT 密钥 | `WEB4_BOARD_JWT_SECRET`（必填，生产放 `/etc/web4-board.env`）。 |
 

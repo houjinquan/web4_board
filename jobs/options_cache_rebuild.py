@@ -5,9 +5,9 @@ Use this CLI when strategy / feature logic changed and you need a full or
 selective cache rebuild without re-ingesting OptionCharts exports.
 
 Usage:
-  python -m jobs.options_rebuild
-  python -m jobs.options_rebuild --ticker QQQ
-  WEB4_OPTION_ROOT=/path/to/web4_option python -m jobs.options_rebuild
+  python -m jobs.options_cache_rebuild
+  python -m jobs.options_cache_rebuild --ticker QQQ
+  WEB4_OPTION_ROOT=/path/to/web4_option python -m jobs.options_cache_rebuild
 """
 
 from __future__ import annotations
@@ -50,9 +50,9 @@ def main(argv: list[str] | None = None) -> int:
     option_root = (args.option_root or default_option_root()).resolve()
     tickers = [t.upper() for t in args.tickers] if args.tickers else list(OPTION_TICKERS)
 
-    print(f"option_root={option_root}")
-    print(f"data_dir={data_dir}")
-    print(f"tickers={','.join(tickers)}")
+    print(f"option_root={option_root}", flush=True)
+    print(f"data_dir={data_dir}", flush=True)
+    print(f"tickers={','.join(tickers)}", flush=True)
     summary = write_options_cache(
         data_dir,
         tickers=tickers,
@@ -63,7 +63,8 @@ def main(argv: list[str] | None = None) -> int:
     print(
         f"done as_of={summary.get('as_of')} "
         f"generated_at_bj={summary.get('generated_at_bj')} "
-        f"missing={missing or '[]'}"
+        f"missing={missing or '[]'}",
+        flush=True,
     )
     return 1 if missing and len(missing) == len(tickers) else 0
 

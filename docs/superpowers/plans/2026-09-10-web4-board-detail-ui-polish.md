@@ -741,7 +741,7 @@ git commit -m "feat(ui): linked mouse-wheel zoom across detail charts"
 - [ ] **Step 2: Rebuild cache when implementing against real data**
 
 ```bash
-conda run -n web4_vi python scripts/rebuild_cache.py
+conda run -n web4_vi python -m jobs.markets_cache_rebuild
 ```
 
 （仅实现者在联调/验收时执行；本任务不强制 CI。）

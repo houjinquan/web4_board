@@ -175,4 +175,4 @@ C: 有波动率脉冲，|ΔV|=0.58>收盘ATR 0.43，TR=0.60>标准ATR 0.50
 
 ## 10. 部署
 
-改 daily schema 后执行 market cache rebuild（`scripts/rebuild_cache.py` 或项目既有入口）。无需改 parquet OHLC/volume schema。
+改 daily schema 后执行 market cache rebuild（`python -m jobs.markets_cache_rebuild`）。无需改 parquet OHLC/volume schema。

@@ -525,7 +525,7 @@ EOF
 
 **Files:**
 - Modify: `docs/superpowers/specs/2026-09-10-web4-board-strategy1-midline-sticky-design.md`（状态行）
-- Run only: pytest；可选 `scripts/rebuild_cache.py`
+- Run only: pytest；可选 `python -m jobs.markets_cache_rebuild`
 
 - [ ] **Step 1: Update spec status**
 
@@ -549,7 +549,7 @@ Expected: PASS
 
 - [ ] **Step 3: Rebuild cache（本地验收）**
 
-Run: `conda run -n web4_vi python -m scripts.rebuild_cache`
+Run: `conda run -n web4_vi python -m jobs.markets_cache_rebuild`
 
 Expected: 打印 `cache rebuilt`。人工抽查国企 `hk_hscei_vhscei`：策略1-LS 下 2026-04-30 P 为横盘相关；约 4/27 起 range（收盘账）。
 

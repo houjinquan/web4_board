@@ -419,7 +419,7 @@
     "strategyLabel": "策略",
     "pOptionLinkV1": "P_OPTION_LINK_V1",
     "pOptionLinkV2": "P_OPTION_LINK_V2",
-    "chipMissing": "缓存缺失，请运行 options_rebuild",
+    "chipMissing": "缓存缺失，请运行 options_cache_rebuild",
     "errorMissing": "期权缓存不可用",
     "cacheGenerated": "期权缓存（北京时间）{time}",
     "tip": {

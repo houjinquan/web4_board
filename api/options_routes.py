@@ -45,7 +45,7 @@ def _data_dir(request: Request | None = None, override: Path | None = None) -> P
 
 def _read_json(path: Path) -> dict:
     if not path.exists():
-        raise HTTPException(status_code=503, detail="Options cache not ready; run jobs.options_rebuild")
+        raise HTTPException(status_code=503, detail="Options cache not ready; run jobs.options_cache_rebuild")
     return json.loads(path.read_text(encoding="utf-8"))
 
 

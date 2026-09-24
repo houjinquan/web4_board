@@ -418,7 +418,7 @@
     "strategyLabel": "策略",
     "pOptionLinkV1": "P_OPTION_LINK_V1",
     "pOptionLinkV2": "P_OPTION_LINK_V2",
-    "chipMissing": "キャッシュなし — options_rebuild を実行",
+    "chipMissing": "キャッシュなし — options_cache_rebuild を実行",
     "errorMissing": "オプションキャッシュ不可",
     "tip": {
       "signal": "シグナル",

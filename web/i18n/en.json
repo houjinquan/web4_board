@@ -419,7 +419,7 @@
     "strategyLabel": "Strategy",
     "pOptionLinkV1": "P_OPTION_LINK_V1",
     "pOptionLinkV2": "P_OPTION_LINK_V2",
-    "chipMissing": "Cache missing — run options_rebuild",
+    "chipMissing": "Cache missing — run options_cache_rebuild",
     "errorMissing": "Options cache unavailable",
     "cacheGenerated": "Options cache (Beijing) {time}",
     "tip": {

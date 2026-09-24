@@ -546,7 +546,7 @@ renderCandles(vChart, s.dates, s.vol_ohlc, s.vol_ohlc_available, tm("detail.char
 
 本地验证：`conda run -n web4_vi python -m pytest tests/test_strategy1.py tests/test_series.py tests/test_api_routes.py tests/test_i18n.py tests/test_config.py -v`
 
-部署后对本机跑一次 cache 重建（现有 `rebuild_cache` / 刷新），旧 cache 无 `strategy1` 时 API 已空列表不 500。
+部署后对本机跑一次 cache 重建（现有 `jobs.markets_cache_rebuild` / 刷新），旧 cache 无 `strategy1` 时 API 已空列表不 500。
 
 - [ ] **Step 7: Commit**
 

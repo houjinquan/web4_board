@@ -418,7 +418,7 @@
     "strategyLabel": "策略",
     "pOptionLinkV1": "P_OPTION_LINK_V1",
     "pOptionLinkV2": "P_OPTION_LINK_V2",
-    "chipMissing": "캐시 없음 — options_rebuild 실행",
+    "chipMissing": "캐시 없음 — options_cache_rebuild 실행",
     "errorMissing": "옵션 캐시 없음",
     "tip": {
       "signal": "신호",
