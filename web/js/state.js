@@ -129,7 +129,7 @@ export const appState = {
   optionsFocusTicker: DEFAULT_OPTION_TICKER,
   optionsRefreshPollTimer: null,
   optionsRefreshPollStartedAt: null,
-  optionStrategyProfile: "strategy1",
+  optionStrategyProfile: "p_option_link_v1",
 };
 
 /** Persist board UI across refresh (tab close clears sessionStorage). */
@@ -179,10 +179,13 @@ export function restoreSessionUi() {
   } else if (SUBPLOT_IDS.has(saved.selectedSubplot)) {
     appState.selectedSubplot = saved.selectedSubplot;
   }
-  if (saved.optionStrategyProfile === "strategy1" || saved.optionStrategyProfile === "strategy2") {
+  if (
+    saved.optionStrategyProfile === "p_option_link_v1" ||
+    saved.optionStrategyProfile === "p_option_link_v2"
+  ) {
     appState.optionStrategyProfile = saved.optionStrategyProfile;
   } else {
-    appState.optionStrategyProfile = "strategy1";
+    appState.optionStrategyProfile = "p_option_link_v1";
   }
   if (typeof saved.riskChartCollapsed === "boolean") {
     appState.riskChartCollapsed = saved.riskChartCollapsed;

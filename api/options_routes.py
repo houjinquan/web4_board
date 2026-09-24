@@ -50,31 +50,21 @@ def _read_json(path: Path) -> dict:
 
 
 def normalize_options_markers(raw: Any) -> dict[str, list[dict[str, Any]]]:
-    """Coerce legacy list markers to strategy1/strategy2 dict (pre-dual-track cache)."""
-    if isinstance(raw, list):
-        return {"strategy1": raw, "strategy2": []}
     if isinstance(raw, dict):
-        out: dict[str, list[dict[str, Any]]] = {}
-        for key in ("strategy1", "strategy2"):
-            val = raw.get(key)
-            out[key] = val if isinstance(val, list) else []
-        return out
-    return {"strategy1": [], "strategy2": []}
+        return {
+            "p_option_link_v1": list(raw.get("p_option_link_v1") or []),
+            "p_option_link_v2": list(raw.get("p_option_link_v2") or []),
+        }
+    return {"p_option_link_v1": [], "p_option_link_v2": []}
 
 
 def normalize_options_daily(raw: Any) -> dict[str, Any]:
-    """Ensure daily.strategy1/strategy2 exist; lift flat signal keys into strategy1."""
     if not isinstance(raw, dict):
         return {}
     daily = dict(raw)
-    if "strategy1" not in daily and any(k in daily for k in _SIGNAL_KEYS):
-        daily["strategy1"] = {k: daily.get(k) or [] for k in _SIGNAL_KEYS}
-    if "strategy1" not in daily:
-        daily["strategy1"] = {k: [] for k in _SIGNAL_KEYS}
-    elif not isinstance(daily["strategy1"], dict):
-        daily["strategy1"] = {k: [] for k in _SIGNAL_KEYS}
-    if "strategy2" not in daily or not isinstance(daily["strategy2"], dict):
-        daily["strategy2"] = {k: [] for k in _SIGNAL_KEYS}
+    for key in ("p_option_link_v1", "p_option_link_v2"):
+        if key not in daily or not isinstance(daily[key], dict):
+            daily[key] = {k: [] for k in _SIGNAL_KEYS}
     return daily
 
 

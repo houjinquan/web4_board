@@ -22,49 +22,49 @@ def _seed_options_cache(tmp_path) -> None:
     dates = [f"2026-01-{i:02d}" for i in range(2, 12)]
     n = len(dates)
     daily = {key: [None] * n for key in DAILY_FEATURE_KEYS}
-    daily["strategy1"] = {
+    daily["p_option_link_v1"] = {
         "signal": ["FLAT"] * n,
         "patterns": [""] * n,
         "score": [0.0] * n,
         "reason_cn": [""] * n,
     }
-    daily["strategy1"]["signal"][3] = "LONG_BIAS"
-    daily["strategy1"]["signal"][5] = "SHORT_BIAS"
-    daily["strategy1"]["signal"][7] = "WAIT_VOL"
-    daily["strategy1"]["patterns"][3] = "panic:true"
-    daily["strategy1"]["patterns"][5] = "distribution:jump"
-    daily["strategy1"]["patterns"][7] = "compression:straddle_build"
-    daily["strategy1"]["score"][3] = 88.0
-    daily["strategy1"]["score"][5] = 60.0
-    daily["strategy1"]["score"][7] = 40.0
+    daily["p_option_link_v1"]["signal"][3] = "LONG_BIAS"
+    daily["p_option_link_v1"]["signal"][5] = "SHORT_BIAS"
+    daily["p_option_link_v1"]["signal"][7] = "WAIT_VOL"
+    daily["p_option_link_v1"]["patterns"][3] = "panic:true"
+    daily["p_option_link_v1"]["patterns"][5] = "distribution:jump"
+    daily["p_option_link_v1"]["patterns"][7] = "compression:straddle_build"
+    daily["p_option_link_v1"]["score"][3] = 88.0
+    daily["p_option_link_v1"]["score"][5] = 60.0
+    daily["p_option_link_v1"]["score"][7] = 40.0
 
-    daily["strategy2"] = {
+    daily["p_option_link_v2"] = {
         "signal": ["FLAT"] * n,
         "patterns": [""] * n,
         "score": [0.0] * n,
         "reason_cn": [""] * n,
     }
-    daily["strategy2"]["signal"][3] = "LONG_BIAS"
-    daily["strategy2"]["signal"][5] = "SHORT_BIAS"
-    daily["strategy2"]["signal"][7] = "WAIT_VOL"
-    daily["strategy2"]["patterns"][3] = "panic:true"
-    daily["strategy2"]["patterns"][5] = "distribution:jump"
-    daily["strategy2"]["patterns"][7] = "compression:straddle_build"
-    daily["strategy2"]["score"][3] = 88.0
-    daily["strategy2"]["score"][5] = 60.0
-    daily["strategy2"]["score"][7] = 40.0
+    daily["p_option_link_v2"]["signal"][3] = "LONG_BIAS"
+    daily["p_option_link_v2"]["signal"][5] = "SHORT_BIAS"
+    daily["p_option_link_v2"]["signal"][7] = "WAIT_VOL"
+    daily["p_option_link_v2"]["patterns"][3] = "panic:true"
+    daily["p_option_link_v2"]["patterns"][5] = "distribution:jump"
+    daily["p_option_link_v2"]["patterns"][7] = "compression:straddle_build"
+    daily["p_option_link_v2"]["score"][3] = 88.0
+    daily["p_option_link_v2"]["score"][5] = 60.0
+    daily["p_option_link_v2"]["score"][7] = 40.0
 
     daily["VolPCR"] = [1.0 + i * 0.01 for i in range(n)]
     daily["price_state"] = ["down"] * n
     daily["narrative"] = ["top"] * n
 
     markers = {
-        "strategy1": [
+        "p_option_link_v1": [
             {"date": dates[3], "side": "long", "signal": "LONG_BIAS"},
             {"date": dates[5], "side": "short", "signal": "SHORT_BIAS"},
             {"date": dates[7], "side": "wait", "signal": "WAIT_VOL"},
         ],
-        "strategy2": [
+        "p_option_link_v2": [
             {"date": dates[3], "side": "long", "signal": "LONG_BIAS"},
             {"date": dates[5], "side": "short", "signal": "SHORT_BIAS"},
             {"date": dates[7], "side": "wait", "signal": "WAIT_VOL"},
@@ -146,18 +146,18 @@ def test_options_summary_and_series(tmp_path):
     assert len(s["oi_pcr"]) == 10
     assert len(s["vol_pcr"]) == 10
     assert len(s["donchian_upper"]) == 10
-    assert "strategy1" in s["markers"] and "strategy2" in s["markers"]
-    sides1 = {m["side"] for m in s["markers"]["strategy1"]}
+    assert "p_option_link_v1" in s["markers"] and "p_option_link_v2" in s["markers"]
+    sides1 = {m["side"] for m in s["markers"]["p_option_link_v1"]}
     assert sides1 == {"long", "short", "wait"}
-    sides2 = {m["side"] for m in s["markers"]["strategy2"]}
+    sides2 = {m["side"] for m in s["markers"]["p_option_link_v2"]}
     assert sides2 == {"long", "short", "wait"}
     assert "signal" not in s["daily"]
     assert "patterns" not in s["daily"]
     assert "score" not in s["daily"]
     assert "reason_cn" not in s["daily"]
-    assert "strategy1" in s["daily"] and "strategy2" in s["daily"]
-    assert s["daily"]["strategy1"]["signal"][3] == "LONG_BIAS"
-    assert s["daily"]["strategy2"]["signal"][3] == "LONG_BIAS"
+    assert "p_option_link_v1" in s["daily"] and "p_option_link_v2" in s["daily"]
+    assert s["daily"]["p_option_link_v1"]["signal"][3] == "LONG_BIAS"
+    assert s["daily"]["p_option_link_v2"]["signal"][3] == "LONG_BIAS"
     for key in DAILY_FEATURE_KEYS:
         assert key in s["daily"]
         assert len(s["daily"][key]) == 10
@@ -169,8 +169,8 @@ def test_options_invalid_range(tmp_path):
     assert client.get("/api/options/QQQ?range=99Y").status_code == 400
 
 
-def test_options_series_accepts_legacy_list_markers(tmp_path):
-    """Pre-dual-track cache used markers as a flat list; must not 500."""
+def test_options_series_legacy_flat_cache_returns_empty_profile_shells(tmp_path):
+    """A1 hard cut: legacy list/flat daily does not coerce into profile keys."""
     out = tmp_path / "cache" / "options"
     out.mkdir(parents=True, exist_ok=True)
     dates = [f"2026-01-{i:02d}" for i in range(2, 6)]
@@ -218,10 +218,10 @@ def test_options_series_accepts_legacy_list_markers(tmp_path):
     resp = client.get("/api/options/SPY?range=6M")
     assert resp.status_code == 200, resp.text
     body = resp.json()
-    assert body["markers"]["strategy1"] == markers
-    assert body["markers"]["strategy2"] == []
-    assert body["daily"]["strategy1"]["signal"][1] == "LONG_BIAS"
-    assert body["daily"]["strategy2"]["signal"] == []
+    assert body["markers"]["p_option_link_v1"] == []
+    assert body["markers"]["p_option_link_v2"] == []
+    assert body["daily"]["p_option_link_v1"]["signal"] == []
+    assert body["daily"]["p_option_link_v2"]["signal"] == []
     assert len(body["dates"]) == n
     assert body["ohlc_available"] is True
 

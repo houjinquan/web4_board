@@ -34,6 +34,7 @@ OPTION_TICKERS = ["QQQ", "SPY", "USAR", "MP", "RKLB"]
 DEFAULT_OPTION_TICKER = "QQQ"
 DONCHIAN_N = 20
 SIGNAL_KEYS = ["signal", "patterns", "score", "reason_cn"]
+OPTION_PROFILES = ("p_option_link_v1", "p_option_link_v2")
 
 DAILY_FEATURE_KEYS = [
     "VolPCR",
@@ -97,7 +98,7 @@ def build_vol_proxy_bars(aligned: pd.DataFrame, atr_n: int) -> pd.DataFrame:
     )
 
 
-def attach_strategy1_geometry(aligned: pd.DataFrame, settings: Settings) -> pd.DataFrame:
+def attach_p_v_link_geometry(aligned: pd.DataFrame, settings: Settings) -> pd.DataFrame:
     work = aligned.copy()
     atr_n = int(settings.p_v_link.atr_n)
     bars = build_vol_proxy_bars(work, atr_n)
@@ -268,8 +269,8 @@ def _slice_payload(frame: pd.DataFrame, range_code: str, settings: Settings) -> 
     window = slice_bars_by_range(bars, range_code, settings)
     if window.empty:
         empty_daily: dict[str, Any] = {key: [] for key in DAILY_FEATURE_KEYS}
-        empty_daily["strategy1"] = {key: [] for key in SIGNAL_KEYS}
-        empty_daily["strategy2"] = {key: [] for key in SIGNAL_KEYS}
+        for profile in OPTION_PROFILES:
+            empty_daily[profile] = {key: [] for key in SIGNAL_KEYS}
         return {
             "dates": [],
             "ohlc": {"open": [], "high": [], "low": [], "close": []},
@@ -281,7 +282,7 @@ def _slice_payload(frame: pd.DataFrame, range_code: str, settings: Settings) -> 
             "vol_pcr": [],
             "donchian_upper": [],
             "donchian_lower": [],
-            "markers": {"strategy1": [], "strategy2": []},
+            "markers": {profile: [] for profile in OPTION_PROFILES},
             "daily": empty_daily,
         }
 
@@ -293,16 +294,13 @@ def _slice_payload(frame: pd.DataFrame, range_code: str, settings: Settings) -> 
         "close": _tolist_float(window["close"]),
     }
 
-    markers: dict[str, list[dict[str, str]]] = {
-        "strategy1": [],
-        "strategy2": [],
-    }
+    markers: dict[str, list[dict[str, str]]] = {profile: [] for profile in OPTION_PROFILES}
 
     daily: dict[str, Any] = {}
     for key in DAILY_FEATURE_KEYS:
         daily[key] = _tolist_value(window[key]) if key in window.columns else [None] * len(window)
 
-    for profile in ("strategy1", "strategy2"):
+    for profile in OPTION_PROFILES:
         profile_daily: dict[str, list] = {}
         for key in SIGNAL_KEYS:
             col = f"{key}_{profile}"
@@ -350,17 +348,18 @@ def build_ticker_cache(
     try:
         option_df = load_option_features(ticker, option_root)
         aligned = _align_with_yahoo(option_df, ticker)
-        aligned = attach_strategy1_geometry(aligned, settings)
+        aligned = attach_p_v_link_geometry(aligned, settings)
         with web4_option_path(option_root):
-            from strategy.signals import build_daily_signals  # noqa: WPS433
+            from strategy.p_option_link_v1 import build_daily_signals as build_v1  # noqa: WPS433
+            from strategy.p_option_link_v2 import build_daily_signals as build_v2  # noqa: WPS433
 
-            sig1 = build_daily_signals(aligned, ticker=ticker, profile="strategy1")
-            sig2 = build_daily_signals(aligned, ticker=ticker, profile="strategy2")
+            sig1 = build_v1(aligned, ticker=ticker)
+            sig2 = build_v2(aligned, ticker=ticker)
             sig1 = sig1[["Date", *SIGNAL_KEYS]].rename(
-                columns={k: f"{k}_strategy1" for k in SIGNAL_KEYS}
+                columns={k: f"{k}_p_option_link_v1" for k in SIGNAL_KEYS}
             )
             sig2 = sig2[["Date", *SIGNAL_KEYS]].rename(
-                columns={k: f"{k}_strategy2" for k in SIGNAL_KEYS}
+                columns={k: f"{k}_p_option_link_v2" for k in SIGNAL_KEYS}
             )
             aligned = aligned.merge(sig1, on="Date", how="left").merge(
                 sig2, on="Date", how="left"
@@ -384,8 +383,7 @@ def build_ticker_cache(
             "Option Volume Put-Call Ratio",
             "donchian_upper",
             "donchian_lower",
-            *[f"{k}_strategy1" for k in SIGNAL_KEYS],
-            *[f"{k}_strategy2" for k in SIGNAL_KEYS],
+            *[f"{k}_{profile}" for profile in OPTION_PROFILES for k in SIGNAL_KEYS],
             *DAILY_FEATURE_KEYS,
         ]
         empty_df = pd.DataFrame(columns=empty_cols)

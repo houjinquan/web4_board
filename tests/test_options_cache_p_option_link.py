@@ -5,10 +5,10 @@ import pandas as pd
 from config import load_settings
 from metrics.options_cache import (
     DAILY_FEATURE_KEYS,
-    GEOMETRY_DAILY_KEYS,
+    OPTION_PROFILES,
     SIGNAL_KEYS,
     _slice_payload,
-    attach_strategy1_geometry,
+    attach_p_v_link_geometry,
     build_ticker_cache,
     build_vol_proxy_bars,
 )
@@ -47,7 +47,7 @@ def test_vol_proxy_bars_columns():
 
 def test_attach_geometry_adds_price_state():
     settings = load_settings()
-    out = attach_strategy1_geometry(_ohlc(300), settings)
+    out = attach_p_v_link_geometry(_ohlc(300), settings)
     assert "price_state" in out.columns
     assert "narrative" in out.columns
     assert "price_atr_down" in out.columns
@@ -73,14 +73,14 @@ def test_slice_payload_dual_strategy_and_markers():
             "Option Volume Put-Call Ratio": 0.9,
             "donchian_upper": close + 2.0,
             "donchian_lower": close - 2.0,
-            "signal_strategy1": ["FLAT"] * n,
-            "patterns_strategy1": [""] * n,
-            "score_strategy1": [0.0] * n,
-            "reason_cn_strategy1": [""] * n,
-            "signal_strategy2": ["FLAT"] * n,
-            "patterns_strategy2": [""] * n,
-            "score_strategy2": [0.0] * n,
-            "reason_cn_strategy2": [""] * n,
+            "signal_p_option_link_v1": ["FLAT"] * n,
+            "patterns_p_option_link_v1": [""] * n,
+            "score_p_option_link_v1": [0.0] * n,
+            "reason_cn_p_option_link_v1": [""] * n,
+            "signal_p_option_link_v2": ["FLAT"] * n,
+            "patterns_p_option_link_v2": [""] * n,
+            "score_p_option_link_v2": [0.0] * n,
+            "reason_cn_p_option_link_v2": [""] * n,
             "VolPCR": [0.9] * n,
             "price_state": ["down"] * n,
             "price_state_days": [5] * n,
@@ -91,29 +91,29 @@ def test_slice_payload_dual_strategy_and_markers():
             "price_move_5d_ok": [True] * n,
         }
     )
-    df.loc[20, "signal_strategy1"] = "LONG_BIAS"
-    df.loc[20, "patterns_strategy1"] = "panic:true"
-    df.loc[20, "score_strategy1"] = 90.0
+    df.loc[20, "signal_p_option_link_v1"] = "LONG_BIAS"
+    df.loc[20, "patterns_p_option_link_v1"] = "panic:true"
+    df.loc[20, "score_p_option_link_v1"] = 90.0
 
-    df.loc[25, "signal_strategy2"] = "SHORT_BIAS"
-    df.loc[25, "patterns_strategy2"] = "distribution:div"
-    df.loc[25, "score_strategy2"] = 75.0
+    df.loc[25, "signal_p_option_link_v2"] = "SHORT_BIAS"
+    df.loc[25, "patterns_p_option_link_v2"] = "distribution:div"
+    df.loc[25, "score_p_option_link_v2"] = 75.0
 
     payload = _slice_payload(df, "1M", settings)
     assert payload["ohlc_available"] is True
-    assert "strategy1" in payload["markers"]
-    assert "strategy2" in payload["markers"]
-    assert len(payload["markers"]["strategy1"]) == 1
-    assert payload["markers"]["strategy1"][0]["side"] == "long"
-    assert len(payload["markers"]["strategy2"]) == 1
-    assert payload["markers"]["strategy2"][0]["side"] == "short"
+    assert "p_option_link_v1" in payload["markers"]
+    assert "p_option_link_v2" in payload["markers"]
+    assert len(payload["markers"]["p_option_link_v1"]) == 1
+    assert payload["markers"]["p_option_link_v1"][0]["side"] == "long"
+    assert len(payload["markers"]["p_option_link_v2"]) == 1
+    assert payload["markers"]["p_option_link_v2"][0]["side"] == "short"
 
     daily = payload["daily"]
     assert "signal" not in daily
-    assert "strategy1" in daily and "strategy2" in daily
+    assert "p_option_link_v1" in daily and "p_option_link_v2" in daily
     for k in SIGNAL_KEYS:
-        assert k in daily["strategy1"]
-        assert k in daily["strategy2"]
+        assert k in daily["p_option_link_v1"]
+        assert k in daily["p_option_link_v2"]
     for k in DAILY_FEATURE_KEYS:
         assert k in daily
 
@@ -124,12 +124,12 @@ def test_slice_payload_empty_structure():
     payload = _slice_payload(empty_df, "1M", settings)
     assert payload["dates"] == []
     assert payload["ohlc_available"] is False
-    assert payload["markers"] == {"strategy1": [], "strategy2": []}
-    assert "strategy1" in payload["daily"]
-    assert "strategy2" in payload["daily"]
+    assert payload["markers"] == {profile: [] for profile in OPTION_PROFILES}
+    assert "p_option_link_v1" in payload["daily"]
+    assert "p_option_link_v2" in payload["daily"]
     for k in SIGNAL_KEYS:
-        assert payload["daily"]["strategy1"][k] == []
-        assert payload["daily"]["strategy2"][k] == []
+        assert payload["daily"]["p_option_link_v1"][k] == []
+        assert payload["daily"]["p_option_link_v2"][k] == []
     for k in DAILY_FEATURE_KEYS:
         assert payload["daily"][k] == []
 
@@ -142,8 +142,8 @@ def test_build_ticker_cache_missing_ticker_returns_safe_payload():
     assert "error:" in doc["source"]
     assert "1M" in doc["series_by_range"]
     s = doc["series_by_range"]["1M"]
-    assert s["markers"] == {"strategy1": [], "strategy2": []}
-    assert "strategy1" in s["daily"] and "strategy2" in s["daily"]
+    assert s["markers"] == {profile: [] for profile in OPTION_PROFILES}
+    assert "p_option_link_v1" in s["daily"] and "p_option_link_v2" in s["daily"]
 
 
 def test_build_ticker_cache_dual_run_success(monkeypatch):
@@ -199,13 +199,12 @@ def test_build_ticker_cache_dual_run_success(monkeypatch):
     assert doc["source"] == "option+yahoo"
     assert "1M" in doc["series_by_range"]
     s = doc["series_by_range"]["1M"]
-    assert "strategy1" in s["markers"]
-    assert "strategy2" in s["markers"]
-    assert "strategy1" in s["daily"]
-    assert "strategy2" in s["daily"]
+    assert "p_option_link_v1" in s["markers"]
+    assert "p_option_link_v2" in s["markers"]
+    assert "p_option_link_v1" in s["daily"]
+    assert "p_option_link_v2" in s["daily"]
     for k in SIGNAL_KEYS:
-        assert k in s["daily"]["strategy1"]
-        assert k in s["daily"]["strategy2"]
+        assert k in s["daily"]["p_option_link_v1"]
+        assert k in s["daily"]["p_option_link_v2"]
     for k in DAILY_FEATURE_KEYS:
         assert k in s["daily"]
-

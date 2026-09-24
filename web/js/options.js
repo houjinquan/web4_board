@@ -118,7 +118,7 @@ function optionFeatureFooter(date, daily, dates) {
   const i = dates.indexOf(date);
   if (i < 0) return "";
   const rows = [];
-  const profile = appState.optionStrategyProfile || "strategy1";
+  const profile = appState.optionStrategyProfile || "p_option_link_v1";
   const strat = daily[profile] || (daily.signal ? daily : {});
   const signal = strat.signal?.[i];
   const patterns = strat.patterns?.[i];
@@ -225,7 +225,7 @@ function bindOptRangePills() {
 }
 
 export function syncOptionStrategySelectUI() {
-  const profile = appState.optionStrategyProfile || "strategy1";
+  const profile = appState.optionStrategyProfile || "p_option_link_v1";
   document.querySelectorAll(".option-strategy-select").forEach((sel) => {
     sel.value = profile;
   });
@@ -235,8 +235,8 @@ export function bindOptionStrategySelect() {
   syncOptionStrategySelectUI();
   document.querySelectorAll(".option-strategy-select").forEach((sel) => {
     sel.onchange = () => {
-      const allowed = new Set(["strategy1", "strategy2"]);
-      appState.optionStrategyProfile = allowed.has(sel.value) ? sel.value : "strategy1";
+      const allowed = new Set(["p_option_link_v1", "p_option_link_v2"]);
+      appState.optionStrategyProfile = allowed.has(sel.value) ? sel.value : "p_option_link_v1";
       syncOptionStrategySelectUI();
       saveSessionUi();
       loadOptionsSeries();
@@ -247,8 +247,8 @@ export function bindOptionStrategySelect() {
 function optionStrategySelectHtml() {
   return `<label class="toolbar-overlay">${t("options.strategyLabel")}
     <select class="option-strategy-select">
-      <option value="strategy1">${t("options.strategy1")}</option>
-      <option value="strategy2">${t("options.strategy2")}</option>
+      <option value="p_option_link_v1">${t("options.pOptionLinkV1")}</option>
+      <option value="p_option_link_v2">${t("options.pOptionLinkV2")}</option>
     </select></label>`;
 }
 
@@ -343,7 +343,7 @@ export async function loadOptionsSeries() {
     });
   }
 
-  const profile = appState.optionStrategyProfile || "strategy1";
+  const profile = appState.optionStrategyProfile || "p_option_link_v1";
   const dates = s.dates || [];
   const ohlc = s.ohlc || {};
   const available = !!s.ohlc_available;

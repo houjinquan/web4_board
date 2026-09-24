@@ -416,8 +416,8 @@
     "legendPutOi": "Put OI",
     "legendVolPcr": "VolPCR",
     "strategyLabel": "策略",
-    "strategy1": "策略1",
-    "strategy2": "策略2",
+    "pOptionLinkV1": "P_OPTION_LINK_V1",
+    "pOptionLinkV2": "P_OPTION_LINK_V2",
     "chipMissing": "快取缺失，請執行 options_rebuild",
     "errorMissing": "期權快取不可用",
     "tip": {
