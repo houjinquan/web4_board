@@ -1,4 +1,7 @@
 data/
+
+# local git worktrees
+.worktrees/
 .secrets
 __pycache__/
 .pytest_cache/
