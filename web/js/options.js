@@ -113,7 +113,76 @@ function optionMarkExtras(dates, yForIndex, markers, th) {
   };
 }
 
-function optionFeatureFooter(date, daily, dates) {
+function featureNumber(daily, key, i) {
+  const raw = daily?.[key]?.[i];
+  if (raw == null || raw === "") return null;
+  const n = Number(raw);
+  return Number.isNaN(n) ? null : n;
+}
+
+/** Percent-points already scaled. Positive green, negative red, zero muted. */
+function coloredPctPoints(points, th) {
+  if (points == null || Number.isNaN(Number(points))) return "—";
+  const n = Number(points);
+  const text = `${n > 0 ? "+" : ""}${n.toFixed(1)}%`;
+  let color = th?.muted || "";
+  if (n > 0) color = th?.up || color;
+  else if (n < 0) color = th?.down || color;
+  if (!color) return text;
+  return `<span style="color:${color}">${text}</span>`;
+}
+
+const REASON_PREFIXES = [
+  "做多偏好·恐慌：",
+  "做空偏好·派发：",
+  "观望等波动·压缩：",
+];
+const REASON_SUFFIXES = [
+  "，恐慌抛压后易反弹",
+  "，主力派发特征",
+  "，跳升式派发",
+  "，持续派发",
+  "，等待方向选择",
+];
+
+/** Cached reason_cn still carries labels the narrative line already shows. */
+function shortReason(reason) {
+  if (!reason) return "—";
+  let text = String(reason);
+  for (const prefix of REASON_PREFIXES) {
+    if (text.startsWith(prefix)) text = text.slice(prefix.length);
+  }
+  for (const suffix of REASON_SUFFIXES) {
+    if (text.endsWith(suffix)) text = text.slice(0, -suffix.length);
+  }
+  return text || "—";
+}
+
+/** Drop redundant family names: distribution:div → div, panic:true → panic. */
+function shortPatternLabel(patterns) {
+  if (!patterns) return "—";
+  return String(patterns).split(",").map((part) => {
+    const raw = part.trim();
+    const colon = raw.indexOf(":");
+    if (colon < 0) return raw;
+    const name = raw.slice(0, colon);
+    const variant = raw.slice(colon + 1);
+    if (name === "distribution") return variant || name;
+    if (name === "panic" && variant === "true") return "panic";
+    return raw;
+  }).filter(Boolean).join(",");
+}
+
+function pcrPairRow(pcrLabel, pcr, medLabel, med) {
+  return t("options.tip.pcrPair", {
+    pcrLabel,
+    pcr: pcr == null ? "—" : fmtNum(pcr, 2),
+    medLabel,
+    med: med == null ? "—" : fmtNum(med, 1),
+  });
+}
+
+function optionFeatureFooter(date, daily, dates, th) {
   if (!daily || !dates?.length) return "";
   const i = dates.indexOf(date);
   if (i < 0) return "";
@@ -124,25 +193,54 @@ function optionFeatureFooter(date, daily, dates) {
   const patterns = strat.patterns?.[i];
   const score = strat.score?.[i];
   const reason = strat.reason_cn?.[i];
-  rows.push(`${t("options.tip.signal")}: ${signal || "—"}`);
-  rows.push(`${t("options.tip.patterns")}: ${patterns || "—"}`);
-  rows.push(`${t("options.tip.score")}: ${score == null ? "—" : fmtNum(Number(score), 1)}`);
-  rows.push(`${t("options.tip.reason")}: ${reason || "—"}`);
+  const scoreText = score == null || score === "" || Number.isNaN(Number(score))
+    ? "—"
+    : fmtNum(Number(score), 1);
+  rows.push(t("options.tip.narrative", {
+    signal: signal || "—",
+    pattern: shortPatternLabel(patterns),
+    score: scoreText,
+    reason: shortReason(reason),
+  }));
   for (const key of FEATURE_KEYS) {
+    if (key === "VolPCR") {
+      rows.push(pcrPairRow(
+        t("options.tip.volPcr"),
+        featureNumber(daily, "VolPCR", i),
+        t("options.tip.volMed5"),
+        featureNumber(daily, "VolMed5_Pctile", i),
+      ));
+      continue;
+    }
+    if (key === "OIPCR") {
+      rows.push(pcrPairRow(
+        t("options.tip.oiPcr"),
+        featureNumber(daily, "OIPCR", i),
+        t("options.tip.oiMed5"),
+        featureNumber(daily, "OIMed5_Pctile", i),
+      ));
+      continue;
+    }
+    if (key === "VolMed5_Pctile" || key === "OIMed5_Pctile" || key === "DistFrom20HighPct") {
+      continue;
+    }
+    if (key === "Ret20") {
+      const ret = featureNumber(daily, "Ret20", i);
+      const dist = featureNumber(daily, "DistFrom20HighPct", i);
+      rows.push(t("options.tip.ret20Line", {
+        ret: coloredPctPoints(ret == null ? null : ret * 100, th),
+        dist: coloredPctPoints(dist, th),
+      }));
+      continue;
+    }
     const label = t(`options.feat.${key}`);
     let raw = daily[key]?.[i];
     let display;
     if (raw == null || raw === "") {
       display = "—";
-    } else if (key === "Ret20") {
-      display = fmtPct(Number(raw) * 100);
     } else if (key === "OI_Vol_Div5_Rel" || key === "OIPCR_JumpPct" || key === "Vol_OI_GapPct") {
       display = fmtPct(Number(raw) * 100);
-    } else if (
-      key.endsWith("Pctile")
-      || key === "DistFrom20HighPct"
-      || key === "CallOI_ChgMean3"
-    ) {
+    } else if (key.endsWith("Pctile") || key === "CallOI_ChgMean3") {
       display = fmtNum(Number(raw), 1);
     } else if (
       key === "DownDays5"
@@ -176,7 +274,7 @@ function optionAxisTooltip(th, dates, daily, seriesFormatter) {
         rows.push(`${p.marker} ${name}&nbsp;&nbsp;<b>${tooltipSeriesValue(p)}</b>`);
       });
     }
-    const footer = optionFeatureFooter(date, daily, dates);
+    const footer = optionFeatureFooter(date, daily, dates, th);
     if (footer) rows.push(footer);
     return rows.join("<br/>");
   };

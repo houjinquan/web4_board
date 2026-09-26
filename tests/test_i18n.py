@@ -58,6 +58,9 @@ def test_i18n_files_share_keys():
     assert "refresh.options" in base
     assert "options.feat.VolPCR" in base
     assert "options.feat.CallOI_ChgMean3" in base
+    assert "options.tip.narrative" in base
+    assert "options.tip.pcrPair" in base
+    assert "options.tip.ret20Line" in base
     for narrative in (
         "bottom",
         "top",
@@ -719,9 +722,32 @@ def test_options_tab_contracts():
     assert "option-strategy-select" in options
     assert "bindOptionStrategySelect" in options
     assert "appState.optionStrategyProfile" in options
+    assert "options.tip.narrative" in options
+    assert "options.tip.pcrPair" in options
+    assert "options.tip.ret20Line" in options
+    assert "coloredPctPoints" in options
+    assert "shortPatternLabel" in options
+    assert "shortReason" in options
+    assert 'name === "distribution"' in options
+    assert 'variant === "true"' in options
+    assert "optionFeatureFooter(date, daily, dates, th)" in options
+    charts = (JS_DIR / "charts.js").read_text(encoding="utf-8")
+    assert "max-width: 16.5rem" in charts
 
 
-def test_option_strategy_profile_session_contracts():
+def test_option_tooltip_copy():
+    packs = {
+        lang: json.loads((I18N / f"{lang}.json").read_text(encoding="utf-8"))
+        for lang in LANGS
+    }
+    zh = packs["zh-CN"]["options"]["tip"]
+    assert zh["narrative"] == "叙事:{signal}-{pattern}({score})【{reason}】"
+    assert zh["pcrPair"] == "{pcrLabel}: {pcr}（{medLabel}: {med}）"
+    assert zh["volPcr"] == "Vol PCR"
+    assert zh["oiPcr"] == "OI PCR"
+    assert zh["volMed5"] == "Vol_Med5"
+    assert zh["oiMed5"] == "OI_Med5"
+    assert zh["ret20Line"] == "20日收益率:{ret}（距20日高点：{dist}）"
     state = (JS_DIR / "state.js").read_text(encoding="utf-8")
     assert 'optionStrategyProfile: "p_option_link_v1"' in state
     assert "optionStrategyProfile: appState.optionStrategyProfile" in state
