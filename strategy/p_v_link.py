@@ -145,6 +145,12 @@ def _sticky_states(
     high: pd.Series | None = None,
     low: pd.Series | None = None,
 ) -> list[str | None]:
+    """Donchian 内外状态带粘性。
+
+    收盘在通道外立刻记 up/down。回到通道内时，要连续两根刺破沿内
+    ``STICKY_ATR_MULT``·ATR 带才改回 range。通道无效的日子返回 None，
+    且不重置计数和上一状态。
+    """
     hi = high if high is not None else close
     lo_bar = low if low is not None else close
     prev = "range"
@@ -483,6 +489,12 @@ def _transition(
     break_upper: bool = False,
     break_lower: bool = False,
 ) -> tuple[str, dict[str, str] | None]:
+    """单日本账迁移，返回新仓位，以及仅在开平仓时才有的 marker。
+
+    ``short`` / ``long`` 只看本侧已武装动作；``ls`` 才按叙事切换。
+    ``up_stable`` / ``dull_knife`` 在对应破沿标志为假时保持原仓。
+    ``reverse_*`` 为真时，平仓改成反向开仓。
+    """
     if book not in BOOKS:
         raise ValueError(f"unknown book: {book!r}")
     short_op, long_op = _armed_ops(
@@ -583,6 +595,7 @@ def _run_book(
     break_upper: list[bool],
     break_lower: list[bool],
 ) -> dict[str, Any]:
+    """按日推进一本账。预热按有效 bar（价和波动率都有）计数；预热期内仓位保持 flat、不打点。"""
     pos = "flat"
     positions: list[str] = []
     markers: list[dict[str, str]] = []
@@ -617,6 +630,11 @@ def _run_book(
 
 
 def compute_p_v_link(bars: pd.DataFrame, settings: Settings) -> dict[str, Any]:
+    """对整段 bars 做因果计算，不按图表窗口裁切。
+
+    缺 high/low 时用 close 填充。返回 ``dates``、``daily`` 以及 ``BOOKS``
+    三本账；``cells`` 与 ``daily["short_op"]`` 相同。
+    """
     st = settings.p_v_link
     df = bars.copy()
     df["date"] = pd.to_datetime(df["date"]).dt.normalize()
@@ -812,6 +830,11 @@ def _slice_daily(full: dict[str, Any], dates: list[str]) -> dict[str, list]:
 
 
 def slice_p_v_link(full: dict[str, Any], dates: list[str]) -> dict[str, Any]:
+    """按给定日期裁切整段结果。``dates`` 须按时间升序。
+
+    markers 必须落在日期集合内；holds 只要与 [首日, 末日] 重叠就截断保留。
+    仓位、cell、warmup 取末日在 ``full`` 里的值；末日不在序列里则为 flat。
+    """
     if not dates:
         empty = {k: _empty_book() for k in BOOKS}
         empty["daily"] = _empty_daily()

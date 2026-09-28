@@ -27,6 +27,12 @@ from metrics.options_signals import apply_signal_update
 
 
 def main(argv: list[str] | None = None) -> int:
+    """重建期权信号列，再写 JSON 缓存。不从 Yahoo 拉行情。
+
+    ``full`` 忽略 ``--new-date``，重写信号宇宙里的全部日期；
+    ``incremental`` 只写 ``--new-date``。信号列缺失或全空时，增量也会写成全量。
+    全部标的都 missing 时返回 1。
+    """
     parser = argparse.ArgumentParser(description="Rebuild web4_board options tab cache")
     parser.add_argument(
         "--ticker",

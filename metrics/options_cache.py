@@ -105,6 +105,10 @@ def build_vol_proxy_bars(aligned: pd.DataFrame, atr_n: int) -> pd.DataFrame:
 
 
 def attach_p_v_link_geometry(aligned: pd.DataFrame, settings: Settings) -> pd.DataFrame:
+    """用 ATR 冒充波动率列，让只有 OHLC 的表也能跑看板 P_V_LINK，再按日期左连接几何列。
+
+    必须在 ``web4_option_path`` 上下文之外调用，否则 ``strategy`` 会解析到 option 包。
+    """
     work = aligned.copy()
     atr_n = int(settings.p_v_link.atr_n)
     bars = build_vol_proxy_bars(work, atr_n)
