@@ -3,7 +3,7 @@ import {
   DEFAULT_OPTION_TICKER, appState, hub, saveSessionUi,
 } from "./state.js";
 import {
-  t, api, parseHash, subtabEqualHtml, syncStickyOffsets, scrollActiveSubtabIntoView,
+  t, api, parseHash, subtabScrollHtml, tooltipTitle, syncStickyOffsets, scrollActiveSubtabIntoView,
   fmtNum, fmtPct, optionsTabRefreshBtn,
 } from "./core.js";
 import {
@@ -93,7 +93,7 @@ export function optionMarkerPoints(dates, yForIndex, markers, th) {
       date: m.date,
       coord: [m.date, y],
       symbol: "path://M4 0 L8 6 L5.2 6 L5.2 20 L2.8 20 L2.8 6 L0 6 Z",
-      symbolSize: [8, 20],
+      symbolSize: [8 * 1.8, 20],
       symbolOffset: isLong ? [0, arrowOffset] : [0, -arrowOffset],
       symbolRotate: isLong ? 0 : 180,
       itemStyle: { color: isLong ? th.signalLong : th.signalShort },
@@ -370,7 +370,7 @@ export function renderOptionsBoard(ticker) {
       active ? "active" : "",
       isMissing ? "is-missing" : "",
     ].filter(Boolean).join(" ");
-    return `<a class="${cls}" href="#/options/${id}" role="tab" aria-selected="${active}"${isMissing ? ` title="${t("options.chipMissing")}"` : ""}><span class="summary-chip-name">${id}</span></a>`;
+    return `<a class="${cls}" href="#/options/${id}" role="tab" aria-selected="${active}"${isMissing ? tooltipTitle(t("options.chipMissing")) : ""}><span class="summary-chip-name">${id}</span></a>`;
   }).join("");
 
   const app = document.getElementById("app");
@@ -382,7 +382,7 @@ export function renderOptionsBoard(ticker) {
         ${optionsTabRefreshBtn()}
       </div>
       <div class="subtab-strip sticky-subtabs" role="tablist">
-        ${subtabEqualHtml(chips || `<p class="muted">${t("detail.loading")}</p>`)}
+        ${subtabScrollHtml(chips || `<p class="muted">${t("detail.loading")}</p>`)}
       </div>
       <div class="detail-inline">
         <section class="chart-section wide-charts">

@@ -3,7 +3,7 @@ import {
   RANGES, DEFAULT_MARKET_ID, PV_LINK_OVERLAYS, appState, hub, saveSessionUi,
 } from "./state.js";
 import {
-  t, tm, api, isAdmin, fmtNum, fmtPct, signedClass, parseHash,
+  t, tm, api, isAdmin, tooltipTitle, fmtNum, fmtPct, signedClass, parseHash,
   isCnMarginMarket, subtabEqualHtml, syncStickyOffsets, scrollActiveSubtabIntoView,
   riskTabRefreshBtn,
 } from "./core.js";
@@ -225,7 +225,7 @@ export function renderRiskBoard(selectedMarketId) {
     const pct = pctForOverview(m);
     const pctTxt = pct == null ? "—" : `${fmtNum(pct, 1)}%`;
     const adminBtn = isAdmin()
-      ? `<button type="button" class="row-refresh" data-market="${m.id}" title="${t("refresh.market")}">↻</button>`
+      ? `<button type="button" class="row-refresh" data-market="${m.id}"${tooltipTitle(t("refresh.market"))}>↻</button>`
       : "";
     return `<tr class="risk-row${m.id === focusId ? " active" : ""}" data-id="${m.id}">
       <td><a href="#/m/${m.id}">${t(`markets.${m.id}`)}</a>${adminBtn}</td>
@@ -476,7 +476,7 @@ export function chartToolbarHtml({
   const selects = subplot
     ? `<div class="toolbar-selects">${ov}${sub}</div>`
     : ov;
-  const ref = refresh && isAdmin() ? `<button type="button" class="btn-refresh chart-refresh" title="${t("refresh.market")}">↻</button>` : "";
+  const ref = refresh && isAdmin() ? `<button type="button" class="btn-refresh chart-refresh"${tooltipTitle(t("refresh.market"))}>↻</button>` : "";
   return `<div class="chart-toolbar">${pills}${titleHtml}${selects}${ref}</div>`;
 }
 
@@ -926,7 +926,7 @@ export function markerPoints(dates, yForIndex, markers, th) {
       kind: m.kind || "open",
       coord: [m.date, y],
       symbol: "path://M4 0 L8 6 L5.2 6 L5.2 20 L2.8 20 L2.8 6 L0 6 Z",
-      symbolSize: [8, 20],
+      symbolSize: [8 * 1.8, 20],
       symbolOffset: isLong ? [0, 14] : [0, -14],
       symbolRotate: isLong ? 0 : 180,
       itemStyle: { color: isLong ? th.signalLong : th.signalShort },

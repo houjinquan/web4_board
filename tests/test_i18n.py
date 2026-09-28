@@ -367,7 +367,7 @@ def test_app_js_default_range_and_no_stats_table():
     assert "function candleAxisTooltip" in text
     assert "bindSubplotSelects" in text
     assert "label: { show: false }" in text
-    assert "symbolSize: [8, 20]" in text
+    assert text.count("symbolSize: [8 * 1.8, 20]") == 2
     assert "symbolOffset" in text
     assert "th.signalLong" in text
     assert "th.signalShort" in text
@@ -733,6 +733,20 @@ def test_options_tab_contracts():
     assert "optionFeatureFooter(date, daily, dates, th)" in options
     charts = (JS_DIR / "charts.js").read_text(encoding="utf-8")
     assert "max-width: 16.5rem" in charts
+
+
+def test_tooltip_viewer_and_option_ticker_strip():
+    core = (JS_DIR / "core.js").read_text(encoding="utf-8")
+    charts = (JS_DIR / "charts.js").read_text(encoding="utf-8")
+    options = (JS_DIR / "options.js").read_text(encoding="utf-8")
+    css = (WEB / "styles.css").read_text(encoding="utf-8")
+    assert 'const TOOLTIP_VIEWER_EMAIL = "13127891253@163.com"' in core
+    assert "function canSeeTooltips" in core
+    assert "show: canSeeTooltips()" in charts
+    assert "subtabScrollHtml" in options
+    assert "subtabEqualHtml" not in options
+    assert "options-ticker-strip" in css
+    assert "subtab-scroll-row" in css
 
 
 def test_option_tooltip_copy():

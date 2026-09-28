@@ -281,6 +281,23 @@ body::before {
   min-width: 100%;
   box-sizing: border-box;
 }
+.subtab-scroll-row {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0.4rem;
+  align-items: stretch;
+  width: max-content;
+  min-width: 100%;
+  box-sizing: border-box;
+}
+.summary-strip.market-subtabs.options-ticker-strip .summary-chip {
+  flex: 0 0 auto;
+  width: auto;
+  min-width: max-content;
+}
+.summary-strip.market-subtabs.options-ticker-strip .summary-chip-name {
+  width: auto;
+}
 .summary-strip.market-subtabs .summary-chip {
   flex: unset;
   min-width: 0;

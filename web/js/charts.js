@@ -1,5 +1,5 @@
 /** ECharts theme, legend fit, tooltip, instance helpers. */
-import { t, currentTheme } from "./core.js";
+import { t, currentTheme, canSeeTooltips } from "./core.js";
 import { appState, saveSessionUi } from "./state.js";
 
 const echarts = window.echarts;
@@ -558,6 +558,7 @@ export function tooltipCommon(th) {
     /* ~60% of prior content-width strategy tooltips; allow wrap */
     extraCssText: "max-width: 16.5rem; white-space: normal; word-break: break-word;",
     valueFormatter: fmtChartValue,
+    show: canSeeTooltips(),
     axisPointer: {
       type: "cross",
       crossStyle: { color: th.crosshair, width: 1 },
@@ -605,6 +606,7 @@ export function overviewBarTooltip() {
   return {
     trigger: "axis",
     confine: true,
+    show: canSeeTooltips(),
     axisPointer: { type: "shadow" },
     valueFormatter: fmtChartValue,
   };

@@ -79,6 +79,19 @@ export function isAdmin() {
   return appState.currentUser && appState.currentUser.role === "admin";
 }
 
+const TOOLTIP_VIEWER_EMAIL = "13127891253@163.com";
+
+export function canSeeTooltips() {
+  const email = appState.currentUser && appState.currentUser.email;
+  return typeof email === "string" && email.trim().toLowerCase() === TOOLTIP_VIEWER_EMAIL;
+}
+
+export function tooltipTitle(text) {
+  if (!canSeeTooltips() || text == null || text === "") return "";
+  const safe = String(text).replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+  return ` title="${safe}"`;
+}
+
 export async function api(path) {
   /** GET JSON；非 2xx 抛错。 */
   const res = await fetch(path, { credentials: "include", cache: "no-store", headers: authHeaders() });
@@ -174,6 +187,10 @@ export function signedClass(v) {
 
 export function subtabEqualHtml(inner) {
   return `<div class="summary-strip market-subtabs"><div class="subtab-equal-row">${inner}</div></div>`;
+}
+
+export function subtabScrollHtml(inner) {
+  return `<div class="summary-strip market-subtabs options-ticker-strip"><div class="subtab-scroll-row">${inner}</div></div>`;
 }
 
 export function syncStickyOffsets() {
@@ -281,7 +298,7 @@ export function renderAccount() {
   const email = appState.currentUser.email || "";
   const initial = userInitial(email);
   el.innerHTML = `
-    <button type="button" class="auth-avatar-btn" id="auth-user-btn" aria-label="${email}" title="${email}" aria-expanded="false" aria-haspopup="true">
+    <button type="button" class="auth-avatar-btn" id="auth-user-btn" aria-label="${email}"${tooltipTitle(email)} aria-expanded="false" aria-haspopup="true">
       <span class="auth-avatar" aria-hidden="true">${initial}</span>
     </button>
     <div class="auth-dropdown" id="auth-menu" hidden>
@@ -463,7 +480,8 @@ export function renderRefreshMenu() {
   const btn = document.getElementById("refresh-menu-btn");
   if (!btn) return;
   btn.textContent = `${t("refresh.menu")} ▾`;
-  btn.title = t("refresh.menu");
+  if (canSeeTooltips()) btn.title = t("refresh.menu");
+  else btn.removeAttribute("title");
   menu.querySelector('[data-action="combined"]').textContent = t("refresh.combined");
   menu.querySelector('[data-action="vol"]').textContent = t("refresh.vol");
   menu.querySelector('[data-action="macro"]').textContent = t("refresh.macro");
@@ -471,17 +489,17 @@ export function renderRefreshMenu() {
 
 export function macroTabRefreshBtn(tab) {
   if (!isAdmin()) return "";
-  return `<button type="button" class="btn-refresh tab-refresh" data-tab="${tab}" title="${t("refresh.tab")}">↻ ${t("refresh.tab")}</button>`;
+  return `<button type="button" class="btn-refresh tab-refresh" data-tab="${tab}"${tooltipTitle(t("refresh.tab"))}>↻ ${t("refresh.tab")}</button>`;
 }
 
 export function riskTabRefreshBtn() {
   if (!isAdmin()) return "";
-  return `<button type="button" class="btn-refresh tab-refresh risk-tab-refresh" title="${t("refresh.tab")}">↻ ${t("refresh.tab")}</button>`;
+  return `<button type="button" class="btn-refresh tab-refresh risk-tab-refresh"${tooltipTitle(t("refresh.tab"))}>↻ ${t("refresh.tab")}</button>`;
 }
 
 export function optionsTabRefreshBtn() {
   if (!isAdmin()) return "";
-  return `<button type="button" class="btn-refresh tab-refresh options-tab-refresh" title="${t("refresh.options")}">↻ ${t("refresh.options")}</button>`;
+  return `<button type="button" class="btn-refresh tab-refresh options-tab-refresh"${tooltipTitle(t("refresh.options"))}>↻ ${t("refresh.options")}</button>`;
 }
 
 export function renderHeader() {
