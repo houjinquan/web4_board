@@ -88,6 +88,7 @@ def _seed_options_cache(tmp_path) -> None:
         "donchian_lower": [98 + i for i in range(n)],
         "markers": markers,
         "daily": daily,
+        "option_missing": [False, True],
     }
     payload = {
         "ticker": "QQQ",
@@ -161,6 +162,46 @@ def test_options_summary_and_series(tmp_path):
     for key in DAILY_FEATURE_KEYS:
         assert key in s["daily"]
         assert len(s["daily"][key]) == 10
+    assert s["option_missing"] == [False, True]
+
+
+def test_options_series_old_cache_no_option_missing_returns_empty_list(tmp_path):
+    """Old cache JSON without option_missing must return [] not 500."""
+    out = tmp_path / "cache" / "options"
+    out.mkdir(parents=True, exist_ok=True)
+    dates = [f"2026-01-{i:02d}" for i in range(2, 6)]
+    n = len(dates)
+    series = {
+        "dates": dates,
+        "ohlc": {
+            "open": [100.0] * n,
+            "high": [101.0] * n,
+            "low": [99.0] * n,
+            "close": [100.5] * n,
+        },
+        "ohlc_available": True,
+        "volume": [1_000_000] * n,
+        "call_oi": [10_000] * n,
+        "put_oi": [8_000] * n,
+        "oi_pcr": [0.8] * n,
+        "vol_pcr": [0.9] * n,
+        "donchian_upper": [102.0] * n,
+        "donchian_lower": [98.0] * n,
+        # no option_missing key
+    }
+    payload = {
+        "ticker": "AAPL",
+        "as_of": dates[-1],
+        "source": "old",
+        "missing": False,
+        "series_by_range": {code: series for code in ("1M", "3M", "6M", "1Y", "3Y", "5Y", "10Y", "YTD")},
+    }
+    (out / "AAPL.json").write_text(json.dumps(payload), encoding="utf-8")
+    client = TestClient(create_app(data_dir=tmp_path))
+    resp = client.get("/api/options/AAPL?range=6M")
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["option_missing"] == []
 
 
 def test_options_invalid_range(tmp_path):

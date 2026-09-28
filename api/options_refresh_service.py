@@ -8,6 +8,9 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+import pandas as pd
+
+from ingest.yahoo import fetch_yahoo_ohlc  # imported here so tests can patch this name
 from metrics.options_cache import OPTION_TICKERS, default_option_root, write_options_cache
 from storage.file_lock import write_json_atomic
 
@@ -55,12 +58,102 @@ def reconcile_options_refresh_status(data_dir: Path, *, lock_held: bool) -> dict
     return payload
 
 
+def refresh_option_prices(
+    data_dir: Path,
+    option_root: Path,
+    tickers: list[str],
+    settings,
+) -> dict:
+    """Fetch Yahoo OHLC and upsert price columns for each ticker.
+
+    Returns ``{"ok": [...], "failed": [...], "skipped": [...]}``.
+
+    * skipped – parquet absent or has no dates; Yahoo is NOT called.
+    * failed  – Yahoo returned empty or raised; parquet bytes are unchanged.
+    * ok      – prices written successfully.
+
+    ``option_root / "data"`` is the parquet data directory.
+    Python packages (storage.option_store) are always loaded from
+    ``default_option_root()`` via :func:`metrics.options_cache.web4_option_path`
+    so that board and option package namespaces don't collide.
+    """
+    from metrics.options_cache import web4_option_path  # local import avoids circular deps
+
+    pkg_root = default_option_root()
+    option_data_root = Path(option_root) / "data"
+
+    ok: list[str] = []
+    failed: list[str] = []
+    skipped: list[str] = []
+
+    for sym in tickers:
+        # ------------------------------------------------------------------ #
+        # 1. Read stored frame – skip if absent or empty                      #
+        # ------------------------------------------------------------------ #
+        try:
+            with web4_option_path(pkg_root):
+                from storage.option_store import read_stored_frame  # noqa: PLC0415
+                frame = read_stored_frame(sym, option_data_root)
+        except Exception:  # noqa: BLE001
+            logger.warning("read_stored_frame failed for %s – skipped", sym, exc_info=True)
+            skipped.append(sym)
+            continue
+
+        if frame.empty or "Date" not in frame.columns or frame["Date"].dropna().empty:
+            logger.info("No stored dates for %s – skipped", sym)
+            skipped.append(sym)
+            continue
+
+        # ------------------------------------------------------------------ #
+        # 2. Determine Yahoo start date                                        #
+        # ------------------------------------------------------------------ #
+        start = (
+            pd.Timestamp(frame["Date"].min()) - pd.Timedelta(days=7)
+        ).strftime("%Y-%m-%d")
+
+        # ------------------------------------------------------------------ #
+        # 3. Fetch Yahoo OHLC                                                  #
+        # ------------------------------------------------------------------ #
+        try:
+            yahoo = fetch_yahoo_ohlc(sym, start=start)
+        except Exception:  # noqa: BLE001
+            logger.warning("Yahoo fetch failed for %s – failed", sym, exc_info=True)
+            failed.append(sym)
+            continue
+
+        if yahoo.empty:
+            logger.warning("Yahoo returned empty DataFrame for %s – failed", sym)
+            failed.append(sym)
+            continue
+
+        # ------------------------------------------------------------------ #
+        # 4. Upsert price columns                                              #
+        # ------------------------------------------------------------------ #
+        prices = yahoo.reset_index()
+        # The index name from _normalize_yahoo_ohlc is "date" (lowercase)
+        prices = prices.rename(columns={"date": "Date", "Datetime": "Date"})
+
+        try:
+            with web4_option_path(pkg_root):
+                from storage.option_store import upsert_price_columns  # noqa: PLC0415
+                upsert_price_columns(sym, prices, option_data_root)
+            ok.append(sym)
+            logger.info("Prices written for %s", sym)
+        except Exception:  # noqa: BLE001
+            logger.exception("upsert_price_columns failed for %s – failed", sym)
+            failed.append(sym)
+
+    return {"ok": ok, "failed": failed, "skipped": skipped}
+
+
 def run_options_rebuild(
     data_dir: Path,
     *,
     ticker: str | None = None,
 ) -> None:
     """Rebuild options cache (Yahoo OHLC + web4_option bars/signals)."""
+    from config import load_settings  # local to avoid import-time side-effects
+
     tickers = [ticker.upper()] if ticker else list(OPTION_TICKERS)
     started_at = _now_bj()
     write_options_refresh_status(
@@ -76,28 +169,49 @@ def run_options_rebuild(
     )
     try:
         option_root = default_option_root()
+        settings = load_settings()
+
+        # ------------------------------------------------------------------
+        # Step 1: persist Yahoo prices into option parquets
+        # ------------------------------------------------------------------
+        price_report = refresh_option_prices(data_dir, option_root, tickers, settings)
+        ok_tickers = price_report["ok"]
+        failed_tickers = list(price_report["failed"])
+        if price_report["skipped"]:
+            logger.info("Skipped price refresh for: %s", price_report["skipped"])
+
+        # ------------------------------------------------------------------
+        # Step 2: rebuild options cache only for tickers whose prices are ok
+        # ------------------------------------------------------------------
         done = 0
-        for sym in tickers:
-            write_options_cache(
-                data_dir,
-                tickers=[sym],
-                option_root=option_root,
-            )
+        for sym in ok_tickers:
+            try:
+                write_options_cache(
+                    data_dir,
+                    tickers=[sym],
+                    option_root=option_root,
+                    settings=settings,
+                )
+            except Exception:  # noqa: BLE001
+                logger.exception("write_options_cache failed for %s", sym)
+                failed_tickers.append(sym)
             done += 1
             current = read_options_refresh_status(data_dir)
             current["progress"] = {"done": done, "total": len(tickers)}
             write_options_refresh_status(data_dir, current)
 
+        final_state = "failed" if failed_tickers else "done"
         write_options_refresh_status(
             data_dir,
             {
                 **idle_options_refresh_status(),
-                "state": "done",
+                "state": final_state,
                 "scope": "options_ticker" if ticker else "options",
                 "market_id": ticker.upper() if ticker else None,
                 "progress": {"done": len(tickers), "total": len(tickers)},
                 "started_at_bj": started_at,
                 "finished_at_bj": _now_bj(),
+                "error": ",".join(failed_tickers) if failed_tickers else None,
             },
         )
     except Exception as exc:  # noqa: BLE001

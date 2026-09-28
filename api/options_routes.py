@@ -178,6 +178,7 @@ def options_series(
         donchian_lower=series.get("donchian_lower") or [],
         markers=normalize_options_markers(series.get("markers")),
         daily=normalize_options_daily(series.get("daily")),
+        option_missing=list(series.get("option_missing") or []),
         source=payload.get("source") or "",
         as_of=payload.get("as_of"),
         missing=bool(payload.get("missing")),

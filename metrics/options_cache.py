@@ -1,8 +1,9 @@
-"""Build options tab cache from web4_option bars + Yahoo OHLC."""
+"""Build options tab cache from web4_option stored parquet."""
 
 from __future__ import annotations
 
 import json
+import logging
 import math
 import os
 import sys
@@ -12,11 +13,12 @@ from pathlib import Path
 from typing import Any, Iterator
 from zoneinfo import ZoneInfo
 
+_log = logging.getLogger(__name__)
+
 import numpy as np
 import pandas as pd
 
 from config import PROJECT_ROOT, Settings, load_settings
-from ingest.yahoo import fetch_yahoo_ohlc
 from metrics.series import chart_range_codes, slice_bars_by_range
 import strategy.p_v_link as board_p_v_link
 
@@ -252,27 +254,88 @@ def load_option_features(ticker: str, option_root: Path) -> pd.DataFrame:
 load_option_frame = load_option_features
 
 
-def _align_with_yahoo(option_df: pd.DataFrame, ticker: str) -> pd.DataFrame:
-    work = option_df.copy()
-    work["Date"] = pd.to_datetime(work["Date"]).dt.normalize()
-    start = (work["Date"].min() - pd.Timedelta(days=7)).strftime("%Y-%m-%d")
-    yahoo = fetch_yahoo_ohlc(ticker, start=start)
-    if yahoo.empty:
-        raise RuntimeError(f"Yahoo OHLC empty for {ticker}")
-    yahoo = yahoo.reset_index().rename(columns={"date": "Date"})
-    yahoo["Date"] = pd.to_datetime(yahoo["Date"]).dt.normalize()
-    joined = work.merge(yahoo, on="Date", how="inner", suffixes=("", "_yahoo"))
-    if joined.empty:
-        raise RuntimeError(f"No overlapping dates for {ticker}")
-    joined = joined.sort_values("Date").reset_index(drop=True)
-    upper, lower = donchian_upper_lower(
-        joined["high"].astype(float),
-        joined["low"].astype(float),
-        DONCHIAN_N,
-    )
-    joined["donchian_upper"] = upper
-    joined["donchian_lower"] = lower
-    return joined
+def _read_stored_frame(ticker: str, data_root: Path) -> pd.DataFrame:
+    """Read the stored parquet frame for *ticker* from *data_root/parquet/*.
+
+    Returns an empty DataFrame when the file does not exist.
+    Delegates to web4_option's ``read_stored_frame`` when the package is
+    importable; falls back to a direct pandas read otherwise.
+    """
+    try:
+        with web4_option_path(default_option_root()):
+            from storage.option_store import read_stored_frame  # noqa: WPS433
+            return read_stored_frame(ticker, data_root)
+    except Exception:  # noqa: BLE001
+        _log.warning(
+            "_read_stored_frame: web4_option read_stored_frame unavailable for %s; "
+            "falling back to direct pandas read",
+            ticker,
+            exc_info=True,
+        )
+    # Fallback: read parquet directly
+    parquet_path = data_root / "parquet" / f"{ticker.upper()}.parquet"
+    if not parquet_path.exists():
+        return pd.DataFrame()
+    try:
+        df = pd.read_parquet(parquet_path)
+        if df.empty:
+            return pd.DataFrame()
+        df["Date"] = pd.to_datetime(df["Date"], errors="coerce").dt.normalize()
+        return df
+    except Exception:  # noqa: BLE001
+        _log.warning(
+            "_read_stored_frame: failed to read parquet for %s at %s",
+            ticker,
+            parquet_path,
+            exc_info=True,
+        )
+        return pd.DataFrame()
+
+
+def _attach_daily_features(
+    priced: pd.DataFrame,
+    universe: pd.DataFrame,
+) -> pd.DataFrame:
+    """Compute option daily features from *universe* and left-join to *priced*.
+
+    Uses ``process_bars`` + ``build_features`` from web4_option.  If those
+    packages are unavailable the original *priced* is returned unchanged so
+    DAILY_FEATURE_KEYS columns remain absent (``_slice_payload`` fills them
+    as ``None``).
+    """
+    try:
+        with web4_option_path(default_option_root()):
+            from ingest.optioncharts_csv import TARGET_COLS  # noqa: WPS433
+            from preprocess.preprocess import process_bars  # noqa: WPS433
+            from features.pipeline import build_features  # noqa: WPS433
+
+            feat_input = universe.copy()
+            feat_input["Close Price"] = feat_input["close"]
+            for col in TARGET_COLS:
+                if col not in feat_input.columns:
+                    feat_input[col] = pd.NA
+
+            processed = process_bars(feat_input[TARGET_COLS])
+            features_df = build_features(processed)
+
+        features_df["Date"] = pd.to_datetime(features_df["Date"]).dt.normalize()
+        non_geo = [
+            k for k in DAILY_FEATURE_KEYS
+            if k not in GEOMETRY_DAILY_KEYS and k in features_df.columns
+        ]
+        if non_geo:
+            priced = priced.merge(
+                features_df[["Date"] + non_geo],
+                on="Date",
+                how="left",
+            )
+    except Exception:  # noqa: BLE001
+        _log.warning(
+            "_attach_daily_features: feature computation failed; "
+            "daily feature columns will be absent",
+            exc_info=True,
+        )
+    return priced
 
 
 def _slice_payload(frame: pd.DataFrame, range_code: str, settings: Settings) -> dict:
@@ -293,9 +356,16 @@ def _slice_payload(frame: pd.DataFrame, range_code: str, settings: Settings) -> 
             "vol_pcr": [],
             "donchian_upper": [],
             "donchian_lower": [],
+            "option_missing": [],
             "markers": {profile: [] for profile in OPTION_PROFILES},
             "daily": empty_daily,
         }
+
+    # option_missing: True when Option Volume Total is null (price-only day)
+    if "Option Volume Total" in window.columns:
+        option_missing: list[bool] = [bool(pd.isna(v)) for v in window["Option Volume Total"]]
+    else:
+        option_missing = [True] * len(window)
 
     dates = [pd.Timestamp(d).strftime("%Y-%m-%d") for d in window["date"]]
     ohlc = {
@@ -315,7 +385,14 @@ def _slice_payload(frame: pd.DataFrame, range_code: str, settings: Settings) -> 
         profile_daily: dict[str, list] = {}
         for key in SIGNAL_KEYS:
             col = f"{key}_{profile}"
-            if key in ("signal", "patterns", "reason_cn"):
+            if key == "signal":
+                # Null signal → "FLAT" (price-only days have no stored signal)
+                if col in window.columns:
+                    raw = _tolist_str(window[col])
+                    profile_daily[key] = ["FLAT" if v is None else v for v in raw]
+                else:
+                    profile_daily[key] = ["FLAT"] * len(window)
+            elif key in ("patterns", "reason_cn"):
                 profile_daily[key] = (
                     _tolist_str(window[col]) if col in window.columns else [None] * len(window)
                 )
@@ -337,6 +414,7 @@ def _slice_payload(frame: pd.DataFrame, range_code: str, settings: Settings) -> 
         "vol_pcr": _tolist_float(window["Option Volume Put-Call Ratio"]),
         "donchian_upper": _tolist_float(window["donchian_upper"]),
         "donchian_lower": _tolist_float(window["donchian_lower"]),
+        "option_missing": option_missing,
         "markers": markers,
         "daily": daily,
     }
@@ -347,41 +425,43 @@ def build_ticker_cache(
     option_root: Path | None = None,
     settings: Settings | None = None,
 ) -> dict:
-    """Full cache document for one ticker (all chart ranges)."""
+    """Full cache document for one ticker (all chart ranges).
+
+    Reads exclusively from the web4_option parquet store; never fetches live
+    price data.  Signal columns (``signal_p_option_link_v1`` etc.) are read
+    directly from the stored frame – ``build_daily_signals`` is never called
+    on this path.
+
+    Price-only rows (rows where ``Option Volume Total`` is null) are included
+    in every range payload; their ``option_missing`` flag is ``True`` and
+    their option/signal values are ``None`` / ``"FLAT"``.
+    """
     settings = settings or load_settings()
     option_root = (option_root or default_option_root()).resolve()
     ticker = ticker.upper().strip()
-    as_of = None
-    source = "option+yahoo"
-    missing = False
+    source = "parquet"
     series_by_range: dict[str, dict] = {}
 
-    try:
-        option_df = load_option_features(ticker, option_root)
-        aligned = _align_with_yahoo(option_df, ticker)
-        aligned = attach_p_v_link_geometry(aligned, settings)
-        with web4_option_path(option_root):
-            from strategy.p_option_link_v1 import build_daily_signals as build_v1  # noqa: WPS433
-            from strategy.p_option_link_v2 import build_daily_signals as build_v2  # noqa: WPS433
+    # ------------------------------------------------------------------
+    # Step 1 – read the stored frame (all columns, all dates)
+    # ------------------------------------------------------------------
+    frame = _read_stored_frame(ticker, option_root / "data")
 
-            sig1 = build_v1(aligned, ticker=ticker)
-            sig2 = build_v2(aligned, ticker=ticker)
-            sig1 = sig1[["Date", *SIGNAL_KEYS]].rename(
-                columns={k: f"{k}_p_option_link_v1" for k in SIGNAL_KEYS}
-            )
-            sig2 = sig2[["Date", *SIGNAL_KEYS]].rename(
-                columns={k: f"{k}_p_option_link_v2" for k in SIGNAL_KEYS}
-            )
-            aligned = aligned.merge(sig1, on="Date", how="left").merge(
-                sig2, on="Date", how="left"
-            )
+    # ------------------------------------------------------------------
+    # Step 2 – filter to rows that have a close price, sort ascending
+    # ------------------------------------------------------------------
+    if not frame.empty and "close" in frame.columns:
+        frame["Date"] = pd.to_datetime(frame["Date"], errors="coerce").dt.normalize()
+        priced = frame[frame["close"].notna()].copy().sort_values("Date").reset_index(drop=True)
+    else:
+        priced = pd.DataFrame()
 
-        as_of = pd.Timestamp(aligned["Date"].iloc[-1]).strftime("%Y-%m-%d")
-        for range_code in chart_range_codes(settings):
-            series_by_range[range_code] = _slice_payload(aligned, range_code, settings)
-    except Exception as exc:  # noqa: BLE001
+    # ------------------------------------------------------------------
+    # Step 3 – empty / no-close-data path
+    # ------------------------------------------------------------------
+    if priced.empty:
         missing = True
-        source = f"error:{exc}"
+        as_of = None
         empty_cols = [
             "Date",
             "open",
@@ -391,7 +471,9 @@ def build_ticker_cache(
             "volume",
             "Call OI",
             "Put OI",
+            "OI Put-Call Ratio",
             "Option Volume Put-Call Ratio",
+            "Option Volume Total",
             "donchian_upper",
             "donchian_lower",
             *[f"{k}_{profile}" for profile in OPTION_PROFILES for k in SIGNAL_KEYS],
@@ -399,11 +481,51 @@ def build_ticker_cache(
         ]
         empty_df = pd.DataFrame(columns=empty_cols)
         for range_code in chart_range_codes(settings):
-            series_by_range[range_code] = _slice_payload(
-                empty_df,
-                range_code,
-                settings,
-            )
+            series_by_range[range_code] = _slice_payload(empty_df, range_code, settings)
+        return {
+            "ticker": ticker,
+            "as_of": as_of,
+            "source": source,
+            "missing": missing,
+            "series_by_range": series_by_range,
+        }
+
+    # ------------------------------------------------------------------
+    # Step 4 – Donchian channels on all priced rows
+    # ------------------------------------------------------------------
+    upper, lower = donchian_upper_lower(
+        priced["high"].astype(float),
+        priced["low"].astype(float),
+        DONCHIAN_N,
+    )
+    priced["donchian_upper"] = upper
+    priced["donchian_lower"] = lower
+
+    # ------------------------------------------------------------------
+    # Step 5 – daily option features via process_bars + build_features
+    #           Only universe rows (Option Volume Total non-null) are fed
+    #           to build_features; non-universe dates get None.
+    # ------------------------------------------------------------------
+    from metrics.options_signals import signal_universe  # noqa: WPS433 (late import avoids circular)
+
+    universe = signal_universe(frame)
+    if not universe.empty:
+        priced = _attach_daily_features(priced, universe)
+
+    # ------------------------------------------------------------------
+    # Step 6 – P_V_LINK geometry (price_state, narrative, …)
+    # ------------------------------------------------------------------
+    priced = attach_p_v_link_geometry(priced, settings)
+
+    # ------------------------------------------------------------------
+    # Step 7 – signal columns are already in *priced* (from stored frame);
+    #           no build_daily_signals call needed.
+    # ------------------------------------------------------------------
+    as_of = pd.Timestamp(priced["Date"].iloc[-1]).strftime("%Y-%m-%d")
+    missing = False
+
+    for range_code in chart_range_codes(settings):
+        series_by_range[range_code] = _slice_payload(priced, range_code, settings)
 
     return {
         "ticker": ticker,

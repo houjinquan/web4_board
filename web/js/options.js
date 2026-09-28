@@ -365,7 +365,8 @@ export async function loadOptionsSeries() {
   const oiChart = ensureChart("opt-chart-oi");
   const volChart = ensureChart("opt-chart-vol");
 
-  paintPriceChart(price, dates, ohlc, available, volume, markers, daily, extra, th, ticker);
+  const optionMissing = s.option_missing || [];
+  paintPriceChart(price, dates, ohlc, available, volume, markers, daily, extra, th, ticker, optionMissing);
   paintOiChart(oiChart, dates, s.call_oi || [], s.put_oi || [], s.oi_pcr || [], daily, th);
   paintVolPcrChart(volChart, dates, s.vol_pcr || [], daily, th);
 
@@ -393,13 +394,22 @@ function resizeOptCharts() {
   resizeDetailCharts();
 }
 
-function paintPriceChart(chart, dates, ohlc, available, volume, markers, daily, extra, th, ticker) {
+function paintPriceChart(chart, dates, ohlc, available, volume, markers, daily, extra, th, ticker, optionMissing) {
   if (!chart) return;
   const marks = optionMarkExtras(dates, candleYForIndex(ohlc, available), markers, th);
   const showVol = hasEffectiveVolume(volume);
   const name = ticker;
+  const missing = optionMissing || [];
   const candleData = available
-    ? dates.map((_, i) => [ohlc.open?.[i], ohlc.close?.[i], ohlc.low?.[i], ohlc.high?.[i]])
+    ? dates.map((_, i) => {
+        const row = [ohlc.open?.[i], ohlc.close?.[i], ohlc.low?.[i], ohlc.high?.[i]];
+        if (!missing[i]) return row;
+        const gray = "#8a8a8a";
+        return {
+          value: row,
+          itemStyle: { color: gray, color0: gray, borderColor: gray, borderColor0: gray },
+        };
+      })
     : (ohlc.close || []);
   const donchian = donchianChannelSeries(dates, extra, th);
   const mainSeries = available
