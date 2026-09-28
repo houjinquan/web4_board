@@ -1,12 +1,11 @@
-"""Rebuild options board cache from web4_option + Yahoo OHLC.
+"""Rebuild options board cache from web4_option parquet; reads price from parquet.
 
-Daily data updates: `web4_option` `ingest update` already calls this after success.
-Use this CLI when strategy / feature logic changed and you need a full or
-selective cache rebuild without re-ingesting OptionCharts exports.
+Default: full signal rebuild (--mode full).  Does NOT fetch from Yahoo.
 
 Usage:
   python -m jobs.options_cache_rebuild
   python -m jobs.options_cache_rebuild --ticker QQQ
+  python -m jobs.options_cache_rebuild --mode incremental --new-date 2026-01-05
   WEB4_OPTION_ROOT=/path/to/web4_option python -m jobs.options_cache_rebuild
 """
 
@@ -15,12 +14,16 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+import pandas as pd
+
 from config import PROJECT_ROOT, load_settings
+from ingest.yahoo import fetch_yahoo_ohlc  # imported here so tests can patch this name; never called
 from metrics.options_cache import (
     OPTION_TICKERS,
     default_option_root,
     write_options_cache,
 )
+from metrics.options_signals import apply_signal_update
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -43,6 +46,20 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="Board data dir (default: <project>/data)",
     )
+    parser.add_argument(
+        "--mode",
+        choices=["full", "incremental"],
+        default="full",
+        help="Signal rebuild mode: 'full' overwrites all dates (default); "
+             "'incremental' writes only the dates given via --new-date.",
+    )
+    parser.add_argument(
+        "--new-date",
+        action="append",
+        dest="new_date",
+        metavar="YYYY-MM-DD",
+        help="Date to write in incremental mode; repeatable.",
+    )
     args = parser.parse_args(argv)
 
     settings = load_settings()
@@ -50,9 +67,27 @@ def main(argv: list[str] | None = None) -> int:
     option_root = (args.option_root or default_option_root()).resolve()
     tickers = [t.upper() for t in args.tickers] if args.tickers else list(OPTION_TICKERS)
 
+    # Determine new_dates from mode
+    if args.mode == "full":
+        new_dates_arg: list[pd.Timestamp] | None = None
+    else:
+        new_dates_arg = [pd.Timestamp(d) for d in (args.new_date or [])]
+
     print(f"option_root={option_root}", flush=True)
     print(f"data_dir={data_dir}", flush=True)
     print(f"tickers={','.join(tickers)}", flush=True)
+    print(f"mode={args.mode}", flush=True)
+
+    # Step 1 – write signals for each ticker
+    for ticker in tickers:
+        apply_signal_update(
+            ticker,
+            new_dates=new_dates_arg,
+            option_root=option_root,
+            settings=settings,
+        )
+
+    # Step 2 – build the JSON cache from the (now-updated) parquet store
     summary = write_options_cache(
         data_dir,
         tickers=tickers,

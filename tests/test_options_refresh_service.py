@@ -1,0 +1,271 @@
+"""Tests for refresh_option_prices (Task 4: 网页刷新写价格).
+
+storage.option_store lives in the sibling web4_option checkout; we use
+metrics.options_cache.web4_option_path to import it without polluting
+the board's sys.modules (both checkouts share package names like
+``storage``, ``ingest``, ``strategy``).
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+from api.options_refresh_service import refresh_option_prices
+from config import load_settings
+from metrics.options_cache import default_option_root, web4_option_path
+
+# The real web4_option checkout (sibling in this worktree) — used as the
+# Python package root when calling storage.option_store helpers.
+_OPTION_PKG = default_option_root()
+
+
+# ---------------------------------------------------------------------------
+# Thin wrappers that use web4_option_path so board/option package names
+# don't collide in sys.modules.
+# ---------------------------------------------------------------------------
+
+
+def _upsert_option_columns(ticker: str, df: pd.DataFrame, data_root: Path) -> None:
+    with web4_option_path(_OPTION_PKG):
+        from storage.option_store import upsert_option_columns  # noqa: PLC0415
+        upsert_option_columns(ticker, df, data_root)
+
+
+def _upsert_price_columns(ticker: str, df: pd.DataFrame, data_root: Path) -> None:
+    with web4_option_path(_OPTION_PKG):
+        from storage.option_store import upsert_price_columns  # noqa: PLC0415
+        upsert_price_columns(ticker, df, data_root)
+
+
+def _read_stored_frame(ticker: str, data_root: Path) -> pd.DataFrame:
+    with web4_option_path(_OPTION_PKG):
+        from storage.option_store import read_stored_frame  # noqa: PLC0415
+        return read_stored_frame(ticker, data_root)
+
+
+# ---------------------------------------------------------------------------
+# Fixtures / helpers
+# ---------------------------------------------------------------------------
+
+
+def _make_option_row(date_str: str) -> pd.DataFrame:
+    """One-row option DataFrame suitable for upsert_option_columns."""
+    with web4_option_path(_OPTION_PKG):
+        from ingest.optioncharts_csv import TARGET_COLS  # noqa: PLC0415
+
+    row = {
+        col: (pd.Timestamp(date_str) if col == "Date" else 1.0)
+        for col in TARGET_COLS
+    }
+    return pd.DataFrame([row])
+
+
+def _write_price(
+    ticker: str, date_str: str, close: float, data_root: Path
+) -> None:
+    """Seed a close price into the stored frame."""
+    prices = pd.DataFrame(
+        {"open": [close], "high": [close], "low": [close], "close": [close], "volume": [10.0]},
+        index=pd.to_datetime([date_str]),
+    )
+    prices.index.name = "date"
+    prices_df = prices.reset_index().rename(columns={"date": "Date"})
+    _upsert_price_columns(ticker, prices_df, data_root)
+
+
+# ---------------------------------------------------------------------------
+# Tests
+# ---------------------------------------------------------------------------
+
+
+def test_refresh_writes_prices_and_skips_missing_file(tmp_path, monkeypatch):
+    """USAR gets prices written; QQQ (no parquet) is skipped.
+
+    Also verifies that the ``start`` date passed to Yahoo equals the
+    earliest stored Date minus 7 days.
+    """
+    option_root = tmp_path / "option"
+    data_dir = tmp_path / "board"
+    option_data_root = option_root / "data"
+
+    # Pre-write USAR: 2026-01-02 option row, no prices
+    _upsert_option_columns("USAR", _make_option_row("2026-01-02"), option_data_root)
+
+    captured_start: dict[str, str] = {}
+
+    def fake_yahoo(symbol: str, start: str, end=None) -> pd.DataFrame:
+        captured_start[symbol] = start
+        df = pd.DataFrame(
+            {"open": [1.0], "high": [2.0], "low": [0.5], "close": [1.5], "volume": [9.0]},
+            index=pd.to_datetime(["2026-01-02"]),
+        )
+        df.index.name = "date"
+        return df
+
+    monkeypatch.setattr("api.options_refresh_service.fetch_yahoo_ohlc", fake_yahoo)
+
+    report = refresh_option_prices(
+        data_dir, option_root, ["USAR", "QQQ"], load_settings()
+    )
+
+    assert report["ok"] == ["USAR"]
+    assert report["skipped"] == ["QQQ"]
+    assert report["failed"] == []
+
+    # Prices must be persisted
+    row = _read_stored_frame("USAR", option_data_root).iloc[0]
+    assert float(row["close"]) == 1.5
+    assert float(row["Close Price"]) == 1.5
+
+    # start = earliest stored Date − 7 days
+    earliest = pd.Timestamp("2026-01-02")
+    expected_start = (earliest - pd.Timedelta(days=7)).strftime("%Y-%m-%d")
+    assert captured_start["USAR"] == expected_start
+
+
+def test_yahoo_failure_leaves_parquet_unchanged(tmp_path, monkeypatch):
+    """When Yahoo raises, the ticker lands in 'failed' and stored data is intact."""
+    option_root = tmp_path / "option"
+    data_dir = tmp_path / "board"
+    option_data_root = option_root / "data"
+
+    # Pre-write USAR with option data + price close=3
+    _upsert_option_columns("USAR", _make_option_row("2026-01-02"), option_data_root)
+    _write_price("USAR", "2026-01-02", 3.0, option_data_root)
+
+    def bad_yahoo(*a, **k):
+        raise RuntimeError("yahoo down")
+
+    monkeypatch.setattr("api.options_refresh_service.fetch_yahoo_ohlc", bad_yahoo)
+
+    report = refresh_option_prices(
+        data_dir, option_root, ["USAR"], load_settings()
+    )
+
+    assert "USAR" in report["failed"]
+    stored = _read_stored_frame("USAR", option_data_root)
+    assert float(stored["close"].iloc[0]) == 3.0
+
+
+def test_empty_yahoo_marks_ticker_failed(tmp_path, monkeypatch):
+    """Empty Yahoo result (no exception) → failed, existing data unchanged."""
+    option_root = tmp_path / "option"
+    data_dir = tmp_path / "board"
+    option_data_root = option_root / "data"
+
+    _upsert_option_columns("USAR", _make_option_row("2026-01-02"), option_data_root)
+    _write_price("USAR", "2026-01-02", 5.0, option_data_root)
+
+    monkeypatch.setattr(
+        "api.options_refresh_service.fetch_yahoo_ohlc",
+        lambda *a, **k: pd.DataFrame(),
+    )
+
+    report = refresh_option_prices(
+        data_dir, option_root, ["USAR"], load_settings()
+    )
+
+    assert "USAR" in report["failed"]
+    assert float(_read_stored_frame("USAR", option_data_root)["close"].iloc[0]) == 5.0
+
+
+def test_no_parquet_is_skipped_without_calling_yahoo(tmp_path, monkeypatch):
+    """Ticker with no parquet → skipped; Yahoo is never called."""
+    option_root = tmp_path / "option"
+    data_dir = tmp_path / "board"
+
+    yahoo_called: list[str] = []
+
+    def fake_yahoo(symbol: str, start: str, end=None) -> pd.DataFrame:
+        yahoo_called.append(symbol)
+        return pd.DataFrame()
+
+    monkeypatch.setattr("api.options_refresh_service.fetch_yahoo_ohlc", fake_yahoo)
+
+    report = refresh_option_prices(data_dir, option_root, ["QQQ"], load_settings())
+
+    assert report["skipped"] == ["QQQ"]
+    assert report["ok"] == []
+    assert report["failed"] == []
+    assert yahoo_called == []
+
+
+def test_run_options_rebuild_wiring(tmp_path, monkeypatch):
+    """run_options_rebuild wiring contract:
+
+    - write_options_cache called only for ok tickers (not skipped/price-failed)
+    - a single write_options_cache failure doesn't stop other ok tickers
+    - final state is 'failed' and error list contains price-failed + cache-failed tickers
+    - skipped tickers are absent from the error list
+    """
+    from api.options_refresh_service import run_options_rebuild
+
+    # Tickers: USAR ok, MP price-failed, QQQ skipped, RKLB ok but cache write fails, SPY ok
+    fake_price_report = {
+        "ok": ["USAR", "RKLB", "SPY"],
+        "failed": ["MP"],
+        "skipped": ["QQQ"],
+    }
+
+    cache_written: list[str] = []
+
+    def fake_refresh(data_dir, option_root, tickers, settings):
+        return fake_price_report
+
+    def fake_write_cache(data_dir, tickers, option_root=None, settings=None, **kw):
+        assert len(tickers) == 1, "write_options_cache must be called one ticker at a time"
+        sym = tickers[0]
+        cache_written.append(sym)
+        if sym == "RKLB":
+            raise RuntimeError("cache write bombed")
+
+    monkeypatch.setattr("api.options_refresh_service.refresh_option_prices", fake_refresh)
+    monkeypatch.setattr("api.options_refresh_service.write_options_cache", fake_write_cache)
+
+    run_options_rebuild(tmp_path)
+
+    # write_options_cache must only be called for ok tickers
+    assert set(cache_written) == {"USAR", "RKLB", "SPY"}
+    # QQQ (skipped) and MP (price-failed) must never be passed to write_options_cache
+    assert "QQQ" not in cache_written
+    assert "MP" not in cache_written
+
+    # Final status reflects both price failure and cache-write failure
+    from api.options_refresh_service import read_options_refresh_status
+    status = read_options_refresh_status(tmp_path)
+    assert status["state"] == "failed"
+    error = status["error"]
+    assert "MP" in error       # price-failed
+    assert "RKLB" in error     # cache-write failed
+    assert "QQQ" not in error  # skipped, not an error
+    assert "USAR" not in error # succeeded end-to-end
+    assert "SPY" not in error  # succeeded end-to-end
+
+
+def test_refresh_status_error_is_string_after_ticker_failures(tmp_path, monkeypatch):
+    """failed_tickers must be stored as a str so RefreshStatusResponse can parse it."""
+    from api.options_refresh_service import (
+        read_options_refresh_status,
+        run_options_rebuild,
+    )
+    from api.schemas import RefreshStatusResponse
+
+    monkeypatch.setattr(
+        "api.options_refresh_service.refresh_option_prices",
+        lambda *a, **k: {"ok": [], "failed": ["MP", "RKLB"], "skipped": []},
+    )
+    monkeypatch.setattr(
+        "api.options_refresh_service.write_options_cache",
+        lambda *a, **k: None,
+    )
+
+    run_options_rebuild(tmp_path)
+    payload = read_options_refresh_status(tmp_path)
+    model = RefreshStatusResponse(**payload)
+    assert model.state == "failed"
+    assert isinstance(model.error, str)
+    assert "MP" in model.error
+    assert "RKLB" in model.error

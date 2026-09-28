@@ -339,6 +339,7 @@ class OptionsSeriesResponse(BaseModel):
     donchian_lower: list[float | None] = Field(default_factory=list)
     markers: dict[str, list[dict[str, Any]]] = Field(default_factory=dict)
     daily: dict[str, Any] = Field(default_factory=dict)
+    option_missing: list[bool] = Field(default_factory=list)
     source: str = ""
     as_of: str | None = None
     missing: bool = False
