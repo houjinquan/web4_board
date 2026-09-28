@@ -735,6 +735,41 @@ def test_options_tab_contracts():
     assert "max-width: 16.5rem" in charts
 
 
+def test_option_tooltip_shows_board_p_geometry_on_every_bar():
+    """V2 gate geometry follows the board P rows on every hovered date."""
+    options = (JS_DIR / "options.js").read_text(encoding="utf-8")
+    assert "formatMove5dLine" in options
+    assert "formatPPulseLine" in options
+    assert "price_move_5d_atr" in options
+    assert "price_atr_down" in options
+    assert 'state === "range"' in options
+    assert "rangeCoilUnknown" not in options
+    assert "formatVStateLine" not in options
+    assert "formatLLine" not in options
+    assert "formatWLine" not in options
+    footer = re.search(
+        r"function optionFeatureFooter[\s\S]*?(?=\nfunction )",
+        options,
+    )
+    assert footer
+    body = footer.group(0)
+    assert "optionPriceGeometryRows" in body
+    assert body.index("options.tip.narrative") < body.index("optionPriceGeometryRows")
+    geom = re.search(
+        r"function optionPriceGeometryRows[\s\S]*?(?=\nfunction )",
+        options,
+    )
+    assert geom
+    g = geom.group(0)
+    assert g.index("p_v_link.pcl.day") < g.index("formatMove5dLine") < g.index(
+        "formatPPulseLine"
+    )
+    assert "tipChild(formatMove5dLine" in g
+    assert "tipChild(formatPPulseLine" in g
+    assert "boldTipLabel(formatMove5dLine" not in g
+    assert "boldTipLabel(formatPPulseLine" not in g
+
+
 def test_tooltip_viewer_and_option_ticker_strip():
     core = (JS_DIR / "core.js").read_text(encoding="utf-8")
     charts = (JS_DIR / "charts.js").read_text(encoding="utf-8")

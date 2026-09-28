@@ -14,7 +14,8 @@ import {
 } from "./charts.js";
 import {
   donchianChannelSeries, volumeSma, hasEffectiveVolume, closeChangePct, rangePillsHtml,
-  formatCloseWithChange,
+  formatCloseWithChange, boldTipLabel, tipChild, formatPStateLine, formatMove5dLine,
+  formatPPulseLine,
 } from "./risk.js";
 
 const OPT_CHART_IDS = ["opt-chart-price", "opt-chart-oi", "opt-chart-vol"];
@@ -182,6 +183,47 @@ function pcrPairRow(pcrLabel, pcr, medLabel, med) {
   });
 }
 
+/** Range has no price_coil in the options cache; do not invent a coil reading. */
+function optionPriceStateLine(state, days) {
+  if (state === "range") {
+    const hasDays = days != null && !Number.isNaN(Number(days));
+    const body = hasDays
+      ? t("p_v_link.pcl.stateWithDays", {
+        state: "range",
+        days: t("p_v_link.pcl.pStateDays", { n: Number(days) }),
+      })
+      : "range";
+    return t("p_v_link.pcl.pStateLine", { body });
+  }
+  return formatPStateLine(state, null, days);
+}
+
+/** Board P rows for the V2 price gates, on every hovered bar. */
+function optionPriceGeometryRows(daily, i) {
+  const narrative = daily.narrative?.[i] || "none";
+  return [
+    boldTipLabel(t("p_v_link.pcl.day", {
+      narrative: t(`p_v_link.narrative.${narrative}`),
+    })),
+    boldTipLabel(optionPriceStateLine(
+      daily.price_state?.[i],
+      daily.price_state_days?.[i],
+    )),
+    tipChild(formatMove5dLine(daily.price_move_5d_atr?.[i])),
+    tipChild(formatPPulseLine(
+      daily.price_atr_up?.[i],
+      daily.price_atr_down?.[i],
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+    )),
+  ];
+}
+
 function optionFeatureFooter(date, daily, dates, th) {
   if (!daily || !dates?.length) return "";
   const i = dates.indexOf(date);
@@ -202,6 +244,7 @@ function optionFeatureFooter(date, daily, dates, th) {
     score: scoreText,
     reason: shortReason(reason),
   }));
+  rows.push(...optionPriceGeometryRows(daily, i));
   for (const key of FEATURE_KEYS) {
     if (key === "VolPCR") {
       rows.push(pcrPairRow(
