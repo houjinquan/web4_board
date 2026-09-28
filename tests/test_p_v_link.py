@@ -7,6 +7,7 @@ import pytest
 from config import load_settings
 from strategy.p_v_link import (
     STICKY_ATR_MULT,
+    TOP_MOVE_ATR_LAG,
     TOP_MOVE_ATR_MULT,
     TOP_MOVE_DAYS,
     _armed_ops,
@@ -128,17 +129,20 @@ def test_price_state_days_run_length():
 
 def test_price_move_5d_ratio_and_ok():
     close = _series([100.0, 101.0, 102.0, 103.0, 104.0, 110.0])
-    atr = _series([1.0, 1.0, 1.0, 1.0, 1.0, 1.0])
+    # ATR[t]=2 would give 5; gate uses ATR[t-2]=ATR[3]=1 → (110-100)/1 = 10
+    atr = _series([9.0, 9.0, 9.0, 1.0, 4.0, 2.0])
     ratios, oks = _price_move_5d(close, atr, days=5, mult=5.0)
     assert ratios[:5] == [None, None, None, None, None]
     assert oks[:5] == [None, None, None, None, None]
     assert ratios[5] == pytest.approx(10.0)
     assert oks[5] is True
-    atr0 = _series([1.0, 1.0, 1.0, 1.0, 1.0, 0.0])
+    # ATR[t] is valid; ATR[t-2] == 0 must not divide
+    atr0 = _series([1.0, 1.0, 1.0, 0.0, 1.0, 1.0])
     ratios0, oks0 = _price_move_5d(close, atr0)
     assert ratios0[5] is None
     assert oks0[5] is None
     assert TOP_MOVE_DAYS == 5
+    assert TOP_MOVE_ATR_LAG == 2
     assert TOP_MOVE_ATR_MULT == 5.0
 
 

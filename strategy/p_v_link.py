@@ -32,8 +32,9 @@ BOOKS = ("short", "long", "ls")
 STICKY_ATR_MULT = 2
 # 脉冲 ATR 倍数：一级 / 二级 / 三级（嵌套：更高等级成立时更低等级亦成立）
 PULSE_ATR_MULT = (1.0, 1.5, 2.0)
-# top：近 N 日 close 涨幅相对当日 ATR 的门槛（不进 settings）
+# top：近 N 日 close 涨幅相对 ATR[t-lag] 的门槛（不进 settings）
 TOP_MOVE_DAYS = 5
+TOP_MOVE_ATR_LAG = 2
 TOP_MOVE_ATR_MULT = 5.0
 DAILY_KEYS = (
     "cell",
@@ -323,20 +324,22 @@ def _price_move_5d(
     atr: pd.Series,
     *,
     days: int = TOP_MOVE_DAYS,
+    atr_lag: int = TOP_MOVE_ATR_LAG,
     mult: float = TOP_MOVE_ATR_MULT,
 ) -> tuple[list[float | None], list[bool | None]]:
-    """(close[t]-close[t-days])/ATR[t]; ok is True iff ratio > mult; else nulls."""
+    """(close[t]-close[t-days])/ATR[t-atr_lag]; ok is True iff ratio > mult; else nulls."""
     ratios: list[float | None] = []
     oks: list[bool | None] = []
     n = len(close)
     for i in range(n):
-        if i < days:
+        j = i - atr_lag
+        if i < days or j < 0:
             ratios.append(None)
             oks.append(None)
             continue
         c0 = close.iloc[i - days]
         c1 = close.iloc[i]
-        a = atr.iloc[i]
+        a = atr.iloc[j]
         if pd.isna(c0) or pd.isna(c1) or pd.isna(a) or float(a) <= 0:
             ratios.append(None)
             oks.append(None)

@@ -126,3 +126,10 @@
 
 - **纯重命名：** 策略1 → `P_V_LINK`（overlay `P_V_LINK_LS/OL/OS`；模块 `p_v_link`）；语义不变。见 `docs/superpowers/specs/2026-09-24-strategy-rename-design.md`。
 - **布局对齐（纯搬迁）：** `metrics/p_v_link.py` → `strategy/p_v_link.py`；语义不变。见 `docs/superpowers/specs/2026-09-24-strategy-package-align-design.md`。
+
+## 2026-09-28（top 五日涨幅分母）
+
+- `top` 五日涨幅从 `(close[t]−close[t−5])/ATR[t] > 5` 改为 `(close[t]−close[t−5])/ATR[t−2] > 5`。分子、阈值、其余 `top` 条件不变。
+- 分母是现有标准 ATR 序列再往前两根。ATR 为空或 ≤0（只有全平窗口才会等于 0）→ 比值与 `price_move_5d_ok` 皆 null，门不成立。
+- 常量 `TOP_MOVE_ATR_LAG=2`。daily `price_move_5d_atr` 与悬停「5日涨幅」用同一比值。
+- 须 **rebuild market cache** 后看板才吃到新门。回测从 `2020-01-01` 截到 `data/backtest/comparison.xlsx` 各市场结束日，候选表在 `data/backtest/top_atr_lag2/`。
