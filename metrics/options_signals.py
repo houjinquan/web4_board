@@ -80,7 +80,7 @@ def compute_stored_signals(
 
     Returns
     -------
-    DataFrame with columns: ``Date`` + ``signal_columns()``.
+    DataFrame with columns: ``Date``, ``price_atr_up_max``, then ``signal_columns()``.
     """
     # Step 1 – make bars; set Close Price = close for process_bars
     bars = universe.copy()
@@ -92,16 +92,20 @@ def compute_stored_signals(
         from preprocess.preprocess import process_bars  # noqa: WPS433
         from features.pipeline import build_features  # noqa: WPS433
 
-        processed = process_bars(bars[TARGET_COLS])
+        price_cols = ["open", "high", "low", "close", "volume"]
+        keep = [c for c in list(TARGET_COLS) + price_cols if c in bars.columns]
+        processed = process_bars(bars[keep])
         features = build_features(processed)  # sorted ascending after _ensure_ascending
 
-    # Step 3 – merge open/high/low/close/volume back (needed by geometry)
+    # Step 3 – OHLC already rides through process_bars. Fill any that dropped.
     _OHLCV_COLS = ["Date", "open", "high", "low", "close", "volume"]
-    ohlcv = universe[_OHLCV_COLS].copy()
-    ohlcv["Date"] = pd.to_datetime(ohlcv["Date"]).dt.normalize()
     features["Date"] = pd.to_datetime(features["Date"]).dt.normalize()
     features = features.sort_values("Date").reset_index(drop=True)
-    features = features.merge(ohlcv, on="Date", how="left")
+    missing = [c for c in _OHLCV_COLS if c != "Date" and c not in features.columns]
+    if missing:
+        ohlcv = universe[["Date", *missing]].copy()
+        ohlcv["Date"] = pd.to_datetime(ohlcv["Date"]).dt.normalize()
+        features = features.merge(ohlcv, on="Date", how="left")
 
     # Step 4 – attach P_V_LINK geometry OUTSIDE web4_option_path
     #          (uses the board binding imported at module level)
@@ -119,18 +123,19 @@ def compute_stored_signals(
 
     # Step 6 – rename to signal_columns() convention
     _ALL_KEYS = ["signal", "patterns", "score", "reason", "reason_cn"]
-    sig1 = sig1.rename(
+    level = sig1[["Date", "price_atr_up_max"]].copy()
+    sig1 = sig1.drop(columns=["price_atr_up_max"]).rename(
         columns={k: f"{k}_p_option_link_v1" for k in _ALL_KEYS}
     )
-    sig2 = sig2.rename(
+    sig2 = sig2.drop(columns=["price_atr_up_max"]).rename(
         columns={k: f"{k}_p_option_link_v2" for k in _ALL_KEYS}
     )
 
-    result = sig1.merge(sig2, on="Date", how="outer")
+    result = sig1.merge(sig2, on="Date", how="outer").merge(level, on="Date", how="left")
     result["score_p_option_link_v1"] = result["score_p_option_link_v1"].astype(float)
     result["score_p_option_link_v2"] = result["score_p_option_link_v2"].astype(float)
 
-    return result[["Date"] + _sig_cols]
+    return result[["Date", "price_atr_up_max"] + _sig_cols]
 
 
 def apply_signal_update(
