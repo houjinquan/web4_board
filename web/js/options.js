@@ -15,7 +15,7 @@ import {
 import {
   donchianChannelSeries, volumeSma, hasEffectiveVolume, closeChangePct, rangePillsHtml,
   formatCloseWithChange, boldTipLabel, tipChild, formatPStateLine, formatMove5dLine,
-  formatPPulseLine,
+  formatPPulseLine, formatWLine,
 } from "./risk.js";
 
 const OPT_CHART_IDS = ["opt-chart-price", "opt-chart-oi", "opt-chart-vol"];
@@ -23,18 +23,13 @@ const OPT_CHART_IDS = ["opt-chart-price", "opt-chart-oi", "opt-chart-vol"];
 const FEATURE_KEYS = [
   "VolPCR",
   "OIPCR",
-  "VolMed5_Pctile",
-  "OIMed5_Pctile",
   "OI_Vol_Div5_Rel",
   "OIPCR_JumpPct",
   "Vol_OI_GapPct",
-  "PCR_AbsDiff_Pctile",
-  "VolPCR_Pctile",
-  "PricePctileToDate",
+  "PCRAbs_L1",
   "Ret20",
   "DownDays5",
   "DistFrom20HighPct",
-  "Range20Pctile",
   "BothOI_UpDays5",
   "CallOI_UpDays3",
   "CallOI_ChgMean3",
@@ -174,13 +169,21 @@ function shortPatternLabel(patterns) {
   }).filter(Boolean).join(",");
 }
 
-function pcrPairRow(pcrLabel, pcr, medLabel, med) {
+function fmtPctile(value) {
+  return value == null || Number.isNaN(Number(value)) ? "—" : fmtNum(Number(value), 1);
+}
+
+function pcrPairRow(pcrLabel, pcr, l1, l3) {
   return t("options.tip.pcrPair", {
     pcrLabel,
     pcr: pcr == null ? "—" : fmtNum(pcr, 2),
-    medLabel,
-    med: med == null ? "—" : fmtNum(med, 1),
+    l1: fmtPctile(l1),
+    l3: fmtPctile(l3),
   });
+}
+
+function windowPair(key, l1, l3) {
+  return t(key, { l1: fmtPctile(l1), l3: fmtPctile(l3) });
 }
 
 /** Range has no price_coil in the options cache; do not invent a coil reading. */
@@ -209,6 +212,7 @@ function optionPriceGeometryRows(daily, i) {
       daily.price_state?.[i],
       daily.price_state_days?.[i],
     )),
+    tipChild(formatWLine(daily.w_pct?.[i])),
     tipChild(formatMove5dLine(daily.price_move_5d_atr?.[i])),
     tipChild(formatPPulseLine(
       daily.price_atr_up?.[i],
@@ -250,8 +254,13 @@ function optionFeatureFooter(date, daily, dates, th) {
       rows.push(pcrPairRow(
         t("options.tip.volPcr"),
         featureNumber(daily, "VolPCR", i),
-        t("options.tip.volMed5"),
-        featureNumber(daily, "VolMed5_Pctile", i),
+        featureNumber(daily, "VolPCR_L1", i),
+        featureNumber(daily, "VolPCR_L3", i),
+      ));
+      rows.push(windowPair(
+        "options.tip.volMedWindow",
+        featureNumber(daily, "VolMed5_L1", i),
+        featureNumber(daily, "VolMed5_L3", i),
       ));
       continue;
     }
@@ -259,12 +268,20 @@ function optionFeatureFooter(date, daily, dates, th) {
       rows.push(pcrPairRow(
         t("options.tip.oiPcr"),
         featureNumber(daily, "OIPCR", i),
-        t("options.tip.oiMed5"),
-        featureNumber(daily, "OIMed5_Pctile", i),
+        featureNumber(daily, "OIMed5_L1", i),
+        featureNumber(daily, "OIMed5_L3", i),
       ));
       continue;
     }
-    if (key === "VolMed5_Pctile" || key === "OIMed5_Pctile" || key === "DistFrom20HighPct") {
+    if (key === "PCRAbs_L1") {
+      rows.push(windowPair(
+        "options.tip.pcrAbsWindow",
+        featureNumber(daily, "PCRAbs_L1", i),
+        featureNumber(daily, "PCRAbs_L3", i),
+      ));
+      continue;
+    }
+    if (key === "DistFrom20HighPct") {
       continue;
     }
     if (key === "Ret20") {

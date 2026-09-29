@@ -429,11 +429,11 @@
       "reason": "原因",
       "close": "收盘",
       "narrative": "叙事:{signal}-{pattern}({score})【{reason}】",
-      "pcrPair": "{pcrLabel}: {pcr}（{medLabel}: {med}）",
+      "pcrPair": "{pcrLabel}: {pcr}（L1 {l1} / L3 {l3}）",
       "volPcr": "Vol PCR",
       "oiPcr": "OI PCR",
-      "volMed5": "Vol_Med5",
-      "oiMed5": "OI_Med5",
+      "volMedWindow": "Vol中位 L1 {l1} / L3 {l3}",
+      "pcrAbsWindow": "PCR差 L1 {l1} / L3 {l3}",
       "ret20Line": "20日收益率:{ret}（距20日高点：{dist}）"
     },
     "feat": {

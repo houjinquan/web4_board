@@ -746,7 +746,6 @@ def test_option_tooltip_shows_board_p_geometry_on_every_bar():
     assert "rangeCoilUnknown" not in options
     assert "formatVStateLine" not in options
     assert "formatLLine" not in options
-    assert "formatWLine" not in options
     footer = re.search(
         r"function optionFeatureFooter[\s\S]*?(?=\nfunction )",
         options,
@@ -761,9 +760,10 @@ def test_option_tooltip_shows_board_p_geometry_on_every_bar():
     )
     assert geom
     g = geom.group(0)
-    assert g.index("p_v_link.pcl.day") < g.index("formatMove5dLine") < g.index(
-        "formatPPulseLine"
-    )
+    assert g.index("p_v_link.pcl.day") < g.index("formatWLine") < g.index(
+        "formatMove5dLine"
+    ) < g.index("formatPPulseLine")
+    assert "tipChild(formatWLine" in g
     assert "tipChild(formatMove5dLine" in g
     assert "tipChild(formatPPulseLine" in g
     assert "boldTipLabel(formatMove5dLine" not in g
@@ -791,11 +791,11 @@ def test_option_tooltip_copy():
     }
     zh = packs["zh-CN"]["options"]["tip"]
     assert zh["narrative"] == "叙事:{signal}-{pattern}({score})【{reason}】"
-    assert zh["pcrPair"] == "{pcrLabel}: {pcr}（{medLabel}: {med}）"
+    assert zh["pcrPair"] == "{pcrLabel}: {pcr}（L1 {l1} / L3 {l3}）"
     assert zh["volPcr"] == "Vol PCR"
     assert zh["oiPcr"] == "OI PCR"
-    assert zh["volMed5"] == "Vol_Med5"
-    assert zh["oiMed5"] == "OI_Med5"
+    assert zh["volMedWindow"] == "Vol中位 L1 {l1} / L3 {l3}"
+    assert zh["pcrAbsWindow"] == "PCR差 L1 {l1} / L3 {l3}"
     assert zh["ret20Line"] == "20日收益率:{ret}（距20日高点：{dist}）"
     state = (JS_DIR / "state.js").read_text(encoding="utf-8")
     assert 'optionStrategyProfile: "p_option_link_v1"' in state
