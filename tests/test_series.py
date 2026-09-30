@@ -172,7 +172,29 @@ def test_payload_underlying_volume_nulls_zero_and_missing():
     assert vol[2] is None
     assert vol[3] == pytest.approx(50.0)
     assert vol[4] is None
-
     bare = bars.drop(columns=["underlying_volume"])
     empty = build_series_payload(bare, "1M", load_settings())
     assert empty["underlying_volume"] == [None] * len(empty["dates"])
+
+
+def test_all_range_keeps_full_history_and_window_bounds():
+    n = 400
+    bars = pd.DataFrame(
+        {
+            "date": pd.date_range("2024-01-02", periods=n, freq="B"),
+            "underlying_close": [100.0 + i for i in range(n)],
+            "vol_close": [20.0] * n,
+            "source": ["t"] * n,
+        }
+    )
+    settings = load_settings()
+    payload = build_series_payload(bars, "ALL", settings)
+    assert len(payload["dates"]) == n
+    windows = payload["range_windows"]
+    assert windows["ALL"] == [0, n - 1]
+    assert windows["1Y"][1] == n - 1
+    assert windows["1Y"][0] == n - settings.range_trading_days["1Y"]
+    assert windows["YTD"][1] == n - 1
+    sliced = build_series_payload(bars, "1Y", settings)
+    assert len(sliced["dates"]) == settings.range_trading_days["1Y"]
+    assert sliced["range_windows"] == {}

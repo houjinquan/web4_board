@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 
 from ingest.yahoo import fetch_yahoo_ohlc  # imported here so tests can patch this name
-from metrics.options_cache import OPTION_TICKERS, default_option_root, write_options_cache
+from metrics.options_cache import default_option_root, option_chip_tickers, write_options_cache
 from storage.file_lock import write_json_atomic
 
 logger = logging.getLogger(__name__)
@@ -35,6 +35,8 @@ def idle_options_refresh_status() -> dict:
         "finished_at_bj": None,
         "error": None,
         "failed_market": None,
+        "page": None,
+        "item_id": None,
     }
 
 
@@ -154,7 +156,8 @@ def run_options_rebuild(
     """Rebuild options cache (Yahoo OHLC + web4_option bars/signals)."""
     from config import load_settings  # local to avoid import-time side-effects
 
-    tickers = [ticker.upper()] if ticker else list(OPTION_TICKERS)
+    chip_tickers = option_chip_tickers()
+    tickers = [ticker.upper()] if ticker else chip_tickers
     started_at = _now_bj()
     write_options_refresh_status(
         data_dir,
@@ -163,6 +166,8 @@ def run_options_rebuild(
             "state": "running",
             "scope": "options_ticker" if ticker else "options",
             "market_id": ticker.upper() if ticker else None,
+            "page": "options",
+            "item_id": tickers[0] if tickers else None,
             "progress": {"done": 0, "total": len(tickers)},
             "started_at_bj": started_at,
         },
@@ -170,35 +175,30 @@ def run_options_rebuild(
     try:
         option_root = default_option_root()
         settings = load_settings()
-
-        # ------------------------------------------------------------------
-        # Step 1: persist Yahoo prices into option parquets
-        # ------------------------------------------------------------------
-        price_report = refresh_option_prices(data_dir, option_root, tickers, settings)
-        ok_tickers = price_report["ok"]
-        failed_tickers = list(price_report["failed"])
-        if price_report["skipped"]:
-            logger.info("Skipped price refresh for: %s", price_report["skipped"])
-
-        # ------------------------------------------------------------------
-        # Step 2: rebuild options cache only for tickers whose prices are ok
-        # ------------------------------------------------------------------
-        done = 0
-        for sym in ok_tickers:
-            try:
-                write_options_cache(
-                    data_dir,
-                    tickers=[sym],
-                    option_root=option_root,
-                    settings=settings,
-                )
-            except Exception:  # noqa: BLE001
-                logger.exception("write_options_cache failed for %s", sym)
-                failed_tickers.append(sym)
-            done += 1
+        failed_tickers: list[str] = []
+        for i, sym in enumerate(tickers):
             current = read_options_refresh_status(data_dir)
-            current["progress"] = {"done": done, "total": len(tickers)}
+            current["page"] = "options"
+            current["item_id"] = sym
+            current["progress"] = {"done": i, "total": len(tickers)}
             write_options_refresh_status(data_dir, current)
+            price_report = refresh_option_prices(data_dir, option_root, [sym], settings)
+            if sym in price_report["failed"]:
+                failed_tickers.append(sym)
+            elif sym in price_report["ok"]:
+                try:
+                    write_options_cache(
+                        data_dir,
+                        tickers=[sym],
+                        option_root=option_root,
+                        settings=settings,
+                        summary_tickers=chip_tickers,
+                    )
+                except Exception:  # noqa: BLE001
+                    logger.exception("write_options_cache failed for %s", sym)
+                    failed_tickers.append(sym)
+            elif sym in price_report["skipped"]:
+                logger.info("Skipped price refresh for: %s", sym)
 
         final_state = "failed" if failed_tickers else "done"
         write_options_refresh_status(
@@ -208,6 +208,12 @@ def run_options_rebuild(
                 "state": final_state,
                 "scope": "options_ticker" if ticker else "options",
                 "market_id": ticker.upper() if ticker else None,
+                "page": "options",
+                "item_id": (
+                    failed_tickers[0]
+                    if failed_tickers
+                    else (tickers[-1] if tickers else None)
+                ),
                 "progress": {"done": len(tickers), "total": len(tickers)},
                 "started_at_bj": started_at,
                 "finished_at_bj": _now_bj(),

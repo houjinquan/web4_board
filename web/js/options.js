@@ -9,7 +9,7 @@ import {
 import {
   chartTheme, fmtChartValue, fmtCompactNumber, tooltipCommon, tooltipSeriesValue,
   axisCommon, chartGrid, ensureChart, detailInsideDataZoom, bindDetailZoomLink,
-  restoreDetailZoom, bindDetailCursorPin, clearDetailCursorPin, resetDetailZoom, footnote,
+  showDetailRange, rangeZoomForSeries, bindDetailCursorPin, clearDetailCursorPin, resetDetailZoom, footnote,
   resizeDetailCharts,
 } from "./charts.js";
 import {
@@ -374,9 +374,18 @@ function bindOptRangePills() {
         return;
       }
       appState.selectedRange = btn.dataset.range;
-      appState.detailZoom = { start: 0, end: 100 };
       saveSessionUi();
       syncOptRangePillsUI();
+      if (appState.optionsSeriesFull && appState.optionsSeriesCache) {
+        showDetailRange(
+          appState.detailChartTrio,
+          appState.optionsSeriesCache.dates,
+          appState.optionsSeriesCache.range_windows,
+          appState.selectedRange,
+        );
+        return;
+      }
+      appState.detailZoom = { start: 0, end: 100 };
       loadOptionsSeries();
     };
   });
@@ -417,7 +426,7 @@ function optionsToolbarHtml(title) {
 export function renderOptionsBoard(ticker) {
   const focus = (ticker || DEFAULT_OPTION_TICKER).toUpperCase();
   const summary = appState.optionsSummaryCache || {
-    tickers: [DEFAULT_OPTION_TICKER],
+    tickers: [],
     missing: [],
     default: DEFAULT_OPTION_TICKER,
   };
@@ -485,9 +494,19 @@ export async function loadOptionsSeries() {
   const ticker = (route.ticker || appState.optionsFocusTicker || DEFAULT_OPTION_TICKER).toUpperCase();
   appState.optionsFocusTicker = ticker;
   let s;
+  const cached = appState.optionsSeriesCache;
   try {
-    const bust = `?range=${encodeURIComponent(appState.selectedRange)}`;
-    s = await api(`/api/options/${ticker}${bust}`);
+    if (cached && cached.ticker === ticker && cached.range === "ALL") {
+      s = cached;
+    } else {
+      try {
+        s = await api(`/api/options/${ticker}?range=ALL`);
+      } catch (err) {
+        s = await api(`/api/options/${ticker}?range=${encodeURIComponent(appState.selectedRange)}`);
+      }
+      if (s.range === "ALL") appState.optionsSeriesCache = s;
+      else appState.optionsSeriesCache = null;
+    }
   } catch (err) {
     console.error(err);
     const meta = document.getElementById("page-meta");
@@ -523,6 +542,13 @@ export async function loadOptionsSeries() {
   const oiChart = ensureChart("opt-chart-oi");
   const volChart = ensureChart("opt-chart-vol");
 
+  appState.optionsSeriesFull = s.range === "ALL";
+  if (appState.optionsSeriesFull) {
+    rangeZoomForSeries(dates, s.range_windows, appState.selectedRange);
+  } else {
+    appState.detailRangeWindow = { start: 0, end: 100 };
+  }
+
   const optionMissing = s.option_missing || [];
   paintPriceChart(price, dates, ohlc, available, volume, markers, daily, extra, th, ticker, optionMissing);
   paintOiChart(oiChart, dates, s.call_oi || [], s.put_oi || [], s.oi_pcr || [], daily, th);
@@ -535,7 +561,6 @@ export async function loadOptionsSeries() {
   const trio = [price, oiChart, volChart].filter(Boolean);
   appState.detailChartTrio = trio;
   bindDetailZoomLink(trio);
-  restoreDetailZoom(trio);
   bindDetailCursorPin({ charts: trio, dates });
   requestAnimationFrame(() => {
     resizeOptCharts();
@@ -643,7 +668,7 @@ function paintPriceChart(chart, dates, ohlc, available, volume, markers, daily, 
       ? { data: legendData, top: 8, textStyle: { color: th.text, fontSize: 11 } }
       : undefined,
     tooltip: optionAxisTooltip(th, dates, daily, candleSeriesFormatter(th, ohlc, ohlc.close || [])),
-    dataZoom: detailInsideDataZoom(showVol ? [0, 1] : 0),
+    dataZoom: detailInsideDataZoom(showVol ? [0, 1] : 0, appState.detailRangeWindow),
     xAxis: showVol
       ? [
           { type: "category", data: dates, gridIndex: 0, ...axisCommon(), splitLine: { show: false }, axisLabel: { show: false } },
@@ -688,7 +713,7 @@ function paintOiChart(chart, dates, callOi, putOi, oiPcr, daily, th) {
       textStyle: { color: th.text, fontSize: 11 },
     },
     tooltip: optionAxisTooltip(th, dates, daily),
-    dataZoom: detailInsideDataZoom(0),
+    dataZoom: detailInsideDataZoom(0, appState.detailRangeWindow),
     xAxis: { type: "category", data: dates, ...axisCommon(), splitLine: { show: false } },
     yAxis: [
       {
@@ -749,7 +774,7 @@ function paintVolPcrChart(chart, dates, volPcr, daily, th) {
       textStyle: { color: th.text, fontSize: 11 },
     },
     tooltip: optionAxisTooltip(th, dates, daily),
-    dataZoom: detailInsideDataZoom(0),
+    dataZoom: detailInsideDataZoom(0, appState.detailRangeWindow),
     xAxis: { type: "category", data: dates, ...axisCommon(), splitLine: { show: false } },
     yAxis: { type: "value", scale: true, ...axisCommon(), axisLabel: { color: th.axis, formatter: (v) => fmtChartValue(v) } },
     grid: { ...chartGrid(), top: 36 },

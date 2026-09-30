@@ -62,11 +62,16 @@ def _empty_p_v_link() -> dict:
     return slice_p_v_link({}, [])
 
 
+ALL_RANGE = "ALL"
+
+
 def slice_bars_by_range(
     bars: pd.DataFrame, range_code: str, settings: Settings
 ) -> pd.DataFrame:
-    """按图表 range 切窗口。YTD = 自然年 1/1 → 最新交易日；其它按交易日数。"""
+    """按图表 range 切窗口。ALL = 全部已有数据；YTD = 自然年 1/1 → 最新交易日；其它按交易日数。"""
     if bars.empty:
+        return bars.copy()
+    if range_code == ALL_RANGE:
         return bars.copy()
     df = bars
     if range_code == "YTD":
@@ -87,8 +92,30 @@ def _slice_by_range(bars: pd.DataFrame, range_code: str, settings: Settings) -> 
 
 
 def chart_range_codes(settings: Settings) -> list[str]:
-    """折线可用 range：交易日窗口 + YTD。"""
-    return [*settings.range_trading_days.keys(), "YTD"]
+    """折线可用 range：交易日窗口、YTD，以及全部历史 ALL。"""
+    return [*settings.range_trading_days.keys(), "YTD", ALL_RANGE]
+
+
+def range_window_bounds(dates: list[str], settings: Settings) -> dict[str, list[int]]:
+    """每个区间按钮在完整序列上的闭区间下标，右端为最新一根。"""
+    n = len(dates)
+    if n == 0:
+        return {}
+    last = n - 1
+    bounds: dict[str, list[int]] = {}
+    for code, days in settings.range_trading_days.items():
+        start = 0 if n <= int(days) else n - int(days)
+        bounds[code] = [start, last]
+    last_ts = pd.Timestamp(dates[-1])
+    cutoff = pd.Timestamp(year=int(last_ts.year), month=1, day=1)
+    ytd_start = 0
+    for i, raw in enumerate(dates):
+        if pd.Timestamp(raw) >= cutoff:
+            ytd_start = i
+            break
+    bounds["YTD"] = [ytd_start, last]
+    bounds[ALL_RANGE] = [0, last]
+    return bounds
 
 
 def build_series_payload(
@@ -110,6 +137,7 @@ def build_series_payload(
             "underlying_ohlc_available": False,
             "vol_ohlc_available": False,
             "p_v_link": _empty_p_v_link(),
+            "range_windows": {},
         }
 
     window = window.copy()
@@ -174,4 +202,5 @@ def build_series_payload(
         "underlying_ohlc_available": _ohlc_available(window, "underlying"),
         "vol_ohlc_available": _ohlc_available(window, "vol"),
         "p_v_link": slice_p_v_link(compute_p_v_link(bars, settings), dates),
+        "range_windows": range_window_bounds(dates, settings) if range_code == ALL_RANGE else {},
     }

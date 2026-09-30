@@ -121,3 +121,44 @@ def test_run_refresh_all_includes_daily_rates(tmp_path, monkeypatch):
     assert status["state"] == "done"
     assert status["progress"]["done"] == status["progress"]["total"]
     assert status["progress"]["total"] > len(market_ids)
+
+
+def test_refresh_all_names_current_page_and_item(tmp_path, monkeypatch):
+    from config import MacroRawSeries
+
+    from api.refresh_service import run_refresh_all
+    from ingest.macro_orchestrator import MACRO_DAILY_FREQUENCIES
+
+    seen = []
+
+    def fake_refresh(market, data_dir, settings=None, mode="intraday"):
+        status = read_refresh_status(tmp_path)
+        seen.append((status["page"], status["item_id"], status["progress"]["done"]))
+        return True
+
+    def fake_macro(data_dir, **kwargs):
+        start = kwargs.get("on_item_start")
+        assert kwargs.get("frequencies") == MACRO_DAILY_FREQUENCIES
+        if start:
+            start(MacroRawSeries(id="dgs10", frequency="daily"), 7, 18)
+            status = read_refresh_status(tmp_path)
+            seen.append((status["page"], status["item_id"], status["progress"]["done"]))
+        if kwargs.get("progress_cb"):
+            kwargs["progress_cb"](18, 18)
+
+    monkeypatch.setattr("api.refresh_service.refresh_market", fake_refresh)
+    monkeypatch.setattr("api.refresh_service.refresh_margin_overlay", lambda *a, **k: None)
+    monkeypatch.setattr("api.refresh_service.refresh_all_macro", fake_macro)
+    monkeypatch.setattr("api.refresh_service.maybe_auto_sync", lambda *a, **k: None)
+    monkeypatch.setattr(
+        "api.refresh_service.rebuild_summary",
+        lambda *a, **k: {"as_of": "2026-01-01", "markets": []},
+    )
+    monkeypatch.setattr("api.refresh_service.write_summary_cache", lambda *a, **k: None)
+    monkeypatch.setattr("api.refresh_service.audit_all", lambda *a, **k: [])
+    monkeypatch.setattr("api.refresh_service.warn_if_unhealthy", lambda *a, **k: [])
+
+    run_refresh_all(tmp_path)
+    assert seen[0][0] == "vol"
+    assert seen[0][2] == 0
+    assert seen[-1] == ("rates", "us_10y", 7)

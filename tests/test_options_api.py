@@ -12,6 +12,7 @@ from metrics.options_cache import (
     DEFAULT_OPTION_TICKER,
     OPTION_TICKERS,
     _signal_side,
+    list_stored_option_tickers,
     write_options_cache,
 )
 
@@ -267,12 +268,25 @@ def test_options_series_legacy_flat_cache_returns_empty_profile_shells(tmp_path)
     assert body["ohlc_available"] is True
 
 
-def test_options_summary_without_cache(tmp_path):
+def test_list_stored_option_tickers_reads_folders(tmp_path):
+    data = tmp_path / "data"
+    (data / "TSLA").mkdir(parents=True)
+    (data / "spcx").mkdir()
+    (data / "inbox").mkdir()
+    (data / "parquet").mkdir()
+    assert list_stored_option_tickers(tmp_path) == ["SPCX", "TSLA"]
+
+
+def test_options_summary_without_cache(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        "api.options_routes.option_chip_tickers",
+        lambda: ["QQQ", "SPCX", "TSLA"],
+    )
     client = TestClient(create_app(data_dir=tmp_path))
     body = client.get("/api/options").json()
     assert body["default"] == "QQQ"
-    assert set(body["tickers"]) == set(OPTION_TICKERS)
-    assert set(body["missing"]) == set(OPTION_TICKERS)
+    assert body["tickers"] == ["QQQ", "SPCX", "TSLA"]
+    assert set(body["missing"]) == {"QQQ", "SPCX", "TSLA"}
 
 
 def test_options_refresh_requires_admin(tmp_path):

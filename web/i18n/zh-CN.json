@@ -256,11 +256,20 @@
     "options": "刷新期权K线",
     "market": "刷新",
     "running": "正在刷新…（{done}/{total}）",
+    "runningItem": "正在刷新 {page} · {item}（{done}/{total}）",
     "done": "刷新完成",
     "failed": "刷新失败：{error}",
+    "failedItem": "刷新失败：{page} · {item}",
     "timeout": "刷新超时，请稍后重试",
     "busy": "其他刷新任务进行中，请稍候",
-    "macro": "刷新宏观"
+    "macro": "刷新宏观",
+    "optionsMenu": "刷新期权",
+    "page": {
+      "vol": "波动率",
+      "rates": "利率",
+      "macro": "宏观",
+      "options": "期权"
+    }
   },
   "ui": {
     "collapseChart": "折叠图表",

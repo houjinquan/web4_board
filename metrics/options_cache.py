@@ -19,7 +19,7 @@ import numpy as np
 import pandas as pd
 
 from config import PROJECT_ROOT, Settings, load_settings
-from metrics.series import chart_range_codes, slice_bars_by_range
+from metrics.series import chart_range_codes, range_window_bounds, slice_bars_by_range
 import strategy.p_v_link as board_p_v_link
 
 compute_p_v_link = board_p_v_link.compute_p_v_link
@@ -86,6 +86,43 @@ def default_option_root() -> Path:
     if env:
         return Path(env).expanduser().resolve()
     return (PROJECT_ROOT.parent / "web4_option").resolve()
+
+
+def list_stored_option_tickers(option_root: Path | None = None) -> list[str]:
+    """标的目录或 parquet 里实际存在的期权代码，按字母序。"""
+    root = (option_root or default_option_root()).resolve()
+    data_root = root / "data"
+    if not data_root.is_dir():
+        return []
+    try:
+        with web4_option_path(root):
+            from config.tickers import discover_stored_tickers  # noqa: WPS433
+
+            return list(discover_stored_tickers(data_root))
+    except Exception:  # noqa: BLE001
+        _log.warning("discover_stored_tickers failed; scanning %s locally", data_root, exc_info=True)
+    tickers: set[str] = set()
+    parquet_dir = data_root / "parquet"
+    if parquet_dir.is_dir():
+        for path in parquet_dir.glob("*.parquet"):
+            tickers.add(path.stem.upper())
+    skip = {"inbox", "parquet"}
+    for folder in data_root.iterdir():
+        if folder.is_dir() and folder.name not in skip and not folder.name.startswith("."):
+            tickers.add(folder.name.upper())
+    return sorted(tickers)
+
+
+def option_chip_tickers(option_root: Path | None = None) -> list[str]:
+    """子标签名单。磁盘上没有标的时退回内置列表。"""
+    found = list_stored_option_tickers(option_root)
+    return found or list(OPTION_TICKERS)
+
+
+def option_default_ticker(tickers: list[str]) -> str:
+    if DEFAULT_OPTION_TICKER in tickers:
+        return DEFAULT_OPTION_TICKER
+    return tickers[0] if tickers else DEFAULT_OPTION_TICKER
 
 
 def build_vol_proxy_bars(aligned: pd.DataFrame, atr_n: int) -> pd.DataFrame:
@@ -366,6 +403,7 @@ def _slice_payload(frame: pd.DataFrame, range_code: str, settings: Settings) -> 
             "option_missing": [],
             "markers": {profile: [] for profile in OPTION_PROFILES},
             "daily": empty_daily,
+            "range_windows": {},
         }
 
     # option_missing: True when Option Volume Total is null (price-only day)
@@ -424,6 +462,7 @@ def _slice_payload(frame: pd.DataFrame, range_code: str, settings: Settings) -> 
         "option_missing": option_missing,
         "markers": markers,
         "daily": daily,
+        "range_windows": range_window_bounds(dates, settings) if range_code == "ALL" else {},
     }
 
 
@@ -559,8 +598,8 @@ def write_options_cache(
     """
     settings = settings or load_settings()
     option_root = (option_root or default_option_root()).resolve()
-    rebuild = [t.upper() for t in (tickers or OPTION_TICKERS)]
-    listed = [t.upper() for t in (summary_tickers or OPTION_TICKERS)]
+    listed = [t.upper() for t in (summary_tickers or option_chip_tickers(option_root))]
+    rebuild = [t.upper() for t in (tickers or listed)]
     out_dir = Path(data_dir) / "cache" / "options"
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -590,7 +629,7 @@ def write_options_cache(
 
     summary = {
         "generated_at_bj": datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d %H:%M:%S"),
-        "default": DEFAULT_OPTION_TICKER,
+        "default": option_default_ticker(listed),
         "tickers": listed,
         "as_of": max(as_of_dates) if as_of_dates else None,
         "missing": missing,

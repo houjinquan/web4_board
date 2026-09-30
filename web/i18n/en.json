@@ -256,11 +256,20 @@
     "options": "Refresh options OHLC",
     "market": "Refresh",
     "running": "Refreshing… ({done}/{total})",
+    "runningItem": "Refreshing {page} · {item} ({done}/{total})",
     "done": "Refresh complete",
     "failed": "Refresh failed: {error}",
+    "failedItem": "Refresh failed: {page} · {item}",
     "timeout": "Refresh timed out. Please try again later.",
     "busy": "Another refresh is in progress",
-    "macro": "Refresh macro"
+    "macro": "Refresh macro",
+    "optionsMenu": "Refresh options",
+    "page": {
+      "vol": "Volatility",
+      "rates": "Rates",
+      "macro": "Macro",
+      "options": "Options"
+    }
   },
   "ui": {
     "collapseChart": "Collapse chart",

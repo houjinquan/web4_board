@@ -21,7 +21,7 @@ from api.options_refresh_service import (
 )
 from api.schemas import OptionsSeriesResponse, OptionsSummaryResponse, RefreshStatusResponse
 from config import PROJECT_ROOT, load_settings
-from metrics.options_cache import DEFAULT_OPTION_TICKER, OPTION_TICKERS
+from metrics.options_cache import option_chip_tickers, option_default_ticker
 from metrics.series import chart_range_codes
 from storage.file_lock import RefreshLock
 
@@ -47,6 +47,22 @@ def _read_json(path: Path) -> dict:
     if not path.exists():
         raise HTTPException(status_code=503, detail="Options cache not ready; run jobs.options_cache_rebuild")
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _cache_file_missing(path: Path) -> bool:
+    """只读文件开头的 missing 标记，避免为了子标签把整份序列读进内存。"""
+    if not path.is_file():
+        return True
+    try:
+        with path.open("r", encoding="utf-8") as handle:
+            head = handle.read(256)
+    except OSError:
+        return True
+    if '"missing":true' in head or '"missing": true' in head:
+        return True
+    if '"missing":false' in head or '"missing": false' in head:
+        return False
+    return True
 
 
 def normalize_options_markers(raw: Any) -> dict[str, list[dict[str, Any]]]:
@@ -93,19 +109,33 @@ def _run_options_job(lock: RefreshLock, data_dir: Path, ticker: str | None) -> N
         lock.release()
 
 
+def _summary_from_disk(data_dir: Path, payload: dict | None = None) -> dict:
+    """子标签以磁盘上的标的为准；没有价格缓存的记入 missing。"""
+    tickers = option_chip_tickers()
+    cached = payload or {}
+    out_dir = data_dir / "cache" / "options"
+    missing = [ticker for ticker in tickers if _cache_file_missing(out_dir / f"{ticker}.json")]
+    return {
+        "generated_at_bj": cached.get("generated_at_bj") or "",
+        "default": option_default_ticker(tickers),
+        "tickers": tickers,
+        "as_of": cached.get("as_of"),
+        "missing": missing,
+        "option_root": cached.get("option_root"),
+    }
+
+
 @router.get("/options", response_model=OptionsSummaryResponse)
 def options_summary(request: Request) -> OptionsSummaryResponse:
-    path = _data_dir(request) / "cache" / "options" / "summary.json"
-    if not path.exists():
-        return OptionsSummaryResponse(
-            generated_at_bj="",
-            default=DEFAULT_OPTION_TICKER,
-            tickers=list(OPTION_TICKERS),
-            as_of=None,
-            missing=list(OPTION_TICKERS),
-        )
-    payload = _read_json(path)
-    return OptionsSummaryResponse(**payload)
+    data_dir = _data_dir(request)
+    path = data_dir / "cache" / "options" / "summary.json"
+    cached = None
+    if path.exists():
+        try:
+            cached = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            cached = None
+    return OptionsSummaryResponse(**_summary_from_disk(data_dir, cached))
 
 
 @router.get("/options/refresh/status", response_model=RefreshStatusResponse)
@@ -123,8 +153,9 @@ def options_refresh_start(
     body: OptionsRefreshRequest | None = None,
     _admin: dict = Depends(verify_admin),
 ) -> RefreshStatusResponse:
+    tickers = option_chip_tickers()
     ticker = (body.ticker.upper().strip() if body and body.ticker else None)
-    if ticker and ticker not in OPTION_TICKERS:
+    if ticker and ticker not in tickers:
         raise HTTPException(status_code=400, detail="Unknown options ticker")
 
     data_dir = _data_dir(request)
@@ -137,8 +168,10 @@ def options_refresh_start(
         **idle_options_refresh_status(),
         "state": "running",
         "scope": "options_ticker" if ticker else "options",
+        "page": "options",
+        "item_id": ticker or (tickers[0] if tickers else None),
         "market_id": ticker,
-        "progress": {"done": 0, "total": 1 if ticker else len(OPTION_TICKERS)},
+        "progress": {"done": 0, "total": 1 if ticker else len(tickers)},
         "started_at_bj": datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d %H:%M:%S"),
     }
     write_options_refresh_status(data_dir, started)
@@ -161,6 +194,17 @@ def options_series(
         raise HTTPException(status_code=404, detail="Unknown ticker or options cache missing")
     payload = _read_json(path)
     series = (payload.get("series_by_range") or {}).get(range)
+    if series is None and range == "ALL":
+        from metrics.options_cache import build_ticker_cache
+
+        built = build_ticker_cache(symbol, settings=settings)
+        series = (built.get("series_by_range") or {}).get("ALL")
+        if series is not None:
+            payload.setdefault("series_by_range", {})["ALL"] = series
+            path.write_text(
+                json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
+                encoding="utf-8",
+            )
     if not series:
         raise HTTPException(status_code=404, detail="Series not found")
     return OptionsSeriesResponse(
@@ -182,4 +226,5 @@ def options_series(
         source=payload.get("source") or "",
         as_of=payload.get("as_of"),
         missing=bool(payload.get("missing")),
+        range_windows=series.get("range_windows") or {},
     )

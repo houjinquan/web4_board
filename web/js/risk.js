@@ -13,7 +13,7 @@ import {
   chartGrid, fitLegendRowWithHint, registerLegendFit, hintSeriesStub,
   bindLegendHintLock, resizeDetailCharts, footnote, ensureChart,
   syncSplitOverviewCharts, detailInsideDataZoom, bindDetailZoomLink, resetDetailZoom,
-  restoreDetailZoom, bindDetailCursorPin, clearDetailCursorPin,
+  showDetailRange, rangeZoomForSeries, bindDetailCursorPin, clearDetailCursorPin,
 } from "./charts.js";
 
 const echarts = window.echarts;
@@ -63,7 +63,7 @@ export function applyHeroPctWindow(d, key, { reload = false } = {}) {
   if (!RANGES.includes(key)) return;
   const rangeChanged = key !== appState.selectedRange;
   appState.selectedRange = key;
-  if (rangeChanged) {
+  if (rangeChanged && !appState.seriesFull) {
     appState.detailZoom = { start: 0, end: 100 };
   }
   saveSessionUi();
@@ -112,9 +112,26 @@ export function applyHeroPctWindow(d, key, { reload = false } = {}) {
   if (reload) loadSeries();
 }
 
+function followSelectedRange(d, key) {
+  const same = key === appState.selectedRange;
+  if (same && appState.seriesFull) {
+    resetDetailZoom(appState.detailChartTrio);
+    return;
+  }
+  applyHeroPctWindow(d, key, { reload: !appState.seriesFull });
+  if (appState.seriesFull) {
+    showDetailRange(
+      appState.detailChartTrio,
+      appState.seriesDates,
+      appState.seriesWindows,
+      appState.selectedRange,
+    );
+  }
+}
+
 export function bindHeroPctControls(d) {
   document.querySelectorAll("[data-hero-pct]").forEach((el) => {
-    el.onclick = () => applyHeroPctWindow(d, el.dataset.heroPct, { reload: true });
+    el.onclick = () => followSelectedRange(d, el.dataset.heroPct);
   });
   applyHeroPctWindow(d, appState.selectedRange);
 }
@@ -515,12 +532,8 @@ export function bindRangePills() {
   syncRangePillsUI();
   document.querySelectorAll(".chart-toolbar .range-pills button[data-range]").forEach((btn) => {
     btn.onclick = () => {
-      if (btn.dataset.range === appState.selectedRange) {
-        resetDetailZoom(appState.detailChartTrio);
-        return;
-      }
       if (appState.detailCache) {
-        applyHeroPctWindow(appState.detailCache, btn.dataset.range, { reload: true });
+        followSelectedRange(appState.detailCache, btn.dataset.range);
       } else {
         appState.selectedRange = btn.dataset.range;
         appState.detailZoom = { start: 0, end: 100 };
@@ -1200,7 +1213,7 @@ export function renderCandles(chart, dates, ohlc, available, name, extra, volume
         }
       : undefined,
     tooltip: candleAxisTooltip(th, extra, ohlc?.close || [], dates),
-    dataZoom: detailInsideDataZoom(showVol ? [0, 1] : 0),
+    dataZoom: detailInsideDataZoom(showVol ? [0, 1] : 0, appState.detailRangeWindow),
     xAxis: showVol
       ? [
           { type: "category", data: dates, gridIndex: 0, ...axisCommon(), splitLine: { show: false }, axisLabel: { show: false } },
@@ -1257,7 +1270,7 @@ export function renderMarginChart(s) {
     tooltip: tooltipCommon(th),
     legend: fitted.legend,
     grid: { ...chartGrid(), top: fitted.gridTop },
-    dataZoom: detailInsideDataZoom(0),
+    dataZoom: detailInsideDataZoom(0, appState.detailRangeWindow),
     xAxis: { type: "category", data: dates, ...axisCommon(), splitLine: { show: false } },
     yAxis: { type: "value", name: "%", nameLocation: "middle", nameGap: 36, scale: true, ...axisCommon() },
     series: [
@@ -1295,9 +1308,30 @@ export function paddedExtent(values, lo = 0.9, hi = 1.1) {
 export async function loadSeries() {
   /** 拉当前 range 的序列并画主图、两张 K、融资 overlay（不销毁上方概览柱图）。 */
   if (!appState.detailCache) return;
+  const marketId = appState.detailCache.id;
   const qs = appState.overlay ? `&overlays=${appState.overlay}` : "";
   const bust = `&_=${Date.now()}`;
-  const s = await api(`/api/markets/${appState.detailCache.id}/series?range=${appState.selectedRange}${qs}${bust}`);
+  const cacheKey = `${marketId}|${appState.overlay || ""}`;
+  let s = appState.detailSeriesPayload;
+  if (!s || appState.detailSeriesKey !== cacheKey || s.range !== "ALL") {
+    try {
+      s = await api(`/api/markets/${marketId}/series?range=ALL${qs}${bust}`);
+    } catch (err) {
+      s = await api(`/api/markets/${marketId}/series?range=${appState.selectedRange}${qs}${bust}`);
+    }
+    if (s.range === "ALL") {
+      appState.detailSeriesPayload = s;
+      appState.detailSeriesKey = cacheKey;
+    } else {
+      appState.detailSeriesPayload = null;
+      appState.detailSeriesKey = "";
+    }
+  }
+  appState.seriesFull = s.range === "ALL";
+  appState.seriesDates = s.dates || [];
+  appState.seriesWindows = s.range_windows || {};
+  if (appState.seriesFull) rangeZoomForSeries(s.dates, s.range_windows, appState.selectedRange);
+  else appState.detailRangeWindow = { start: 0, end: 100 };
   const main = ensureChart("chart-main");
   const uChart = ensureChart("chart-u");
   const vChart = ensureChart("chart-v");
@@ -1352,7 +1386,7 @@ export async function loadSeries() {
         : "",
     ),
     legend: fitted.legend,
-    dataZoom: detailInsideDataZoom([0, 1]),
+    dataZoom: detailInsideDataZoom([0, 1], appState.detailRangeWindow),
     axisPointer: {
       link: [{ xAxisIndex: [0, 1] }],
       label: {
@@ -1447,7 +1481,6 @@ export async function loadSeries() {
   appState.detailChartTrio = [main, uChart, vChart].filter(Boolean);
   bindDetailZoomLink(appState.detailChartTrio);
   bindDetailCursorPin({ charts: appState.detailChartTrio, dates: s.dates });
-  restoreDetailZoom(appState.detailChartTrio);
 
   footnote("fn-main", s.source, s.as_of, false);
   footnote("fn-u", s.source, s.as_of, !s.underlying_ohlc_available);

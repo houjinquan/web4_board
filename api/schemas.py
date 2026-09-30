@@ -106,6 +106,7 @@ class SeriesResponse(BaseModel):
     p_v_link_holds: list[dict[str, Any]] = Field(default_factory=list)
     p_v_link_status: dict[str, Any] = Field(default_factory=dict)
     p_v_link_daily: dict[str, Any] = Field(default_factory=dict)
+    range_windows: dict[str, list[int]] = Field(default_factory=dict)
 
 
 class RefreshProgressModel(BaseModel):
@@ -134,6 +135,8 @@ class RefreshStatusResponse(BaseModel):
     finished_at_bj: str | None = None
     error: str | None = None
     failed_market: str | None = None
+    page: str | None = None
+    item_id: str | None = None
 
 
 class MacroIndicatorRow(BaseModel):
@@ -343,3 +346,4 @@ class OptionsSeriesResponse(BaseModel):
     source: str = ""
     as_of: str | None = None
     missing: bool = False
+    range_windows: dict[str, list[int]] = Field(default_factory=dict)

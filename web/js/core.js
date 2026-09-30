@@ -484,7 +484,38 @@ export function renderRefreshMenu() {
   else btn.removeAttribute("title");
   menu.querySelector('[data-action="combined"]').textContent = t("refresh.combined");
   menu.querySelector('[data-action="vol"]').textContent = t("refresh.vol");
+  menu.querySelector('[data-action="options"]').textContent = t("refresh.optionsMenu");
   menu.querySelector('[data-action="macro"]').textContent = t("refresh.macro");
+}
+
+export function refreshItemLabel(page, itemId) {
+  if (!itemId) return "";
+  if (page === "vol") {
+    const key = `marketNames.${itemId}.underlying`;
+    const name = t(key);
+    return name === key ? itemId : name;
+  }
+  if (page === "rates" || page === "macro") {
+    const key = `macro.indicators.${itemId}`;
+    const name = t(key);
+    return name === key ? itemId : name;
+  }
+  return String(itemId);
+}
+
+export function refreshStatusText(status, { failed = false } = {}) {
+  const done = status?.progress?.done ?? 0;
+  const total = status?.progress?.total ?? 0;
+  const page = status?.page;
+  const itemId = status?.item_id;
+  const pageName = page ? t(`refresh.page.${page}`) : "";
+  const item = page && itemId ? refreshItemLabel(page, itemId) : "";
+  if (failed) {
+    if (pageName && item) return t("refresh.failedItem", { page: pageName, item });
+    return t("refresh.failed", { error: status?.error || "unknown" });
+  }
+  if (pageName && item) return t("refresh.runningItem", { page: pageName, item, done, total });
+  return t("refresh.running", { done, total });
 }
 
 export function macroTabRefreshBtn(tab) {

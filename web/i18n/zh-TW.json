@@ -255,12 +255,21 @@
     "tab": "刷新本 tab",
     "market": "刷新",
     "running": "正在刷新…（{done}/{total}）",
+    "runningItem": "正在刷新 {page} · {item}（{done}/{total}）",
     "done": "刷新完成",
     "failed": "刷新失敗：{error}",
+    "failedItem": "刷新失敗：{page} · {item}",
     "timeout": "刷新超時，請稍後重試",
     "busy": "其他刷新任務進行中，請稍候",
     "macro": "刷新宏觀",
-    "options": "刷新期權K線"
+    "options": "刷新期權K線",
+    "optionsMenu": "刷新期權",
+    "page": {
+      "vol": "波動率",
+      "rates": "利率",
+      "macro": "宏觀",
+      "options": "期權"
+    }
   },
   "ui": {
     "collapseChart": "摺疊圖表",

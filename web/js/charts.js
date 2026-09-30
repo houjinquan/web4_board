@@ -74,7 +74,8 @@ export function fmtCompactNumber(v) {
 
 let zoomSyncLock = false;
 
-export function detailInsideDataZoom(xAxisIndex = 0) {
+export function detailInsideDataZoom(xAxisIndex = 0, zoom = null) {
+  const z = zoom || { start: 0, end: 100 };
   return [{
     type: "inside",
     xAxisIndex,
@@ -83,15 +84,53 @@ export function detailInsideDataZoom(xAxisIndex = 0) {
     moveOnMouseMove: true,
     moveOnMouseWheel: false,
     minValueSpan: 20,
+    start: z.start,
+    end: z.end,
   }];
 }
 
-export function resetDetailZoom(chartList) {
-  appState.detailZoom = { start: 0, end: 100 };
+export function zoomPercentsForBounds(n, bounds) {
+  if (!n || n < 2 || !Array.isArray(bounds) || bounds.length < 2) {
+    return { start: 0, end: 100 };
+  }
+  const last = n - 1;
+  const i0 = Math.max(0, Math.min(last, Number(bounds[0]) || 0));
+  const i1 = Math.max(i0, Math.min(last, Number(bounds[1])));
+  return { start: (i0 / last) * 100, end: (i1 / last) * 100 };
+}
+
+export function rangeZoomForSeries(dates, windows, rangeKey) {
+  const zoom = zoomPercentsForBounds((dates || []).length, windows && windows[rangeKey]);
+  appState.detailRangeWindow = zoom;
+  return zoom;
+}
+
+function dispatchZoom(chartList, zoom) {
+  zoomSyncLock = true;
+  try {
+    (chartList || []).filter(Boolean).forEach((c) => {
+      c.dispatchAction({ type: "dataZoom", start: zoom.start, end: zoom.end });
+    });
+  } finally {
+    zoomSyncLock = false;
+  }
+}
+
+export function showDetailRange(chartList, dates, windows, rangeKey) {
+  const zoom = rangeZoomForSeries(dates, windows, rangeKey);
+  appState.detailZoom = { ...zoom };
+  appState.detailZoomUser = false;
   saveSessionUi();
-  (chartList || []).filter(Boolean).forEach((c) => {
-    c.dispatchAction({ type: "dataZoom", start: 0, end: 100 });
-  });
+  dispatchZoom(chartList, zoom);
+  return zoom;
+}
+
+export function resetDetailZoom(chartList) {
+  const z = appState.detailRangeWindow || { start: 0, end: 100 };
+  appState.detailZoom = { start: z.start, end: z.end };
+  appState.detailZoomUser = false;
+  saveSessionUi();
+  dispatchZoom(chartList, z);
 }
 
 export function restoreDetailZoom(chartList) {

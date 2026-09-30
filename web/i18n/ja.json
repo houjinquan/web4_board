@@ -255,12 +255,21 @@
     "tab": "このタブを更新",
     "market": "更新",
     "running": "更新中…（{done}/{total}）",
+    "runningItem": "更新中 {page} · {item}（{done}/{total}）",
     "done": "更新完了",
     "failed": "更新失敗：{error}",
+    "failedItem": "更新失敗：{page} · {item}",
     "timeout": "更新がタイムアウトしました。しばらくしてから再試行してください。",
     "busy": "別の更新処理が実行中です",
     "macro": "マクロ更新",
-    "options": "オプションK線を更新"
+    "options": "オプションK線を更新",
+    "optionsMenu": "オプション更新",
+    "page": {
+      "vol": "ボラティリティ",
+      "rates": "金利",
+      "macro": "マクロ",
+      "options": "オプション"
+    }
   },
   "ui": {
     "collapseChart": "チャートを折りたたむ",

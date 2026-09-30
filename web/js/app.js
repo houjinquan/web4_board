@@ -6,7 +6,7 @@ import {
 import {
   t, api, authHeaders, parseHash, renderHeader, bindAuthModal, restoreSession,
   detectLang, loadI18n, showToast, parseBjMs, setRefreshUiBusy, syncStickyOffsets,
-  renderRefreshMenu,
+  renderRefreshMenu, refreshStatusText,
 } from "./core.js";
 import { disposeCharts, refitAllLegendCharts } from "./charts.js";
 import { renderHome, renderMarketDetail, loadSeries } from "./risk.js";
@@ -68,10 +68,7 @@ async function pollOptionsRefreshUntilDone({ showBanner = true } = {}) {
       return { ...status, state: "failed", error: "timeout" };
     }
     if (status.state === "running") {
-      setRefreshUiBusy(true, t("refresh.running", {
-        done: status.progress?.done ?? 0,
-        total: status.progress?.total ?? 0,
-      }), { showBanner });
+      setRefreshUiBusy(true, refreshStatusText(status), { showBanner });
     }
     if (status.state === "done" || status.state === "failed" || status.state === "idle") {
       return status;
@@ -86,12 +83,16 @@ async function pollOptionsRefreshUntilDone({ showBanner = true } = {}) {
   }
 }
 
-async function startOptionsRefresh(ticker, { quietBanner = false } = {}) {
+async function startOptionsRefresh(ticker, { quietBanner = false, quiet = false } = {}) {
   if (appState.optionsRefreshPollTimer) clearTimeout(appState.optionsRefreshPollTimer);
   appState.optionsRefreshPollStartedAt = Date.now();
   setRefreshUiBusy(
     true,
-    quietBanner ? "" : t("refresh.running", { done: 0, total: ticker ? 1 : 5 }),
+    quietBanner ? "" : refreshStatusText({
+      page: "options",
+      item_id: ticker || "",
+      progress: { done: 0, total: ticker ? 1 : 0 },
+    }),
     { showBanner: !quietBanner },
   );
   const res = await postOptionsRefresh(ticker);
@@ -113,19 +114,23 @@ async function startOptionsRefresh(ticker, { quietBanner = false } = {}) {
     showToast(t("refresh.failed", { error: res.status }));
     return { state: "failed", error: String(res.status) };
   }
+  if (!quietBanner) await applyRefreshBanner(res);
   const final = await pollOptionsRefreshUntilDone({ showBanner: !quietBanner });
-  setRefreshUiBusy(false, "");
   appState.optionsRefreshPollStartedAt = null;
   if (final.state === "done") {
+    setRefreshUiBusy(false, "");
     try {
       appState.optionsSummaryCache = await api("/api/options");
     } catch (err) {
       console.error(err);
     }
     await routeTo();
-    showToast(t("refresh.done"));
+    if (!quiet) showToast(t("refresh.done"));
   } else if (final.state === "failed") {
-    toastRefreshFinal(final);
+    if (!quiet) toastRefreshFinal(final);
+    else setRefreshUiBusy(false, "");
+  } else {
+    setRefreshUiBusy(false, "");
   }
   return final;
 }
@@ -138,10 +143,7 @@ async function pollMacroRefreshUntilDone({ showBanner = true } = {}) {
       return { ...status, state: "failed", error: "timeout" };
     }
     if (status.state === "running") {
-      setRefreshUiBusy(true, t("refresh.running", {
-        done: status.progress?.done ?? 0,
-        total: status.progress?.total ?? 0,
-      }), { showBanner });
+      setRefreshUiBusy(true, refreshStatusText(status), { showBanner });
     }
     if (status.state === "done" || status.state === "failed" || status.state === "idle") {
       return status;
@@ -159,7 +161,11 @@ async function pollMacroRefreshUntilDone({ showBanner = true } = {}) {
 async function startMacroRefresh(tab, { quietBanner = false } = {}) {
   if (appState.macroRefreshPollTimer) clearTimeout(appState.macroRefreshPollTimer);
   appState.macroRefreshPollStartedAt = Date.now();
-  setRefreshUiBusy(true, quietBanner ? "" : t("refresh.running", { done: 0, total: 1 }), { showBanner: !quietBanner });
+  setRefreshUiBusy(
+    true,
+    quietBanner ? "" : refreshStatusText({ page: "macro", progress: { done: 0, total: 1 } }),
+    { showBanner: !quietBanner },
+  );
   const res = await postMacroRefresh(tab);
   if (res.status === 401 || res.status === 403) {
     setRefreshUiBusy(false, "");
@@ -179,10 +185,11 @@ async function startMacroRefresh(tab, { quietBanner = false } = {}) {
     showToast(t("refresh.failed", { error: res.status }));
     return { state: "failed", error: String(res.status) };
   }
+  if (!quietBanner) await applyRefreshBanner(res);
   const final = await pollMacroRefreshUntilDone({ showBanner: !quietBanner });
-  setRefreshUiBusy(false, "");
   appState.macroRefreshPollStartedAt = null;
   if (final.state === "done") {
+    setRefreshUiBusy(false, "");
     try {
       appState.macroSummaryCache = await api("/api/macro/summary");
     } catch (err) {
@@ -204,7 +211,21 @@ async function startCombinedRefresh() {
     toastRefreshFinal(volFinal);
     return;
   }
+  const optFinal = await startOptionsRefresh(null, { quiet: true });
+  if (optFinal.state !== "done") {
+    toastRefreshFinal(optFinal);
+    return;
+  }
   await startMacroRefresh();
+}
+
+async function applyRefreshBanner(res) {
+  try {
+    const started = await res.json();
+    setRefreshUiBusy(true, refreshStatusText(started), { showBanner: true });
+  } catch (err) {
+    console.error(err);
+  }
 }
 
 function isRefreshTimedOut(status) {
@@ -214,11 +235,15 @@ function isRefreshTimedOut(status) {
 }
 
 function toastRefreshFinal(final) {
-  if (final.state === "failed") {
-    showToast(final.error === "timeout" ? t("refresh.timeout") : t("refresh.failed", {
-      error: final.error || "unknown",
-    }));
+  if (final.state !== "failed") return;
+  if (final.error === "timeout") {
+    setRefreshUiBusy(false, "");
+    showToast(t("refresh.timeout"));
+    return;
   }
+  const text = refreshStatusText(final, { failed: true });
+  setRefreshUiBusy(false, text);
+  showToast(text);
 }
 
 async function pollRefreshUntilDone({ showBanner = true } = {}) {
@@ -229,10 +254,7 @@ async function pollRefreshUntilDone({ showBanner = true } = {}) {
       return { ...status, state: "failed", error: "timeout" };
     }
     if (status.state === "running") {
-      setRefreshUiBusy(true, t("refresh.running", {
-        done: status.progress?.done ?? 0,
-        total: status.progress?.total ?? 0,
-      }), { showBanner });
+      setRefreshUiBusy(true, refreshStatusText(status), { showBanner });
     }
     if (status.state === "done" || status.state === "failed" || status.state === "idle") {
       return status;
@@ -280,7 +302,11 @@ async function startRefresh(scope, marketId, { quiet = false, quietBanner = fals
   const showBanner = !quietBanner;
   setRefreshUiBusy(
     true,
-    showBanner ? t("refresh.running", { done: 0, total: scope === "all" ? 7 : 1 }) : "",
+    showBanner ? refreshStatusText({
+      page: "vol",
+      item_id: marketId || "",
+      progress: { done: 0, total: scope === "all" ? 0 : 1 },
+    }) : "",
     { showBanner },
   );
   const res = await postRefresh(scope, marketId);
@@ -302,10 +328,11 @@ async function startRefresh(scope, marketId, { quiet = false, quietBanner = fals
     if (!quiet) showToast(t("refresh.failed", { error: res.status }));
     return { state: "failed", error: String(res.status) };
   }
+  if (showBanner) await applyRefreshBanner(res);
   const final = await pollRefreshUntilDone({ showBanner });
-  setRefreshUiBusy(false, "");
   appState.refreshPollStartedAt = null;
   if (final.state === "done") {
+    setRefreshUiBusy(false, "");
     await reloadAfterRefresh(scope, marketId);
     if (!quiet) showToast(t("refresh.done"));
   } else if (final.state === "failed" && !quiet) {
@@ -333,6 +360,7 @@ function bindRefreshMenu() {
       const action = item.dataset.action;
       if (action === "combined") startCombinedRefresh();
       else if (action === "vol") startRefresh("all");
+      else if (action === "options") startOptionsRefresh();
       else if (action === "macro") startMacroRefresh();
     };
   });
@@ -435,20 +463,14 @@ async function routeTo() {
   } else if (route.view === "options") {
     appState.detailCache = null;
     appState.optionsFocusTicker = (route.ticker || DEFAULT_OPTION_TICKER).toUpperCase();
-    if (!appState.optionsSummaryCache) {
-      try {
-        appState.optionsSummaryCache = await api("/api/options");
-      } catch (err) {
-        console.error(err);
-        appState.optionsSummaryCache = {
-          default: DEFAULT_OPTION_TICKER,
-          tickers: [DEFAULT_OPTION_TICKER],
-          missing: [],
-        };
-      }
+    try {
+      appState.optionsSummaryCache = await api("/api/options");
+    } catch (err) {
+      console.error(err);
     }
     if (!route.ticker) {
-      location.replace(`#/options/${appState.optionsSummaryCache.default || DEFAULT_OPTION_TICKER}`);
+      const summary = appState.optionsSummaryCache;
+      location.replace(`#/options/${summary?.default || DEFAULT_OPTION_TICKER}`);
       return;
     }
   } else if (route.view === "macro") {

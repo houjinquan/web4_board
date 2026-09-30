@@ -29,7 +29,9 @@ from api.schemas import (
     SummaryResponse,
 )
 from config import PROJECT_ROOT, load_markets, load_settings
-from metrics.series import chart_range_codes
+from metrics.build_cache import _attach_margin_overlay
+from metrics.series import build_series_payload, chart_range_codes
+from storage.parquet_store import read_bars
 from storage.file_lock import RefreshLock
 
 router = APIRouter(prefix="/api", tags=["api"])
@@ -126,6 +128,10 @@ def market_series(
             detail="market cache missing p_v_link_ledger=tr; rebuild market cache",
         )
     series = payload.get("series_by_range", {}).get(range)
+    if series is None and range == "ALL":
+        built = build_series_payload(read_bars(market_id, _data_dir(request)), "ALL", settings)
+        _attach_margin_overlay({"ALL": built}, _data_dir(request), settings)
+        series = built
     if not series:
         raise HTTPException(status_code=404, detail="Series not found")
     tokens = [t for t in overlays.split(",") if t]
@@ -181,6 +187,7 @@ def market_series(
         p_v_link_holds=pv_holds,
         p_v_link_status=pv_status,
         p_v_link_daily=pv_daily,
+        range_windows=series.get("range_windows") or {},
     )
 
 
@@ -255,11 +262,15 @@ def refresh_start(
         current = read_refresh_status(data_dir)
         raise HTTPException(status_code=409, detail=current)
 
+    markets = load_markets()
+    first_market = markets[0].id if markets else None
     started = {
         **idle_refresh_status(),
         "state": "running",
         "scope": body.scope,
         "market_id": body.market_id,
+        "page": "vol",
+        "item_id": first_market if body.scope == "all" else body.market_id,
         "progress": {
             "done": 0,
             "total": refresh_all_total() if body.scope == "all" else 1,

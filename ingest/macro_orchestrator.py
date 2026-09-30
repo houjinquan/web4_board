@@ -67,6 +67,7 @@ def _ingest_raw_series_list(
     *,
     ingest: bool | None = None,
     progress_cb=None,
+    on_item_start=None,
     force_full: bool = False,
     progress_offset: int = 0,
     progress_total: int | None = None,
@@ -81,9 +82,12 @@ def _ingest_raw_series_list(
         return
     with httpx.Client(timeout=30.0) as client:
         for i, series in enumerate(series_list):
+            done_before = progress_offset + i
+            if on_item_start:
+                on_item_start(series, done_before, total)
             if not series.fallbacks:
                 if progress_cb:
-                    progress_cb(progress_offset + i + 1, total)
+                    progress_cb(done_before + 1, total)
                 continue
             start = macro_incremental_start(
                 series.id,
@@ -104,7 +108,7 @@ def _ingest_raw_series_list(
                 client=client,
             )
             if progress_cb:
-                progress_cb(progress_offset + i + 1, total)
+                progress_cb(done_before + 1, total)
 
 
 def _years_from_start(start: str) -> list[int]:
@@ -193,6 +197,7 @@ def refresh_all_macro(
     *,
     ingest: bool | None = None,
     progress_cb=None,
+    on_item_start=None,
     force_full: bool = False,
     frequencies: Collection[str] | None = None,
     auto_sync: bool = True,
@@ -214,6 +219,7 @@ def refresh_all_macro(
         data_dir,
         ingest=ingest,
         progress_cb=progress_cb,
+        on_item_start=on_item_start,
         force_full=force_full,
         progress_offset=progress_offset,
         progress_total=total,
@@ -229,6 +235,7 @@ def refresh_macro_tab(
     *,
     ingest: bool | None = None,
     progress_cb=None,
+    on_item_start=None,
     force_full: bool = False,
     auto_sync: bool = True,
 ) -> None:
@@ -245,6 +252,7 @@ def refresh_macro_tab(
         data_dir,
         ingest=ingest,
         progress_cb=_progress,
+        on_item_start=on_item_start,
         force_full=force_full,
         progress_total=total,
     )

@@ -43,6 +43,8 @@ def idle_refresh_status() -> dict:
         "finished_at_bj": None,
         "error": None,
         "failed_market": None,
+        "page": None,
+        "item_id": None,
     }
 
 
@@ -69,6 +71,31 @@ def reconcile_refresh_status(data_dir: Path, *, lock_held: bool) -> dict:
     return payload
 
 
+def indicator_label_id(raw_id: str) -> str:
+    """raw 序列对应的看板指标 id，用来显示中文名。没有指标时退回 raw id。"""
+    from config import load_macro
+
+    for ind in load_macro().indicators:
+        if ind.raw == raw_id:
+            return ind.id
+    return raw_id
+
+
+def _mark_current(
+    data_dir: Path,
+    *,
+    page: str,
+    item_id: str | None,
+    done: int,
+    total: int,
+) -> None:
+    current = read_refresh_status(data_dir)
+    current["page"] = page
+    current["item_id"] = item_id
+    current["progress"] = {"done": done, "total": total}
+    write_refresh_status(data_dir, current)
+
+
 def refresh_all_total() -> int:
     """波动率全量刷新步数：7 市场 + 日度利率 raw 序列。"""
     return len(load_markets()) + len(iter_raw_series(frequencies=MACRO_DAILY_FREQUENCIES))
@@ -81,12 +108,15 @@ def run_refresh_all(data_dir: Path, settings: Settings | None = None) -> None:
     n_markets = len(markets)
     n_rates = len(iter_raw_series(frequencies=MACRO_DAILY_FREQUENCIES))
     total = n_markets + n_rates
+    first_market = markets[0].id if markets else None
     write_refresh_status(
         data_dir,
         {
             **idle_refresh_status(),
             "state": "running",
             "scope": "all",
+            "page": "vol",
+            "item_id": first_market,
             "progress": {"done": 0, "total": total},
             "started_at_bj": _now_bj(),
         },
@@ -94,6 +124,7 @@ def run_refresh_all(data_dir: Path, settings: Settings | None = None) -> None:
     done = 0
     refresh_margin_overlay(data_dir, settings, mode="intraday")
     for market in markets:
+        _mark_current(data_dir, page="vol", item_id=market.id, done=done, total=total)
         ok = refresh_market(market, data_dir, settings, mode="intraday")
         if not ok:
             write_refresh_status(
@@ -117,11 +148,21 @@ def run_refresh_all(data_dir: Path, settings: Settings | None = None) -> None:
         current["progress"] = {"done": d, "total": tot}
         write_refresh_status(data_dir, current)
 
+    def on_rate_start(series, done: int, tot: int) -> None:
+        _mark_current(
+            data_dir,
+            page="rates",
+            item_id=indicator_label_id(series.id),
+            done=done,
+            total=tot,
+        )
+
     refresh_all_macro(
         data_dir,
         frequencies=MACRO_DAILY_FREQUENCIES,
         auto_sync=False,
         progress_cb=progress_cb,
+        on_item_start=on_rate_start,
         progress_offset=n_markets,
         progress_total=total,
     )
@@ -153,6 +194,8 @@ def run_refresh_market(market_id: str, data_dir: Path, settings: Settings | None
             "state": "running",
             "scope": "market",
             "market_id": market_id,
+            "page": "vol",
+            "item_id": market_id,
             "progress": {"done": 0, "total": 1},
             "started_at_bj": _now_bj(),
         },
@@ -208,6 +251,7 @@ def run_rebuild_all(data_dir: Path, settings: Settings | None = None) -> None:
     )
     done = 0
     for market in markets:
+        _mark_current(data_dir, page="vol", item_id=market.id, done=done, total=total)
         cache = rebuild_market_cache(market.id, data_dir, settings)
         write_market_cache(data_dir, cache)
         done += 1
@@ -238,6 +282,8 @@ def run_rebuild_market(market_id: str, data_dir: Path, settings: Settings | None
             "state": "running",
             "scope": "market",
             "market_id": market_id,
+            "page": "vol",
+            "item_id": market_id,
             "progress": {"done": 0, "total": 1},
             "started_at_bj": _now_bj(),
         },

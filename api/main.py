@@ -25,7 +25,8 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     async def no_store_api(request, call_next):
         """禁止浏览器缓存 /api，避免看板拿到过期 summary。"""
         response = await call_next(request)
-        if request.url.path.startswith("/api/"):
+        path = request.url.path
+        if path.startswith("/api/") or path.startswith("/js/") or path.endswith((".css", ".html")) or path in {"", "/"}:
             response.headers["Cache-Control"] = "no-store"
         return response
 

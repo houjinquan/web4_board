@@ -7,6 +7,7 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from api.refresh_service import indicator_label_id
 from ingest.macro_orchestrator import (
     MACRO_NON_DAILY_FREQUENCIES,
     iter_raw_series,
@@ -36,6 +37,8 @@ def idle_macro_refresh_status() -> dict:
         "finished_at_bj": None,
         "error": None,
         "failed_market": None,
+        "page": None,
+        "item_id": None,
     }
 
 
@@ -59,10 +62,25 @@ def reconcile_macro_refresh_status(data_dir: Path, *, lock_held: bool) -> dict:
     return payload
 
 
+def _mark_macro(data_dir: Path, *, item_id: str | None, done: int, total: int) -> None:
+    current = read_macro_refresh_status(data_dir)
+    current["page"] = "macro"
+    current["item_id"] = item_id
+    current["progress"] = {"done": done, "total": total}
+    write_macro_refresh_status(data_dir, current)
+
+
+def _first_indicator_id(series_list) -> str | None:
+    if not series_list:
+        return None
+    return indicator_label_id(series_list[0].id)
+
+
 def run_macro_refresh(data_dir: Path, *, tab: str | None = None) -> None:
     """本机 ingest（若开）+ 重建 cache；仅月/季/周等非日度宏观，或指定 tab。"""
     if tab:
-        total = len(iter_raw_series_for_tab(tab))
+        series_list = iter_raw_series_for_tab(tab)
+        total = len(series_list)
         write_macro_refresh_status(
             data_dir,
             {
@@ -70,6 +88,8 @@ def run_macro_refresh(data_dir: Path, *, tab: str | None = None) -> None:
                 "state": "running",
                 "scope": "macro_tab",
                 "market_id": tab,
+                "page": "macro",
+                "item_id": _first_indicator_id(series_list),
                 "progress": {"done": 0, "total": total},
                 "started_at_bj": _now_bj(),
             },
@@ -80,8 +100,16 @@ def run_macro_refresh(data_dir: Path, *, tab: str | None = None) -> None:
             current["progress"] = {"done": done, "total": tot}
             write_macro_refresh_status(data_dir, current)
 
+        def on_item_start(series, done: int, tot: int) -> None:
+            _mark_macro(data_dir, item_id=indicator_label_id(series.id), done=done, total=tot)
+
         try:
-            refresh_macro_tab(data_dir, tab, progress_cb=progress_cb)
+            refresh_macro_tab(
+                data_dir,
+                tab,
+                progress_cb=progress_cb,
+                on_item_start=on_item_start,
+            )
         except Exception as exc:
             write_macro_refresh_status(
                 data_dir,
@@ -104,13 +132,16 @@ def run_macro_refresh(data_dir: Path, *, tab: str | None = None) -> None:
         )
         return
 
-    total = len(iter_raw_series(frequencies=MACRO_NON_DAILY_FREQUENCIES))
+    series_list = iter_raw_series(frequencies=MACRO_NON_DAILY_FREQUENCIES)
+    total = len(series_list)
     write_macro_refresh_status(
         data_dir,
         {
             **idle_macro_refresh_status(),
             "state": "running",
             "scope": "macro",
+            "page": "macro",
+            "item_id": _first_indicator_id(series_list),
             "progress": {"done": 0, "total": total},
             "started_at_bj": _now_bj(),
         },
@@ -121,10 +152,14 @@ def run_macro_refresh(data_dir: Path, *, tab: str | None = None) -> None:
         current["progress"] = {"done": done, "total": tot}
         write_macro_refresh_status(data_dir, current)
 
+    def on_item_start(series, done: int, tot: int) -> None:
+        _mark_macro(data_dir, item_id=indicator_label_id(series.id), done=done, total=tot)
+
     try:
         refresh_all_macro(
             data_dir,
             progress_cb=progress_cb,
+            on_item_start=on_item_start,
             frequencies=MACRO_NON_DAILY_FREQUENCIES,
         )
     except Exception as exc:

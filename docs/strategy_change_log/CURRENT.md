@@ -31,15 +31,15 @@
 ## 1. 六叙事条件
 
 
-| narrative         | 中文     | 条件                                                                                                                                                                    |
-| ----------------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `bottom`          | 经典大底   | `price_state==down` ∧ `price_state_days≥min_trend_days` ∧ 价下一级 ∧ vol 上一级 ∧ `(L1≥90 ∨ L3≥80)`                                                                          |
+| narrative         | 中文     | 条件                                                                                                                                                                      |
+| ----------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bottom`          | 经典大底   | `price_state==down` ∧ `price_state_days≥min_trend_days` ∧ 价下一级 ∧ vol 上一级 ∧ `(L1≥90 ∨ L3≥80)`                                                                            |
 | `top`             | 经典大顶   | `price_state==up` ∧ `price_state_days≥min_trend_days` ∧ `(close[t]−close[t−5])/ATR[t−2]>5` ∧ 三日窗 `[t−2,t]` 内 ≥2 日价上一级（嵌套）∧ `t` **必有 L1** ∧ 三日中 ≥1 日价上二级；不看 vol；缺窗/ATR→否 |
-| `short_slaughter` | 空头屠宰场  | `price_state∈{up,down}` ∧ `price_up_max≥1` ∧ `vol_up_max≥1` ∧ **非** `(1,1)` ∧ **非** `(L1≤10 ∨ L3≤20)`；`None`/`range` 不进；suppress **仅**本叙事                             |
-| `up_stable`       | 市场稳定向上 | 叙事：`up` ∧ `(L1≤l1_stable_max ∨ L3≤l3_stable_max)`（默认 70/60）∧ `vol_state∈{range,down}`；suppress 不挡；vol 缺→否。**动作**另要当日破上沿（见 §1.6）                                       |
-| `coil_build`      | 暗度陈仓   | coil ∧ **非**价上一级 ∧ **非**价下一级 ∧ vol 上一级 ∧ `(L1≤80 ∨ L3≤70)`；coil=`range`∧(W缺∨W≤70)；价上/价下缺→不挡                                                                           |
-| `dull_knife`      | 钝刀割肉   | `down` ∧ `(L1≤70 ∨ L3≤60)` ∧ `vol_state∈{range,up}`；vol 缺→否。**动作**另要当日破下沿（见 §1.6）                                                                                     |
-| `none`            | 无名     | 其余                                                                                                                                                                    |
+| `short_slaughter` | 空头屠宰场  | `price_state∈{up,down}` ∧ `price_up_max≥1` ∧ `vol_up_max≥1` ∧ **非** `(1,1)` ∧ **非** `(L1≤10 ∨ L3≤20)`；`None`/`range` 不进；suppress **仅**本叙事                               |
+| `up_stable`       | 市场稳定向上 | 叙事：`up` ∧ `(L1≤l1_stable_max ∨ L3≤l3_stable_max)`（默认 70/60）∧ `vol_state∈{range,down}`；suppress 不挡；vol 缺→否。**动作**另要当日破上沿（见 §1.6）                                         |
+| `coil_build`      | 暗度陈仓   | coil ∧ **非**价上一级 ∧ **非**价下一级 ∧ vol 上一级 ∧ `(L1≤80 ∨ L3≤70)`；coil=`range`∧(W缺∨W≤70)；价上/价下缺→不挡                                                                             |
+| `dull_knife`      | 钝刀割肉   | `down` ∧ `(L1≤70 ∨ L3≤60)` ∧ `vol_state∈{range,up}`；vol 缺→否。**动作**另要当日破下沿（见 §1.6）                                                                                       |
+| `none`            | 无名     | 其余                                                                                                                                                                      |
 
 
 `bottom` / `coil_build` 仍只消费**一级**脉冲；`short_slaughter` 用价/vol **最高档**并排除 `(1,1)`（见 §1.2）；`top` 用三日窗计数（嵌套 L2/L3 计入 L1）+ 至少一日**二级** + 5 日 ATR 涨幅。二/三级字段仍计算并暴露。`min_trend_days` 默认 5（`bottom`/`top` 共用）。`TOP_MOVE_DAYS=5`、`TOP_MOVE_ATR_LAG=2`、`TOP_MOVE_ATR_MULT=5` 为模块常量。
@@ -64,7 +64,7 @@ L 缺数：至少一侧有效才参与 OR；一侧缺失该侧为假。双侧都
 | narrative         | 脉冲                                                               |
 | ----------------- | ---------------------------------------------------------------- |
 | `bottom`          | 价格**向下**一级 + 波动率**向上**一级                                         |
-| `top`             | 三日窗内 ≥2 日价上一级（`t` 必有）+ ≥1 日二级（嵌套）；不要 vol；另要 5 日涨幅>5·ATR[t−2]      |
+| `top`             | 三日窗内 ≥2 日价上一级（`t` 必有）+ ≥1 日二级（嵌套）；不要 vol；另要 5 日涨幅>5·ATR[t−2]     |
 | `short_slaughter` | `price_state∈{up,down}`；价/vol 向上最高档均 ≥1，且**非**两边最高档都为 1（至少一边 ≥2） |
 | `up_stable`       | 不看脉冲（破上沿只武装动作，不进叙事）                                              |
 | `coil_build`      | 波动率向上一级，且**禁止**价格向上一级与向下一级（价格须静）                                 |

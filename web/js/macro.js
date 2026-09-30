@@ -147,9 +147,43 @@ export function resolveComboSlots(chartRows) {
   };
 }
 
+export function calendarWindowPercent(dates, rangeKey) {
+  const months = RANGE_MONTHS[rangeKey];
+  if (!dates || !dates.length || !months) return { start: 0, end: 100 };
+  const end = new Date(`${dates[dates.length - 1]}T00:00:00`);
+  const start = new Date(end);
+  start.setMonth(start.getMonth() - months);
+  let i0 = 0;
+  for (let i = 0; i < dates.length; i += 1) {
+    if (new Date(`${dates[i]}T00:00:00`) >= start) {
+      i0 = i;
+      break;
+    }
+  }
+  const last = dates.length - 1;
+  if (last <= 0) return { start: 0, end: 100 };
+  return { start: (i0 / last) * 100, end: 100 };
+}
+
+function zoomMacroChart(chart, rangeKey) {
+  if (!chart || chart.isDisposed?.()) return;
+  const x = chart.getOption?.()?.xAxis?.[0];
+  const dates = x && x.type === "category" ? x.data : null;
+  if (!Array.isArray(dates) || !dates.length || !/^\d{4}-\d{2}-\d{2}/.test(String(dates[0]))) return;
+  const z = calendarWindowPercent(dates, rangeKey);
+  chart.dispatchAction({ type: "dataZoom", start: z.start, end: z.end });
+}
+
+function bindMacroChartZoom(chart) {
+  const zr = chart.getZr();
+  zr.off("dblclick");
+  zr.on("dblclick", () => zoomMacroChart(chart, appState.macroSelectedRange));
+}
+
 export function alignMacroComboSeries(slots, rangeKey) {
   const parts = [slots.long, slots.short, slots.diff].filter(Boolean);
   const sliced = parts.map((c) => {
+    if (!rangeKey) return { chart: c, dates: c.dates || [], values: c.values || [] };
     const s = sliceMacroByRange(c.dates || [], c.values || [], rangeKey);
     return { chart: c, dates: s.dates, values: s.values };
   });
@@ -207,7 +241,7 @@ export function paintRatesComboChart(el, chartRows, familyId) {
     el.textContent = t("macro.missing");
     return null;
   }
-  const aligned = alignMacroComboSeries(slots, appState.macroSelectedRange);
+  const aligned = alignMacroComboSeries(slots, null);
   if (!aligned.dates.length) {
     el.textContent = t("macro.missing");
     return null;
@@ -324,7 +358,7 @@ export function paintRatesComboChart(el, chartRows, familyId) {
     },
     grid: { left: leftUnit ? 56 : 48, right: rightUnit ? 56 : 48, top: 36, bottom: 36 },
     tooltip: comboTooltip(theme, seriesOrder, unitByName),
-    dataZoom: detailInsideDataZoom(0),
+    dataZoom: detailInsideDataZoom(0, calendarWindowPercent(aligned.dates, appState.macroSelectedRange)),
     xAxis: {
       type: "category",
       data: aligned.dates,
@@ -358,6 +392,7 @@ export function paintRatesComboChart(el, chartRows, familyId) {
   chart.setOption(option);
   appState.macroComboChart = chart;
   appState.macroComboOption = option;
+  bindMacroChartZoom(chart);
   return chart;
 }
 
@@ -407,8 +442,9 @@ export function emphasizeComboSeries(seriesId) {
 export function paintLineChart(el, dates, values, opts = {}) {
   if (!el || typeof echarts === "undefined") return;
   el.textContent = "";
-  const sliced = sliceMacroByRange(dates || [], values || [], appState.macroSelectedRange);
-  if (!sliced.dates.length) {
+  const plotDates = dates || [];
+  const plotValues = values || [];
+  if (!plotDates.length) {
     el.textContent = t("macro.missing");
     return;
   }
@@ -423,8 +459,8 @@ export function paintLineChart(el, dates, values, opts = {}) {
     tooltip: canSeeTooltips()
       ? { trigger: "axis", confine: true, valueFormatter: fmtChartValue }
       : { show: false },
-    dataZoom: detailInsideDataZoom(0),
-    xAxis: { type: "category", data: sliced.dates, axisLabel: { color: theme.axis } },
+    dataZoom: detailInsideDataZoom(0, calendarWindowPercent(plotDates, appState.macroSelectedRange)),
+    xAxis: { type: "category", data: plotDates, axisLabel: { color: theme.axis } },
     yAxis: {
       type: "value",
       name: unit,
@@ -437,8 +473,8 @@ export function paintLineChart(el, dates, values, opts = {}) {
     },
     series: [{
       type: "line",
-      data: sliced.values,
-      showSymbol: sliced.values.length < 40,
+      data: plotValues,
+      showSymbol: plotValues.length < 40,
       lineStyle: { width: theme.lineWidthPrimary, color: theme.linePrimary },
       itemStyle: { color: theme.linePrimary },
       areaStyle: {
@@ -453,6 +489,7 @@ export function paintLineChart(el, dates, values, opts = {}) {
       },
     }],
   });
+  bindMacroChartZoom(chart);
 }
 
 export function familyChartsHtml(chartRows, opts = {}) {
@@ -781,6 +818,14 @@ export function bindMacroRangePills(tab) {
     btn.onclick = () => {
       appState.macroSelectedRange = btn.dataset.range;
       saveSessionUi();
+      document.querySelectorAll(".macro-range button").forEach((el) => {
+        el.classList.toggle("active", el.dataset.range === appState.macroSelectedRange);
+      });
+      const charts = (appState.charts || []).filter((c) => c && !c.isDisposed?.());
+      if (charts.length) {
+        charts.forEach((c) => zoomMacroChart(c, appState.macroSelectedRange));
+        return;
+      }
       renderMacroTable(tab);
     };
   });
