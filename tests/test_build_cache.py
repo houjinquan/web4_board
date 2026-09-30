@@ -33,7 +33,7 @@ def test_market_cache_has_required_keys(tmp_path):
     assert card["vol_percentile_5y"] is not None
     assert card["divergence"]["code"] in {"down_no_panic", "flat_but_panic", "none"}
     assert set(card["stats_by_window"]) == {"10Y", "5Y", "3Y", "1Y", "6M", "3M", "1M", "YTD"}
-    assert set(card["series_by_range"]) >= {"1M", "3M", "6M", "1Y", "3Y", "5Y", "10Y", "YTD"}
+    assert set(card["series_by_range"]) >= {"1M", "3M", "6M", "1Y", "3Y", "5Y", "10Y", "YTD", "ALL"}
     assert card["market_regime"]["vol_zone"] in {"low", "mid", "high"}
 
 

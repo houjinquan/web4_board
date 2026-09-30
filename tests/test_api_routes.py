@@ -40,6 +40,29 @@ def test_summary_public_without_auth(tmp_path):
     assert r.status_code == 200
 
 
+def test_series_all_comes_from_cache(tmp_path, monkeypatch):
+    _seed(tmp_path)
+    client = TestClient(create_app(data_dir=tmp_path))
+
+    def fail_if_called(*_args, **_kwargs):
+        raise AssertionError("series request must not rebuild ALL")
+
+    monkeypatch.setattr("metrics.series.build_series_payload", fail_if_called)
+    r = client.get("/api/markets/us_spx_vix/series?range=ALL")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["range"] == "ALL"
+    assert body["dates"]
+    assert body["range_windows"]["ALL"][0] == 0
+
+    path = tmp_path / "cache" / "markets" / "us_spx_vix.json"
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    payload["series_by_range"].pop("ALL")
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    missing = client.get("/api/markets/us_spx_vix/series?range=ALL")
+    assert missing.status_code == 404
+
+
 def test_series_has_realized_vol(tmp_path):
     _seed(tmp_path)
     client = TestClient(create_app(data_dir=tmp_path))

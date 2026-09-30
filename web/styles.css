@@ -1163,6 +1163,7 @@ button.hero-metric.active .value {
   font-size: 0.82rem;
   color: var(--muted);
 }
+.auth-field[hidden] { display: none; }
 .auth-field input {
   display: block;
   width: 100%;

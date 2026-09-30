@@ -194,17 +194,6 @@ def options_series(
         raise HTTPException(status_code=404, detail="Unknown ticker or options cache missing")
     payload = _read_json(path)
     series = (payload.get("series_by_range") or {}).get(range)
-    if series is None and range == "ALL":
-        from metrics.options_cache import build_ticker_cache
-
-        built = build_ticker_cache(symbol, settings=settings)
-        series = (built.get("series_by_range") or {}).get("ALL")
-        if series is not None:
-            payload.setdefault("series_by_range", {})["ALL"] = series
-            path.write_text(
-                json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
-                encoding="utf-8",
-            )
     if not series:
         raise HTTPException(status_code=404, detail="Series not found")
     return OptionsSeriesResponse(

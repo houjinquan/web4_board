@@ -29,9 +29,7 @@ from api.schemas import (
     SummaryResponse,
 )
 from config import PROJECT_ROOT, load_markets, load_settings
-from metrics.build_cache import _attach_margin_overlay
-from metrics.series import build_series_payload, chart_range_codes
-from storage.parquet_store import read_bars
+from metrics.series import chart_range_codes
 from storage.file_lock import RefreshLock
 
 router = APIRouter(prefix="/api", tags=["api"])
@@ -116,7 +114,7 @@ def market_series(
     range: str = Query(default="3M", alias="range"),
     overlays: str = Query(default=""),
 ) -> SeriesResponse:
-    """主图/K 线序列。`overlays` 按 token 过滤背离点或 P_V_LINK 账本。"""
+    """主图/K 线序列，只读 cache。`overlays` 按 token 过滤背离点或 P_V_LINK 账本。"""
     settings = load_settings()
     if range not in chart_range_codes(settings):
         raise HTTPException(status_code=400, detail="Invalid range")
@@ -128,10 +126,6 @@ def market_series(
             detail="market cache missing p_v_link_ledger=tr; rebuild market cache",
         )
     series = payload.get("series_by_range", {}).get(range)
-    if series is None and range == "ALL":
-        built = build_series_payload(read_bars(market_id, _data_dir(request)), "ALL", settings)
-        _attach_margin_overlay({"ALL": built}, _data_dir(request), settings)
-        series = built
     if not series:
         raise HTTPException(status_code=404, detail="Series not found")
     tokens = [t for t in overlays.split(",") if t]
