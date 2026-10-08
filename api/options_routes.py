@@ -23,6 +23,7 @@ from api.schemas import OptionsSeriesResponse, OptionsSummaryResponse, RefreshSt
 from config import PROJECT_ROOT, load_settings
 from metrics.options_cache import option_chip_tickers, option_default_ticker
 from metrics.series import chart_range_codes
+from metrics.window_return import build_signal_windows
 from storage.file_lock import RefreshLock
 
 router = APIRouter(prefix="/api", tags=["options"])
@@ -82,6 +83,28 @@ def normalize_options_daily(raw: Any) -> dict[str, Any]:
         if key not in daily or not isinstance(daily[key], dict):
             daily[key] = {k: [] for k in _SIGNAL_KEYS}
     return daily
+
+
+def _options_strategy_windows(series: dict, range_code: str) -> dict[str, Any]:
+    """v1/v2 各按区间按钮算一条扣费后的收益率。"""
+    dates = series.get("dates") or []
+    closes = (series.get("ohlc") or {}).get("close") or []
+    windows = series.get("range_windows") or {}
+    daily = normalize_options_daily(series.get("daily"))
+    out: dict[str, Any] = {}
+    for key in ("p_option_link_v1", "p_option_link_v2"):
+        block = daily.get(key) or {}
+        out[key] = build_signal_windows(
+            dates,
+            closes,
+            block.get("signal") or [],
+            block.get("patterns") or [],
+            block.get("score") or [],
+            block.get("reason_cn") or [],
+            windows,
+            range_code,
+        )
+    return out
 
 
 def _options_lock(request: Request) -> RefreshLock:
@@ -216,4 +239,5 @@ def options_series(
         as_of=payload.get("as_of"),
         missing=bool(payload.get("missing")),
         range_windows=series.get("range_windows") or {},
+        strategy_windows=_options_strategy_windows(series, range),
     )

@@ -76,7 +76,9 @@
     "ohlcFallback": "该序列仅有收盘，已降级为折线",
     "disclaimer": "个人研究，不构成投资建议。",
     "errorMissing": "市场数据不可用，请返回首页。",
-    "loading": "加载中…"
+    "loading": "加载中…",
+    "chartCandle": "K线",
+    "chartLine": "折线"
   },
   "range": {
     "1M": "1月",
@@ -463,6 +465,38 @@
       "BothOI_UpDays5": "双边OI同增天数",
       "CallOI_UpDays3": "Call OI连增天数",
       "CallOI_ChgMean3": "Call OI变动均值(3日)"
+    }
+  },
+  "returns": {
+    "title": "策略收益率",
+    "total": "总收益",
+    "annualized": "年化",
+    "sharpe": "夏普",
+    "maxDrawdown": "最大回撤",
+    "colDate": "日期",
+    "colNarrative": "叙事",
+    "colSide": "方向",
+    "colAction": "动作",
+    "colPosition": "成交后仓位",
+    "colSignal": "信号",
+    "colPatterns": "形态",
+    "colScore": "分数",
+    "colReason": "理由",
+    "empty": "这个区间没有改仓",
+    "side": {
+      "buy": "买入",
+      "sell": "卖出"
+    },
+    "action": {
+      "open": "开仓",
+      "close": "平仓",
+      "stop": "止损",
+      "reverse": "反手"
+    },
+    "position": {
+      "long": "多头",
+      "short": "空头",
+      "flat": "空仓"
     }
   }
 }

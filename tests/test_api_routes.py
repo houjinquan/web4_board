@@ -115,6 +115,7 @@ def test_series_p_v_link_overlay_filter(tmp_path):
     client = TestClient(create_app(data_dir=tmp_path))
     none = client.get("/api/markets/us_spx_vix/series?range=3M").json()
     assert none["p_v_link_markers"] == []
+    assert none["strategy_windows"] == {}
     assert none["p_v_link_holds"] == []
     assert none["divergence_markers"] == []
     short = client.get(
@@ -123,6 +124,9 @@ def test_series_p_v_link_overlay_filter(tmp_path):
     assert "p_v_link_markers" in short
     assert "p_v_link_holds" in short
     assert short["p_v_link_status"]["overlay"] == "p_v_link_os"
+    window = short["strategy_windows"]["p_v_link_os"]["3M"]
+    assert len(window["curve"]) == len(short["dates"])
+    assert "total_return" in window["metrics"]
     assert short["p_v_link_status"]["position"] in {"flat", "long", "short"}
     assert short["p_v_link_status"]["cell"] in {"open", "flat", "stop", "hold", "none"}
     assert isinstance(short["p_v_link_status"]["warmup"], bool)

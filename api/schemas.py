@@ -107,6 +107,7 @@ class SeriesResponse(BaseModel):
     p_v_link_status: dict[str, Any] = Field(default_factory=dict)
     p_v_link_daily: dict[str, Any] = Field(default_factory=dict)
     range_windows: dict[str, list[int]] = Field(default_factory=dict)
+    strategy_windows: dict[str, Any] = Field(default_factory=dict)
 
 
 class RefreshProgressModel(BaseModel):
@@ -347,3 +348,4 @@ class OptionsSeriesResponse(BaseModel):
     as_of: str | None = None
     missing: bool = False
     range_windows: dict[str, list[int]] = Field(default_factory=dict)
+    strategy_windows: dict[str, Any] = Field(default_factory=dict)

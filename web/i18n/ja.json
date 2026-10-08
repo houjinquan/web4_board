@@ -76,7 +76,9 @@
     "ohlcFallback": "終値のみのため折れ線で表示",
     "disclaimer": "個人研究用であり、投資助言ではありません。",
     "errorMissing": "市場データがありません。ホームへ戻ってください。",
-    "loading": "読み込み中…"
+    "loading": "読み込み中…",
+    "chartCandle": "ローソク",
+    "chartLine": "折れ線"
   },
   "range": {
     "1M": "1カ月",
@@ -464,5 +466,37 @@
     },
     "legendOiPcr": "OI PCR",
     "cacheGenerated": "オプションキャッシュ（北京時間）{time}"
+  },
+  "returns": {
+    "title": "戦略リターン",
+    "total": "総収益",
+    "annualized": "年率",
+    "sharpe": "シャープ",
+    "maxDrawdown": "最大ドローダウン",
+    "colDate": "日付",
+    "colNarrative": "ナラティブ",
+    "colSide": "方向",
+    "colAction": "操作",
+    "colPosition": "約定後ポジション",
+    "colSignal": "シグナル",
+    "colPatterns": "パターン",
+    "colScore": "スコア",
+    "colReason": "理由",
+    "empty": "この期間に建玉変更はありません",
+    "side": {
+      "buy": "買い",
+      "sell": "売り"
+    },
+    "action": {
+      "open": "新規",
+      "close": "決済",
+      "stop": "損切り",
+      "reverse": "ドテン"
+    },
+    "position": {
+      "long": "ロング",
+      "short": "ショート",
+      "flat": "ノーポジ"
+    }
   }
 }

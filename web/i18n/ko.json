@@ -76,7 +76,9 @@
     "ohlcFallback": "종가만 있어 선으로 표시합니다.",
     "disclaimer": "개인 연구용이며 투자 자문이 아닙니다.",
     "errorMissing": "시장 데이터를 사용할 수 없습니다. 홈으로 돌아가세요.",
-    "loading": "불러오는 중…"
+    "loading": "불러오는 중…",
+    "chartCandle": "캔들",
+    "chartLine": "꺾은선"
   },
   "range": {
     "1M": "1개월",
@@ -464,5 +466,37 @@
     },
     "legendOiPcr": "OI PCR",
     "cacheGenerated": "옵션 캐시（베이징）{time}"
+  },
+  "returns": {
+    "title": "전략 수익률",
+    "total": "총수익",
+    "annualized": "연환산",
+    "sharpe": "샤프",
+    "maxDrawdown": "최대 낙폭",
+    "colDate": "날짜",
+    "colNarrative": "내러티브",
+    "colSide": "방향",
+    "colAction": "동작",
+    "colPosition": "체결 후 포지션",
+    "colSignal": "시그널",
+    "colPatterns": "패턴",
+    "colScore": "점수",
+    "colReason": "이유",
+    "empty": "이 구간에는 포지션 변경이 없습니다",
+    "side": {
+      "buy": "매수",
+      "sell": "매도"
+    },
+    "action": {
+      "open": "진입",
+      "close": "청산",
+      "stop": "손절",
+      "reverse": "전환"
+    },
+    "position": {
+      "long": "롱",
+      "short": "숏",
+      "flat": "무포지션"
+    }
   }
 }

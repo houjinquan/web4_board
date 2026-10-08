@@ -826,7 +826,7 @@ export function bindLegendHintLock(chart, hintName) {
 }
 
 export function resizeDetailCharts() {
-  ["chart-main", "chart-u", "chart-v", "chart-margin", "opt-chart-price", "opt-chart-oi", "opt-chart-vol"].forEach((id) => {
+  ["chart-main", "chart-u", "chart-v", "chart-margin", "chart-return", "opt-chart-price", "opt-chart-oi", "opt-chart-vol"].forEach((id) => {
     const el = document.getElementById(id);
     if (!el) return;
     const inst = echarts.getInstanceByDom(el);

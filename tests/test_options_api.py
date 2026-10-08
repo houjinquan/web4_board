@@ -159,6 +159,9 @@ def test_options_summary_and_series(tmp_path):
     assert "reason_cn" not in s["daily"]
     assert "p_option_link_v1" in s["daily"] and "p_option_link_v2" in s["daily"]
     assert s["daily"]["p_option_link_v1"]["signal"][3] == "LONG_BIAS"
+    book = s["strategy_windows"]["p_option_link_v1"]["6M"]
+    assert [row["signal"] for row in book["trades"]] == ["LONG_BIAS", "FLAT", "SHORT_BIAS", "FLAT"]
+    assert len(book["curve"]) == len(s["dates"])
     assert s["daily"]["p_option_link_v2"]["signal"][3] == "LONG_BIAS"
     for key in DAILY_FEATURE_KEYS:
         assert key in s["daily"]

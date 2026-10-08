@@ -14,9 +14,13 @@ import {
 } from "./charts.js";
 import {
   donchianChannelSeries, volumeSma, hasEffectiveVolume, closeChangePct, rangePillsHtml,
-  formatCloseWithChange, boldTipLabel, tipChild, formatPStateLine, formatMove5dLine,
+  formatCloseWithChange, boldTipLabel, tipChild,   formatPStateLine, formatMove5dLine,
   formatPPulseLine, formatWLine,
 } from "./risk.js";
+import {
+  klineModeLabel, strategyReturnSectionHtml, windowSliceDates, paintStrategyReturn,
+  optionReturnColumns, formatOptionTrade,
+} from "./strategyReturn.js";
 
 const OPT_CHART_IDS = ["opt-chart-price", "opt-chart-oi", "opt-chart-vol"];
 
@@ -383,6 +387,7 @@ function bindOptRangePills() {
           appState.optionsSeriesCache.range_windows,
           appState.selectedRange,
         );
+        paintOptionStrategyReturn(appState.optionsSeriesCache);
         return;
       }
       appState.detailZoom = { start: 0, end: 100 };
@@ -419,8 +424,12 @@ function optionStrategySelectHtml() {
     </select></label>`;
 }
 
-function optionsToolbarHtml(title) {
-  return `<div class="chart-toolbar">${rangePillsHtml()}<div class="chart-toolbar-title">${title}</div>${optionStrategySelectHtml()}</div>`;
+function optionsToolbarHtml(title, { kline = false } = {}) {
+  const mode = appState.optionKlineMode === "line" ? "line" : "candle";
+  const toggle = kline
+    ? `<button type="button" id="option-kline-mode-toggle" class="chart-toggle${mode === "line" ? " active" : ""}">${klineModeLabel(mode)}</button>`
+    : "";
+  return `<div class="chart-toolbar">${rangePillsHtml()}<div class="chart-toolbar-title">${title}</div>${optionStrategySelectHtml()}${toggle}</div>`;
 }
 
 export function renderOptionsBoard(ticker) {
@@ -456,7 +465,7 @@ export function renderOptionsBoard(ticker) {
       <div class="detail-inline">
         <section class="chart-section wide-charts">
           <div class="chart-wrap">
-            ${optionsToolbarHtml(t("options.chartPrice", { ticker: focus }))}
+            ${optionsToolbarHtml(t("options.chartPrice", { ticker: focus }), { kline: true })}
             <div id="opt-chart-price" class="chart kline detail-primary"></div>
           </div>
           <p class="footnote" id="fn-opt-price"></p>
@@ -470,6 +479,10 @@ export function renderOptionsBoard(ticker) {
             <div id="opt-chart-vol" class="chart"></div>
           </div>
           <p class="footnote" id="fn-opt-vol"></p>
+          ${strategyReturnSectionHtml({
+            leading: rangePillsHtml(),
+            trailing: optionStrategySelectHtml(),
+          })}
         </section>
       </div>
     </section>`;
@@ -477,8 +490,34 @@ export function renderOptionsBoard(ticker) {
   scrollActiveSubtabIntoView();
   bindOptRangePills();
   bindOptionStrategySelect();
+  bindOptionKlineToggle();
   bindOptionsTabRefresh();
   loadOptionsSeries();
+}
+
+function bindOptionKlineToggle() {
+  const btn = document.getElementById("option-kline-mode-toggle");
+  if (!btn) return;
+  btn.onclick = () => {
+    appState.optionKlineMode = appState.optionKlineMode === "line" ? "candle" : "line";
+    saveSessionUi();
+    btn.textContent = klineModeLabel(appState.optionKlineMode);
+    btn.classList.toggle("active", appState.optionKlineMode === "line");
+    loadOptionsSeries();
+  };
+}
+
+function paintOptionStrategyReturn(series) {
+  const s = series || appState.optionsSeriesCache;
+  const profile = appState.optionStrategyProfile || "p_option_link_v1";
+  const pack = s?.strategy_windows?.[profile]?.[appState.selectedRange] || null;
+  paintStrategyReturn({
+    title: t("returns.title"),
+    pack,
+    dates: s ? windowSliceDates(s.dates, s.range_windows, appState.selectedRange) : [],
+    columns: optionReturnColumns(),
+    formatCell: formatOptionTrade,
+  });
 }
 
 export function bindOptionsTabRefresh() {
@@ -557,6 +596,7 @@ export async function loadOptionsSeries() {
   footnote("fn-opt-price", s.source, s.as_of, !available);
   footnote("fn-opt-oi", s.source, s.as_of, false);
   footnote("fn-opt-vol", s.source, s.as_of, false);
+  paintOptionStrategyReturn(s);
 
   const trio = [price, oiChart, volChart].filter(Boolean);
   appState.detailChartTrio = trio;
@@ -579,11 +619,12 @@ function resizeOptCharts() {
 
 function paintPriceChart(chart, dates, ohlc, available, volume, markers, daily, extra, th, ticker, optionMissing) {
   if (!chart) return;
-  const marks = optionMarkExtras(dates, candleYForIndex(ohlc, available), markers, th);
+  const asCandle = appState.optionKlineMode !== "line" && available;
+  const marks = optionMarkExtras(dates, candleYForIndex(ohlc, asCandle), markers, th);
   const showVol = hasEffectiveVolume(volume);
   const name = ticker;
   const missing = optionMissing || [];
-  const candleData = available
+  const candleData = asCandle
     ? dates.map((_, i) => {
         const row = [ohlc.open?.[i], ohlc.close?.[i], ohlc.low?.[i], ohlc.high?.[i]];
         if (!missing[i]) return row;
@@ -595,7 +636,7 @@ function paintPriceChart(chart, dates, ohlc, available, volume, markers, daily, 
       })
     : (ohlc.close || []);
   const donchian = donchianChannelSeries(dates, extra, th);
-  const mainSeries = available
+  const mainSeries = asCandle
     ? {
         name,
         type: "candlestick",

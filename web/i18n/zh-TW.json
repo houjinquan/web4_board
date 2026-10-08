@@ -76,7 +76,9 @@
     "ohlcFallback": "該序列僅有收盤，已降級為折線",
     "disclaimer": "個人研究，不構成投資建議。",
     "errorMissing": "市場資料不可用，請返回首頁。",
-    "loading": "載入中…"
+    "loading": "載入中…",
+    "chartCandle": "K線",
+    "chartLine": "折線"
   },
   "range": {
     "1M": "1月",
@@ -464,5 +466,37 @@
     },
     "legendOiPcr": "OI PCR",
     "cacheGenerated": "期權快取（北京時間）{time}"
+  },
+  "returns": {
+    "title": "策略收益率",
+    "total": "總收益",
+    "annualized": "年化",
+    "sharpe": "夏普",
+    "maxDrawdown": "最大回撤",
+    "colDate": "日期",
+    "colNarrative": "敘事",
+    "colSide": "方向",
+    "colAction": "動作",
+    "colPosition": "成交後倉位",
+    "colSignal": "信號",
+    "colPatterns": "形態",
+    "colScore": "分數",
+    "colReason": "理由",
+    "empty": "這個區間沒有改倉",
+    "side": {
+      "buy": "買入",
+      "sell": "賣出"
+    },
+    "action": {
+      "open": "開倉",
+      "close": "平倉",
+      "stop": "止損",
+      "reverse": "反手"
+    },
+    "position": {
+      "long": "多頭",
+      "short": "空頭",
+      "flat": "空倉"
+    }
   }
 }

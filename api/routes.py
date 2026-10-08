@@ -30,6 +30,7 @@ from api.schemas import (
 )
 from config import PROJECT_ROOT, load_markets, load_settings
 from metrics.series import chart_range_codes
+from metrics.window_return import build_marker_windows
 from storage.file_lock import RefreshLock
 
 router = APIRouter(prefix="/api", tags=["api"])
@@ -158,6 +159,17 @@ def market_series(
         }
         pv_daily = blob.get("daily") or {}
         break
+    overlay_key = str(pv_status.get("overlay") or "")
+    strategy_windows: dict = {}
+    if overlay_key:
+        closes = (series.get("underlying_ohlc") or {}).get("close") or []
+        strategy_windows[overlay_key] = build_marker_windows(
+            series["dates"],
+            closes,
+            pv_markers,
+            series.get("range_windows") or {},
+            range,
+        )
     return SeriesResponse(
         range=range,
         dates=series["dates"],
@@ -182,6 +194,7 @@ def market_series(
         p_v_link_status=pv_status,
         p_v_link_daily=pv_daily,
         range_windows=series.get("range_windows") or {},
+        strategy_windows=strategy_windows,
     )
 
 

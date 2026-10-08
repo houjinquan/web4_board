@@ -15,6 +15,10 @@ import {
   syncSplitOverviewCharts, detailInsideDataZoom, bindDetailZoomLink, resetDetailZoom,
   showDetailRange, rangeZoomForSeries, bindDetailCursorPin, clearDetailCursorPin,
 } from "./charts.js";
+import {
+  klineModeLabel, strategyReturnSectionHtml, windowSliceDates, paintStrategyReturn,
+  marketReturnColumns, formatMarketTrade,
+} from "./strategyReturn.js";
 
 const echarts = window.echarts;
 
@@ -126,6 +130,7 @@ function followSelectedRange(d, key) {
       appState.seriesWindows,
       appState.selectedRange,
     );
+    paintMarketStrategyReturn();
   }
 }
 
@@ -367,6 +372,7 @@ export function marketDetailChartsHtml(marketId) {
           ${chartToolbarHtml({
             range: true,
             showOverlay: true,
+            kline: true,
             title: tm("detail.chartUnderlyingK"),
           })}
           <div id="chart-u" class="chart kline detail-primary"></div>
@@ -376,12 +382,17 @@ export function marketDetailChartsHtml(marketId) {
           ${chartToolbarHtml({
             range: true,
             showOverlay: true,
+            kline: true,
             title: tm("detail.chartVolK"),
           })}
           <div id="chart-v" class="chart kline"></div>
         </div>
         <p class="footnote" id="fn-v"></p>
         ${marginBlock}
+        ${strategyReturnSectionHtml({
+          leading: rangePillsHtml(),
+          trailing: overlaySelectHtml(),
+        })}
       </section>
     </div>`;
 }
@@ -394,8 +405,24 @@ export function bindMarketDetailCharts(marketId) {
   bindOverlaySelects();
   bindSubplotSelects();
   bindRangePills();
+  bindKlineModeToggle();
   bindHeroPctControls(appState.detailCache);
   loadSeries();
+}
+
+function bindKlineModeToggle() {
+  const buttons = [...document.querySelectorAll(".kline-mode-toggle")];
+  buttons.forEach((btn) => {
+    btn.onclick = () => {
+      appState.klineMode = appState.klineMode === "line" ? "candle" : "line";
+      saveSessionUi();
+      buttons.forEach((item) => {
+        item.textContent = klineModeLabel(appState.klineMode);
+        item.classList.toggle("active", appState.klineMode === "line");
+      });
+      loadSeries();
+    };
+  });
 }
 
 export function renderMarketDetail() {
@@ -466,33 +493,44 @@ export function rangePillsHtml() {
   )).join("")}</div>`;
 }
 
-export function chartToolbarHtml({
-  range = false,
-  showOverlay = true,
-  refresh = false,
-  subplot = false,
-  title = "",
-} = {}) {
-  const pills = range ? rangePillsHtml() : "";
-  const titleHtml = title
-    ? `<div class="chart-toolbar-title">${title}</div>`
-    : "";
-  const ov = showOverlay ? `<label class="toolbar-overlay">${t("detail.overlayLabel")}
+export function overlaySelectHtml() {
+  return `<label class="toolbar-overlay">${t("detail.overlayLabel")}
     <select class="overlay-select">
       <option value="">${t("detail.overlayNone")}</option>
       <option value="divergence">${t("detail.overlayDiv")}</option>
       <option value="p_v_link_ls">${t("detail.overlayPVLinkLs")}</option>
       <option value="p_v_link_ol">${t("detail.overlayPVLinkOl")}</option>
       <option value="p_v_link_os">${t("detail.overlayPVLinkOs")}</option>
-    </select></label>` : "";
+    </select></label>`;
+}
+
+function klineToggleHtml() {
+  const mode = appState.klineMode === "line" ? "line" : "candle";
+  return `<button type="button" class="chart-toggle kline-mode-toggle${mode === "line" ? " active" : ""}">${klineModeLabel(mode)}</button>`;
+}
+
+export function chartToolbarHtml({
+  range = false,
+  showOverlay = true,
+  refresh = false,
+  subplot = false,
+  kline = false,
+  title = "",
+} = {}) {
+  const pills = range ? rangePillsHtml() : "";
+  const titleHtml = title
+    ? `<div class="chart-toolbar-title">${title}</div>`
+    : "";
+  const ov = showOverlay ? overlaySelectHtml() : "";
   const sub = subplot ? `<label class="toolbar-overlay">${t("detail.subplotLabel")}
     <select class="subplot-select">
       <option value="atr">${t("detail.legendRv")}</option>
       <option value="rv">${t("detail.legendRealizedVol")}</option>
     </select></label>` : "";
+  const toggle = kline ? klineToggleHtml() : "";
   const selects = subplot
     ? `<div class="toolbar-selects">${ov}${sub}</div>`
-    : ov;
+    : `${ov}${toggle}`;
   const ref = refresh && isAdmin() ? `<button type="button" class="btn-refresh chart-refresh"${tooltipTitle(t("refresh.market"))}>↻</button>` : "";
   return `<div class="chart-toolbar">${pills}${titleHtml}${selects}${ref}</div>`;
 }
@@ -1121,16 +1159,17 @@ export function donchianChannelSeries(dates, extra, th) {
   ];
 }
 
-export function renderCandles(chart, dates, ohlc, available, name, extra, volume) {
+export function renderCandles(chart, dates, ohlc, available, name, extra, volume, chartType) {
   if (!chart) return;
   const th = chartTheme();
-  const marks = strategyMarkExtras(dates, candleYForIndex(ohlc, available), extra, th);
+  const asCandle = chartType !== "line" && available && ohlc;
+  const marks = strategyMarkExtras(dates, candleYForIndex(ohlc, asCandle), extra, th);
   const showVol = hasEffectiveVolume(volume);
-  const candleData = available && ohlc
+  const candleData = asCandle
     ? dates.map((_, i) => [ohlc.open?.[i], ohlc.close?.[i], ohlc.low?.[i], ohlc.high?.[i]])
     : (ohlc?.close || []);
   const donchian = volume !== undefined ? donchianChannelSeries(dates, extra, th) : [];
-  const mainSeries = available && ohlc
+  const mainSeries = asCandle
     ? {
         name,
         type: "candlestick",
@@ -1305,6 +1344,22 @@ export function paddedExtent(values, lo = 0.9, hi = 1.1) {
   return { min: Math.min(...nums) * lo, max: Math.max(...nums) * hi };
 }
 
+function paintMarketStrategyReturn(series) {
+  const s = series || appState.detailSeriesPayload;
+  if (!s || !isStrategyOverlay(appState.overlay)) {
+    paintStrategyReturn({ pack: null });
+    return;
+  }
+  const pack = s.strategy_windows?.[appState.overlay]?.[appState.selectedRange] || null;
+  paintStrategyReturn({
+    title: t("returns.title"),
+    pack,
+    dates: windowSliceDates(s.dates, s.range_windows, appState.selectedRange),
+    columns: marketReturnColumns(),
+    formatCell: formatMarketTrade,
+  });
+}
+
 export async function loadSeries() {
   /** 拉当前 range 的序列并画主图、两张 K、融资 overlay（不销毁上方概览柱图）。 */
   if (!appState.detailCache) return;
@@ -1473,8 +1528,9 @@ export async function loadSeries() {
   }
   bindLegendHintLock(main, mainHint);
 
-  renderCandles(uChart, s.dates, s.underlying_ohlc, s.underlying_ohlc_available, tm("detail.chartUnderlyingK"), extra, s.underlying_volume || []);
-  renderCandles(vChart, s.dates, s.vol_ohlc, s.vol_ohlc_available, tm("detail.chartVolK"), extra);
+  const klineMode = appState.klineMode === "line" ? "line" : "candle";
+  renderCandles(uChart, s.dates, s.underlying_ohlc, s.underlying_ohlc_available, tm("detail.chartUnderlyingK"), extra, s.underlying_volume || [], klineMode);
+  renderCandles(vChart, s.dates, s.vol_ohlc, s.vol_ohlc_available, tm("detail.chartVolK"), extra, undefined, klineMode);
   renderMarginChart(s);
 
   clearDetailCursorPin();
@@ -1490,6 +1546,7 @@ export async function loadSeries() {
   }
 
   renderOverlayNote(s);
+  paintMarketStrategyReturn(s);
   requestAnimationFrame(() => {
     resizeDetailCharts();
     requestAnimationFrame(resizeDetailCharts);

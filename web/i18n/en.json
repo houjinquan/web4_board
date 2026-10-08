@@ -76,7 +76,9 @@
     "ohlcFallback": "Only closes are available; shown as a line.",
     "disclaimer": "Personal research only. Not investment advice.",
     "errorMissing": "Market data is unavailable. Return home.",
-    "loading": "Loading…"
+    "loading": "Loading…",
+    "chartCandle": "Candles",
+    "chartLine": "Line"
   },
   "range": {
     "1M": "1M",
@@ -463,6 +465,38 @@
       "BothOI_UpDays5": "Both OI up days (5)",
       "CallOI_UpDays3": "Call OI up days (3)",
       "CallOI_ChgMean3": "Call OI chg mean (3d)"
+    }
+  },
+  "returns": {
+    "title": "Strategy return",
+    "total": "Total return",
+    "annualized": "Annualized",
+    "sharpe": "Sharpe",
+    "maxDrawdown": "Max drawdown",
+    "colDate": "Date",
+    "colNarrative": "Narrative",
+    "colSide": "Side",
+    "colAction": "Action",
+    "colPosition": "Position after",
+    "colSignal": "Signal",
+    "colPatterns": "Pattern",
+    "colScore": "Score",
+    "colReason": "Reason",
+    "empty": "No position changes in this range",
+    "side": {
+      "buy": "Buy",
+      "sell": "Sell"
+    },
+    "action": {
+      "open": "Open",
+      "close": "Close",
+      "stop": "Stop",
+      "reverse": "Reverse"
+    },
+    "position": {
+      "long": "Long",
+      "short": "Short",
+      "flat": "Flat"
     }
   }
 }

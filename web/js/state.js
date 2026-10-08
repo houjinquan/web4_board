@@ -130,6 +130,8 @@ export const appState = {
   optionsRefreshPollTimer: null,
   optionsRefreshPollStartedAt: null,
   optionStrategyProfile: "p_option_link_v1",
+  klineMode: "candle",
+  optionKlineMode: "candle",
 };
 
 /** Persist board UI across refresh (tab close clears sessionStorage). */
@@ -144,6 +146,8 @@ export function saveSessionUi() {
       macroChartCollapsed: !!appState.macroChartCollapsed,
       detailZoom: appState.detailZoom || { start: 0, end: 100 },
       optionStrategyProfile: appState.optionStrategyProfile,
+      klineMode: appState.klineMode === "line" ? "line" : "candle",
+      optionKlineMode: appState.optionKlineMode === "line" ? "line" : "candle",
       hash: location.hash || "",
     };
     sessionStorage.setItem(UI_SESSION_KEY, JSON.stringify(payload));
@@ -187,6 +191,8 @@ export function restoreSessionUi() {
   } else {
     appState.optionStrategyProfile = "p_option_link_v1";
   }
+  appState.klineMode = saved.klineMode === "line" ? "line" : "candle";
+  appState.optionKlineMode = saved.optionKlineMode === "line" ? "line" : "candle";
   if (typeof saved.riskChartCollapsed === "boolean") {
     appState.riskChartCollapsed = saved.riskChartCollapsed;
   }

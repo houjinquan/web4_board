@@ -1,0 +1,301 @@
+# -*- coding: utf-8 -*-
+"""区间收益率：窗口内第一笔开仓或反向才全仓进场，收盘对收盘，单边万分之 2。"""
+
+from __future__ import annotations
+
+from typing import Any, Sequence
+
+import pandas as pd
+
+from backtest.engine import _annualized_return, _max_drawdown, _sharpe_rf0
+
+FEE_BPS = 2.0
+
+
+def _fee_rate(fee_bps: float) -> float:
+    return float(fee_bps) / 10_000.0
+
+
+def _as_float(val: Any) -> float | None:
+    if val is None:
+        return None
+    try:
+        number = float(val)
+    except (TypeError, ValueError):
+        return None
+    if number != number or number <= 0:
+        return None
+    return number
+
+
+def _align(values: Sequence[Any] | None, n: int) -> list[Any]:
+    out = list(values or [])
+    if len(out) < n:
+        out.extend([None] * (n - len(out)))
+    return out[:n]
+
+
+def _metrics(equity_points: list[float], dates: list[str]) -> dict[str, float | None]:
+    """权益从窗口起点的 1 起算，首日手续费计入总收益和回撤。"""
+    if not equity_points:
+        return {
+            "total_return": 0.0,
+            "annualized_return": None,
+            "sharpe": None,
+            "max_drawdown": 0.0,
+        }
+    equity = pd.Series([1.0, *equity_points], dtype=float)
+    dated = pd.Series([dates[0], *dates]) if dates else pd.Series(dtype=object)
+    return {
+        "total_return": float(equity.iloc[-1] - 1.0),
+        "annualized_return": _annualized_return(equity, dated),
+        "sharpe": _sharpe_rf0(equity),
+        "max_drawdown": _max_drawdown(equity),
+    }
+
+
+def _action(marker: dict[str, Any]) -> str:
+    kind = str(marker.get("kind") or "")
+    if kind in {"open", "reverse"}:
+        return kind
+    if kind == "close":
+        if marker.get("side") == "sell" and marker.get("long_op") == "stop":
+            return "stop"
+        if marker.get("side") == "buy" and marker.get("short_op") == "stop":
+            return "stop"
+        return "close"
+    return kind or "close"
+
+
+def _signed_side(side: Any) -> int:
+    return 1 if side == "buy" else -1
+
+
+def simulate_marker_window(
+    dates: Sequence[str],
+    closes: Sequence[Any],
+    markers: Sequence[dict[str, Any]],
+    *,
+    fee_bps: float = FEE_BPS,
+) -> dict[str, Any]:
+    """按 marker 重放一本账。窗口开始前的仓位忽略，平仓在进场前不建仓。
+
+    信号日先结算旧仓的收盘涨跌，再按换手扣费。开仓或平仓换手为 1，反手为 2。
+    新仓从该日收盘吃到下一日收盘。
+    """
+    day_list = [str(d) for d in dates]
+    close_list = [_as_float(v) for v in _align(closes, len(day_list))]
+    by_date: dict[str, dict[str, Any]] = {}
+    for marker in markers:
+        raw_date = marker.get("date")
+        if raw_date is None:
+            continue
+        by_date[str(raw_date)] = marker
+
+    fee = _fee_rate(fee_bps)
+    equity = 1.0
+    held = 0
+    entered = False
+    curve: list[float] = []
+    trades: list[dict[str, str]] = []
+
+    for i, day in enumerate(day_list):
+        close = close_list[i]
+        prev = close_list[i - 1] if i else None
+        if i > 0 and held != 0 and prev is not None and close is not None:
+            equity *= 1.0 + held * (close / prev - 1.0)
+
+        marker = by_date.get(day)
+        target = held
+        if marker is not None:
+            kind = str(marker.get("kind") or "")
+            if not entered:
+                if kind in {"open", "reverse"}:
+                    entered = True
+                    target = _signed_side(marker.get("side"))
+            elif kind == "close":
+                target = 0
+            elif kind in {"open", "reverse"}:
+                target = _signed_side(marker.get("side"))
+
+        if target != held:
+            turnover = abs(target - held)
+            equity *= 1.0 - turnover * fee
+            position = "long" if target == 1 else "short" if target == -1 else "flat"
+            trades.append(
+                {
+                    "date": day,
+                    "narrative": str((marker or {}).get("narrative") or ""),
+                    "side": str((marker or {}).get("side") or ""),
+                    "action": _action(marker or {}),
+                    "position": position,
+                }
+            )
+            held = target
+        curve.append(equity - 1.0)
+
+    return {"curve": curve, "metrics": _metrics([1.0 + v for v in curve], day_list), "trades": trades}
+
+
+def _signal_target(signal: Any) -> int:
+    if signal == "LONG_BIAS":
+        return 1
+    if signal == "SHORT_BIAS":
+        return -1
+    return 0
+
+
+def _optional_score(val: Any) -> float | None:
+    if val is None:
+        return None
+    try:
+        number = float(val)
+    except (TypeError, ValueError):
+        return None
+    if number != number:
+        return None
+    return number
+
+
+def simulate_signal_window(
+    dates: Sequence[str],
+    closes: Sequence[Any],
+    signals: Sequence[Any],
+    patterns: Sequence[Any],
+    scores: Sequence[Any],
+    reasons: Sequence[Any],
+    *,
+    fee_bps: float = FEE_BPS,
+) -> dict[str, Any]:
+    """期权日信号。LONG_BIAS=+1，SHORT_BIAS=-1，FLAT 与 WAIT_VOL=0。
+
+    窗口内第一笔多空信号才进场。只有仓位变化才写入 trades。
+    """
+    day_list = [str(d) for d in dates]
+    n = len(day_list)
+    close_list = [_as_float(v) for v in _align(closes, n)]
+    signal_list = _align(signals, n)
+    pattern_list = _align(patterns, n)
+    score_list = _align(scores, n)
+    reason_list = _align(reasons, n)
+
+    fee = _fee_rate(fee_bps)
+    equity = 1.0
+    held = 0
+    entered = False
+    curve: list[float] = []
+    trades: list[dict[str, Any]] = []
+
+    for i, day in enumerate(day_list):
+        close = close_list[i]
+        prev = close_list[i - 1] if i else None
+        if i > 0 and held != 0 and prev is not None and close is not None:
+            equity *= 1.0 + held * (close / prev - 1.0)
+
+        raw = _signal_target(signal_list[i])
+        target = held
+        if not entered:
+            if raw != 0:
+                entered = True
+                target = raw
+        else:
+            target = raw
+
+        if target != held:
+            turnover = abs(target - held)
+            equity *= 1.0 - turnover * fee
+            trades.append(
+                {
+                    "date": day,
+                    "signal": "" if signal_list[i] is None else str(signal_list[i]),
+                    "patterns": "" if pattern_list[i] is None else str(pattern_list[i]),
+                    "score": _optional_score(score_list[i]),
+                    "reason": "" if reason_list[i] is None else str(reason_list[i]),
+                }
+            )
+            held = target
+        curve.append(equity - 1.0)
+
+    return {"curve": curve, "metrics": _metrics([1.0 + v for v in curve], day_list), "trades": trades}
+
+
+def _window_bounds(
+    n: int,
+    range_windows: dict[str, Sequence[int]] | None,
+    range_code: str,
+) -> dict[str, tuple[int, int]]:
+    source = dict(range_windows or {})
+    if not source and n > 0:
+        source = {range_code: [0, n - 1]}
+    out: dict[str, tuple[int, int]] = {}
+    for key, bounds in source.items():
+        if not isinstance(bounds, (list, tuple)) or len(bounds) < 2 or n <= 0:
+            continue
+        start = max(0, int(bounds[0]))
+        end = min(n - 1, int(bounds[1]))
+        if end < start:
+            continue
+        out[str(key)] = (start, end)
+    return out
+
+
+def build_marker_windows(
+    dates: Sequence[str],
+    closes: Sequence[Any],
+    markers: Sequence[dict[str, Any]],
+    range_windows: dict[str, Sequence[int]] | None,
+    range_code: str,
+    *,
+    fee_bps: float = FEE_BPS,
+) -> dict[str, dict[str, Any]]:
+    """每个区间按钮各算一条曲线。没有 range_windows 时，整段序列当作 range_code。"""
+    day_list = [str(d) for d in dates]
+    close_list = _align(closes, len(day_list))
+    packed: dict[str, dict[str, Any]] = {}
+    for key, (start, end) in _window_bounds(len(day_list), range_windows, range_code).items():
+        sl = slice(start, end + 1)
+        window_dates = day_list[sl]
+        date_set = set(window_dates)
+        window_markers = [m for m in markers if str(m.get("date")) in date_set]
+        packed[key] = simulate_marker_window(
+            window_dates,
+            close_list[sl],
+            window_markers,
+            fee_bps=fee_bps,
+        )
+    return packed
+
+
+def build_signal_windows(
+    dates: Sequence[str],
+    closes: Sequence[Any],
+    signals: Sequence[Any],
+    patterns: Sequence[Any],
+    scores: Sequence[Any],
+    reasons: Sequence[Any],
+    range_windows: dict[str, Sequence[int]] | None,
+    range_code: str,
+    *,
+    fee_bps: float = FEE_BPS,
+) -> dict[str, dict[str, Any]]:
+    """每个区间按钮各算一条期权信号曲线。"""
+    day_list = [str(d) for d in dates]
+    n = len(day_list)
+    close_list = _align(closes, n)
+    signal_list = _align(signals, n)
+    pattern_list = _align(patterns, n)
+    score_list = _align(scores, n)
+    reason_list = _align(reasons, n)
+    packed: dict[str, dict[str, Any]] = {}
+    for key, (start, end) in _window_bounds(n, range_windows, range_code).items():
+        sl = slice(start, end + 1)
+        packed[key] = simulate_signal_window(
+            day_list[sl],
+            close_list[sl],
+            signal_list[sl],
+            pattern_list[sl],
+            score_list[sl],
+            reason_list[sl],
+            fee_bps=fee_bps,
+        )
+    return packed
