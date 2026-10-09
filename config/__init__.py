@@ -21,8 +21,9 @@ class SourceSpec:
 
 @dataclass(frozen=True)
 class MarketConfig:
-    """一对「标的 ↔ 波动率指数」及所属刷新分组（asia / us）。"""
+    """一对「标的 ↔ 波动率指数」、情绪板与刷新分组（asia / us）。"""
     id: str
+    board: str
     display_name: str
     timezone: str
     job_group: str
@@ -180,7 +181,7 @@ def _parse_source(raw: dict[str, Any]) -> SourceSpec:
 
 
 def load_markets(config_dir: Path | None = None) -> list[MarketConfig]:
-    """读取 7 对市场配置。"""
+    """读取市场配置（含情绪板 board）。"""
     path = (config_dir or CONFIG_DIR) / "markets.json"
     raw_list = json.loads(path.read_text(encoding="utf-8"))
     markets: list[MarketConfig] = []
@@ -190,6 +191,7 @@ def load_markets(config_dir: Path | None = None) -> list[MarketConfig]:
         markets.append(
             MarketConfig(
                 id=raw["id"],
+                board=raw["board"],
                 display_name=raw["display_name"],
                 timezone=raw["timezone"],
                 job_group=raw["job_group"],

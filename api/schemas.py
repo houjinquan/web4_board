@@ -50,6 +50,7 @@ class MarketSummaryItem(BaseModel):
     as_of: str | None = None
     timezone: str | None = None
     job_group: str | None = None
+    board: str
     stale: bool = False
     divergence: DivergenceModel | None = None
 

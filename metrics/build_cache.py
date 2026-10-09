@@ -101,6 +101,7 @@ def rebuild_market_cache(
         "display_name": market.display_name,
         "timezone": market.timezone,
         "job_group": market.job_group,
+        "board": market.board,
         "stale": stale,
         "source": source or str(bars["source"].iloc[-1]),
         "as_of": as_of,
@@ -139,6 +140,7 @@ def rebuild_summary(data_dir: Path, settings: Settings | None = None) -> dict:
                     "as_of": card.get("as_of"),
                     "timezone": card.get("timezone"),
                     "job_group": card.get("job_group", market.job_group),
+                    "board": card.get("board", market.board),
                     "stale": card.get("stale", False),
                     "divergence": card.get("divergence"),
                 }

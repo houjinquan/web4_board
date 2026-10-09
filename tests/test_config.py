@@ -3,18 +3,31 @@ import pytest
 from config import _min_trend_days, load_markets, load_settings
 
 
-def test_load_seven_markets():
+def test_load_markets_boards_and_ids():
     markets = load_markets()
-    ids = {m.id for m in markets}
-    assert ids == {
-        "us_spx_vix",
-        "us_ndx_vxn",
-        "jp_n225_jniv",
-        "hk_hsi_vhsi",
-        "hk_hscei_vhscei",
-        "cn_50etf_qvix",
-        "cn_300etf_qvix",
-    }
+    ids = [m.id for m in markets]
+    assert ids == [
+        "us_spx_vix", "us_ndx_vxn", "jp_n225_jniv", "hk_hsi_vhsi",
+        "hk_hscei_vhscei", "cn_50etf_qvix", "cn_300etf_qvix",
+        "us_ewz_vxewz", "us_eem_vxeem",
+        "us_aapl_vxapl", "us_amzn_vxazn", "us_googl_vxgog",
+        "us_gs_vxgs", "us_ibm_vxibm",
+        "us_gld_gvz", "us_uso_ovx",
+    ]
+    by_id = {m.id: m for m in markets}
+    assert by_id["us_spx_vix"].board == "index"
+    assert by_id["us_ewz_vxewz"].board == "index"
+    assert by_id["us_aapl_vxapl"].board == "us_equity"
+    assert by_id["us_gld_gvz"].board == "asset"
+    assert by_id["us_aapl_vxapl"].underlying.symbol == "AAPL"
+    assert by_id["us_aapl_vxapl"].vol.symbol == "^VXAPL"
+    assert by_id["us_gld_gvz"].vol.symbol == "^GVZ"
+    assert by_id["us_uso_ovx"].vol.symbol == "^OVX"
+    assert all(by_id[i].job_group == "us" for i in (
+        "us_ewz_vxewz", "us_eem_vxeem", "us_aapl_vxapl", "us_amzn_vxazn",
+        "us_googl_vxgog", "us_gs_vxgs", "us_ibm_vxibm",
+        "us_gld_gvz", "us_uso_ovx",
+    ))
 
 
 def test_divergence_thresholds_in_settings():

@@ -1,6 +1,7 @@
 [
   {
     "id": "us_spx_vix",
+    "board": "index",
     "display_name": "标普500 / VIX",
     "timezone": "America/New_York",
     "job_group": "us",
@@ -9,6 +10,7 @@
   },
   {
     "id": "us_ndx_vxn",
+    "board": "index",
     "display_name": "纳斯达克100 / VXN",
     "timezone": "America/New_York",
     "job_group": "us",
@@ -17,6 +19,7 @@
   },
   {
     "id": "jp_n225_jniv",
+    "board": "index",
     "display_name": "日经225 / JNIV",
     "timezone": "Asia/Tokyo",
     "job_group": "asia",
@@ -32,6 +35,7 @@
   },
   {
     "id": "hk_hsi_vhsi",
+    "board": "index",
     "display_name": "恒生指数 / VHSI",
     "timezone": "Asia/Hong_Kong",
     "job_group": "asia",
@@ -44,6 +48,7 @@
   },
   {
     "id": "hk_hscei_vhscei",
+    "board": "index",
     "display_name": "国企指数 / VHSCEI",
     "timezone": "Asia/Hong_Kong",
     "job_group": "asia",
@@ -56,6 +61,7 @@
   },
   {
     "id": "cn_50etf_qvix",
+    "board": "index",
     "display_name": "50ETF / 50ETF QVIX",
     "timezone": "Asia/Shanghai",
     "job_group": "asia",
@@ -64,10 +70,92 @@
   },
   {
     "id": "cn_300etf_qvix",
+    "board": "index",
     "display_name": "300ETF / 300ETF QVIX",
     "timezone": "Asia/Shanghai",
     "job_group": "asia",
     "underlying": {"provider": "akshare", "symbol": "510300"},
     "vol": {"provider": "akshare", "symbol": "index_option_300etf_qvix", "fallbacks": []}
+  },
+  {
+    "id": "us_ewz_vxewz",
+    "board": "index",
+    "display_name": "巴西 / VXEWZ",
+    "timezone": "America/New_York",
+    "job_group": "us",
+    "underlying": {"provider": "yahoo", "symbol": "EWZ"},
+    "vol": {"provider": "yahoo", "symbol": "^VXEWZ", "fallbacks": []}
+  },
+  {
+    "id": "us_eem_vxeem",
+    "board": "index",
+    "display_name": "新兴市场 / VXEEM",
+    "timezone": "America/New_York",
+    "job_group": "us",
+    "underlying": {"provider": "yahoo", "symbol": "EEM"},
+    "vol": {"provider": "yahoo", "symbol": "^VXEEM", "fallbacks": []}
+  },
+  {
+    "id": "us_aapl_vxapl",
+    "board": "us_equity",
+    "display_name": "苹果 / VXAPL",
+    "timezone": "America/New_York",
+    "job_group": "us",
+    "underlying": {"provider": "yahoo", "symbol": "AAPL"},
+    "vol": {"provider": "yahoo", "symbol": "^VXAPL", "fallbacks": []}
+  },
+  {
+    "id": "us_amzn_vxazn",
+    "board": "us_equity",
+    "display_name": "亚马逊 / VXAZN",
+    "timezone": "America/New_York",
+    "job_group": "us",
+    "underlying": {"provider": "yahoo", "symbol": "AMZN"},
+    "vol": {"provider": "yahoo", "symbol": "^VXAZN", "fallbacks": []}
+  },
+  {
+    "id": "us_googl_vxgog",
+    "board": "us_equity",
+    "display_name": "谷歌 / VXGOG",
+    "timezone": "America/New_York",
+    "job_group": "us",
+    "underlying": {"provider": "yahoo", "symbol": "GOOGL"},
+    "vol": {"provider": "yahoo", "symbol": "^VXGOG", "fallbacks": []}
+  },
+  {
+    "id": "us_gs_vxgs",
+    "board": "us_equity",
+    "display_name": "高盛 / VXGS",
+    "timezone": "America/New_York",
+    "job_group": "us",
+    "underlying": {"provider": "yahoo", "symbol": "GS"},
+    "vol": {"provider": "yahoo", "symbol": "^VXGS", "fallbacks": []}
+  },
+  {
+    "id": "us_ibm_vxibm",
+    "board": "us_equity",
+    "display_name": "IBM / VXIBM",
+    "timezone": "America/New_York",
+    "job_group": "us",
+    "underlying": {"provider": "yahoo", "symbol": "IBM"},
+    "vol": {"provider": "yahoo", "symbol": "^VXIBM", "fallbacks": []}
+  },
+  {
+    "id": "us_gld_gvz",
+    "board": "asset",
+    "display_name": "黄金 / GVZ",
+    "timezone": "America/New_York",
+    "job_group": "us",
+    "underlying": {"provider": "yahoo", "symbol": "GLD"},
+    "vol": {"provider": "yahoo", "symbol": "^GVZ", "fallbacks": []}
+  },
+  {
+    "id": "us_uso_ovx",
+    "board": "asset",
+    "display_name": "原油 / OVX",
+    "timezone": "America/New_York",
+    "job_group": "us",
+    "underlying": {"provider": "yahoo", "symbol": "USO"},
+    "vol": {"provider": "yahoo", "symbol": "^OVX", "fallbacks": []}
   }
 ]

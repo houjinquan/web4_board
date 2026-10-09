@@ -59,7 +59,7 @@ def health() -> dict:
 
 @router.get("/summary", response_model=SummaryResponse)
 def summary(request: Request) -> SummaryResponse:
-    """首页：全球 Regime 文案 + 7 张市场卡片。"""
+    """首页：全球 Regime 文案 + 各市场卡片。"""
     payload = _read_json(_data_dir(request) / "cache" / "summary.json")
     return SummaryResponse(**payload)
 
@@ -73,6 +73,7 @@ def markets() -> list[dict]:
             "display_name": m.display_name,
             "timezone": m.timezone,
             "job_group": m.job_group,
+            "board": m.board,
         }
         for m in load_markets()
     ]
