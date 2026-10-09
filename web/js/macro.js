@@ -29,7 +29,7 @@ export function fmtMacroDelta(row) {
 
 export function bindMacroTabRefresh(tab) {
   document.querySelector(".tab-refresh")?.addEventListener("click", () => {
-    hub.startMacroRefresh(tab, { quietBanner: true });
+    hub.startMacroRefresh(tab);
   });
 }
 
