@@ -24,6 +24,7 @@ class SimulateResult:
     win_rate: float | None
     held_end: int
     trade_returns: list[float] = field(default_factory=list)
+    fills: list[dict[str, Any]] = field(default_factory=list)
 
 
 def _as_float(val) -> float | None:
@@ -70,6 +71,7 @@ def simulate_positions(
     open_fallback = 0
     n_trades = 0
     trade_returns: list[float] = []
+    fills: list[dict[str, Any]] = []
     entry_equity: float | None = None
     held_path: list[int] = []
 
@@ -100,12 +102,21 @@ def simulate_positions(
             turnover = abs(target - held)
             equity *= 1.0 - turnover * fee
             n_trades += int(turnover)
+            closed_return = None
             if held != 0 and entry_equity is not None:
-                trade_returns.append(equity / entry_equity - 1.0)
+                closed_return = equity / entry_equity - 1.0
+                trade_returns.append(closed_return)
                 entry_equity = None
             if target != 0:
                 entry_equity = equity
             held = target
+            fills.append(
+                {
+                    "date": str(pd.Timestamp(dates[i]).date()),
+                    "turnover": int(turnover),
+                    "closed_return": closed_return,
+                }
+            )
 
         # Intraday open → close
         if held != 0 and o > 0:
@@ -138,6 +149,7 @@ def simulate_positions(
         win_rate=win_rate,
         held_end=held,
         trade_returns=trade_returns,
+        fills=fills,
     )
 
 

@@ -1,15 +1,22 @@
 /** Admin-only local tab: preview one P_V_LINK parameter, then keep or discard. */
 import { RANGES, appState } from "./state.js";
-import { t, api, authHeaders, isAdmin, showToast, marketShortName, parseHash } from "./core.js";
+import { t, api, authHeaders, isAdmin, showToast, marketShortName, parseHash, signedClass } from "./core.js";
 import { chartTheme, ensureChart, axisCommon } from "./charts.js";
 
 const echarts = window.echarts;
 
-const METRICS = [
-  ["total_return", "returns.total", "pct"],
-  ["annualized_return", "returns.annualized", "pct"],
-  ["sharpe", "returns.sharpe", "sharpe"],
-  ["max_drawdown", "returns.maxDrawdown", "pct"],
+const COMPARED = [
+  ["total_return", "returns.total", "pct", true],
+  ["annualized_return", "returns.annualized", "pct", true],
+  ["sharpe", "returns.sharpe", "sharpe", true],
+  ["max_drawdown", "returns.maxDrawdown", "pct", true],
+  ["n_trades", "returns.trades", "count", false],
+  ["win_rate", "returns.winRate", "pct", true],
+];
+const BENCHMARK = [
+  ["buy_hold_total_return", "returns.buyHoldTotal", "pct"],
+  ["buy_hold_annualized_return", "returns.buyHoldAnnualized", "pct"],
+  ["buy_hold_max_drawdown", "returns.buyHoldMaxDrawdown", "pct"],
 ];
 
 function esc(value) {
@@ -61,8 +68,17 @@ function sameConfirmed() {
     && saved.strategies.join("\0") === now.strategies.join("\0");
 }
 
+function fmtCount(value, signed) {
+  if (value == null || !Number.isFinite(Number(value))) return "—";
+  const n = Math.round(Number(value));
+  if (!signed) return String(n);
+  const sign = n > 0 ? "+" : "";
+  return `${sign}${n}`;
+}
+
 function fmtMetric(kind, value) {
   if (value == null || !Number.isFinite(Number(value))) return "—";
+  if (kind === "count") return fmtCount(value, false);
   if (kind === "sharpe") return Number(value).toFixed(2);
   const n = Number(value) * 100;
   const sign = n > 0 ? "+" : "";
@@ -72,7 +88,9 @@ function fmtMetric(kind, value) {
 function fmtDelta(kind, before, after) {
   if (before == null || after == null) return "—";
   if (!Number.isFinite(Number(before)) || !Number.isFinite(Number(after))) return "—";
-  return fmtMetric(kind, Number(after) - Number(before));
+  const delta = Number(after) - Number(before);
+  if (kind === "count") return fmtCount(delta, true);
+  return fmtMetric(kind, delta);
 }
 
 function deltaClass(before, after) {
@@ -176,15 +194,25 @@ function rangeHtml() {
   return `<div class="range-pills chart-range-pills" id="tune-ranges">${pills}</div>`;
 }
 
-function metricHtml(key, kind, pack) {
+function metricHtml(key, labelKey, format, pack, colorDelta) {
   const before = pack?.before?.metrics?.[key];
   const after = pack?.after?.metrics?.[key];
-  const cls = deltaClass(before, after);
+  const cls = colorDelta ? deltaClass(before, after) : "";
   return `<div class="tune-metric">
-    <span class="label">${esc(t(kind))}</span>
-    <span class="value">${esc(t("tune.before"))} ${esc(fmtMetric(kind === "returns.sharpe" ? "sharpe" : "pct", before))}</span>
-    <span class="value">${esc(t("tune.after"))} ${esc(fmtMetric(kind === "returns.sharpe" ? "sharpe" : "pct", after))}</span>
-    <span class="value ${cls}">${esc(t("tune.delta"))} ${esc(fmtDelta(kind === "returns.sharpe" ? "sharpe" : "pct", before, after))}</span>
+    <span class="label">${esc(t(labelKey))}</span>
+    <span class="value">${esc(t("tune.before"))} ${esc(fmtMetric(format, before))}</span>
+    <span class="value">${esc(t("tune.after"))} ${esc(fmtMetric(format, after))}</span>
+    <span class="value ${cls}">${esc(t("tune.delta"))} ${esc(fmtDelta(format, before, after))}</span>
+  </div>`;
+}
+
+function benchmarkHtml(key, labelKey, format, pack) {
+  const metrics = pack?.before?.metrics;
+  const value = metrics?.[key];
+  const cls = signedClass(value);
+  return `<div class="tune-metric">
+    <span class="label">${esc(t(labelKey))}</span>
+    <span class="value ${cls}">${esc(fmtMetric(format, value))}</span>
   </div>`;
 }
 
@@ -198,7 +226,9 @@ function cardsHtml() {
       return `<article class="tune-card"><h3>${esc(title)}</h3><p class="muted">${esc(t("tune.emptyBars"))}</p></article>`;
     }
     const pack = card.windows?.[range];
-    const metrics = METRICS.map(([key, label]) => metricHtml(key, label, pack)).join("");
+    const compared = COMPARED.map(([key, label, format, colorDelta]) => metricHtml(key, label, format, pack, colorDelta)).join("");
+    const benchmark = BENCHMARK.map(([key, label, format]) => benchmarkHtml(key, label, format, pack)).join("");
+    const metrics = compared + benchmark;
     return `<article class="tune-card">
       <h3>${esc(title)}</h3>
       <div class="tune-metrics">${metrics}</div>

@@ -870,6 +870,69 @@ def test_tooltip_viewer_and_option_ticker_strip():
     assert "subtab-scroll-row" in css
 
 
+def test_return_metric_copy_and_strip_order():
+    packs = {
+        lang: json.loads((I18N / f"{lang}.json").read_text(encoding="utf-8"))
+        for lang in LANGS
+    }
+    zh = packs["zh-CN"]["returns"]
+    assert zh["buyHoldTotal"] == "买入持有总收益"
+    assert zh["buyHoldAnnualized"] == "买入持有年化"
+    assert zh["buyHoldMaxDrawdown"] == "买入持有最大回撤"
+    assert zh["trades"] == "交易次数"
+    assert zh["winRate"] == "胜率"
+    assert packs["zh-CN"]["tune"]["delta"] == "前后差"
+    assert packs["zh-TW"]["tune"]["delta"] == "前後差"
+    assert packs["ja"]["tune"]["delta"] == "前後差"
+    assert packs["ko"]["tune"]["delta"] == "전후 차"
+    assert packs["en"]["tune"]["delta"] == "Delta"
+    strip = (JS_DIR / "strategyReturn.js").read_text(encoding="utf-8")
+    order = [
+        "returns.total",
+        "returns.annualized",
+        "returns.sharpe",
+        "returns.maxDrawdown",
+        "returns.buyHoldTotal",
+        "returns.buyHoldAnnualized",
+        "returns.buyHoldMaxDrawdown",
+        "returns.trades",
+        "returns.winRate",
+    ]
+    positions = [strip.index(key) for key in order]
+    assert positions == sorted(positions)
+
+
+def test_tune_buy_hold_is_a_single_benchmark():
+    tune = (JS_DIR / "tune.js").read_text(encoding="utf-8")
+    assert "function benchmarkHtml" in tune
+    body = tune.split("function benchmarkHtml", 1)[1].split("function ", 1)[0]
+    assert "tune.delta" not in body
+    assert "before" in body
+    compared = tune.split("const COMPARED", 1)[1].split("];", 1)[0]
+    assert '["n_trades", "returns.trades", "count", false]' in compared
+    assert '["win_rate", "returns.winRate", "pct", true]' in compared
+    assert '["max_drawdown", "returns.maxDrawdown", "pct", true]' in compared
+    assert "buy_hold_total_return" not in compared
+
+
+def test_sentiment_chips_scroll_and_boards_have_their_own_height():
+    risk = (JS_DIR / "risk.js").read_text(encoding="utf-8")
+    macro = (JS_DIR / "macro.js").read_text(encoding="utf-8")
+    css = (WEB / "styles.css").read_text(encoding="utf-8")
+    assert "subtabScrollHtml(marketChips" in risk
+    assert "subtabEqualHtml(marketChips" not in risk
+    assert "subtabEqualHtml(chips)" in macro
+    assert "data-board" not in macro
+    assert 'class="split-panel" data-board="${currentBoard}"' in risk
+    assert "--summary-split-height: 16rem" in css
+    assert "--summary-split-height-index: 19rem" in css
+    assert "--summary-split-height-us-equity: 13rem" in css
+    assert "--summary-split-height-asset: 8.5rem" in css
+    assert '[data-board="index"]' in css
+    assert '[data-board="us_equity"]' in css
+    assert '[data-board="asset"]' in css
+
+
 def test_option_tooltip_copy():
     packs = {
         lang: json.loads((I18N / f"{lang}.json").read_text(encoding="utf-8"))

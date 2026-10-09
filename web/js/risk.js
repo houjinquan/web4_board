@@ -4,7 +4,7 @@ import {
 } from "./state.js";
 import {
   t, tm, api, isAdmin, tooltipTitle, fmtNum, fmtPct, signedClass, parseHash,
-  isCnMarginMarket, subtabEqualHtml, syncStickyOffsets, scrollActiveSubtabIntoView,
+  isCnMarginMarket, subtabScrollHtml, syncStickyOffsets, scrollActiveSubtabIntoView,
   riskTabRefreshBtn, marketShortName, marketBoard, defaultMarketForBoard,
 } from "./core.js";
 import {
@@ -271,7 +271,7 @@ export function renderRiskBoard(selectedMarketId) {
 
   const overviewBlock = appState.riskChartCollapsed
     ? ""
-    : `<div class="split-panel">
+    : `<div class="split-panel" data-board="${currentBoard}">
         <div class="split-chart">
           <div class="wide-chart-head">
             <h3 class="split-title">${t("home.chartPct")}</h3>
@@ -301,7 +301,7 @@ export function renderRiskBoard(selectedMarketId) {
       </div>
       ${overviewBlock}
       <div class="subtab-strip sticky-subtabs" role="tablist">
-        ${subtabEqualHtml(marketChips || `<p class="muted">${t("detail.loading")}</p>`)}
+        ${subtabScrollHtml(marketChips || `<p class="muted">${t("detail.loading")}</p>`)}
       </div>
       <div class="wide-charts">${detailBlock}</div>
     </section>`;

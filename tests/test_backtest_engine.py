@@ -17,6 +17,20 @@ def _dates(n: int) -> list[str]:
     return [f"2020-01-{i:02d}" for i in range(1, n + 1)]
 
 
+def test_reverse_fill_counts_turnover_two():
+    dates = ["2020-01-02", "2020-01-03", "2020-01-06"]
+    opens = [100.0, 100.0, 100.0]
+    closes = [100.0, 100.0, 90.0]
+    positions = ["long", "short", "short"]
+    warmup = [False, False, False]
+    result = simulate_positions(dates, opens, closes, positions, warmup, fee_bps=0.0)
+    assert result.fills[0]["turnover"] == 1
+    assert result.fills[0]["closed_return"] is None
+    assert result.fills[1]["turnover"] == 2
+    assert result.fills[1]["closed_return"] is not None
+    assert result.n_trades == 3
+
+
 def test_pos_map():
     assert POS_MAP == {"flat": 0, "long": 1, "short": -1}
 

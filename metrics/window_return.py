@@ -54,6 +54,75 @@ def _metrics(equity_points: list[float], dates: list[str]) -> dict[str, float | 
     }
 
 
+def _win_rate(closed: list[float]) -> float | None:
+    if not closed:
+        return None
+    return sum(1 for value in closed if value > 0) / len(closed)
+
+
+def _buy_hold_metrics(closes: list[float | None], dates: list[str]) -> dict[str, float | None]:
+    """窗口内第一笔正收盘为 1，之后缺失收盘沿用上一档。手续费为 0。"""
+    empty: dict[str, float | None] = {
+        "buy_hold_total_return": None,
+        "buy_hold_annualized_return": None,
+        "buy_hold_max_drawdown": None,
+    }
+    start = next((i for i, close in enumerate(closes) if close is not None and close > 0), None)
+    if start is None:
+        return empty
+    base = float(closes[start])
+    levels: list[float] = []
+    last = 1.0
+    for close in closes[start:]:
+        if close is None or close <= 0:
+            levels.append(last)
+        else:
+            last = float(close) / base
+            levels.append(last)
+    series = pd.Series(levels, dtype=float)
+    dated = pd.Series(dates[start:])
+    origin = float(series.iloc[0])
+    total = float(series.iloc[-1] / origin - 1.0) if origin else None
+    return {
+        "buy_hold_total_return": total,
+        "buy_hold_annualized_return": _annualized_return(series, dated),
+        "buy_hold_max_drawdown": _max_drawdown(series),
+    }
+
+
+def _apply_fill(
+    equity: float,
+    held: int,
+    target: int,
+    entry_equity: float | None,
+    fee: float,
+) -> tuple[float, int, float | None, int, float | None]:
+    """先扣换手费，再记已平仓收益。反手的换手是 2，只产生一笔平仓收益。"""
+    turnover = abs(target - held)
+    equity *= 1.0 - turnover * fee
+    closed: float | None = None
+    if held != 0 and entry_equity is not None:
+        closed = equity / entry_equity - 1.0
+        entry_equity = None
+    if target != 0:
+        entry_equity = equity
+    return equity, target, entry_equity, turnover, closed
+
+
+def _with_trade_stats(
+    metrics: dict[str, float | None],
+    closes: list[float | None],
+    dates: list[str],
+    n_trades: int,
+    closed: list[float],
+) -> dict[str, Any]:
+    out: dict[str, Any] = dict(metrics)
+    out["n_trades"] = n_trades
+    out["win_rate"] = _win_rate(closed)
+    out.update(_buy_hold_metrics(closes, dates))
+    return out
+
+
 def _action(marker: dict[str, Any]) -> str:
     kind = str(marker.get("kind") or "")
     if kind in {"open", "reverse"}:
@@ -96,6 +165,9 @@ def simulate_marker_window(
     equity = 1.0
     held = 0
     entered = False
+    entry_equity: float | None = None
+    n_trades = 0
+    closed_returns: list[float] = []
     curve: list[float] = []
     trades: list[dict[str, str]] = []
 
@@ -119,8 +191,12 @@ def simulate_marker_window(
                 target = _signed_side(marker.get("side"))
 
         if target != held:
-            turnover = abs(target - held)
-            equity *= 1.0 - turnover * fee
+            equity, held, entry_equity, turnover, closed = _apply_fill(
+                equity, held, target, entry_equity, fee
+            )
+            n_trades += turnover
+            if closed is not None:
+                closed_returns.append(closed)
             position = "long" if target == 1 else "short" if target == -1 else "flat"
             trades.append(
                 {
@@ -131,10 +207,19 @@ def simulate_marker_window(
                     "position": position,
                 }
             )
-            held = target
         curve.append(equity - 1.0)
 
-    return {"curve": curve, "metrics": _metrics([1.0 + v for v in curve], day_list), "trades": trades}
+    return {
+        "curve": curve,
+        "metrics": _with_trade_stats(
+            _metrics([1.0 + v for v in curve], day_list),
+            close_list,
+            day_list,
+            n_trades,
+            closed_returns,
+        ),
+        "trades": trades,
+    }
 
 
 def _signal_target(signal: Any) -> int:
@@ -183,6 +268,9 @@ def simulate_signal_window(
     equity = 1.0
     held = 0
     entered = False
+    entry_equity: float | None = None
+    n_trades = 0
+    closed_returns: list[float] = []
     curve: list[float] = []
     trades: list[dict[str, Any]] = []
 
@@ -202,8 +290,12 @@ def simulate_signal_window(
             target = raw
 
         if target != held:
-            turnover = abs(target - held)
-            equity *= 1.0 - turnover * fee
+            equity, held, entry_equity, turnover, closed = _apply_fill(
+                equity, held, target, entry_equity, fee
+            )
+            n_trades += turnover
+            if closed is not None:
+                closed_returns.append(closed)
             trades.append(
                 {
                     "date": day,
@@ -213,10 +305,19 @@ def simulate_signal_window(
                     "reason": "" if reason_list[i] is None else str(reason_list[i]),
                 }
             )
-            held = target
         curve.append(equity - 1.0)
 
-    return {"curve": curve, "metrics": _metrics([1.0 + v for v in curve], day_list), "trades": trades}
+    return {
+        "curve": curve,
+        "metrics": _with_trade_stats(
+            _metrics([1.0 + v for v in curve], day_list),
+            close_list,
+            day_list,
+            n_trades,
+            closed_returns,
+        ),
+        "trades": trades,
+    }
 
 
 def _window_bounds(

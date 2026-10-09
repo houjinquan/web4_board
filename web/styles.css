@@ -75,6 +75,9 @@
   --board-rail-inset: 0.85rem;
   /* 情绪页「全球市场」右表自然高度（1 表头 + 7 行完整可见 + 卡片内边距）。各 tab 摘要左右栏共用，禁止 JS 再按内容回写。 */
   --summary-split-height: 16rem;
+  --summary-split-height-index: 19rem;
+  --summary-split-height-us-equity: 13rem;
+  --summary-split-height-asset: 8.5rem;
   --detail-primary-chart-h: 360px;
 }
 
@@ -446,6 +449,21 @@ a.subtab { display: inline-block; }
 }
 .split-table {
   overflow: auto;
+}
+.split-panel[data-board="index"] .split-chart,
+.split-panel[data-board="index"] .split-table {
+  height: var(--summary-split-height-index);
+  max-height: var(--summary-split-height-index);
+}
+.split-panel[data-board="us_equity"] .split-chart,
+.split-panel[data-board="us_equity"] .split-table {
+  height: var(--summary-split-height-us-equity);
+  max-height: var(--summary-split-height-us-equity);
+}
+.split-panel[data-board="asset"] .split-chart,
+.split-panel[data-board="asset"] .split-table {
+  height: var(--summary-split-height-asset);
+  max-height: var(--summary-split-height-asset);
 }
 .split-chart {
   display: flex;

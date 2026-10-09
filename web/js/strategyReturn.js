@@ -59,6 +59,11 @@ function fmtSharpe(value) {
   return Number(value).toFixed(2);
 }
 
+function fmtTradeCount(value) {
+  if (value == null || !Number.isFinite(Number(value))) return "—";
+  return String(Math.round(Number(value)));
+}
+
 function signedCls(value) {
   const n = Number(value);
   if (!Number.isFinite(n) || n === 0) return "";
@@ -212,6 +217,11 @@ export function paintStrategyReturn({ title, pack, dates, columns, formatCell })
       metricHtml(t("returns.annualized"), fmtReturnPct(metrics.annualized_return), signedCls(metrics.annualized_return)),
       metricHtml(t("returns.sharpe"), fmtSharpe(metrics.sharpe), ""),
       metricHtml(t("returns.maxDrawdown"), fmtReturnPct(metrics.max_drawdown), signedCls(metrics.max_drawdown)),
+      metricHtml(t("returns.buyHoldTotal"), fmtReturnPct(metrics.buy_hold_total_return), signedCls(metrics.buy_hold_total_return)),
+      metricHtml(t("returns.buyHoldAnnualized"), fmtReturnPct(metrics.buy_hold_annualized_return), signedCls(metrics.buy_hold_annualized_return)),
+      metricHtml(t("returns.buyHoldMaxDrawdown"), fmtReturnPct(metrics.buy_hold_max_drawdown), signedCls(metrics.buy_hold_max_drawdown)),
+      metricHtml(t("returns.trades"), fmtTradeCount(metrics.n_trades), ""),
+      metricHtml(t("returns.winRate"), fmtReturnPct(metrics.win_rate), ""),
     ].join("");
   }
   paintCurve(dates || [], pack.curve || []);

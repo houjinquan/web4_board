@@ -27,6 +27,10 @@ def test_flat_window_is_zero_curve():
     assert out["metrics"]["total_return"] == pytest.approx(0.0)
     assert out["metrics"]["max_drawdown"] == pytest.approx(0.0)
     assert out["metrics"]["sharpe"] is None
+    assert out["metrics"]["n_trades"] == 0
+    assert out["metrics"]["win_rate"] is None
+    assert out["metrics"]["buy_hold_total_return"] == pytest.approx(-0.10)
+    assert out["metrics"]["buy_hold_max_drawdown"] == pytest.approx(0.9 / 1.1 - 1.0)
 
 
 def test_close_before_first_entry_is_ignored():
@@ -65,6 +69,9 @@ def test_long_earns_next_close_and_pays_entry_fee():
         }
     ]
     assert out["metrics"]["total_return"] == pytest.approx(eq2 - 1.0)
+    assert out["metrics"]["n_trades"] == 1
+    assert out["metrics"]["win_rate"] is None
+    assert out["metrics"]["buy_hold_total_return"] == pytest.approx(99.0 / 100.0 - 1.0)
 
 
 def test_reverse_charges_two_fees_after_the_day_return():
@@ -82,6 +89,8 @@ def test_reverse_charges_two_fees_after_the_day_return():
     assert out["curve"] == pytest.approx([eq0 - 1.0, eq1 - 1.0, eq2 - 1.0])
     assert out["trades"][1]["action"] == "reverse"
     assert out["trades"][1]["position"] == "short"
+    assert out["metrics"]["n_trades"] == 3
+    assert out["metrics"]["win_rate"] == pytest.approx(0.0)
 
 
 def test_stop_close_is_a_stop_row():
@@ -118,6 +127,28 @@ def test_signal_window_rows_only_when_position_changes():
     eq2 = eq1 * (110.0 / 100.0)
     eq3 = eq2 * (1.0 - fee)
     assert out["curve"] == pytest.approx([0.0, eq1 - 1.0, eq2 - 1.0, eq3 - 1.0])
+    assert out["metrics"]["n_trades"] == 2
+    assert out["metrics"]["win_rate"] is not None
+
+
+def test_win_rate_treats_zero_as_a_loss():
+    from metrics.window_return import _win_rate
+
+    assert _win_rate([]) is None
+    assert _win_rate([0.0]) == pytest.approx(0.0)
+    assert _win_rate([0.01, -0.02]) == pytest.approx(0.5)
+
+
+def test_open_position_is_excluded_from_win_rate():
+    dates = ["2020-01-01", "2020-01-02", "2020-01-03"]
+    closes = [100.0, 110.0, 99.0]
+    markers = [
+        {"date": "2020-01-01", "side": "buy", "kind": "open", "narrative": "bottom", "long_op": "open", "short_op": "flat"},
+    ]
+    out = simulate_marker_window(dates, closes, markers)
+    assert out["metrics"]["n_trades"] == 1
+    assert out["metrics"]["win_rate"] is None
+    assert out["metrics"]["buy_hold_total_return"] == pytest.approx(99.0 / 100.0 - 1.0)
 
 
 def test_wait_vol_before_entry_does_not_trade():
