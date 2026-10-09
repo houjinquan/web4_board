@@ -6,7 +6,7 @@ import {
 import {
   t, api, authHeaders, parseHash, renderHeader, bindAuthModal, restoreSession,
   detectLang, loadI18n, showToast, parseBjMs, setRefreshUiBusy, syncStickyOffsets,
-  renderRefreshMenu, refreshStatusText,
+  renderRefreshMenu, refreshStatusText, marketBoard,
 } from "./core.js";
 import { disposeCharts, refitAllLegendCharts } from "./charts.js";
 import { renderHome, renderMarketDetail, loadSeries } from "./risk.js";
@@ -14,9 +14,12 @@ import { redirectMacroDetail, renderMacroTable } from "./macro.js";
 import { renderOptionsBoard, loadOptionsSeries } from "./options.js";
 import { renderTune } from "./tune.js";
 
-async function postRefresh(scope, marketId) {
-  /** 管理员触发全部或单市场刷新。 */
-  const body = scope === "all" ? { scope: "all" } : { scope: "market", market_id: marketId };
+async function postRefresh(scope, marketId, board) {
+  /** 管理员触发全部、单板或单市场刷新。指数板的利率由服务端追加。 */
+  let body;
+  if (scope === "all") body = { scope: "all" };
+  else if (scope === "board") body = { scope: "board", board };
+  else body = { scope: "market", market_id: marketId };
   const res = await fetch("/api/refresh", {
     method: "POST",
     credentials: "include",
@@ -286,7 +289,7 @@ async function reloadAfterRefresh(scope, marketId) {
   if (route.view === "home") {
     renderHome();
   } else if (route.view === "market" && route.id) {
-    if (scope === "all" || route.id === marketId) {
+    if (scope === "all" || scope === "board" || route.id === marketId) {
       appState.detailCache = await api(`/api/markets/${route.id}`);
       renderMarketDetail();
       await loadSeries();
@@ -296,8 +299,9 @@ async function reloadAfterRefresh(scope, marketId) {
   }
 }
 
-async function startRefresh(scope, marketId, { quiet = false, quietBanner = false } = {}) {
+async function startRefresh(scope, marketId, { quiet = false, quietBanner = false, board = null } = {}) {
   /** 点刷新：409 表示已有任务；完成后重拉 summary/详情。 */
+  const boardId = scope === "board" ? (board || marketId) : null;
   if (appState.refreshPollTimer) clearTimeout(appState.refreshPollTimer);
   appState.refreshPollStartedAt = Date.now();
   const showBanner = !quietBanner;
@@ -305,12 +309,12 @@ async function startRefresh(scope, marketId, { quiet = false, quietBanner = fals
     true,
     showBanner ? refreshStatusText({
       page: "vol",
-      item_id: marketId || "",
-      progress: { done: 0, total: scope === "all" ? 0 : 1 },
+      item_id: scope === "board" ? "" : (marketId || ""),
+      progress: { done: 0, total: scope === "all" || scope === "board" ? 0 : 1 },
     }) : "",
     { showBanner },
   );
-  const res = await postRefresh(scope, marketId);
+  const res = await postRefresh(scope, marketId, boardId);
   if (res.status === 401 || res.status === 403) {
     setRefreshUiBusy(false, "");
     appState.refreshPollStartedAt = null;
@@ -385,7 +389,9 @@ function render() {
 }
 
 function boardKey(route) {
-  if (route.view === "market" || route.view === "home") return "sentiment";
+  if (route.view === "market" || route.view === "home") {
+    return `sentiment:${marketBoard(route.id || DEFAULT_MARKET_ID)}`;
+  }
   if (route.view === "options") return `options:${route.ticker || ""}`;
   if (route.view === "tune") return "tune";
   if (route.view === "macro") return `macro:${route.tab || ""}`;
@@ -452,6 +458,9 @@ async function routeTo() {
   const route = parseHash();
   const key = boardKey(route);
   if (key && key !== appState.lastBoardKey) {
+    if (appState.lastBoardKey && key.startsWith("sentiment:")) {
+      appState.riskChartCollapsed = false;
+    }
     appState.lastBoardKey = key;
   }
   if (route.view === "market") {

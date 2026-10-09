@@ -358,6 +358,33 @@ def test_frontend_is_es_modules():
     assert 'src="/app.js"' not in html
 
 
+def test_frontend_sentiment_board_tabs_contract():
+    """Three sentiment tabs, board-scoped refresh, short chip names."""
+    js = _frontend_js()
+    assert "tabs.index" in js or "SENTIMENT_BOARDS" in js
+    assert "tabs.risk" not in js
+    assert "us_equity" in js and "asset" in js
+    risk = (JS_DIR / "risk.js").read_text(encoding="utf-8")
+    assert 'hub.startRefresh("all"' not in risk
+    chip_src = risk.split("const marketChips", 1)[1].split("const tableRows", 1)[0]
+    assert "marketShortName" in chip_src or "marketNames." in chip_src
+    state = (JS_DIR / "state.js").read_text(encoding="utf-8")
+    assert 'SENTIMENT_BOARDS = ["index", "us_equity", "asset"]' in state
+    assert 'index: "us_spx_vix"' in state
+    assert 'us_equity: "us_aapl_vxapl"' in state
+    assert 'asset: "us_gld_gvz"' in state
+    core = (JS_DIR / "core.js").read_text(encoding="utf-8")
+    assert "function marketBoard" in core
+    assert "function defaultMarketForBoard" in core
+    assert 'parts[0] === "m"' in core
+    app = (JS_DIR / "app.js").read_text(encoding="utf-8")
+    assert 'startRefresh("all")' in app
+    assert 'scope: "board"' in app or 'scope === "board"' in app
+    assert "sentiment:" in app
+    assert 'hub.startRefresh("board"' in risk
+    assert "t(`markets.${d.id}`)" in risk
+
+
 def test_fastapi_serves_frontend_modules(tmp_path):
     from fastapi.testclient import TestClient
 

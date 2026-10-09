@@ -5,7 +5,7 @@ import {
 import {
   t, tm, api, isAdmin, tooltipTitle, fmtNum, fmtPct, signedClass, parseHash,
   isCnMarginMarket, subtabEqualHtml, syncStickyOffsets, scrollActiveSubtabIntoView,
-  riskTabRefreshBtn,
+  riskTabRefreshBtn, marketShortName, marketBoard, defaultMarketForBoard,
 } from "./core.js";
 import {
   disposeCharts, chartTheme, fmtChartValue, fmtCompactNumber, tooltipCommon, tooltipSeriesValue,
@@ -22,9 +22,9 @@ import {
 
 const echarts = window.echarts;
 
-export function bindRiskTabRefresh() {
+export function bindRiskTabRefresh(board) {
   document.querySelector(".risk-tab-refresh")?.addEventListener("click", () => {
-    hub.startRefresh("all", null, { quietBanner: true });
+    hub.startRefresh("board", null, { board, quietBanner: true });
   });
 }
 
@@ -232,15 +232,22 @@ export function pctForOverview(m) {
 }
 
 export function renderRiskBoard(selectedMarketId) {
-  /** 柱/表 → 合并后的市场子 tab → 宽折线图。 */
+  /** 柱/表 → 合并后的市场子 tab → 宽折线图。总览只含当前情绪板。 */
   disposeCharts();
   const app = document.getElementById("app");
-  const markets = appState.summaryCache?.markets || [];
+  const summaryMarkets = appState.summaryCache?.markets || [];
   const focusId = selectedMarketId || DEFAULT_MARKET_ID;
+  const currentBoard = marketBoard(focusId);
+  const markets = summaryMarkets.filter((m) => m.board === currentBoard);
+  const fallbackId = defaultMarketForBoard(currentBoard);
+  if (summaryMarkets.length && !markets.some((m) => m.id === focusId) && fallbackId !== focusId) {
+    location.replace(`#/m/${fallbackId}`);
+    return;
+  }
   const marketChips = markets.map((m) => {
     const active = m.id === focusId ? " active" : "";
     return `<a class="summary-chip market-chip${active}${m.stale ? " stale" : ""}" href="#/m/${m.id}">
-      <div class="summary-chip-name">${t(`markets.${m.id}`)}</div>
+      <div class="summary-chip-name">${marketShortName(m.id)}</div>
     </a>`;
   }).join("");
   const tableRows = markets.map((m) => {
@@ -289,7 +296,7 @@ export function renderRiskBoard(selectedMarketId) {
     <section class="board-panel">
       <div class="subtabs overview-tools${appState.riskChartCollapsed ? " summary-only" : ""}">
         <h2 class="panel-title">${t("home.allMarkets")} · ${t("macro.summaryTitle")}</h2>
-        ${riskTabRefreshBtn()}
+        ${riskTabRefreshBtn(currentBoard)}
         <button type="button" class="chart-toggle" id="risk-chart-toggle">${collapseLabel}</button>
       </div>
       ${overviewBlock}
@@ -337,7 +344,7 @@ export function renderRiskBoard(selectedMarketId) {
     paintRiskOverviewChart(markets);
   }
   bindMarketDetailCharts(focusId);
-  bindRiskTabRefresh();
+  bindRiskTabRefresh(currentBoard);
   syncStickyOffsets();
   scrollActiveSubtabIntoView();
 }

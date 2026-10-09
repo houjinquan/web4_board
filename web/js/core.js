@@ -1,7 +1,7 @@
 /** i18n, API, auth, theme, header chrome. */
 import {
   LANGS, MACRO_TABS, DEFAULT_MARKET_ID, DEFAULT_OPTION_TICKER, THEME_KEY, TOKEN_KEY,
-  appState, hub,
+  SENTIMENT_BOARDS, DEFAULT_MARKET_BY_BOARD, MARKET_BOARD, appState, hub,
 } from "./state.js";
 
 let authMenuOutsideBound = false;
@@ -136,15 +136,38 @@ export function parseHash() {
   return { view: "home" };
 }
 
+export function marketBoard(id) {
+  /** 市场所属情绪板：summary 卡片优先，否则用静态表，再否则指数板。 */
+  const markets = appState.summaryCache?.markets || [];
+  const hit = markets.find((m) => m.id === id);
+  if (hit && SENTIMENT_BOARDS.includes(hit.board)) return hit.board;
+  if (id && MARKET_BOARD[id]) return MARKET_BOARD[id];
+  return "index";
+}
+
+export function defaultMarketForBoard(board) {
+  return DEFAULT_MARKET_BY_BOARD[board] || DEFAULT_MARKET_ID;
+}
+
+function sentimentTabHref(board, route) {
+  /** 当前市场已在该板则留在原路由；否则去该板默认市场。 */
+  const onSentiment = route.view === "home" || route.view === "market";
+  const currentId = route.view === "market" && route.id ? route.id : DEFAULT_MARKET_ID;
+  if (onSentiment && marketBoard(currentId) === board) return `#/m/${currentId}`;
+  return `#/m/${defaultMarketForBoard(board)}`;
+}
+
 export function renderTabs(route) {
   const nav = document.getElementById("board-tabs");
   if (!nav) return;
+  const onSentiment = route.view === "home" || route.view === "market";
+  const activeBoard = onSentiment ? marketBoard(route.id || DEFAULT_MARKET_ID) : "";
   const items = [
-    {
-      id: "risk",
-      href: `#/m/${DEFAULT_MARKET_ID}`,
-      active: route.view === "home" || route.view === "market",
-    },
+    ...SENTIMENT_BOARDS.map((board) => ({
+      id: board,
+      href: sentimentTabHref(board, route),
+      active: activeBoard === board,
+    })),
     {
       id: "options",
       href: `#/options/${DEFAULT_OPTION_TICKER}`,
@@ -531,9 +554,10 @@ export function macroTabRefreshBtn(tab) {
   return `<button type="button" class="btn-refresh tab-refresh" data-tab="${tab}"${tooltipTitle(t("refresh.tab"))}>↻ ${t("refresh.tab")}</button>`;
 }
 
-export function riskTabRefreshBtn() {
+export function riskTabRefreshBtn(board) {
   if (!isAdmin()) return "";
-  return `<button type="button" class="btn-refresh tab-refresh risk-tab-refresh"${tooltipTitle(t("refresh.tab"))}>↻ ${t("refresh.tab")}</button>`;
+  const boardAttr = board ? ` data-board="${board}"` : "";
+  return `<button type="button" class="btn-refresh tab-refresh risk-tab-refresh"${boardAttr}${tooltipTitle(t("refresh.tab"))}>↻ ${t("refresh.tab")}</button>`;
 }
 
 export function optionsTabRefreshBtn() {
@@ -542,7 +566,7 @@ export function optionsTabRefreshBtn() {
 }
 
 export function renderHeader() {
-  /** 页头：标题、五主 tab、管理员刷新按钮；页脚放更新/缓存时间。 */
+  /** 页头：标题、情绪/期权/宏观 tab、管理员刷新按钮；页脚放更新/缓存时间。 */
   document.getElementById("site-title").textContent = t("meta.title");
   document.getElementById("disclaimer").textContent = t("detail.disclaimer");
   renderLangSelect();

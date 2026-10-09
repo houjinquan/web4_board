@@ -15,6 +15,31 @@ export const UI_SESSION_KEY = "web4_board_ui_session";
 export const MACRO_TABS = ["rates", "inflation", "labor", "growth"];
 export const RANGE_MONTHS = { "1M": 1, "3M": 3, "6M": 6, "1Y": 12, "3Y": 36, "5Y": 60, "10Y": 120, "20Y": 240 };
 export const DEFAULT_MARKET_ID = "us_spx_vix";
+export const SENTIMENT_BOARDS = ["index", "us_equity", "asset"];
+export const DEFAULT_MARKET_BY_BOARD = {
+  index: "us_spx_vix",
+  us_equity: "us_aapl_vxapl",
+  asset: "us_gld_gvz",
+};
+/** Fallback when summary cards are not loaded yet. Summary `board` wins once present. */
+export const MARKET_BOARD = {
+  us_spx_vix: "index",
+  us_ndx_vxn: "index",
+  jp_n225_jniv: "index",
+  hk_hsi_vhsi: "index",
+  hk_hscei_vhscei: "index",
+  cn_50etf_qvix: "index",
+  cn_300etf_qvix: "index",
+  us_ewz_vxewz: "index",
+  us_eem_vxeem: "index",
+  us_aapl_vxapl: "us_equity",
+  us_amzn_vxazn: "us_equity",
+  us_googl_vxgog: "us_equity",
+  us_gs_vxgs: "us_equity",
+  us_ibm_vxibm: "us_equity",
+  us_gld_gvz: "asset",
+  us_uso_ovx: "asset",
+};
 export const DEFAULT_OPTION_TICKER = "QQQ";
 export const OPTION_TICKERS = ["QQQ", "SPY", "USAR", "MP", "RKLB"];
 export const SUBPLOT_IDS = new Set(["atr", "rv"]);
