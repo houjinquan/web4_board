@@ -35,8 +35,8 @@
 | `hk_hscei_vhscei` | index | Yahoo `^HSCE` | Yahoo `^VHSCEI` | Investing `hscei-volatility` |
 | `cn_50etf_qvix` | index | AKShare `510050` | AKShare `index_option_50etf_qvix` | 无 |
 | `cn_300etf_qvix` | index | AKShare `510300` | AKShare `index_option_300etf_qvix` | 无 |
-| `us_ewz_vxewz` | index | Yahoo `EWZ` | Yahoo `^VXEWZ` | 无 |
-| `us_eem_vxeem` | index | Yahoo `EEM` | Yahoo `^VXEEM` | 无 |
+| `us_ewz_vxewz` | index | Yahoo `EWZ` | Cboe `VXEWZ` | 无 |
+| `us_eem_vxeem` | index | Yahoo `EEM` | Cboe `VXEEM` | 无 |
 | `us_aapl_vxapl` | us_equity | Yahoo `AAPL` | Cboe `VXAPL` | 无 |
 | `us_amzn_vxazn` | us_equity | Yahoo `AMZN` | Cboe `VXAZN` | 无 |
 | `us_googl_vxgog` | us_equity | Yahoo `GOOGL` | Cboe `VXGOG` | 无 |
@@ -45,7 +45,7 @@
 | `us_gld_gvz` | asset | Yahoo `GLD` | Yahoo `^GVZ` | 无 |
 | `us_uso_ovx` | asset | Yahoo `USO` | Yahoo `^OVX` | 无 |
 
-iFinD 只在本机已登录时可用。亚洲波动率是 Yahoo 空了才按兜底顺序走 Investing（历史 API，失败再 Playwright）。Yahoo 只要返回非空，就不会再试兜底。五只个股波动率因此把 Cboe 写成主源：Cboe 文件是 `https://cdn.cboe.com/api/global/us_indices/daily_prices/{SYMBOL}_History.csv`，含开高低收；全量和增量都先下整份，再按起点截取。股价仍走 Yahoo。
+iFinD 只在本机已登录时可用。亚洲波动率是 Yahoo 空了才按兜底顺序走 Investing（历史 API，失败再 Playwright）。Yahoo 只要返回非空，就不会再试兜底。五只个股波动率，以及巴西、新兴市场波动率，因此把 Cboe 写成主源：Yahoo 的 `^VXEWZ` / `^VXEEM` 和个股波动率一样只有一天，样本不够对齐。Cboe 文件是 `https://cdn.cboe.com/api/global/us_indices/daily_prices/{SYMBOL}_History.csv`，含开高低收；全量和增量都先下整份，再按起点截取。股价仍走 Yahoo。
 
 标的与波动率按交易日对齐。Cboe、Investing 这条合并允许波动率向前填充，上限 `vol_forward_fill_limit`（默认 3 个交易日）。
 

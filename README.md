@@ -420,8 +420,8 @@ conda run -n web4_vi python -m scripts.sync_to_aliyun
 | hk_hscei_vhscei | HSCEI | VHSCEI | Yahoo 标的 + Investing HK API |
 | cn_50etf_qvix | 510050 | 50ETF QVIX | AKShare（ETF：东财→新浪→Yahoo）；详情页附加沪深融资买入/成交额（iFinD 优先，失败 AKShare） |
 | cn_300etf_qvix | 510300 | 300ETF QVIX | 同上 |
-| us_ewz_vxewz | EWZ | VXEWZ | Yahoo |
-| us_eem_vxeem | EEM | VXEEM | Yahoo |
+| us_ewz_vxewz | EWZ | VXEWZ | Yahoo 标的 + Cboe |
+| us_eem_vxeem | EEM | VXEEM | Yahoo 标的 + Cboe |
 
 ### 美国个股情绪（`board=us_equity`，5）
 

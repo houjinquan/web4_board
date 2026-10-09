@@ -23,6 +23,14 @@ def test_load_markets_boards_and_ids():
     assert by_id["us_aapl_vxapl"].underlying.provider == "yahoo"
     assert by_id["us_aapl_vxapl"].vol.provider == "cboe"
     assert by_id["us_aapl_vxapl"].vol.symbol == "VXAPL"
+    assert by_id["us_ewz_vxewz"].underlying.provider == "yahoo"
+    assert by_id["us_ewz_vxewz"].underlying.symbol == "EWZ"
+    assert by_id["us_ewz_vxewz"].vol.provider == "cboe"
+    assert by_id["us_ewz_vxewz"].vol.symbol == "VXEWZ"
+    assert by_id["us_eem_vxeem"].underlying.provider == "yahoo"
+    assert by_id["us_eem_vxeem"].underlying.symbol == "EEM"
+    assert by_id["us_eem_vxeem"].vol.provider == "cboe"
+    assert by_id["us_eem_vxeem"].vol.symbol == "VXEEM"
     for mid, vol_symbol in (
         ("us_amzn_vxazn", "VXAZN"),
         ("us_googl_vxgog", "VXGOG"),

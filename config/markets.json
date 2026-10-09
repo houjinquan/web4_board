@@ -84,7 +84,7 @@
     "timezone": "America/New_York",
     "job_group": "us",
     "underlying": {"provider": "yahoo", "symbol": "EWZ"},
-    "vol": {"provider": "yahoo", "symbol": "^VXEWZ", "fallbacks": []}
+    "vol": {"provider": "cboe", "symbol": "VXEWZ", "fallbacks": []}
   },
   {
     "id": "us_eem_vxeem",
@@ -93,7 +93,7 @@
     "timezone": "America/New_York",
     "job_group": "us",
     "underlying": {"provider": "yahoo", "symbol": "EEM"},
-    "vol": {"provider": "yahoo", "symbol": "^VXEEM", "fallbacks": []}
+    "vol": {"provider": "cboe", "symbol": "VXEEM", "fallbacks": []}
   },
   {
     "id": "us_aapl_vxapl",
