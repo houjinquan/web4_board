@@ -162,3 +162,134 @@ def test_refresh_all_names_current_page_and_item(tmp_path, monkeypatch):
     assert seen[0][0] == "vol"
     assert seen[0][2] == 0
     assert seen[-1] == ("rates", "us_10y", 7)
+
+
+def _board_counts() -> tuple[int, int, int, int]:
+    from config import load_markets
+    from ingest.macro_orchestrator import MACRO_DAILY_FREQUENCIES, iter_raw_series
+
+    markets = load_markets()
+    n_index = sum(1 for m in markets if m.board == "index")
+    n_us = sum(1 for m in markets if m.board == "us_equity")
+    n_asset = sum(1 for m in markets if m.board == "asset")
+    n_rates = len(iter_raw_series(frequencies=MACRO_DAILY_FREQUENCIES))
+    return n_index, n_us, n_asset, n_rates
+
+
+def test_refresh_board_index_includes_rates_total():
+    from api.refresh_service import refresh_board_total
+
+    n_index, n_us, n_asset, n_rates = _board_counts()
+    assert n_index > 0 and n_us > 0 and n_asset > 0 and n_rates > 0
+    assert refresh_board_total("index") == n_index + n_rates
+    assert refresh_board_total("us_equity") == n_us
+    assert refresh_board_total("asset") == n_asset
+
+
+def test_run_refresh_board_us_equity_skips_macro(monkeypatch, tmp_path):
+    from api.refresh_service import run_refresh_board
+    from config import load_markets
+
+    market_ids: list[str] = []
+    macro_calls: list[dict] = []
+
+    def fake_refresh(market, data_dir, settings=None, mode="intraday"):
+        market_ids.append(market.id)
+        return True
+
+    def fake_macro(data_dir, **kwargs):
+        macro_calls.append(kwargs)
+
+    monkeypatch.setattr("api.refresh_service.refresh_market", fake_refresh)
+    monkeypatch.setattr("api.refresh_service.refresh_margin_overlay", lambda *a, **k: None)
+    monkeypatch.setattr("api.refresh_service.refresh_all_macro", fake_macro)
+    monkeypatch.setattr("api.refresh_service.maybe_auto_sync", lambda *a, **k: None)
+    monkeypatch.setattr(
+        "api.refresh_service.rebuild_summary",
+        lambda *a, **k: {"as_of": "2026-01-01", "markets": []},
+    )
+    monkeypatch.setattr("api.refresh_service.write_summary_cache", lambda *a, **k: None)
+    monkeypatch.setattr("api.refresh_service.audit_all", lambda *a, **k: [])
+    monkeypatch.setattr("api.refresh_service.warn_if_unhealthy", lambda *a, **k: [])
+
+    run_refresh_board("us_equity", tmp_path)
+    expected = [m.id for m in load_markets() if m.board == "us_equity"]
+    assert market_ids == expected
+    assert macro_calls == []
+    status = read_refresh_status(tmp_path)
+    assert status["state"] == "done"
+    assert status["scope"] == "board"
+    assert status["progress"]["total"] == len(expected)
+
+
+def test_run_refresh_board_index_runs_daily_rates(monkeypatch, tmp_path):
+    from api.refresh_service import run_refresh_board
+    from config import load_markets
+    from ingest.macro_orchestrator import MACRO_DAILY_FREQUENCIES
+
+    order: list[tuple[str, str]] = []
+    macro_kwargs: dict = {}
+
+    def fake_refresh(market, data_dir, settings=None, mode="intraday"):
+        order.append(("market", market.id))
+        return True
+
+    def fake_macro(data_dir, **kwargs):
+        order.append(("macro", ""))
+        macro_kwargs.update(kwargs)
+
+    monkeypatch.setattr("api.refresh_service.refresh_market", fake_refresh)
+    monkeypatch.setattr("api.refresh_service.refresh_margin_overlay", lambda *a, **k: None)
+    monkeypatch.setattr("api.refresh_service.refresh_all_macro", fake_macro)
+    monkeypatch.setattr("api.refresh_service.maybe_auto_sync", lambda *a, **k: None)
+    monkeypatch.setattr(
+        "api.refresh_service.rebuild_summary",
+        lambda *a, **k: {"as_of": "2026-01-01", "markets": []},
+    )
+    monkeypatch.setattr("api.refresh_service.write_summary_cache", lambda *a, **k: None)
+    monkeypatch.setattr("api.refresh_service.audit_all", lambda *a, **k: [])
+    monkeypatch.setattr("api.refresh_service.warn_if_unhealthy", lambda *a, **k: [])
+
+    run_refresh_board("index", tmp_path)
+    expected = [m.id for m in load_markets() if m.board == "index"]
+    assert [mid for kind, mid in order if kind == "market"] == expected
+    assert order[-1][0] == "macro"
+    assert macro_kwargs.get("frequencies") == MACRO_DAILY_FREQUENCIES
+    assert macro_kwargs.get("auto_sync") is False
+    assert macro_kwargs.get("progress_offset") == len(expected)
+    status = read_refresh_status(tmp_path)
+    assert status["state"] == "done"
+    assert status["progress"]["done"] == status["progress"]["total"]
+    assert status["progress"]["total"] == len(expected) + _board_counts()[3]
+
+
+def test_run_rebuild_board_filters_to_asset(monkeypatch, tmp_path):
+    from api.refresh_service import run_rebuild_board
+    from config import load_markets
+
+    seen: list[str] = []
+
+    def fake_rebuild(market_id, data_dir, settings=None):
+        seen.append(market_id)
+        return {"id": market_id}
+
+    def fail_ingest(*_args, **_kwargs):
+        raise AssertionError("rebuild must not ingest")
+
+    monkeypatch.setattr("api.refresh_service.rebuild_market_cache", fake_rebuild)
+    monkeypatch.setattr("api.refresh_service.write_market_cache", lambda *a, **k: None)
+    monkeypatch.setattr(
+        "api.refresh_service.rebuild_summary",
+        lambda *a, **k: {"as_of": "2026-01-01", "markets": []},
+    )
+    monkeypatch.setattr("api.refresh_service.write_summary_cache", lambda *a, **k: None)
+    monkeypatch.setattr("api.refresh_service.refresh_market", fail_ingest)
+    monkeypatch.setattr("api.refresh_service.refresh_all_macro", fail_ingest)
+
+    run_rebuild_board("asset", tmp_path)
+    expected = [m.id for m in load_markets() if m.board == "asset"]
+    assert seen == expected
+    status = read_refresh_status(tmp_path)
+    assert status["state"] == "done"
+    assert status["scope"] == "board"
+    assert status["progress"]["total"] == len(expected)

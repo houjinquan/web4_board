@@ -11,13 +11,17 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, R
 
 from api.auth import ingest_enabled, verify_admin
 from api.refresh_service import (
+    BOARDS,
     idle_refresh_status,
     read_refresh_status,
     reconcile_refresh_status,
     refresh_all_total,
+    refresh_board_total,
     run_rebuild_all,
+    run_rebuild_board,
     run_rebuild_market,
     run_refresh_all,
+    run_refresh_board,
     run_refresh_market,
     write_refresh_status,
 )
@@ -209,6 +213,7 @@ def _run_refresh_job(
     data_dir: Path,
     scope: str,
     market_id: str | None,
+    board: str | None = None,
 ) -> None:
     """后台任务：本机 ingest，阿里云只 rebuild。结束时必须释放锁。"""
     settings = load_settings()
@@ -216,10 +221,14 @@ def _run_refresh_job(
         if not ingest_enabled():
             if scope == "all":
                 run_rebuild_all(data_dir, settings)
+            elif scope == "board":
+                run_rebuild_board(board or "", data_dir, settings)
             else:
                 run_rebuild_market(market_id or "", data_dir, settings)
         elif scope == "all":
             run_refresh_all(data_dir, settings)
+        elif scope == "board":
+            run_refresh_board(board or "", data_dir, settings)
         else:
             run_refresh_market(market_id or "", data_dir, settings)
     except Exception as exc:
@@ -263,6 +272,11 @@ def refresh_start(
         known = {m.id for m in load_markets()}
         if body.market_id not in known:
             raise HTTPException(status_code=400, detail="Unknown market_id")
+    if body.scope == "board":
+        if not body.board:
+            raise HTTPException(status_code=400, detail="board required")
+        if body.board not in BOARDS:
+            raise HTTPException(status_code=400, detail="Unknown board")
 
     data_dir = _data_dir(request)
     lock = _refresh_lock(request)
@@ -272,17 +286,25 @@ def refresh_start(
 
     markets = load_markets()
     first_market = markets[0].id if markets else None
+    if body.scope == "all":
+        item_id = first_market
+        total = refresh_all_total()
+    elif body.scope == "board":
+        board_ids = [m.id for m in markets if m.board == body.board]
+        item_id = board_ids[0] if board_ids else None
+        total = refresh_board_total(body.board or "")
+    else:
+        item_id = body.market_id
+        total = 1
     started = {
         **idle_refresh_status(),
         "state": "running",
         "scope": body.scope,
         "market_id": body.market_id,
+        "board": body.board,
         "page": "vol",
-        "item_id": first_market if body.scope == "all" else body.market_id,
-        "progress": {
-            "done": 0,
-            "total": refresh_all_total() if body.scope == "all" else 1,
-        },
+        "item_id": item_id,
+        "progress": {"done": 0, "total": total},
         "started_at_bj": datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d %H:%M:%S"),
     }
     write_refresh_status(data_dir, started)
@@ -292,5 +314,6 @@ def refresh_start(
         data_dir,
         body.scope,
         body.market_id,
+        body.board,
     )
     return RefreshStatusResponse(**started)

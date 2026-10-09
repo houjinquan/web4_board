@@ -8,7 +8,7 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from config import Settings, load_markets, load_settings
+from config import MarketConfig, Settings, load_markets, load_settings
 from ingest.ifund import CN_MARKET_IDS
 from ingest.macro_orchestrator import (
     MACRO_DAILY_FREQUENCIES,
@@ -22,6 +22,8 @@ from storage.file_lock import write_json_atomic
 from storage.ohlc_audit import audit_all, warn_if_unhealthy
 
 logger = logging.getLogger(__name__)
+
+BOARDS = ("index", "us_equity", "asset")
 
 
 def _now_bj() -> str:
@@ -38,6 +40,7 @@ def idle_refresh_status() -> dict:
         "state": "idle",
         "scope": None,
         "market_id": None,
+        "board": None,
         "progress": {"done": 0, "total": 0},
         "started_at_bj": None,
         "finished_at_bj": None,
@@ -97,8 +100,50 @@ def _mark_current(
 
 
 def refresh_all_total() -> int:
-    """波动率全量刷新步数：7 市场 + 日度利率 raw 序列。"""
+    """波动率全量刷新步数：全部市场 + 日度利率 raw 序列。"""
     return len(load_markets()) + len(iter_raw_series(frequencies=MACRO_DAILY_FREQUENCIES))
+
+
+def _markets_for_board(board: str) -> list[MarketConfig]:
+    if board not in BOARDS:
+        raise ValueError(f"unknown board: {board}")
+    return [m for m in load_markets() if m.board == board]
+
+
+def _refresh_daily_rates(data_dir: Path, *, progress_offset: int, progress_total: int) -> None:
+    """日度利率接在已完成的市场步数之后，本身不触发同步。"""
+
+    def progress_cb(done: int, total: int) -> None:
+        current = read_refresh_status(data_dir)
+        current["progress"] = {"done": done, "total": total}
+        write_refresh_status(data_dir, current)
+
+    def on_rate_start(series, done: int, total: int) -> None:
+        _mark_current(
+            data_dir,
+            page="rates",
+            item_id=indicator_label_id(series.id),
+            done=done,
+            total=total,
+        )
+
+    refresh_all_macro(
+        data_dir,
+        frequencies=MACRO_DAILY_FREQUENCIES,
+        auto_sync=False,
+        progress_cb=progress_cb,
+        on_item_start=on_rate_start,
+        progress_offset=progress_offset,
+        progress_total=progress_total,
+    )
+
+
+def refresh_board_total(board: str) -> int:
+    """一块情绪板的刷新步数。指数板在市场之后再加日度利率。"""
+    total = len(_markets_for_board(board))
+    if board == "index":
+        total += len(iter_raw_series(frequencies=MACRO_DAILY_FREQUENCIES))
+    return total
 
 
 def run_refresh_all(data_dir: Path, settings: Settings | None = None) -> None:
@@ -143,29 +188,70 @@ def run_refresh_all(data_dir: Path, settings: Settings | None = None) -> None:
         current["progress"] = {"done": done, "total": total}
         write_refresh_status(data_dir, current)
 
-    def progress_cb(d: int, tot: int) -> None:
+    _refresh_daily_rates(data_dir, progress_offset=n_markets, progress_total=total)
+    write_summary_cache(data_dir, rebuild_summary(data_dir, settings))
+    for msg in warn_if_unhealthy(audit_all(data_dir)):
+        logger.warning(msg)
+    maybe_auto_sync(data_dir)
+    write_refresh_status(
+        data_dir,
+        {
+            **read_refresh_status(data_dir),
+            "state": "done",
+            "progress": {"done": total, "total": total},
+            "finished_at_bj": _now_bj(),
+        },
+    )
+
+
+def run_refresh_board(board: str, data_dir: Path, settings: Settings | None = None) -> None:
+    """本机：只刷该情绪板的市场。指数板随后刷日度利率，个股和资产板不刷。"""
+    settings = settings or load_settings()
+    markets = _markets_for_board(board)
+    n_markets = len(markets)
+    n_rates = (
+        len(iter_raw_series(frequencies=MACRO_DAILY_FREQUENCIES)) if board == "index" else 0
+    )
+    total = n_markets + n_rates
+    first_market = markets[0].id if markets else None
+    write_refresh_status(
+        data_dir,
+        {
+            **idle_refresh_status(),
+            "state": "running",
+            "scope": "board",
+            "board": board,
+            "page": "vol",
+            "item_id": first_market,
+            "progress": {"done": 0, "total": total},
+            "started_at_bj": _now_bj(),
+        },
+    )
+    done = 0
+    if any(market.id in CN_MARKET_IDS for market in markets):
+        refresh_margin_overlay(data_dir, settings, mode="intraday")
+    for market in markets:
+        _mark_current(data_dir, page="vol", item_id=market.id, done=done, total=total)
+        ok = refresh_market(market, data_dir, settings, mode="intraday")
+        if not ok:
+            write_refresh_status(
+                data_dir,
+                {
+                    **read_refresh_status(data_dir),
+                    "state": "failed",
+                    "failed_market": market.id,
+                    "error": f"refresh failed for {market.id}",
+                    "finished_at_bj": _now_bj(),
+                },
+            )
+            raise RuntimeError(f"refresh failed for {market.id}")
+        done += 1
         current = read_refresh_status(data_dir)
-        current["progress"] = {"done": d, "total": tot}
+        current["progress"] = {"done": done, "total": total}
         write_refresh_status(data_dir, current)
 
-    def on_rate_start(series, done: int, tot: int) -> None:
-        _mark_current(
-            data_dir,
-            page="rates",
-            item_id=indicator_label_id(series.id),
-            done=done,
-            total=tot,
-        )
-
-    refresh_all_macro(
-        data_dir,
-        frequencies=MACRO_DAILY_FREQUENCIES,
-        auto_sync=False,
-        progress_cb=progress_cb,
-        on_item_start=on_rate_start,
-        progress_offset=n_markets,
-        progress_total=total,
-    )
+    if board == "index":
+        _refresh_daily_rates(data_dir, progress_offset=n_markets, progress_total=total)
     write_summary_cache(data_dir, rebuild_summary(data_dir, settings))
     for msg in warn_if_unhealthy(audit_all(data_dir)):
         logger.warning(msg)
@@ -245,6 +331,45 @@ def run_rebuild_all(data_dir: Path, settings: Settings | None = None) -> None:
             **idle_refresh_status(),
             "state": "running",
             "scope": "all",
+            "progress": {"done": 0, "total": total},
+            "started_at_bj": _now_bj(),
+        },
+    )
+    done = 0
+    for market in markets:
+        _mark_current(data_dir, page="vol", item_id=market.id, done=done, total=total)
+        cache = rebuild_market_cache(market.id, data_dir, settings)
+        write_market_cache(data_dir, cache)
+        done += 1
+        current = read_refresh_status(data_dir)
+        current["progress"] = {"done": done, "total": total}
+        write_refresh_status(data_dir, current)
+    write_summary_cache(data_dir, rebuild_summary(data_dir, settings))
+    write_refresh_status(
+        data_dir,
+        {
+            **read_refresh_status(data_dir),
+            "state": "done",
+            "finished_at_bj": _now_bj(),
+        },
+    )
+
+
+def run_rebuild_board(board: str, data_dir: Path, settings: Settings | None = None) -> None:
+    """阿里云路径：不打外网，只按该情绪板已有 parquet 重建 cache。"""
+    settings = settings or load_settings()
+    markets = _markets_for_board(board)
+    total = len(markets)
+    first_market = markets[0].id if markets else None
+    write_refresh_status(
+        data_dir,
+        {
+            **idle_refresh_status(),
+            "state": "running",
+            "scope": "board",
+            "board": board,
+            "page": "vol",
+            "item_id": first_market,
             "progress": {"done": 0, "total": total},
             "started_at_bj": _now_bj(),
         },

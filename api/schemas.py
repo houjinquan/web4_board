@@ -117,9 +117,10 @@ class RefreshProgressModel(BaseModel):
 
 
 class RefreshRequest(BaseModel):
-    """POST /api/refresh：all 或单个 market_id。"""
-    scope: Literal["all", "market"]
+    """POST /api/refresh：all、单个 market_id，或一块情绪板。"""
+    scope: Literal["all", "market", "board"]
     market_id: str | None = None
+    board: Literal["index", "us_equity", "asset"] | None = None
 
 
 class MacroRefreshRequest(BaseModel):
@@ -132,6 +133,7 @@ class RefreshStatusResponse(BaseModel):
     state: str
     scope: str | None = None
     market_id: str | None = None
+    board: str | None = None
     progress: RefreshProgressModel = Field(default_factory=RefreshProgressModel)
     started_at_bj: str | None = None
     finished_at_bj: str | None = None
