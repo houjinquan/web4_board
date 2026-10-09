@@ -4,6 +4,10 @@ from __future__ import annotations
 
 from config import Settings
 
+# A股 vs 美股对比只认这四只指数；巴西、新兴市场、个股、大类资产不进入均值。
+_CN_REGIME_IDS = frozenset({"cn_50etf_qvix", "cn_300etf_qvix"})
+_US_REGIME_IDS = frozenset({"us_spx_vix", "us_ndx_vxn"})
+
 
 def build_regime_payload(cards: list[dict], settings: Settings) -> dict:
     """high_panic / low_vol / divergent，并比较 A 股 vs 美股平均分位。"""
@@ -22,8 +26,8 @@ def build_regime_payload(cards: list[dict], settings: Settings) -> dict:
     low_n = sum(1 for c in active if c.get("vol_percentile", 50) <= low)
     high_n = sum(1 for c in active if c.get("vol_percentile", 50) >= high)
 
-    cn = [c for c in active if str(c.get("id", "")).startswith("cn_")]
-    us = [c for c in active if str(c.get("id", "")).startswith("us_")]
+    cn = [c for c in active if str(c.get("id", "")) in _CN_REGIME_IDS]
+    us = [c for c in active if str(c.get("id", "")) in _US_REGIME_IDS]
     cn_avg = (
         sum(c["vol_percentile"] for c in cn) / len(cn) if cn else None
     )

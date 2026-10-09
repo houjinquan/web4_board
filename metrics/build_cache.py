@@ -120,7 +120,7 @@ def rebuild_market_cache(
 
 
 def rebuild_summary(data_dir: Path, settings: Settings | None = None) -> dict:
-    """汇总各市场卡片，生成全球 Regime 文案。"""
+    """汇总各市场卡片。全球 Regime 只按 board=index 的卡片计数。"""
     settings = settings or load_settings()
     cards = []
     for market in load_markets():
@@ -146,7 +146,8 @@ def rebuild_summary(data_dir: Path, settings: Settings | None = None) -> dict:
                 }
             )
     now_bj = datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d %H:%M:%S")
-    regime = build_regime_payload(cards, settings)
+    index_cards = [c for c in cards if c.get("board") == "index"]
+    regime = build_regime_payload(index_cards, settings)
     return {
         "generated_at_bj": now_bj,
         "regime_text": regime["text"],

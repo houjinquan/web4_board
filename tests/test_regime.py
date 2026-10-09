@@ -1,3 +1,5 @@
+import pytest
+
 from config import load_settings
 from metrics.regime import build_regime_payload, build_regime_summary
 
@@ -28,3 +30,20 @@ def test_regime_payload_codes_and_extras():
     empty = build_regime_payload([], settings)
     assert empty["code"] == "no_data"
     assert empty["extras"] == []
+
+
+def test_regime_ignores_non_core_us_for_cn_us_extra():
+    settings = load_settings()
+    cards = [
+        {"id": "us_spx_vix", "vol_percentile": 20, "stale": False},
+        {"id": "us_ndx_vxn", "vol_percentile": 22, "stale": False},
+        {"id": "cn_50etf_qvix", "vol_percentile": 50, "stale": False},
+        {"id": "cn_300etf_qvix", "vol_percentile": 52, "stale": False},
+        {"id": "us_ewz_vxewz", "vol_percentile": 90, "stale": False},
+        {"id": "us_aapl_vxapl", "vol_percentile": 95, "stale": False},
+    ]
+    payload = build_regime_payload(cards, settings)
+    assert payload["extras"] == ["cn_higher_than_us"]
+    assert payload["params"]["us_avg"] == pytest.approx(21.0)
+    assert payload["params"]["low_n"] == 2
+    assert payload["params"]["high_n"] == 2

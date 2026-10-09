@@ -1,7 +1,9 @@
+import json
+
 import pandas as pd
 
 from config import load_settings
-from metrics.build_cache import rebuild_market_cache
+from metrics.build_cache import rebuild_market_cache, rebuild_summary
 from storage.margin_store import upsert_margin_ratio
 from storage.parquet_store import upsert_bars
 
@@ -62,3 +64,38 @@ def test_cn_market_cache_includes_margin_overlay(tmp_path):
     assert series["margin_values"]
     assert series["margin_excited_line"] == 10.0
     assert series["margin_source"] == "ifund"
+
+
+def test_rebuild_summary_regime_counts_only_index_board(tmp_path):
+    """高低恐慌只数 board=index；个股和大类资产不进入 high/low。"""
+
+    def write_card(market_id: str, vol_percentile: float, board: str | None) -> None:
+        path = tmp_path / "cache" / "markets" / f"{market_id}.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        payload: dict = {
+            "id": market_id,
+            "vol_percentile": vol_percentile,
+            "stale": False,
+        }
+        if board is not None:
+            payload["board"] = board
+        path.write_text(json.dumps(payload), encoding="utf-8")
+
+    write_card("us_spx_vix", 10, "index")
+    write_card("us_ndx_vxn", 12, "index")
+    write_card("us_ewz_vxewz", 90, "index")
+    write_card("us_aapl_vxapl", 95, None)
+    write_card("us_gld_gvz", 96, "asset")
+
+    summary = rebuild_summary(tmp_path, load_settings())
+    params = summary["regime"]["params"]
+    assert params["low_n"] == 2
+    assert params["high_n"] == 1
+    assert summary["regime"]["code"] == "low_vol"
+    assert {row["id"] for row in summary["markets"]} == {
+        "us_spx_vix",
+        "us_ndx_vxn",
+        "us_ewz_vxewz",
+        "us_aapl_vxapl",
+        "us_gld_gvz",
+    }
