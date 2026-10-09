@@ -1,0 +1,114 @@
+# Web4 Board — 数据来源与刷新快照（派生）
+
+**最后同步:** 2026-10-09  
+**状态:** 派生快照（个人翻阅）；**不是**真源  
+**仓库路径:** `web4_project/web4_board`
+
+**真源优先级:**
+
+1. `config/markets.json`（行情市场对、provider、代码、波动率兜底）
+2. `config/macro.json`（宏观序列、频率、fallback 链）
+3. `config/settings.json`（`backfill_years`、`ingest_overlap_days`、`ohlc_heal_lookback_days`、`vol_forward_fill_limit`）
+4. `storage/parquet_store.py`（行情全量 / 增量 / heal 起点，标的 OHLC 是否升全量）
+5. `storage/macro_store.py`（宏观起点与频次 overlap）
+6. `ingest/orchestrator.py`、`ingest/cboe.py`、`ingest/macro_orchestrator.py`、`api/options_refresh_service.py`、`jobs/options_cache_rebuild.py`
+7. 本文件（冲突时以上面为准）
+
+**维护:** 行情市场对有增删改，宏观的数据源、频率 overlap 或全量开关变了，期权的价格源或信号重建规则变了，以及上面的窗口数字变了，当天改这一份。`macro.json` 里只是多了一条已有数据源的序列，不改。命令参数以 README 为准。
+
+服务器设了 `WEB4_BOARD_REFRESH_INGEST=0` 时，页面上的刷新只按本地 parquet 重建 cache，不拉外网。
+
+---
+
+## 1. 行情
+
+每个市场的标的和波动率按下面的表拉取，写入 `data/parquet/{market_id}.parquet`。页面上的「刷新波动率与利率」、情绪 tab 刷新、单市场 ↻，以及本机 `asia_refresh` / `us_refresh`，都是增量。全量入口是 `python -m jobs.backfill_all`。
+
+### 1.1 市场对
+
+| id | 板 | 标的 | 波动率 | 波动率兜底 |
+| --- | --- | --- | --- | --- |
+| `us_spx_vix` | index | Yahoo `^GSPC` | 先 iFinD，失败再 Yahoo `^VIX` | 无 |
+| `us_ndx_vxn` | index | Yahoo `^NDX` | Yahoo `^VXN` | 无 |
+| `jp_n225_jniv` | index | Yahoo `^N225` | Yahoo `^JNIV` | Investing `nikkei-volatility`，再 `nikkei-volatility-index` |
+| `hk_hsi_vhsi` | index | Yahoo `^HSI` | Yahoo `^VHSI` | Investing `hsi-volatility` |
+| `hk_hscei_vhscei` | index | Yahoo `^HSCE` | Yahoo `^VHSCEI` | Investing `hscei-volatility` |
+| `cn_50etf_qvix` | index | AKShare `510050` | AKShare `index_option_50etf_qvix` | 无 |
+| `cn_300etf_qvix` | index | AKShare `510300` | AKShare `index_option_300etf_qvix` | 无 |
+| `us_ewz_vxewz` | index | Yahoo `EWZ` | Yahoo `^VXEWZ` | 无 |
+| `us_eem_vxeem` | index | Yahoo `EEM` | Yahoo `^VXEEM` | 无 |
+| `us_aapl_vxapl` | us_equity | Yahoo `AAPL` | Cboe `VXAPL` | 无 |
+| `us_amzn_vxazn` | us_equity | Yahoo `AMZN` | Cboe `VXAZN` | 无 |
+| `us_googl_vxgog` | us_equity | Yahoo `GOOGL` | Cboe `VXGOG` | 无 |
+| `us_gs_vxgs` | us_equity | Yahoo `GS` | Cboe `VXGS` | 无 |
+| `us_ibm_vxibm` | us_equity | Yahoo `IBM` | Cboe `VXIBM` | 无 |
+| `us_gld_gvz` | asset | Yahoo `GLD` | Yahoo `^GVZ` | 无 |
+| `us_uso_ovx` | asset | Yahoo `USO` | Yahoo `^OVX` | 无 |
+
+iFinD 只在本机已登录时可用。亚洲波动率是 Yahoo 空了才按兜底顺序走 Investing（历史 API，失败再 Playwright）。Yahoo 只要返回非空，就不会再试兜底。五只个股波动率因此把 Cboe 写成主源：Cboe 文件是 `https://cdn.cboe.com/api/global/us_indices/daily_prices/{SYMBOL}_History.csv`，含开高低收；全量和增量都先下整份，再按起点截取。股价仍走 Yahoo。
+
+标的与波动率按交易日对齐。Cboe、Investing 这条合并允许波动率向前填充，上限 `vol_forward_fill_limit`（默认 3 个交易日）。
+
+### 1.2 全量、增量、短窗
+
+数字都在 `settings.json`：`backfill_years` 20，`ingest_overlap_days` 5，`ohlc_heal_lookback_days` 90。起点不会早于「今天减去 20 年」。
+
+| 模式 | 何时 | 起点 |
+| --- | --- | --- |
+| 全量 `backfill` | 本地还没有这个市场，或显式全量；标的 OHLC 覆盖率低于 80% 时，一次增量也会先升成全量 | 今天 − 20 年 |
+| 增量 `intraday` | 页面刷新、定时亚盘/美盘 | 本地最后一根 − 5 天 |
+| 短窗 `heal` | 增量写入后，近 5 天里仍有标的缺开高低 | 本地最后一根 − 90 天 |
+
+写入是按日字段级合并。已有完整标的历史时，拒绝用只有收盘的 Yahoo 结果盖掉 OHLC。刷新结束会删掉标的缺 OHLC 的行。波动率缺开高低不会单独把这次刷新升成全量。
+
+### 1.3 沪深融资买入 / 成交额
+
+挂在 A 股详情上，不是第四条刷新链。主源 iFinD，空了再 AKShare：沪深融资买入额之和，除以上证、深证成交额之和。起点与行情相同（增量最后一天 − 5 天，全量 20 年）。
+
+会拉它的入口：页头刷新全部市场、`backfill_all`、亚盘定时任务、指数板刷新、以及单独刷新 `cn_50etf_qvix` / `cn_300etf_qvix`。个股板和大类资产板的刷新不拉。
+
+---
+
+## 2. 宏观
+
+序列清单在 `config/macro.json`。每条有频率和一条 fallback 链，拉到第一条非空结果就写入 `data/parquet/macro/raw/{id}.parquet`。页头「刷新宏观」只刷非日度，某个宏观 tab 里的刷新只拉该 tab 用到的序列，两者都是增量。全量是本机 `python -m jobs.macro_refresh --force-full`（加 `--all` 才包含日度）。
+
+### 2.1 数据源
+
+| 一类序列 | 频率 | 主源 | 兜底 |
+| --- | --- | --- | --- |
+| 名义利率、10 年实际利率 | daily | FRED | 美国财政部 CSV；只有 10 年名义利率再兜 Yahoo `^TNX` |
+| 利差等其余日度 | daily | FRED | 无 |
+| CPI、核心 CPI、PPI、非农就业、失业率 | monthly | FRED | BLS |
+| PCE、核心 PCE | monthly | FRED | BEA |
+| 零售销售 | monthly | FRED | Census |
+| 初请失业金、美联储持有国债等 | weekly | FRED | 无 |
+| GDP、债务等 | quarterly | FRED | 无 |
+
+### 2.2 全量与增量
+
+全量地板同样是今天 − `backfill_years`（20 年）。本地没有该序列，或加了 `--force-full`，就从地板拉，主源空了会继续试下一条兜底。
+
+已有数据时按频率从最后观测日往前重叠：
+
+| 频率 | 重叠 |
+| --- | --- |
+| daily | `ingest_overlap_days`（5 天） |
+| weekly | 28 天 |
+| monthly | 93 天 |
+| quarterly | 400 天 |
+| 未识别 | 按 monthly，93 天 |
+
+这种增量里，主源返回空表就停，不去碰兜底，避免用另一家的数盖住已有历史。主源抛错仍会试下一条。
+
+日度利率不在页头「刷新宏观」里。它由页头「刷新波动率与利率」、指数情绪 tab 刷新、利率 tab 自己的刷新，或 `python -m jobs.macro_refresh --daily` 拉取。个股板和大类资产板的刷新不拉利率。
+
+---
+
+## 3. 期权
+
+期权持仓与信号落在 `web4_option` 的 parquet 里。芯片列表以磁盘上已有的标的为准，否则用 `metrics/options_cache.py` 的 `OPTION_TICKERS`。看板不在这里制造期权合约序列。
+
+**价格。** 页面「刷新期权」对每个已有日期的标的，用 Yahoo 拉 OHLC。起点是该标的已存最早日期再往前 7 天。本地没有日期就不打 Yahoo。Yahoo 空了或失败，原 parquet 不动。
+
+**信号重建。** `python -m jobs.options_cache_rebuild` 不拉 Yahoo，只重算信号再写 cache。默认 `--mode full`，重写信号宇宙里的全部日期。`--mode incremental --new-date` 只写给出的日期；信号列缺失或整列为空时，这次增量会改成全量。

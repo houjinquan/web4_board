@@ -95,6 +95,8 @@ conda run -n web4_vi python -m jobs.macro_refresh
 
 ## 目录说明
 
+数据来源、全量与增量规则的给人看的快照：[`docs/data_ingest/CURRENT.md`](docs/data_ingest/CURRENT.md)。它是派生说明，和代码冲突时以配置与刷新函数为准。
+
 ```
 web4_board/
 ├── api/                 FastAPI 应用：只读 cache、鉴权、后台刷新
