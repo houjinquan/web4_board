@@ -273,9 +273,11 @@ async function pollRefreshUntilDone({ showBanner = true } = {}) {
   }
 }
 
-async function reloadAfterRefresh(scope, marketId) {
+async function reloadAfterRefresh(scope, marketId, board) {
+  /** 全量或指数板会改日度利率，需要重拉宏观缓存；个股和资产板不动。 */
   appState.summaryCache = await api("/api/summary");
-  if (scope === "all") {
+  const reloadMacro = scope === "all" || (scope === "board" && board === "index");
+  if (reloadMacro) {
     try {
       appState.macroSummaryCache = await api("/api/macro/summary");
       appState.macroDetailCache = null;
@@ -294,7 +296,7 @@ async function reloadAfterRefresh(scope, marketId) {
       renderMarketDetail();
       await loadSeries();
     }
-  } else if (scope === "all" && (route.view === "macro" || route.view === "macro-detail")) {
+  } else if (reloadMacro && (route.view === "macro" || route.view === "macro-detail")) {
     await routeTo();
   }
 }
@@ -338,7 +340,7 @@ async function startRefresh(scope, marketId, { quiet = false, quietBanner = fals
   appState.refreshPollStartedAt = null;
   if (final.state === "done") {
     setRefreshUiBusy(false, "");
-    await reloadAfterRefresh(scope, marketId);
+    await reloadAfterRefresh(scope, marketId, boardId);
     if (!quiet) showToast(t("refresh.done"));
   } else if (final.state === "failed" && !quiet) {
     toastRefreshFinal(final);
@@ -440,7 +442,7 @@ async function init() {
       setRefreshUiBusy(false, "");
       appState.refreshPollStartedAt = null;
       if (final.state === "done") {
-        await reloadAfterRefresh(st.scope, st.market_id);
+        await reloadAfterRefresh(st.scope, st.market_id, st.board);
         showToast(t("refresh.done"));
       } else if (final.state === "failed") {
         toastRefreshFinal(final);

@@ -385,6 +385,29 @@ def test_frontend_sentiment_board_tabs_contract():
     assert "t(`markets.${d.id}`)" in risk
 
 
+def test_index_board_refresh_reloads_macro_cache():
+    """Index-board refresh shares the macro reload path; us_equity does not."""
+    app = (JS_DIR / "app.js").read_text(encoding="utf-8")
+    fn = re.search(
+        r"async function reloadAfterRefresh[\s\S]*?(?=\nasync function )",
+        app,
+    )
+    assert fn
+    body = fn.group(0)
+    assert (
+        'const reloadMacro = scope === "all" || (scope === "board" && board === "index")'
+        in body
+    )
+    assert "if (reloadMacro)" in body
+    assert "/api/macro/summary" in body
+    assert "macroFamilyCache = {}" in body
+    assert 'reloadMacro && (route.view === "macro"' in body
+    assert "us_equity" not in body
+    assert "asset" not in body
+    assert "reloadAfterRefresh(scope, marketId, boardId)" in app
+    assert "reloadAfterRefresh(st.scope, st.market_id, st.board)" in app
+
+
 def test_fastapi_serves_frontend_modules(tmp_path):
     from fastapi.testclient import TestClient
 
