@@ -18,6 +18,11 @@ from strategy.tune_params import TUNE_RANGES, tune_catalog, validate_tune_value
 
 router = APIRouter(prefix="/api/tune", tags=["tune"])
 
+TUNE_MARKET_IDS = (
+    "us_spx_vix", "us_ndx_vxn", "jp_n225_jniv", "hk_hsi_vhsi",
+    "hk_hscei_vhscei", "cn_50etf_qvix", "cn_300etf_qvix",
+)
+
 
 class TunePreviewIn(BaseModel):
     parameter: str
@@ -37,10 +42,15 @@ def require_local_admin(user: dict = Depends(verify_admin)) -> dict:
     return user
 
 
+def _tune_market_ids() -> list[str]:
+    loaded = {market.id for market in load_markets()}
+    return [market_id for market_id in TUNE_MARKET_IDS if market_id in loaded]
+
+
 def _ordered_request(markets: list[str], strategies: list[str]) -> tuple[list[str], list[str]]:
     if not markets or not strategies:
         raise HTTPException(status_code=400, detail="empty_selection")
-    known = [market.id for market in load_markets()]
+    known = _tune_market_ids()
     unknown = [market_id for market_id in markets if market_id not in known]
     if unknown:
         raise HTTPException(status_code=400, detail="unknown_market")
@@ -60,7 +70,7 @@ def get_catalog(_user: dict = Depends(require_local_admin)) -> dict:
     settings = load_settings()
     return {
         "parameters": tune_catalog(settings),
-        "markets": [{"id": market.id} for market in load_markets()],
+        "markets": [{"id": market_id} for market_id in _tune_market_ids()],
         "strategies": list(STRATEGIES),
         "ranges": list(TUNE_RANGES),
     }

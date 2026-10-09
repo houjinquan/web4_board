@@ -21,6 +21,10 @@ def test_catalog_lists_atr_and_markets(tmp_path, monkeypatch):
     body = response.json()
     assert "atr_n" in [row["key"] for row in body["parameters"]]
     assert len(body["markets"]) == 7
+    assert [m["id"] for m in body["markets"]] == [
+        "us_spx_vix", "us_ndx_vxn", "jp_n225_jniv", "hk_hsi_vhsi",
+        "hk_hscei_vhscei", "cn_50etf_qvix", "cn_300etf_qvix",
+    ]
     assert body["strategies"] == ["short", "long", "ls", "ls_rev_all"]
 
 
@@ -37,6 +41,22 @@ def test_preview_rejects_out_of_range_without_parquet(tmp_path, monkeypatch):
         },
     )
     assert response.status_code == 400
+
+
+def test_preview_rejects_market_outside_tune_whitelist(tmp_path, monkeypatch):
+    client = TestClient(create_app(data_dir=tmp_path))
+    response = client.post(
+        "/api/tune/preview",
+        headers=_admin_headers(client, monkeypatch),
+        json={
+            "parameter": "atr_n",
+            "value": 30,
+            "markets": ["us_aapl_vxapl"],
+            "strategies": ["ls"],
+        },
+    )
+    assert response.status_code == 400
+    assert response.json()["detail"] == "unknown_market"
 
 
 def test_ingest_off_refuses_preview_and_keep(tmp_path, monkeypatch):
