@@ -102,7 +102,7 @@
     "timezone": "America/New_York",
     "job_group": "us",
     "underlying": {"provider": "yahoo", "symbol": "AAPL"},
-    "vol": {"provider": "yahoo", "symbol": "^VXAPL", "fallbacks": []}
+    "vol": {"provider": "cboe", "symbol": "VXAPL", "fallbacks": []}
   },
   {
     "id": "us_amzn_vxazn",
@@ -111,7 +111,7 @@
     "timezone": "America/New_York",
     "job_group": "us",
     "underlying": {"provider": "yahoo", "symbol": "AMZN"},
-    "vol": {"provider": "yahoo", "symbol": "^VXAZN", "fallbacks": []}
+    "vol": {"provider": "cboe", "symbol": "VXAZN", "fallbacks": []}
   },
   {
     "id": "us_googl_vxgog",
@@ -120,7 +120,7 @@
     "timezone": "America/New_York",
     "job_group": "us",
     "underlying": {"provider": "yahoo", "symbol": "GOOGL"},
-    "vol": {"provider": "yahoo", "symbol": "^VXGOG", "fallbacks": []}
+    "vol": {"provider": "cboe", "symbol": "VXGOG", "fallbacks": []}
   },
   {
     "id": "us_gs_vxgs",
@@ -129,7 +129,7 @@
     "timezone": "America/New_York",
     "job_group": "us",
     "underlying": {"provider": "yahoo", "symbol": "GS"},
-    "vol": {"provider": "yahoo", "symbol": "^VXGS", "fallbacks": []}
+    "vol": {"provider": "cboe", "symbol": "VXGS", "fallbacks": []}
   },
   {
     "id": "us_ibm_vxibm",
@@ -138,7 +138,7 @@
     "timezone": "America/New_York",
     "job_group": "us",
     "underlying": {"provider": "yahoo", "symbol": "IBM"},
-    "vol": {"provider": "yahoo", "symbol": "^VXIBM", "fallbacks": []}
+    "vol": {"provider": "cboe", "symbol": "VXIBM", "fallbacks": []}
   },
   {
     "id": "us_gld_gvz",

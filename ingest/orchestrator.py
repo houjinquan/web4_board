@@ -10,6 +10,7 @@ import pandas as pd
 from config import MarketConfig, Settings, load_settings
 from ingest.akshare_cn import fetch_cn_qvix_pair
 from ingest.base import IngestResult
+from ingest.cboe import fetch_cboe_ohlc
 from ingest.ifund import fetch_ifund_spx_vix_pair
 from ingest.margin_ratio import fetch_margin_ratio
 from ingest.vol_indices import fetch_vol_for_market, merge_underlying_vol, rename_ohlc_prefix
@@ -56,13 +57,16 @@ def fetch_market_bars(
     mode: str = "intraday",
     data_dir: Path | None = None,
 ) -> IngestResult:
-    """按 provider 拉取一对序列。us_spx_vix 优先 iFinD，失败再 Yahoo。"""
+    """按 provider 拉取一对序列。个股波动率走 Cboe；us_spx_vix 优先 iFinD，失败再 Yahoo。"""
     start = _fetch_start(settings, mode, data_dir, market.id)
     u = market.underlying
     v = market.vol
 
     if u.provider == "akshare":
         return fetch_cn_qvix_pair(u.symbol, v.symbol, start)
+
+    if u.provider == "yahoo" and v.provider == "cboe":
+        return _fetch_yahoo_cboe_pair(market, settings, start, data_dir)
 
     if u.provider == "yahoo" and v.provider == "yahoo":
         if market.id == "us_spx_vix":
@@ -122,6 +126,64 @@ def fetch_market_bars(
     return IngestResult(
         pd.DataFrame(), None, "unknown", False, "unsupported provider combo"
     )
+
+
+def _fetch_yahoo_cboe_pair(
+    market: MarketConfig,
+    settings: Settings,
+    start: str,
+    data_dir: Path | None,
+) -> IngestResult:
+    """标的走 Yahoo，波动率走 Cboe。start 已区分全量、增量和 heal。"""
+    u_ohlc = fetch_yahoo_ohlc(market.underlying.symbol, start)
+    if u_ohlc.empty:
+        existing = (
+            read_bars(market.id, data_dir) if data_dir is not None else pd.DataFrame()
+        )
+        if not existing.empty and not needs_ohlc_backfill(existing):
+            return IngestResult(
+                pd.DataFrame(),
+                None,
+                "yahoo|cboe",
+                False,
+                "yahoo OHLC empty; refusing close-only overwrite",
+            )
+        u_series = fetch_yahoo_series(market.underlying.symbol, start)
+        if u_series.empty:
+            return IngestResult(
+                pd.DataFrame(), None, "yahoo|cboe", False, "empty underlying from yahoo"
+            )
+        underlying_df = pd.DataFrame(
+            {
+                "date": u_series.index,
+                "underlying_close": u_series.values,
+                "underlying_source": "yahoo",
+            }
+        )
+    else:
+        underlying_df = rename_ohlc_prefix(u_ohlc, "underlying")
+        underlying_df["underlying_source"] = "yahoo"
+
+    vol_ohlc = fetch_cboe_ohlc(market.vol.symbol, start)
+    if vol_ohlc.empty:
+        return IngestResult(
+            pd.DataFrame(), None, "yahoo|cboe", False, "empty vol from cboe"
+        )
+    merged = merge_underlying_vol(
+        underlying_df,
+        rename_ohlc_prefix(vol_ohlc, "vol"),
+        "cboe",
+        settings.vol_forward_fill_limit,
+    )
+    if merged.empty:
+        return IngestResult(
+            pd.DataFrame(), None, "yahoo|cboe", False, "yahoo/cboe join empty"
+        )
+    latest = {
+        "underlying_close": float(merged["underlying_close"].iloc[-1]),
+        "vol_close": float(merged["vol_close"].iloc[-1]),
+    }
+    return IngestResult(merged, latest, str(merged["source"].iloc[-1]), True)
 
 
 def _overlap_has_underlying_bad(bars: pd.DataFrame, settings: Settings) -> bool:

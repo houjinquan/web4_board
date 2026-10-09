@@ -20,7 +20,18 @@ def test_load_markets_boards_and_ids():
     assert by_id["us_aapl_vxapl"].board == "us_equity"
     assert by_id["us_gld_gvz"].board == "asset"
     assert by_id["us_aapl_vxapl"].underlying.symbol == "AAPL"
-    assert by_id["us_aapl_vxapl"].vol.symbol == "^VXAPL"
+    assert by_id["us_aapl_vxapl"].underlying.provider == "yahoo"
+    assert by_id["us_aapl_vxapl"].vol.provider == "cboe"
+    assert by_id["us_aapl_vxapl"].vol.symbol == "VXAPL"
+    for mid, vol_symbol in (
+        ("us_amzn_vxazn", "VXAZN"),
+        ("us_googl_vxgog", "VXGOG"),
+        ("us_gs_vxgs", "VXGS"),
+        ("us_ibm_vxibm", "VXIBM"),
+    ):
+        assert by_id[mid].vol.provider == "cboe"
+        assert by_id[mid].vol.symbol == vol_symbol
+        assert by_id[mid].underlying.provider == "yahoo"
     assert by_id["us_gld_gvz"].vol.symbol == "^GVZ"
     assert by_id["us_uso_ovx"].vol.symbol == "^OVX"
     assert all(by_id[i].job_group == "us" for i in (
@@ -57,7 +68,7 @@ def test_ingest_overlap_days_in_settings():
 def test_p_v_link_settings():
     s = load_settings()
     st = s.p_v_link
-    assert st.donchian_n == 20
+    assert st.donchian_n == 22
     assert st.atr_n == 20
     assert st.percentile_years == 3
     assert st.percentile_years_l1 == 1
