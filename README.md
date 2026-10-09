@@ -1,6 +1,6 @@
 # Web4 Board
 
-全球恐慌 / 风险偏好 Regime 看板（7 对指数 ↔ 波动率指数），外加四个宏观观察 tab（利率 / 通胀 / 就业 / 增长）。默认落地页仍是波动率。
+全球恐慌 / 风险偏好 Regime 看板：16 对「标的 ↔ 波动率指数」，分三块情绪板（指数 9 / 美国个股 5 / 大类资产 2），外加期权 tab 与四个宏观观察 tab（利率 / 通胀 / 就业 / 增长）。默认落地页仍是**指数情绪** tab（`us_spx_vix`）。
 
 看板匿名可读。右上角可注册 / 登录（邮箱 + JWT）；仅管理员能触发刷新。
 
@@ -44,11 +44,19 @@
 
 并发刷新用文件锁 `data/.refresh.lock`；进行中再请求返回 409。进度写在 `data/cache/refresh_status.json`。
 
+## 顶栏 tab
+
+八个顶栏 tab：**指数情绪**（默认）/ **美国个股情绪** / **大类资产情绪** / 期权 / 利率与流动性 / 通胀 / 就业 / 增长。三个情绪 tab 共用同一套详情页布局（总览分位可切 **5Y/10Y**（默认 5Y）、子 tab 芯片、详情三图、range / overlay）；总览与芯片**只含本 board 的市场**。路由仍 `#/m/{id}`，顶栏 active 由该市场 `board` 决定。全球 Regime 高低计数**仅**指数板；A 股 vs 美股分位对比**仅** 50ETF、300ETF、SPX/VIX、NDX/VXN。
+
+刷新（`POST /api/refresh`）：页头「刷新波动率与利率」→ 全部 16 对波动率 **以及日度利率**（`scope=all`）；**指数情绪** tab 内刷新 → 仅 `board=index` 市场 + 日度利率（`scope=board`, `board=index`）；**美国个股** / **大类资产** tab 内刷新 → 仅该 board 市场，不含日度利率。卡片 ↻ / 图内 ↻ 仍为 `scope=market`。
+
+设计见 `docs/superpowers/specs/2026-10-09-web4-board-sentiment-boards-design.md`。
+
 ## 宏观观察 tab
 
-五个顶栏 tab：情绪与风险偏好（默认）/ 利率与流动性 / 通胀 / 就业 / 增长。利率与通胀按 **family** 子 tab 展示多图；就业与增长无子 tab，一次画齐。`GET /api/macro/families/{id}` 一次返回族内序列。旧 `#/macro/i/...` 重定向到所属 tab。情绪页总览分位可切 **5Y/10Y**（默认 5Y）。宏观图默认窗口 3Y、最长 **20Y**（波动率主图仍最长 10Y，默认 6M）。摘要区可整块折叠；子 tab 仅显示名称。利率另含 **债务规模**（GFDEBTN / FYGFDPUN / 债务·GDP）与 **联储持仓**（TREAST，万亿 USD）；增长含美国实际 GDP 同比；初请失业金以千人入库；族可设 `ui_hidden`（如 10Y−1Y）仅前端隐藏。
+利率与通胀按 **family** 子 tab 展示多图；就业与增长无子 tab，一次画齐。`GET /api/macro/families/{id}` 一次返回族内序列。旧 `#/macro/i/...` 重定向到所属 tab。宏观图默认窗口 3Y、最长 **20Y**（波动率主图仍最长 10Y，默认 6M）。摘要区可整块折叠；子 tab 仅显示名称。利率另含 **债务规模**（GFDEBTN / FYGFDPUN / 债务·GDP）与 **联储持仓**（TREAST，万亿 USD）；增长含美国实际 GDP 同比；初请失业金以千人入库；族可设 `ui_hidden`（如 10Y−1Y）仅前端隐藏。
 
-数据主源 FRED，兜底财政部 CSV / BLS / BEA / Yahoo（仅 10Y）。宏观刷新与行情刷新隔离：锁 `data/.macro_refresh.lock`，进度 `data/cache/macro_refresh_status.json`，API `POST /api/macro/refresh`。右上角「刷新波动率与利率」刷 7 对波动率 **以及日度利率**；「刷新宏观」只刷月度/季度（及周度初请）等非日度序列。宏观 raw **默认增量拉取**（按系列 `last_date` + 日/周/月/季不同 overlap）；HTTP「刷新宏观」始终增量。本机全量：`python -m jobs.macro_refresh --force-full`。新增 10Y−1Y 利差需本机刷日度利率（网页「刷新波动率与利率」或 `python -m jobs.macro_refresh --daily`）。
+数据主源 FRED，兜底财政部 CSV / BLS / BEA / Yahoo（仅 10Y）。宏观刷新与行情刷新隔离：锁 `data/.macro_refresh.lock`，进度 `data/cache/macro_refresh_status.json`，API `POST /api/macro/refresh`。「刷新宏观」只刷月度/季度（及周度初请）等非日度序列。宏观 raw **默认增量拉取**（按系列 `last_date` + 日/周/月/季不同 overlap）；HTTP「刷新宏观」始终增量。本机全量：`python -m jobs.macro_refresh --force-full`。新增 10Y−1Y 利差需本机刷日度利率（页头「刷新波动率与利率」、指数情绪 tab 刷新，或 `python -m jobs.macro_refresh --daily`）。
 
 ### 设置 `WEB4_FRED_API_KEY`（本机）
 
@@ -98,7 +106,7 @@ web4_board/
 │   ├── user_store.py    SQLite 用户与重置令牌（data/auth.sqlite）
 │   └── schemas.py       请求/响应 Pydantic 模型
 ├── config/              市场对与阈值（改完需 markets_cache_rebuild）
-│   ├── markets.json     7 对标的 ↔ 波动率指数及数据源
+│   ├── markets.json     16 对标的 ↔ 波动率指数、board 及数据源
 │   ├── settings.json    分位窗口、背离阈值、亚/美盘时段
 │   └── __init__.py      加载为 dataclass
 ├── ingest/              外网拉取（仅本机）
@@ -260,7 +268,7 @@ conda run -n web4_vi python -m scripts.set_password --email 13127891253@163.com 
 
 本地调试忘记密码可设 `WEB4_BOARD_EXPOSE_RESET_TOKEN=1`，弹层会带回重置令牌。
 
-- 首页：`#/`（美国 / 亚太分组入口）
+- 首页：`#/` 或 `#/m/{id}`（默认 `#/m/us_spx_vix`；指数板仍可按美国 / 亚太分组浏览）
 - 详情：`#/m/{id}`（仪表盘、分区间统计、主副图、两张日 K）
 - 语言：页头切换简体 / 繁體 / EN / 日本語 / 한국어（记在浏览器 localStorage）
 - 后端字段变更后重建 cache（不打外网，需已有 parquet）：
@@ -385,17 +393,21 @@ conda run -n web4_vi python -m scripts.sync_to_aliyun
 
 管理员在本机打开 `#/tune`（顶栏「策略优化」）。匿名用户看不到这个 tab。阿里云 `WEB4_BOARD_REFRESH_INGEST=0` 时，`GET /api/tune/catalog`、`POST /api/tune/preview`、`POST /api/tune/keep` 都返回 403。
 
+可选市场 catalog **仍仅原 7 对指数**（不含巴西 / 新兴市场 / 个股 / 大类资产）；新市场有详情页策略 overlay，不进调参列表。
+
 确认只对勾选的市场 × 账本做草稿对比：已提交的 `p_v_link` 对一个新整数值，费用 5bp、次日开盘，八个窗口（1M / 3M / 6M / 1Y / YTD / 3Y / 5Y / 10Y，默认 1Y）的权益曲线和总收益、年化、夏普、最大回撤一次算完。确认不写 `config/settings.json`，也不重建 cache。
 
-保留只提交最近一次确认的那一个键，写入本机 `settings.json` 并重建七个市场的看板 cache，不同步阿里云。重建失败会把该文件字节改回。`data/.refresh.lock` 被占用时保留返回 409，不改配置。不保留只清掉页面上的对比。
+保留只提交最近一次确认的那一个键，写入本机 `settings.json` 并重建上述七个市场的看板 cache，不同步阿里云。重建失败会把该文件字节改回。`data/.refresh.lock` 被占用时保留返回 409，不改配置。不保留只清掉页面上的对比。
 
 允许的键：`atr_n`、`donchian_n`（2–250），`min_trend_days`（1–60），`width_pct_max` 与十条叙事 L 门槛（0–100）。
 
 ### P_V_LINK 回测对比说明
 
-对 7 个市场、唯一标准 ATR 账、策略 `short` / `long` / `ls`（沿用 settings 的 `ls_reverse_*` 默认）/ `ls_rev_all`（三反手全开）跑 28 行合成仓位回测：信号日定仓 → **次日开盘**成交（缺 open 回退 close），`fee_bps=5`，反手扣 2×fee；输出总收益/年化/夏普(rf=0,√252)/权益 MDD 与 buy&hold 对照。命令见上一节。
+对 `load_markets()` 全部市场（缺 parquet 的会跳过）、唯一标准 ATR 账、策略 `short` / `long` / `ls`（沿用 settings 的 `ls_reverse_*` 默认）/ `ls_rev_all`（三反手全开）跑合成仓位回测：信号日定仓 → **次日开盘**成交（缺 open 回退 close），`fee_bps=5`，反手扣 2×fee；输出总收益/年化/夏普(rf=0,√252)/权益 MDD 与 buy&hold 对照。命令见上一节。
 
 ## 市场对
+
+### 指数情绪（`board=index`，9）
 
 | id | 标的 | Vol | 主数据源 |
 |---|---|---|---|
@@ -406,6 +418,25 @@ conda run -n web4_vi python -m scripts.sync_to_aliyun
 | hk_hscei_vhscei | HSCEI | VHSCEI | Yahoo 标的 + Investing HK API |
 | cn_50etf_qvix | 510050 | 50ETF QVIX | AKShare（ETF：东财→新浪→Yahoo）；详情页附加沪深融资买入/成交额（iFinD 优先，失败 AKShare） |
 | cn_300etf_qvix | 510300 | 300ETF QVIX | 同上 |
+| us_ewz_vxewz | EWZ | VXEWZ | Yahoo |
+| us_eem_vxeem | EEM | VXEEM | Yahoo |
+
+### 美国个股情绪（`board=us_equity`，5）
+
+| id | 标的 | Vol | 主数据源 |
+|---|---|---|---|
+| us_aapl_vxapl | AAPL | VXAPL | Yahoo |
+| us_amzn_vxazn | AMZN | VXAZN | Yahoo |
+| us_googl_vxgog | GOOGL | VXGOG | Yahoo |
+| us_gs_vxgs | GS | VXGS | Yahoo |
+| us_ibm_vxibm | IBM | VXIBM | Yahoo |
+
+### 大类资产情绪（`board=asset`，2）
+
+| id | 标的 | Vol | 主数据源 |
+|---|---|---|---|
+| us_gld_gvz | GLD | GVZ | Yahoo |
+| us_uso_ovx | USO | OVX | Yahoo |
 
 亚洲波动率指数（JNIV/VHSI/VHSCEI）优先走 Investing historical API；失败时 Playwright 渲染页/下载 CSV 兜底。`us_spx_vix` 的 iFinD 只在本机登录。
 
@@ -421,9 +452,11 @@ ssh aliyun "cd /opt/projects/web4_board && .venv/bin/pip install -r requirements
 
 ## 前端刷新
 
-管理员登录后，页头「刷新波动率与利率」、卡片 ↻ 或详情主图 ↻ 会调用 `POST /api/refresh`（全量时含日度利率）。「刷新宏观」调用 `POST /api/macro/refresh`（仅非日度）。本机默认打外网 ingest；服务器 `WEB4_BOARD_REFRESH_INGEST=0` 时只按 parquet 重建 cache。进度通过 `GET /api/refresh/status` / `GET /api/macro/refresh/status` 轮询。并发时返回 409。
+管理员登录后，页头「刷新波动率与利率」、各情绪 tab 内刷新、卡片 ↻ 或详情主图 ↻ 会调用 `POST /api/refresh`（见上文 **顶栏 tab** 一节的分 scope 行为）。「刷新宏观」调用 `POST /api/macro/refresh`（仅非日度）。本机默认打外网 ingest；服务器 `WEB4_BOARD_REFRESH_INGEST=0` 时只按 parquet 重建 cache。进度通过 `GET /api/refresh/status` / `GET /api/macro/refresh/status` 轮询。并发时返回 409。
 
 ```json
 { "scope": "all" }
+{ "scope": "board", "board": "index" }
+{ "scope": "board", "board": "us_equity" }
 { "scope": "market", "market_id": "us_spx_vix" }
 ```
