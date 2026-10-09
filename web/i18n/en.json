@@ -108,7 +108,16 @@
     "hk_hsi_vhsi": "Hang Seng / VHSI",
     "hk_hscei_vhscei": "HSCEI / VHSCEI",
     "cn_50etf_qvix": "50ETF / QVIX",
-    "cn_300etf_qvix": "300ETF / QVIX"
+    "cn_300etf_qvix": "300ETF / QVIX",
+    "us_ewz_vxewz": "Brazil / VXEWZ",
+    "us_eem_vxeem": "Emerging Markets / VXEEM",
+    "us_aapl_vxapl": "Apple / VXAPL",
+    "us_amzn_vxazn": "Amazon / VXAZN",
+    "us_googl_vxgog": "Google / VXGOG",
+    "us_gs_vxgs": "Goldman Sachs / VXGS",
+    "us_ibm_vxibm": "IBM / VXIBM",
+    "us_gld_gvz": "Gold / GVZ",
+    "us_uso_ovx": "Oil / OVX"
   },
   "marketNames": {
     "us_spx_vix": {
@@ -138,6 +147,42 @@
     "cn_300etf_qvix": {
       "underlying": "300ETF",
       "vol": "300ETF QVIX"
+    },
+    "us_ewz_vxewz": {
+      "underlying": "Brazil",
+      "vol": "VXEWZ"
+    },
+    "us_eem_vxeem": {
+      "underlying": "Emerging Markets",
+      "vol": "VXEEM"
+    },
+    "us_aapl_vxapl": {
+      "underlying": "Apple",
+      "vol": "VXAPL"
+    },
+    "us_amzn_vxazn": {
+      "underlying": "Amazon",
+      "vol": "VXAZN"
+    },
+    "us_googl_vxgog": {
+      "underlying": "Google",
+      "vol": "VXGOG"
+    },
+    "us_gs_vxgs": {
+      "underlying": "Goldman Sachs",
+      "vol": "VXGS"
+    },
+    "us_ibm_vxibm": {
+      "underlying": "IBM",
+      "vol": "VXIBM"
+    },
+    "us_gld_gvz": {
+      "underlying": "Gold",
+      "vol": "GVZ"
+    },
+    "us_uso_ovx": {
+      "underlying": "Oil",
+      "vol": "OVX"
     }
   },
   "regime": {
@@ -300,7 +345,9 @@
     "error": "Request failed. Please try again."
   },
   "tabs": {
-    "risk": "Sentiment & risk",
+    "index": "Index sentiment",
+    "us_equity": "US single-stock sentiment",
+    "asset": "Asset-class sentiment",
     "options": "US options",
     "rates": "Rates & liquidity",
     "inflation": "Inflation",

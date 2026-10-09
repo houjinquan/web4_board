@@ -108,7 +108,16 @@
     "hk_hsi_vhsi": "恆生指數 / VHSI",
     "hk_hscei_vhscei": "國企指數 / VHSCEI",
     "cn_50etf_qvix": "50ETF / QVIX",
-    "cn_300etf_qvix": "300ETF / QVIX"
+    "cn_300etf_qvix": "300ETF / QVIX",
+    "us_ewz_vxewz": "巴西 / VXEWZ",
+    "us_eem_vxeem": "新興市場 / VXEEM",
+    "us_aapl_vxapl": "蘋果 / VXAPL",
+    "us_amzn_vxazn": "亞馬遜 / VXAZN",
+    "us_googl_vxgog": "谷歌 / VXGOG",
+    "us_gs_vxgs": "高盛 / VXGS",
+    "us_ibm_vxibm": "IBM / VXIBM",
+    "us_gld_gvz": "黃金 / GVZ",
+    "us_uso_ovx": "原油 / OVX"
   },
   "marketNames": {
     "us_spx_vix": {
@@ -138,6 +147,42 @@
     "cn_300etf_qvix": {
       "underlying": "300ETF",
       "vol": "300ETF QVIX"
+    },
+    "us_ewz_vxewz": {
+      "underlying": "巴西",
+      "vol": "VXEWZ"
+    },
+    "us_eem_vxeem": {
+      "underlying": "新興市場",
+      "vol": "VXEEM"
+    },
+    "us_aapl_vxapl": {
+      "underlying": "蘋果",
+      "vol": "VXAPL"
+    },
+    "us_amzn_vxazn": {
+      "underlying": "亞馬遜",
+      "vol": "VXAZN"
+    },
+    "us_googl_vxgog": {
+      "underlying": "谷歌",
+      "vol": "VXGOG"
+    },
+    "us_gs_vxgs": {
+      "underlying": "高盛",
+      "vol": "VXGS"
+    },
+    "us_ibm_vxibm": {
+      "underlying": "IBM",
+      "vol": "VXIBM"
+    },
+    "us_gld_gvz": {
+      "underlying": "黃金",
+      "vol": "GVZ"
+    },
+    "us_uso_ovx": {
+      "underlying": "原油",
+      "vol": "OVX"
     }
   },
   "regime": {
@@ -300,7 +345,9 @@
     "error": "請求失敗，請重試。"
   },
   "tabs": {
-    "risk": "情緒與風險偏好",
+    "index": "指數情緒",
+    "us_equity": "美國個股情緒",
+    "asset": "大類資產情緒",
     "options": "美股期權",
     "rates": "利率與流動性",
     "inflation": "通脹",

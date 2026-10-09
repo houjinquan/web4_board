@@ -108,7 +108,16 @@
     "hk_hsi_vhsi": "ハンセン指数 / VHSI",
     "hk_hscei_vhscei": "H株指数 / VHSCEI",
     "cn_50etf_qvix": "50ETF / QVIX",
-    "cn_300etf_qvix": "300ETF / QVIX"
+    "cn_300etf_qvix": "300ETF / QVIX",
+    "us_ewz_vxewz": "ブラジル / VXEWZ",
+    "us_eem_vxeem": "新興市場 / VXEEM",
+    "us_aapl_vxapl": "アップル / VXAPL",
+    "us_amzn_vxazn": "アマゾン / VXAZN",
+    "us_googl_vxgog": "グーグル / VXGOG",
+    "us_gs_vxgs": "ゴールドマン / VXGS",
+    "us_ibm_vxibm": "IBM / VXIBM",
+    "us_gld_gvz": "金 / GVZ",
+    "us_uso_ovx": "原油 / OVX"
   },
   "marketNames": {
     "us_spx_vix": {
@@ -138,6 +147,42 @@
     "cn_300etf_qvix": {
       "underlying": "300ETF",
       "vol": "300ETF QVIX"
+    },
+    "us_ewz_vxewz": {
+      "underlying": "ブラジル",
+      "vol": "VXEWZ"
+    },
+    "us_eem_vxeem": {
+      "underlying": "新興市場",
+      "vol": "VXEEM"
+    },
+    "us_aapl_vxapl": {
+      "underlying": "アップル",
+      "vol": "VXAPL"
+    },
+    "us_amzn_vxazn": {
+      "underlying": "アマゾン",
+      "vol": "VXAZN"
+    },
+    "us_googl_vxgog": {
+      "underlying": "グーグル",
+      "vol": "VXGOG"
+    },
+    "us_gs_vxgs": {
+      "underlying": "ゴールドマン",
+      "vol": "VXGS"
+    },
+    "us_ibm_vxibm": {
+      "underlying": "IBM",
+      "vol": "VXIBM"
+    },
+    "us_gld_gvz": {
+      "underlying": "金",
+      "vol": "GVZ"
+    },
+    "us_uso_ovx": {
+      "underlying": "原油",
+      "vol": "OVX"
     }
   },
   "regime": {
@@ -300,7 +345,9 @@
     "error": "リクエストに失敗しました。"
   },
   "tabs": {
-    "risk": "センチメント・リスク",
+    "index": "指数センチメント",
+    "us_equity": "米国個別株センチメント",
+    "asset": "資産クラスセンチメント",
     "options": "米株オプション",
     "rates": "金利・流動性",
     "inflation": "インフレ",

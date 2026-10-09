@@ -108,7 +108,16 @@
     "hk_hsi_vhsi": "항셍 / VHSI",
     "hk_hscei_vhscei": "H주 / VHSCEI",
     "cn_50etf_qvix": "50ETF / QVIX",
-    "cn_300etf_qvix": "300ETF / QVIX"
+    "cn_300etf_qvix": "300ETF / QVIX",
+    "us_ewz_vxewz": "브라질 / VXEWZ",
+    "us_eem_vxeem": "신흥시장 / VXEEM",
+    "us_aapl_vxapl": "애플 / VXAPL",
+    "us_amzn_vxazn": "아마존 / VXAZN",
+    "us_googl_vxgog": "구글 / VXGOG",
+    "us_gs_vxgs": "골드만 / VXGS",
+    "us_ibm_vxibm": "IBM / VXIBM",
+    "us_gld_gvz": "금 / GVZ",
+    "us_uso_ovx": "원유 / OVX"
   },
   "marketNames": {
     "us_spx_vix": {
@@ -138,6 +147,42 @@
     "cn_300etf_qvix": {
       "underlying": "300ETF",
       "vol": "300ETF QVIX"
+    },
+    "us_ewz_vxewz": {
+      "underlying": "브라질",
+      "vol": "VXEWZ"
+    },
+    "us_eem_vxeem": {
+      "underlying": "신흥시장",
+      "vol": "VXEEM"
+    },
+    "us_aapl_vxapl": {
+      "underlying": "애플",
+      "vol": "VXAPL"
+    },
+    "us_amzn_vxazn": {
+      "underlying": "아마존",
+      "vol": "VXAZN"
+    },
+    "us_googl_vxgog": {
+      "underlying": "구글",
+      "vol": "VXGOG"
+    },
+    "us_gs_vxgs": {
+      "underlying": "골드만",
+      "vol": "VXGS"
+    },
+    "us_ibm_vxibm": {
+      "underlying": "IBM",
+      "vol": "VXIBM"
+    },
+    "us_gld_gvz": {
+      "underlying": "금",
+      "vol": "GVZ"
+    },
+    "us_uso_ovx": {
+      "underlying": "원유",
+      "vol": "OVX"
     }
   },
   "regime": {
@@ -300,7 +345,9 @@
     "error": "요청에 실패했습니다. 다시 시도해 주세요."
   },
   "tabs": {
-    "risk": "심리·리스크",
+    "index": "지수 심리",
+    "us_equity": "미국 개별주 심리",
+    "asset": "자산군 심리",
     "options": "미주 옵션",
     "rates": "금리·유동성",
     "inflation": "인플레이션",

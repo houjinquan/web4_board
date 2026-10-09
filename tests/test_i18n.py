@@ -24,6 +24,15 @@ MARKET_IDS = [
     "hk_hscei_vhscei",
     "cn_50etf_qvix",
     "cn_300etf_qvix",
+    "us_ewz_vxewz",
+    "us_eem_vxeem",
+    "us_aapl_vxapl",
+    "us_amzn_vxazn",
+    "us_googl_vxgog",
+    "us_gs_vxgs",
+    "us_ibm_vxibm",
+    "us_gld_gvz",
+    "us_uso_ovx",
 ]
 
 
@@ -48,7 +57,34 @@ def test_i18n_files_share_keys():
     assert "detail.candleClose" in base
     assert "detail.candleChange" in base
     assert "detail.legendVolume" in base
+    assert "tabs.index" in base
+    assert "tabs.us_equity" in base
+    assert "tabs.asset" in base
+    assert "tabs.risk" not in base
     assert "tabs.options" in base
+    zh = packs["zh-CN"]
+    assert zh["tabs"]["index"] == "指数情绪"
+    assert zh["tabs"]["us_equity"] == "美国个股情绪"
+    assert zh["tabs"]["asset"] == "大类资产情绪"
+    assert zh["markets"]["us_aapl_vxapl"] == "苹果 / VXAPL"
+    assert zh["marketNames"]["us_aapl_vxapl"]["underlying"] == "苹果"
+    assert zh["marketNames"]["us_aapl_vxapl"]["vol"] == "VXAPL"
+    assert zh["markets"]["us_amzn_vxazn"] == "亚马逊 / VXAZN"
+    assert zh["marketNames"]["us_amzn_vxazn"]["underlying"] == "亚马逊"
+    assert zh["markets"]["us_googl_vxgog"] == "谷歌 / VXGOG"
+    assert zh["marketNames"]["us_googl_vxgog"]["underlying"] == "谷歌"
+    assert zh["markets"]["us_gs_vxgs"] == "高盛 / VXGS"
+    assert zh["marketNames"]["us_gs_vxgs"]["underlying"] == "高盛"
+    assert zh["markets"]["us_ibm_vxibm"] == "IBM / VXIBM"
+    assert zh["marketNames"]["us_ibm_vxibm"]["underlying"] == "IBM"
+    assert zh["markets"]["us_gld_gvz"] == "黄金 / GVZ"
+    assert zh["marketNames"]["us_gld_gvz"]["underlying"] == "黄金"
+    assert zh["markets"]["us_uso_ovx"] == "原油 / OVX"
+    assert zh["marketNames"]["us_uso_ovx"]["underlying"] == "原油"
+    assert zh["markets"]["us_ewz_vxewz"] == "巴西 / VXEWZ"
+    assert zh["marketNames"]["us_ewz_vxewz"]["underlying"] == "巴西"
+    assert zh["markets"]["us_eem_vxeem"] == "新兴市场 / VXEEM"
+    assert zh["marketNames"]["us_eem_vxeem"]["underlying"] == "新兴市场"
     assert "options.chartPrice" in base
     assert "options.legendOiPcr" in base
     assert "options.strategyLabel" in base
