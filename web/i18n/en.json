@@ -305,7 +305,50 @@
     "rates": "Rates & liquidity",
     "inflation": "Inflation",
     "labor": "Labor",
-    "growth": "Growth"
+    "growth": "Growth",
+    "tune": "Strategy tune"
+  },
+  "tune": {
+    "title": "Strategy tune",
+    "markets": "Markets",
+    "books": "Books",
+    "parameter": "Parameter",
+    "value": "New value",
+    "confirm": "Preview",
+    "keep": "Keep",
+    "discard": "Discard",
+    "before": "Before",
+    "after": "After",
+    "delta": "Delta",
+    "localOnly": "Available on this machine only",
+    "lockBusy": "A refresh is running, settings were not written",
+    "rebuilt": "Saved and market cache rebuilt",
+    "failed": "Failed, settings unchanged",
+    "emptyBars": "No price history",
+    "needAdmin": "Admin sign-in on this machine is required",
+    "busy": "Computing…",
+    "book": {
+      "short": "Short",
+      "long": "Long",
+      "ls": "Long/short",
+      "ls_rev_all": "All reverses"
+    },
+    "param": {
+      "atr_n": "ATR window",
+      "donchian_n": "Donchian window",
+      "min_trend_days": "Minimum trend days",
+      "width_pct_max": "Coil width",
+      "l1_climax": "Bottom L1",
+      "l3_climax": "Bottom L3",
+      "l1_build_max": "Coil-build L1",
+      "l3_build_max": "Coil-build L3",
+      "l1_hold_max": "Dull-knife L1",
+      "l3_hold_max": "Dull-knife L3",
+      "l1_stable_max": "Up-stable L1",
+      "l3_stable_max": "Up-stable L3",
+      "l1_stop_suppress_max": "Slaughter suppress L1",
+      "l3_stop_suppress_max": "Slaughter suppress L3"
+    }
   },
   "macro": {
     "colName": "Indicator",

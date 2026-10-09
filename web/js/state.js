@@ -132,6 +132,16 @@ export const appState = {
   optionStrategyProfile: "p_option_link_v1",
   klineMode: "candle",
   optionKlineMode: "candle",
+  tuneCatalog: null,
+  tuneReady: false,
+  tuneMarketIds: [],
+  tuneStrategies: [],
+  tuneParameter: "atr_n",
+  tuneValue: "",
+  tuneRange: "1Y",
+  tunePayload: null,
+  tuneConfirmed: null,
+  tuneBusy: false,
 };
 
 /** Persist board UI across refresh (tab close clears sessionStorage). */

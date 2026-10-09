@@ -11,7 +11,7 @@
     "flat_but_panic_vol_change_min": 2.0
   },
   "p_v_link": {
-    "donchian_n": 20,
+    "donchian_n": 22,
     "atr_n": 20,
     "percentile_years": 3,
     "percentile_years_l1": 1,
@@ -38,8 +38,17 @@
     "low_percentile": 30,
     "high_percentile": 70
   },
-  "asia_window": {"start": "08:00", "end": "17:00", "timezone": "Asia/Shanghai"},
-  "us_window": {"start": "21:30", "end": "05:00", "timezone": "Asia/Shanghai", "cross_midnight": true},
+  "asia_window": {
+    "start": "08:00",
+    "end": "17:00",
+    "timezone": "Asia/Shanghai"
+  },
+  "us_window": {
+    "start": "21:30",
+    "end": "05:00",
+    "timezone": "Asia/Shanghai",
+    "cross_midnight": true
+  },
   "asia_refresh_minutes": 5,
   "us_refresh_minutes": 30,
   "refresh_lock_path": "data/.refresh.lock",
@@ -57,13 +66,29 @@
   "ingest_overlap_days": 5,
   "ohlc_heal_lookback_days": 90,
   "stats_windows": {
-    "10Y": {"years": 10},
-    "5Y": {"years": 5},
-    "3Y": {"years": 3},
-    "1Y": {"years": 1},
-    "6M": {"months": 6},
-    "3M": {"months": 3},
-    "1M": {"months": 1},
-    "YTD": {"ytd": true}
+    "10Y": {
+      "years": 10
+    },
+    "5Y": {
+      "years": 5
+    },
+    "3Y": {
+      "years": 3
+    },
+    "1Y": {
+      "years": 1
+    },
+    "6M": {
+      "months": 6
+    },
+    "3M": {
+      "months": 3
+    },
+    "1M": {
+      "months": 1
+    },
+    "YTD": {
+      "ytd": true
+    }
   }
 }

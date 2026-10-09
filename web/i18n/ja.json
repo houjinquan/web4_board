@@ -305,7 +305,50 @@
     "rates": "金利・流動性",
     "inflation": "インフレ",
     "labor": "雇用",
-    "growth": "成長"
+    "growth": "成長",
+    "tune": "戦略調整"
+  },
+  "tune": {
+    "title": "戦略調整",
+    "markets": "市場ペア",
+    "books": "帳簿",
+    "parameter": "パラメータ",
+    "value": "新しい値",
+    "confirm": "確認",
+    "keep": "保持",
+    "discard": "破棄",
+    "before": "前",
+    "after": "後",
+    "delta": "差",
+    "localOnly": "このマシンでのみ使えます",
+    "lockBusy": "更新中のため設定は書いていません",
+    "rebuilt": "保存し、ボードキャッシュを再構築しました",
+    "failed": "失敗しました。設定は変わっていません",
+    "emptyBars": "相場データがありません",
+    "needAdmin": "このマシンで管理者ログインが必要です",
+    "busy": "計算中…",
+    "book": {
+      "short": "ショートのみ",
+      "long": "ロングのみ",
+      "ls": "ロングショート",
+      "ls_rev_all": "三反転すべて"
+    },
+    "param": {
+      "atr_n": "ATR 期間",
+      "donchian_n": "ドンチャン期間",
+      "min_trend_days": "トレンド最低日数",
+      "width_pct_max": "横ばい幅",
+      "l1_climax": "大底 L1",
+      "l3_climax": "大底 L3",
+      "l1_build_max": "仕込み L1",
+      "l3_build_max": "仕込み L3",
+      "l1_hold_max": "鈍刀 L1",
+      "l3_hold_max": "鈍刀 L3",
+      "l1_stable_max": "安定上昇 L1",
+      "l3_stable_max": "安定上昇 L3",
+      "l1_stop_suppress_max": "踏み上げ抑制 L1",
+      "l3_stop_suppress_max": "踏み上げ抑制 L3"
+    }
   },
   "macro": {
     "colName": "指標",

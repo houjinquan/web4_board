@@ -12,6 +12,7 @@ import { disposeCharts, refitAllLegendCharts } from "./charts.js";
 import { renderHome, renderMarketDetail, loadSeries } from "./risk.js";
 import { redirectMacroDetail, renderMacroTable } from "./macro.js";
 import { renderOptionsBoard, loadOptionsSeries } from "./options.js";
+import { renderTune } from "./tune.js";
 
 async function postRefresh(scope, marketId) {
   /** 管理员触发全部或单市场刷新。 */
@@ -379,12 +380,14 @@ function render() {
   else if (route.view === "options") renderOptionsBoard(route.ticker);
   else if (route.view === "macro") renderMacroTable(route.tab);
   else if (route.view === "macro-detail") redirectMacroDetail(route.id);
+  else if (route.view === "tune") renderTune();
   else renderHome();
 }
 
 function boardKey(route) {
   if (route.view === "market" || route.view === "home") return "sentiment";
   if (route.view === "options") return `options:${route.ticker || ""}`;
+  if (route.view === "tune") return "tune";
   if (route.view === "macro") return `macro:${route.tab || ""}`;
   return "";
 }
@@ -494,6 +497,8 @@ async function routeTo() {
     appState.detailCache = null;
     redirectMacroDetail(route.id);
     return;
+  } else if (route.view === "tune") {
+    appState.detailCache = null;
   } else {
     location.replace(`#/m/${DEFAULT_MARKET_ID}`);
     return;

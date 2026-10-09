@@ -126,6 +126,7 @@ export function parseHash() {
     const ticker = (parts[1] || DEFAULT_OPTION_TICKER).toUpperCase();
     return { view: "options", ticker };
   }
+  if (parts[0] === "tune") return { view: "tune" };
   if (parts[0] === "macro" && parts[1] === "i" && parts[2]) {
     return { view: "macro-detail", id: parts[2] };
   }
@@ -155,6 +156,13 @@ export function renderTabs(route) {
       active: route.view === "macro" && route.tab === tab,
     })),
   ];
+  if (isAdmin()) {
+    items.push({
+      id: "tune",
+      href: "#/tune",
+      active: route.view === "tune",
+    });
+  }
   nav.innerHTML = items.map((item) => (
     `<a class="board-tab${item.active ? " active" : ""}" href="${item.href}">${t(`tabs.${item.id}`)}</a>`
   )).join("");

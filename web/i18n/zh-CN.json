@@ -305,7 +305,50 @@
     "rates": "利率与流动性",
     "inflation": "通胀",
     "labor": "就业",
-    "growth": "增长"
+    "growth": "增长",
+    "tune": "策略优化"
+  },
+  "tune": {
+    "title": "策略优化",
+    "markets": "市场对",
+    "books": "账本",
+    "parameter": "参数",
+    "value": "新值",
+    "confirm": "确认",
+    "keep": "保留",
+    "discard": "不保留",
+    "before": "前",
+    "after": "后",
+    "delta": "差",
+    "localOnly": "只在本机可用",
+    "lockBusy": "刷新进行中，没有写入配置",
+    "rebuilt": "已写入并重建看板缓存",
+    "failed": "失败，配置未改",
+    "emptyBars": "没有行情",
+    "needAdmin": "需要管理员在本机登录",
+    "busy": "计算中…",
+    "book": {
+      "short": "只空",
+      "long": "只多",
+      "ls": "多空",
+      "ls_rev_all": "三反手全开"
+    },
+    "param": {
+      "atr_n": "ATR 窗口",
+      "donchian_n": "唐奇安窗口",
+      "min_trend_days": "趋势最少天数",
+      "width_pct_max": "横盘收敛宽度",
+      "l1_climax": "大底 L1",
+      "l3_climax": "大底 L3",
+      "l1_build_max": "暗度陈仓 L1",
+      "l3_build_max": "暗度陈仓 L3",
+      "l1_hold_max": "钝刀割肉 L1",
+      "l3_hold_max": "钝刀割肉 L3",
+      "l1_stable_max": "稳定向上 L1",
+      "l3_stable_max": "稳定向上 L3",
+      "l1_stop_suppress_max": "屠宰抑制 L1",
+      "l3_stop_suppress_max": "屠宰抑制 L3"
+    }
   },
   "macro": {
     "colName": "指标",

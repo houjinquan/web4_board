@@ -381,6 +381,16 @@ conda run -n web4_vi python -m scripts.sync_to_aliyun
 
 回测产物：`data/backtest/summary.json`、`data/backtest/comparison.xlsx`（表头中英双语；收益/夏普/回撤等为 `0.00%` 格式）。`data/` 在 `.gitignore` 中，请用资源管理器打开该路径。
 
+### 策略优化 tab
+
+管理员在本机打开 `#/tune`（顶栏「策略优化」）。匿名用户看不到这个 tab。阿里云 `WEB4_BOARD_REFRESH_INGEST=0` 时，`GET /api/tune/catalog`、`POST /api/tune/preview`、`POST /api/tune/keep` 都返回 403。
+
+确认只对勾选的市场 × 账本做草稿对比：已提交的 `p_v_link` 对一个新整数值，费用 5bp、次日开盘，八个窗口（1M / 3M / 6M / 1Y / YTD / 3Y / 5Y / 10Y，默认 1Y）的权益曲线和总收益、年化、夏普、最大回撤一次算完。确认不写 `config/settings.json`，也不重建 cache。
+
+保留只提交最近一次确认的那一个键，写入本机 `settings.json` 并重建七个市场的看板 cache，不同步阿里云。重建失败会把该文件字节改回。`data/.refresh.lock` 被占用时保留返回 409，不改配置。不保留只清掉页面上的对比。
+
+允许的键：`atr_n`、`donchian_n`（2–250），`min_trend_days`（1–60），`width_pct_max` 与十条叙事 L 门槛（0–100）。
+
 ### P_V_LINK 回测对比说明
 
 对 7 个市场、唯一标准 ATR 账、策略 `short` / `long` / `ls`（沿用 settings 的 `ls_reverse_*` 默认）/ `ls_rev_all`（三反手全开）跑 28 行合成仓位回测：信号日定仓 → **次日开盘**成交（缺 open 回退 close），`fee_bps=5`，反手扣 2×fee；输出总收益/年化/夏普(rf=0,√252)/权益 MDD 与 buy&hold 对照。命令见上一节。
