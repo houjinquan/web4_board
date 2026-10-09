@@ -397,7 +397,7 @@ conda run -n web4_vi python -m scripts.sync_to_aliyun
 
 确认只对勾选的市场 × 账本做草稿对比：已提交的 `p_v_link` 对一个新整数值，费用 5bp、次日开盘，八个窗口（1M / 3M / 6M / 1Y / YTD / 3Y / 5Y / 10Y，默认 1Y）的权益曲线和总收益、年化、夏普、最大回撤一次算完。确认不写 `config/settings.json`，也不重建 cache。
 
-保留只提交最近一次确认的那一个键，写入本机 `settings.json` 并重建上述七个市场的看板 cache，不同步阿里云。重建失败会把该文件字节改回。`data/.refresh.lock` 被占用时保留返回 409，不改配置。不保留只清掉页面上的对比。
+保留只提交最近一次确认的那一个键，写入本机 `settings.json` 并对 `load_markets()` 返回的全部市场重建看板 cache，不同步阿里云。重建失败会把该文件字节改回。`data/.refresh.lock` 被占用时保留返回 409，不改配置。不保留只清掉页面上的对比。
 
 允许的键：`atr_n`、`donchian_n`（2–250），`min_trend_days`（1–60），`width_pct_max` 与十条叙事 L 门槛（0–100）。
 
