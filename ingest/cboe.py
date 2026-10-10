@@ -24,22 +24,33 @@ def cboe_symbol(symbol: str) -> str:
 
 
 def parse_cboe_history(text: str, start: str) -> pd.DataFrame:
-    """解析 DATE,OPEN,HIGH,LOW,CLOSE，只留 start 及之后的交易日。"""
+    """解析 Cboe 日线。有开高低收则全留；只有 DATE 加一列收盘价时只留 close。"""
     raw = pd.read_csv(StringIO(text))
     if raw.empty:
         return pd.DataFrame()
     cols = {str(c).strip().upper(): c for c in raw.columns}
-    needed = ("DATE", "OPEN", "HIGH", "LOW", "CLOSE")
-    if any(name not in cols for name in needed):
+    if "DATE" not in cols:
         return pd.DataFrame()
-    out = pd.DataFrame(
-        {
-            "open": pd.to_numeric(raw[cols["OPEN"]], errors="coerce"),
-            "high": pd.to_numeric(raw[cols["HIGH"]], errors="coerce"),
-            "low": pd.to_numeric(raw[cols["LOW"]], errors="coerce"),
-            "close": pd.to_numeric(raw[cols["CLOSE"]], errors="coerce"),
-        }
-    )
+    ohlc = ("OPEN", "HIGH", "LOW", "CLOSE")
+    if all(name in cols for name in ohlc):
+        out = pd.DataFrame(
+            {
+                "open": pd.to_numeric(raw[cols["OPEN"]], errors="coerce"),
+                "high": pd.to_numeric(raw[cols["HIGH"]], errors="coerce"),
+                "low": pd.to_numeric(raw[cols["LOW"]], errors="coerce"),
+                "close": pd.to_numeric(raw[cols["CLOSE"]], errors="coerce"),
+            }
+        )
+    else:
+        close_name = "CLOSE" if "CLOSE" in cols else None
+        if close_name is None:
+            others = [name for name in cols if name != "DATE"]
+            if len(others) != 1:
+                return pd.DataFrame()
+            close_name = others[0]
+        out = pd.DataFrame(
+            {"close": pd.to_numeric(raw[cols[close_name]], errors="coerce")}
+        )
     out.index = pd.to_datetime(raw[cols["DATE"]], format="%m/%d/%Y", errors="coerce")
     out.index.name = "date"
     out = out[out.index.notna()].dropna(subset=["close"])

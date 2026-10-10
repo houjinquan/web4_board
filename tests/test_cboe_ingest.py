@@ -29,3 +29,16 @@ def test_parse_cboe_history_full_window_keeps_older_rows():
     out = parse_cboe_history(SAMPLE, "2006-10-09")
     assert len(out) == 3
     assert out.index.min() == pd.Timestamp("2010-06-01")
+
+
+CLOSE_ONLY = """DATE,VIXEQ
+06/19/2014,20.78
+10/08/2026,39.75
+"""
+
+
+def test_parse_cboe_history_accepts_close_only_symbol_column():
+    out = parse_cboe_history(CLOSE_ONLY, "2014-01-01")
+    assert list(out.index.strftime("%Y-%m-%d")) == ["2014-06-19", "2026-10-08"]
+    assert out.iloc[-1]["close"] == 39.75
+    assert "open" not in out.columns

@@ -66,7 +66,7 @@
 | `us_hyg_vxhyg` | bond | Yahoo `HYG` | Cboe `VXHYG` | 无 |
 | `us_lqd_vxlqd` | bond | Yahoo `LQD` | Cboe `VXLQD` | 无 |
 
-iFinD 只在本机已登录时可用。亚洲波动率是 Yahoo 空了才按兜底顺序走 Investing（历史 API，失败再 Playwright）。Yahoo 只要返回非空，就不会再试兜底。个股、巴西、新兴市场，以及 VIXEQ、RVX、VXEFA、VXFXI、VXSMH、VIX1Y、VIXMO、VXGDX、VXSLV、VXUNG、BITVX、VXTLT、VXIEF、VXHYG、VXLQD 把 Cboe 写成主源：Yahoo 上这些波动率没有连续日线。`^VIX1D`、`^VIX9D`、`^VIX3M`、`^VIX6M`、`^VXD`、`^VVIX` 仍走 Yahoo。Cboe 文件是 `https://cdn.cboe.com/api/global/us_indices/daily_prices/{SYMBOL}_History.csv`，含开高低收；全量和增量都先下整份，再按起点截取。股价仍走 Yahoo。
+iFinD 只在本机已登录时可用。亚洲波动率是 Yahoo 空了才按兜底顺序走 Investing（历史 API，失败再 Playwright）。Yahoo 只要返回非空，就不会再试兜底。个股、巴西、新兴市场，以及 VIXEQ、RVX、VXEFA、VXFXI、VXSMH、VIX1Y、VIXMO、VXGDX、VXSLV、VXUNG、BITVX、VXTLT、VXIEF、VXHYG、VXLQD 把 Cboe 写成主源：Yahoo 上这些波动率没有连续日线。`^VIX1D`、`^VIX9D`、`^VIX3M`、`^VIX6M`、`^VXD`、`^VVIX` 仍走 Yahoo。Cboe 文件是 `https://cdn.cboe.com/api/global/us_indices/daily_prices/{SYMBOL}_History.csv`。多数含开高低收；VIXEQ、VIXMO、VXTLT、VXIEF、VXHYG、VXLQD 只有日期和一列收盘价。全量和增量都先下整份，再按起点截取。股价仍走 Yahoo。
 
 标的与波动率按交易日对齐。Cboe、Investing 这条合并允许波动率向前填充，上限 `vol_forward_fill_limit`（默认 3 个交易日）。
 
