@@ -621,8 +621,10 @@ a.subtab { display: inline-block; }
   min-height: 0;
   overflow: auto;
   display: grid;
-  grid-template-columns: 1fr;
-  gap: 0.1rem;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: repeat(var(--narrative-rows, 8), auto);
+  grid-auto-flow: column;
+  gap: 0.1rem 0.55rem;
   align-content: start;
 }
 .hero-narrative-row {
@@ -984,6 +986,11 @@ button.hero-metric.active .value {
   .detail-hero-body.has-narratives { grid-template-columns: 1fr; }
   .hero-narratives {
     max-height: 16rem;
+  }
+  .hero-narratives-list {
+    grid-template-columns: 1fr;
+    grid-template-rows: none;
+    grid-auto-flow: row;
   }
   .page-footer {
     position: static;

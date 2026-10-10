@@ -186,9 +186,11 @@ export function narrativeBoardHtml(markets, focusId) {
       <span class="hero-narrative-date">${asOf}</span>
     </a>`;
   }).join("");
+  // Column-major: fill top→bottom in the left column, then the right.
+  const colRows = Math.max(1, Math.ceil(markets.length / 2));
   return `<aside class="hero-narratives">
     <h3 class="hero-narratives-title">${t("detail.narrativeBoard")}</h3>
-    <div class="hero-narratives-list">${rows}</div>
+    <div class="hero-narratives-list" style="--narrative-rows:${colRows}">${rows}</div>
   </aside>`;
 }
 
