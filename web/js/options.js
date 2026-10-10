@@ -455,9 +455,6 @@ export function renderOptionsBoard(ticker) {
   if (!app) return;
   app.innerHTML = `
     <section class="board-panel options-panel">
-      <div class="subtabs overview-tools">
-        <h2 class="panel-title">${t("tabs.options")}</h2>
-      </div>
       <div class="subtab-strip sticky-subtabs" role="tablist">
         ${subtabScrollHtml(chips || `<p class="muted">${t("detail.loading")}</p>`)}
       </div>
@@ -509,12 +506,17 @@ function paintOptionStrategyReturn(series) {
   const s = series || appState.optionsSeriesCache;
   const profile = appState.optionStrategyProfile || "p_option_link_v1";
   const pack = s?.strategy_windows?.[profile]?.[appState.selectedRange] || null;
+  const rawMarkers = s?.markers;
+  const markers = Array.isArray(rawMarkers)
+    ? rawMarkers
+    : (rawMarkers?.[profile] || []);
   paintStrategyReturn({
     title: t("returns.title"),
     pack,
     dates: s ? windowSliceDates(s.dates, s.range_windows, appState.selectedRange) : [],
     columns: optionReturnColumns(),
     formatCell: formatOptionTrade,
+    markers,
   });
 }
 

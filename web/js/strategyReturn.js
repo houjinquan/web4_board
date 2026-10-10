@@ -83,22 +83,79 @@ function metricHtml(label, text, cls) {
   return `<div class="return-metric"><span class="label">${esc(label)}</span><span class="value${extra}">${esc(text)}</span></div>`;
 }
 
-function paintCurve(dates, curve, buyHoldCurve) {
+function markerTipText(marker) {
+  const date = marker?.date || "";
+  if (marker?.narrative) {
+    return `${date} · ${t(`p_v_link.narrative.${marker.narrative || "none"}`)}`;
+  }
+  if (marker?.signal) return `${date} · ${marker.signal}`;
+  if (marker?.reason) return `${date} · ${marker.reason}`;
+  return date;
+}
+
+function returnMarkerPoints(dates, curve, markers, th) {
+  const dense = (markers || []).length > 36;
+  return (markers || []).map((m) => {
+    const idx = dates.indexOf(m.date);
+    if (idx < 0) return null;
+    const y = curve[idx];
+    if (y == null || !Number.isFinite(Number(y))) return null;
+    const side = m.side;
+    if (side === "wait") return null;
+    const isLong = side === "buy" || side === "long";
+    const isShort = side === "sell" || side === "short";
+    if (!isLong && !isShort) return null;
+    const tag = isLong ? "B" : "S";
+    const color = isLong ? th.signalLong : th.signalShort;
+    return {
+      name: tag,
+      date: m.date,
+      tip: markerTipText(m),
+      coord: [m.date, y],
+      symbol: "path://M4 0 L8 6 L5.2 6 L5.2 20 L2.8 20 L2.8 6 L0 6 Z",
+      symbolSize: dense ? [7 * 1.6, 16] : [8 * 1.8, 20],
+      symbolOffset: isLong ? [0, dense ? 12 : 14] : [0, dense ? -12 : -14],
+      symbolRotate: isLong ? 0 : 180,
+      itemStyle: { color },
+      label: {
+        show: true,
+        formatter: tag,
+        position: isLong ? "bottom" : "top",
+        color,
+        fontSize: dense ? 9 : 10,
+        fontWeight: 700,
+        distance: 1,
+      },
+    };
+  }).filter(Boolean);
+}
+
+function paintCurve(dates, curve, buyHoldCurve, markers) {
   const el = document.getElementById("chart-return");
   if (!el) return;
   const chart = ensureChart("chart-return");
   if (!chart) return;
   const th = chartTheme();
   const n = Math.min(dates.length, (curve || []).length);
+  const xs = dates.slice(0, n);
+  const ys = (curve || []).slice(0, n);
   const bh = (buyHoldCurve || []).slice(0, n);
   const hasBuyHold = bh.some((v) => v != null && Number.isFinite(Number(v)));
+  const markData = returnMarkerPoints(xs, ys, markers, th);
+  const tipByDate = new Map(markData.map((p) => [p.date, p.tip]));
   const series = [{
     type: "line",
     name: t("returns.title"),
-    data: (curve || []).slice(0, n),
+    data: ys,
     showSymbol: false,
     lineStyle: { color: th.linePrimary, width: th.lineWidthPrimary },
     itemStyle: { color: th.linePrimary },
+    markPoint: markData.length ? {
+      z: 8,
+      labelLayout: { hideOverlap: true },
+      tooltip: { show: false },
+      data: markData,
+    } : undefined,
   }];
   if (hasBuyHold) {
     series.push({
@@ -116,7 +173,7 @@ function paintCurve(dates, curve, buyHoldCurve) {
   }
   chart.setOption({
     backgroundColor: th.chartBg,
-    grid: { left: 64, right: 24, top: hasBuyHold ? 36 : 16, bottom: 28 },
+    grid: { left: 64, right: 24, top: hasBuyHold ? 36 : 22, bottom: 28 },
     legend: hasBuyHold ? {
       top: 0,
       right: 8,
@@ -129,11 +186,23 @@ function paintCurve(dates, curve, buyHoldCurve) {
       backgroundColor: th.surface,
       borderColor: th.border,
       textStyle: { color: th.text, fontSize: 12 },
-      valueFormatter: (v) => fmtReturnPct(v),
+      formatter: (params) => {
+        const rows = Array.isArray(params) ? params : [params];
+        if (!rows.length) return "";
+        const date = rows[0].axisValueLabel ?? rows[0].axisValue ?? "";
+        const lines = [`${date}`];
+        for (const row of rows) {
+          const val = row.value;
+          lines.push(`${row.marker}${row.seriesName}: ${fmtReturnPct(val)}`);
+        }
+        const tip = tipByDate.get(date);
+        if (tip) lines.push(tip);
+        return lines.join("<br/>");
+      },
     },
     xAxis: {
       type: "category",
-      data: dates.slice(0, n),
+      data: xs,
       ...axisCommon(),
       splitLine: { show: false },
     },
@@ -222,7 +291,7 @@ function renderTradeTable(rows, columns, formatCell) {
   bindTradeFilters(table, rows, columns, formatCell);
 }
 
-export function paintStrategyReturn({ title, pack, dates, columns, formatCell }) {
+export function paintStrategyReturn({ title, pack, dates, columns, formatCell, markers = [] }) {
   const section = document.getElementById("strategy-return");
   if (!section) return;
   if (!pack) {
@@ -248,7 +317,7 @@ export function paintStrategyReturn({ title, pack, dates, columns, formatCell })
       metricHtml(t("returns.winRate"), fmtReturnPct(metrics.win_rate), ""),
     ].join("");
   }
-  paintCurve(dates || [], pack.curve || [], pack.buy_hold_curve || []);
+  paintCurve(dates || [], pack.curve || [], pack.buy_hold_curve || [], markers || []);
   renderTradeTable(pack.trades || [], columns, formatCell);
 }
 

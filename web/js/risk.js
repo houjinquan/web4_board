@@ -176,12 +176,14 @@ export function narrativeBoardHtml(markets, focusId) {
   const rows = markets.map((m) => {
     const code = m.narrative || "";
     const narrative = code ? t(`p_v_link.narrative.${code}`) : t("p_v_link.pcl.dash");
+    const name = marketShortName(m.id);
+    const asOf = m.as_of || "—";
+    const label = `${name}（${narrative}）`;
     const active = m.id === focusId ? " active" : "";
-    const tip = `${marketShortName(m.id)} · ${narrative} · ${m.as_of || "—"}`;
+    const tip = `${label} ${asOf}`;
     return `<a class="hero-narrative-row${active}" href="#/m/${m.id}" title="${tip.replace(/"/g, "&quot;")}">
-      <span class="hero-narrative-name">${marketShortName(m.id)}</span>
-      <span class="hero-narrative-text">${narrative}</span>
-      <span class="hero-narrative-date">${m.as_of || "—"}</span>
+      <span class="hero-narrative-label">${label}</span>
+      <span class="hero-narrative-date">${asOf}</span>
     </a>`;
   }).join("");
   return `<aside class="hero-narratives">
@@ -958,14 +960,10 @@ export function overlayDisplayName(ov) {
   return "";
 }
 
-export function renderOverlayNote(s) {
+export function renderOverlayNote(_s) {
   const note = document.getElementById("divergence-note");
   if (!note) return;
-  if (!appState.overlay) {
-    note.textContent = "";
-    note.style.display = "none";
-    return;
-  }
+  // Strategy P_V_LINK status lines are redundant with hero narratives / return table.
   if (appState.overlay === "divergence") {
     const code = appState.detailCache?.divergence?.code || "none";
     const msg = code !== "none" ? tm(`divergence.${code}`) : "";
@@ -973,27 +971,8 @@ export function renderOverlayNote(s) {
     note.style.display = msg ? "block" : "none";
     return;
   }
-  if (!isStrategyOverlay(appState.overlay)) {
-    note.textContent = "";
-    note.style.display = "none";
-    return;
-  }
-  const st = s.p_v_link_status || {};
-  const name = overlayDisplayName(appState.overlay);
-  const position = t(`p_v_link.position.${st.position || "flat"}`);
-  if (st.warmup) {
-    note.textContent = t("p_v_link.warmup", { name, position });
-    note.style.display = "block";
-    return;
-  }
-  const narratives = s.p_v_link_daily?.narrative || [];
-  const narrative = narratives[narratives.length - 1] || "none";
-  note.textContent = t("p_v_link.note", {
-    name,
-    position,
-    narrative: t(`p_v_link.narrative.${narrative}`),
-  });
-  note.style.display = "block";
+  note.textContent = "";
+  note.style.display = "none";
 }
 
 export function hasEffectiveVolume(vol) {
@@ -1294,6 +1273,7 @@ function paintMarketStrategyReturn(series) {
     dates: windowSliceDates(s.dates, s.range_windows, appState.selectedRange),
     columns: marketReturnColumns(),
     formatCell: formatMarketTrade,
+    markers: s.p_v_link_markers || [],
   });
 }
 
