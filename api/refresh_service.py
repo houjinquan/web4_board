@@ -23,7 +23,7 @@ from storage.ohlc_audit import audit_all, warn_if_unhealthy
 
 logger = logging.getLogger(__name__)
 
-BOARDS = ("index", "us_equity", "asset")
+BOARDS = ("index", "term", "us_equity", "asset", "bond")
 
 
 def _now_bj() -> str:

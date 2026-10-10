@@ -120,7 +120,7 @@ class RefreshRequest(BaseModel):
     """POST /api/refresh：all、单个 market_id，或一块情绪板。"""
     scope: Literal["all", "market", "board"]
     market_id: str | None = None
-    board: Literal["index", "us_equity", "asset"] | None = None
+    board: Literal["index", "term", "us_equity", "asset", "bond"] | None = None
 
 
 class MacroRefreshRequest(BaseModel):

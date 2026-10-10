@@ -41,9 +41,11 @@ def test_regime_ignores_non_core_us_for_cn_us_extra():
         {"id": "cn_300etf_qvix", "vol_percentile": 52, "stale": False},
         {"id": "us_ewz_vxewz", "vol_percentile": 90, "stale": False},
         {"id": "us_aapl_vxapl", "vol_percentile": 95, "stale": False},
+        {"id": "us_dji_vxd", "vol_percentile": 95, "stale": False},
+        {"id": "us_spx_vixeq", "vol_percentile": 95, "stale": False},
     ]
     payload = build_regime_payload(cards, settings)
     assert payload["extras"] == ["cn_higher_than_us"]
     assert payload["params"]["us_avg"] == pytest.approx(21.0)
     assert payload["params"]["low_n"] == 2
-    assert payload["params"]["high_n"] == 2
+    assert payload["params"]["high_n"] == 4

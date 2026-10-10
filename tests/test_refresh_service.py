@@ -176,6 +176,22 @@ def _board_counts() -> tuple[int, int, int, int]:
     return n_index, n_us, n_asset, n_rates
 
 
+def test_refresh_board_term_and_bond_exclude_rates():
+    from api.refresh_service import refresh_board_total
+    from config import load_markets
+    from ingest.macro_orchestrator import MACRO_DAILY_FREQUENCIES, iter_raw_series
+
+    markets = load_markets()
+    n_term = sum(1 for m in markets if m.board == "term")
+    n_bond = sum(1 for m in markets if m.board == "bond")
+    n_index = sum(1 for m in markets if m.board == "index")
+    n_rates = len(iter_raw_series(frequencies=MACRO_DAILY_FREQUENCIES))
+    assert n_term == 6 and n_bond == 4
+    assert refresh_board_total("term") == n_term
+    assert refresh_board_total("bond") == n_bond
+    assert refresh_board_total("index") == n_index + n_rates
+
+
 def test_refresh_board_index_includes_rates_total():
     from api.refresh_service import refresh_board_total
 

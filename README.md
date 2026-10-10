@@ -1,6 +1,6 @@
 # Web4 Board
 
-全球恐慌 / 风险偏好 Regime 看板：16 对「标的 ↔ 波动率指数」，分三块情绪板（指数 9 / 美国个股 5 / 大类资产 2），外加期权 tab 与四个宏观观察 tab（利率 / 通胀 / 就业 / 增长）。默认落地页仍是**指数情绪** tab（`us_spx_vix`）。
+全球恐慌 / 风险偏好 Regime 看板：37 对「标的 ↔ 波动率指数」，分五块情绪板（指数 16 / 标普期限 6 / 美国个股 5 / 大类资产 6 / 债券 4），外加期权 tab 与四个宏观观察 tab（利率 / 通胀 / 就业 / 增长）。默认落地页仍是**指数情绪** tab（`us_spx_vix`）。
 
 看板匿名可读。右上角可注册 / 登录（邮箱 + JWT）；仅管理员能触发刷新。
 
@@ -46,9 +46,9 @@
 
 ## 顶栏 tab
 
-八个顶栏 tab：**指数情绪**（默认）/ **美国个股情绪** / **大类资产情绪** / 期权 / 利率与流动性 / 通胀 / 就业 / 增长。三个情绪 tab 共用同一套详情页布局（总览分位可切 **5Y/10Y**（默认 5Y）、子 tab 芯片、详情三图、range / overlay）；总览与芯片**只含本 board 的市场**。路由仍 `#/m/{id}`，顶栏 active 由该市场 `board` 决定。全球 Regime 高低计数**仅**指数板；A 股 vs 美股分位对比**仅** 50ETF、300ETF、SPX/VIX、NDX/VXN。
+十个顶栏 tab：**指数情绪**（默认）/ **标普期限** / **美国个股情绪** / **大类资产情绪** / **债券情绪** / 期权 / 利率与流动性 / 通胀 / 就业 / 增长。五个情绪 tab 共用同一套详情页布局（总览分位可切 **5Y/10Y**（默认 5Y）、子 tab 芯片、详情三图、range / overlay）；总览与芯片**只含本 board 的市场**。路由仍 `#/m/{id}`，顶栏 active 由该市场 `board` 决定。标普期限打开落到 `us_spx_vix1d`，债券情绪打开落到 `us_tlt_vxtlt`。全球 Regime 高低计数**仅**指数板；A 股 vs 美股分位对比**仅** 50ETF、300ETF、SPX/VIX、NDX/VXN。
 
-刷新（`POST /api/refresh`）：页头「刷新波动率与利率」→ 全部 16 对波动率 **以及日度利率**（`scope=all`）；**指数情绪** tab 内刷新 → 仅 `board=index` 市场 + 日度利率（`scope=board`, `board=index`）；**美国个股** / **大类资产** tab 内刷新 → 仅该 board 市场，不含日度利率。卡片 ↻ / 图内 ↻ 仍为 `scope=market`。
+刷新（`POST /api/refresh`）：页头「刷新波动率与利率」→ 全部 37 对波动率 **以及日度利率**（`scope=all`）；**指数情绪** tab 内刷新 → 仅 `board=index` 市场 + 日度利率（`scope=board`, `board=index`）；**标普期限** / **美国个股** / **大类资产** / **债券情绪** tab 内刷新 → 仅该 board 市场，不含日度利率。卡片 ↻ / 图内 ↻ 仍为 `scope=market`。
 
 设计见 `docs/superpowers/specs/2026-10-09-web4-board-sentiment-boards-design.md`。
 
@@ -108,7 +108,7 @@ web4_board/
 │   ├── user_store.py    SQLite 用户与重置令牌（data/auth.sqlite）
 │   └── schemas.py       请求/响应 Pydantic 模型
 ├── config/              市场对与阈值（改完需 markets_cache_rebuild）
-│   ├── markets.json     16 对标的 ↔ 波动率指数、board 及数据源
+│   ├── markets.json     37 对标的 ↔ 波动率指数、board 及数据源
 │   ├── settings.json    分位窗口、背离阈值、亚/美盘时段
 │   └── __init__.py      加载为 dataclass
 ├── ingest/              外网拉取（仅本机）
@@ -409,36 +409,67 @@ conda run -n web4_vi python -m scripts.sync_to_aliyun
 
 ## 市场对
 
-### 指数情绪（`board=index`，9）
+### 指数情绪（`board=index`，16）
 
 | id | 标的 | Vol | 主数据源 |
 |---|---|---|---|
+| us_dji_vxd | DJI | VXD | Yahoo |
 | us_spx_vix | SPX | VIX | **iFinD 优先**，失败 Yahoo |
+| us_spx_vixeq | SPX | VIXEQ | Yahoo 标的 + Cboe |
 | us_ndx_vxn | NDX | VXN | Yahoo |
+| us_rut_rvx | RUT | RVX | Yahoo 标的 + Cboe |
+| us_efa_vxefa | EFA | VXEFA | Yahoo 标的 + Cboe |
 | jp_n225_jniv | 日经225 | JNIV | Yahoo 标的 + Investing API（Yahoo 无 JNIV） |
 | hk_hsi_vhsi | HSI | VHSI | Yahoo 标的 + Investing HK API |
 | hk_hscei_vhscei | HSCEI | VHSCEI | Yahoo 标的 + Investing HK API |
+| us_fxi_vxfxi | FXI | VXFXI | Yahoo 标的 + Cboe |
 | cn_50etf_qvix | 510050 | 50ETF QVIX | AKShare（ETF：东财→新浪→Yahoo）；详情页附加沪深融资买入/成交额（iFinD 优先，失败 AKShare） |
 | cn_300etf_qvix | 510300 | 300ETF QVIX | 同上 |
 | us_ewz_vxewz | EWZ | VXEWZ | Yahoo 标的 + Cboe |
 | us_eem_vxeem | EEM | VXEEM | Yahoo 标的 + Cboe |
+| us_smh_vxsmh | SMH | VXSMH | Yahoo 标的 + Cboe |
+| us_vix_vvix | VIX | VVIX | Yahoo |
+
+### 标普期限（`board=term`，6）
+
+| id | 标的 | Vol | 主数据源 |
+|---|---|---|---|
+| us_spx_vix1d | SPX | VIX1D | Yahoo |
+| us_spx_vix9d | SPX | VIX9D | Yahoo |
+| us_spx_vix3m | SPX | VIX3M | Yahoo |
+| us_spx_vix6m | SPX | VIX6M | Yahoo |
+| us_spx_vix1y | SPX | VIX1Y | Yahoo 标的 + Cboe |
+| us_spx_vixmo | SPX | VIXMO | Yahoo 标的 + Cboe |
 
 ### 美国个股情绪（`board=us_equity`，5）
 
 | id | 标的 | Vol | 主数据源 |
 |---|---|---|---|
-| us_aapl_vxapl | AAPL | VXAPL | Yahoo |
-| us_amzn_vxazn | AMZN | VXAZN | Yahoo |
-| us_googl_vxgog | GOOGL | VXGOG | Yahoo |
-| us_gs_vxgs | GS | VXGS | Yahoo |
-| us_ibm_vxibm | IBM | VXIBM | Yahoo |
+| us_aapl_vxapl | AAPL | VXAPL | Yahoo 标的 + Cboe |
+| us_amzn_vxazn | AMZN | VXAZN | Yahoo 标的 + Cboe |
+| us_googl_vxgog | GOOGL | VXGOG | Yahoo 标的 + Cboe |
+| us_gs_vxgs | GS | VXGS | Yahoo 标的 + Cboe |
+| us_ibm_vxibm | IBM | VXIBM | Yahoo 标的 + Cboe |
 
-### 大类资产情绪（`board=asset`，2）
+### 大类资产情绪（`board=asset`，6）
 
 | id | 标的 | Vol | 主数据源 |
 |---|---|---|---|
+| us_gdx_vxgdx | GDX | VXGDX | Yahoo 标的 + Cboe |
 | us_gld_gvz | GLD | GVZ | Yahoo |
+| us_slv_vxslv | SLV | VXSLV | Yahoo 标的 + Cboe |
 | us_uso_ovx | USO | OVX | Yahoo |
+| us_ung_vxung | UNG | VXUNG | Yahoo 标的 + Cboe |
+| us_ibit_bitvx | IBIT | BITVX | Yahoo 标的 + Cboe |
+
+### 债券情绪（`board=bond`，4）
+
+| id | 标的 | Vol | 主数据源 |
+|---|---|---|---|
+| us_tlt_vxtlt | TLT | VXTLT | Yahoo 标的 + Cboe |
+| us_ief_vxief | IEF | VXIEF | Yahoo 标的 + Cboe |
+| us_hyg_vxhyg | HYG | VXHYG | Yahoo 标的 + Cboe |
+| us_lqd_vxlqd | LQD | VXLQD | Yahoo 标的 + Cboe |
 
 亚洲波动率指数（JNIV/VHSI/VHSCEI）优先走 Investing historical API；失败时 Playwright 渲染页/下载 CSV 兜底。`us_spx_vix` 的 iFinD 只在本机登录。
 
@@ -459,6 +490,8 @@ ssh aliyun "cd /opt/projects/web4_board && .venv/bin/pip install -r requirements
 ```json
 { "scope": "all" }
 { "scope": "board", "board": "index" }
+{ "scope": "board", "board": "term" }
+{ "scope": "board", "board": "bond" }
 { "scope": "board", "board": "us_equity" }
 { "scope": "market", "market_id": "us_spx_vix" }
 ```

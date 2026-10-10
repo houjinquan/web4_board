@@ -7,12 +7,17 @@ def test_load_markets_boards_and_ids():
     markets = load_markets()
     ids = [m.id for m in markets]
     assert ids == [
-        "us_spx_vix", "us_ndx_vxn", "jp_n225_jniv", "hk_hsi_vhsi",
-        "hk_hscei_vhscei", "cn_50etf_qvix", "cn_300etf_qvix",
-        "us_ewz_vxewz", "us_eem_vxeem",
+        "us_dji_vxd", "us_spx_vix", "us_spx_vixeq", "us_ndx_vxn",
+        "us_rut_rvx", "us_efa_vxefa", "jp_n225_jniv", "hk_hsi_vhsi",
+        "hk_hscei_vhscei", "us_fxi_vxfxi", "cn_50etf_qvix", "cn_300etf_qvix",
+        "us_ewz_vxewz", "us_eem_vxeem", "us_smh_vxsmh", "us_vix_vvix",
+        "us_spx_vix1d", "us_spx_vix9d", "us_spx_vix3m", "us_spx_vix6m",
+        "us_spx_vix1y", "us_spx_vixmo",
         "us_aapl_vxapl", "us_amzn_vxazn", "us_googl_vxgog",
         "us_gs_vxgs", "us_ibm_vxibm",
-        "us_gld_gvz", "us_uso_ovx",
+        "us_gdx_vxgdx", "us_gld_gvz", "us_slv_vxslv", "us_uso_ovx",
+        "us_ung_vxung", "us_ibit_bitvx",
+        "us_tlt_vxtlt", "us_ief_vxief", "us_hyg_vxhyg", "us_lqd_vxlqd",
     ]
     by_id = {m.id: m for m in markets}
     assert by_id["us_spx_vix"].board == "index"
@@ -42,6 +47,24 @@ def test_load_markets_boards_and_ids():
         assert by_id[mid].underlying.provider == "yahoo"
     assert by_id["us_gld_gvz"].vol.symbol == "^GVZ"
     assert by_id["us_uso_ovx"].vol.symbol == "^OVX"
+    assert by_id["us_dji_vxd"].vol.provider == "yahoo"
+    assert by_id["us_dji_vxd"].vol.symbol == "^VXD"
+    assert by_id["us_spx_vix1d"].board == "term"
+    assert by_id["us_spx_vix1d"].vol.provider == "yahoo"
+    assert by_id["us_spx_vix1d"].vol.symbol == "^VIX1D"
+    assert by_id["us_spx_vix1y"].vol.provider == "cboe"
+    assert by_id["us_spx_vix1y"].vol.symbol == "VIX1Y"
+    assert by_id["us_rut_rvx"].vol.provider == "cboe"
+    assert by_id["us_rut_rvx"].vol.symbol == "RVX"
+    assert by_id["us_gdx_vxgdx"].underlying.symbol == "GDX"
+    assert by_id["us_gdx_vxgdx"].vol.provider == "cboe"
+    assert by_id["us_gdx_vxgdx"].vol.symbol == "VXGDX"
+    assert by_id["us_tlt_vxtlt"].board == "bond"
+    assert by_id["us_tlt_vxtlt"].vol.provider == "cboe"
+    assert by_id["us_tlt_vxtlt"].vol.symbol == "VXTLT"
+    assert by_id["us_vix_vvix"].underlying.symbol == "^VIX"
+    assert by_id["us_vix_vvix"].vol.provider == "yahoo"
+    assert by_id["us_vix_vvix"].vol.symbol == "^VVIX"
     assert all(by_id[i].job_group == "us" for i in (
         "us_ewz_vxewz", "us_eem_vxeem", "us_aapl_vxapl", "us_amzn_vxazn",
         "us_googl_vxgog", "us_gs_vxgs", "us_ibm_vxibm",

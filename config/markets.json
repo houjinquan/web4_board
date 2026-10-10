@@ -1,5 +1,14 @@
 [
   {
+    "id": "us_dji_vxd",
+    "board": "index",
+    "display_name": "道琼斯 / VXD",
+    "timezone": "America/New_York",
+    "job_group": "us",
+    "underlying": {"provider": "yahoo", "symbol": "^DJI"},
+    "vol": {"provider": "yahoo", "symbol": "^VXD", "fallbacks": []}
+  },
+  {
     "id": "us_spx_vix",
     "board": "index",
     "display_name": "标普500 / VIX",
@@ -9,6 +18,15 @@
     "vol": {"provider": "yahoo", "symbol": "^VIX", "fallbacks": []}
   },
   {
+    "id": "us_spx_vixeq",
+    "board": "index",
+    "display_name": "标普500成分股 / VIXEQ",
+    "timezone": "America/New_York",
+    "job_group": "us",
+    "underlying": {"provider": "yahoo", "symbol": "^GSPC"},
+    "vol": {"provider": "cboe", "symbol": "VIXEQ", "fallbacks": []}
+  },
+  {
     "id": "us_ndx_vxn",
     "board": "index",
     "display_name": "纳斯达克100 / VXN",
@@ -16,6 +34,24 @@
     "job_group": "us",
     "underlying": {"provider": "yahoo", "symbol": "^NDX"},
     "vol": {"provider": "yahoo", "symbol": "^VXN", "fallbacks": []}
+  },
+  {
+    "id": "us_rut_rvx",
+    "board": "index",
+    "display_name": "罗素2000 / RVX",
+    "timezone": "America/New_York",
+    "job_group": "us",
+    "underlying": {"provider": "yahoo", "symbol": "^RUT"},
+    "vol": {"provider": "cboe", "symbol": "RVX", "fallbacks": []}
+  },
+  {
+    "id": "us_efa_vxefa",
+    "board": "index",
+    "display_name": "发达市场（除美加）/ VXEFA",
+    "timezone": "America/New_York",
+    "job_group": "us",
+    "underlying": {"provider": "yahoo", "symbol": "EFA"},
+    "vol": {"provider": "cboe", "symbol": "VXEFA", "fallbacks": []}
   },
   {
     "id": "jp_n225_jniv",
@@ -60,6 +96,15 @@
     }
   },
   {
+    "id": "us_fxi_vxfxi",
+    "board": "index",
+    "display_name": "中国大盘 / VXFXI",
+    "timezone": "America/New_York",
+    "job_group": "us",
+    "underlying": {"provider": "yahoo", "symbol": "FXI"},
+    "vol": {"provider": "cboe", "symbol": "VXFXI", "fallbacks": []}
+  },
+  {
     "id": "cn_50etf_qvix",
     "board": "index",
     "display_name": "50ETF / 50ETF QVIX",
@@ -94,6 +139,78 @@
     "job_group": "us",
     "underlying": {"provider": "yahoo", "symbol": "EEM"},
     "vol": {"provider": "cboe", "symbol": "VXEEM", "fallbacks": []}
+  },
+  {
+    "id": "us_smh_vxsmh",
+    "board": "index",
+    "display_name": "半导体 / VXSMH",
+    "timezone": "America/New_York",
+    "job_group": "us",
+    "underlying": {"provider": "yahoo", "symbol": "SMH"},
+    "vol": {"provider": "cboe", "symbol": "VXSMH", "fallbacks": []}
+  },
+  {
+    "id": "us_vix_vvix",
+    "board": "index",
+    "display_name": "VIX / VVIX",
+    "timezone": "America/New_York",
+    "job_group": "us",
+    "underlying": {"provider": "yahoo", "symbol": "^VIX"},
+    "vol": {"provider": "yahoo", "symbol": "^VVIX", "fallbacks": []}
+  },
+  {
+    "id": "us_spx_vix1d",
+    "board": "term",
+    "display_name": "标普500 / VIX1D",
+    "timezone": "America/New_York",
+    "job_group": "us",
+    "underlying": {"provider": "yahoo", "symbol": "^GSPC"},
+    "vol": {"provider": "yahoo", "symbol": "^VIX1D", "fallbacks": []}
+  },
+  {
+    "id": "us_spx_vix9d",
+    "board": "term",
+    "display_name": "标普500 / VIX9D",
+    "timezone": "America/New_York",
+    "job_group": "us",
+    "underlying": {"provider": "yahoo", "symbol": "^GSPC"},
+    "vol": {"provider": "yahoo", "symbol": "^VIX9D", "fallbacks": []}
+  },
+  {
+    "id": "us_spx_vix3m",
+    "board": "term",
+    "display_name": "标普500 / VIX3M",
+    "timezone": "America/New_York",
+    "job_group": "us",
+    "underlying": {"provider": "yahoo", "symbol": "^GSPC"},
+    "vol": {"provider": "yahoo", "symbol": "^VIX3M", "fallbacks": []}
+  },
+  {
+    "id": "us_spx_vix6m",
+    "board": "term",
+    "display_name": "标普500 / VIX6M",
+    "timezone": "America/New_York",
+    "job_group": "us",
+    "underlying": {"provider": "yahoo", "symbol": "^GSPC"},
+    "vol": {"provider": "yahoo", "symbol": "^VIX6M", "fallbacks": []}
+  },
+  {
+    "id": "us_spx_vix1y",
+    "board": "term",
+    "display_name": "标普500 / VIX1Y",
+    "timezone": "America/New_York",
+    "job_group": "us",
+    "underlying": {"provider": "yahoo", "symbol": "^GSPC"},
+    "vol": {"provider": "cboe", "symbol": "VIX1Y", "fallbacks": []}
+  },
+  {
+    "id": "us_spx_vixmo",
+    "board": "term",
+    "display_name": "标普500 / VIXMO",
+    "timezone": "America/New_York",
+    "job_group": "us",
+    "underlying": {"provider": "yahoo", "symbol": "^GSPC"},
+    "vol": {"provider": "cboe", "symbol": "VIXMO", "fallbacks": []}
   },
   {
     "id": "us_aapl_vxapl",
@@ -141,6 +258,15 @@
     "vol": {"provider": "cboe", "symbol": "VXIBM", "fallbacks": []}
   },
   {
+    "id": "us_gdx_vxgdx",
+    "board": "asset",
+    "display_name": "金矿股 / VXGDX",
+    "timezone": "America/New_York",
+    "job_group": "us",
+    "underlying": {"provider": "yahoo", "symbol": "GDX"},
+    "vol": {"provider": "cboe", "symbol": "VXGDX", "fallbacks": []}
+  },
+  {
     "id": "us_gld_gvz",
     "board": "asset",
     "display_name": "黄金 / GVZ",
@@ -150,6 +276,15 @@
     "vol": {"provider": "yahoo", "symbol": "^GVZ", "fallbacks": []}
   },
   {
+    "id": "us_slv_vxslv",
+    "board": "asset",
+    "display_name": "白银 / VXSLV",
+    "timezone": "America/New_York",
+    "job_group": "us",
+    "underlying": {"provider": "yahoo", "symbol": "SLV"},
+    "vol": {"provider": "cboe", "symbol": "VXSLV", "fallbacks": []}
+  },
+  {
     "id": "us_uso_ovx",
     "board": "asset",
     "display_name": "原油 / OVX",
@@ -157,5 +292,59 @@
     "job_group": "us",
     "underlying": {"provider": "yahoo", "symbol": "USO"},
     "vol": {"provider": "yahoo", "symbol": "^OVX", "fallbacks": []}
+  },
+  {
+    "id": "us_ung_vxung",
+    "board": "asset",
+    "display_name": "天然气 / VXUNG",
+    "timezone": "America/New_York",
+    "job_group": "us",
+    "underlying": {"provider": "yahoo", "symbol": "UNG"},
+    "vol": {"provider": "cboe", "symbol": "VXUNG", "fallbacks": []}
+  },
+  {
+    "id": "us_ibit_bitvx",
+    "board": "asset",
+    "display_name": "比特币 / BITVX",
+    "timezone": "America/New_York",
+    "job_group": "us",
+    "underlying": {"provider": "yahoo", "symbol": "IBIT"},
+    "vol": {"provider": "cboe", "symbol": "BITVX", "fallbacks": []}
+  },
+  {
+    "id": "us_tlt_vxtlt",
+    "board": "bond",
+    "display_name": "20年以上美国国债 / VXTLT",
+    "timezone": "America/New_York",
+    "job_group": "us",
+    "underlying": {"provider": "yahoo", "symbol": "TLT"},
+    "vol": {"provider": "cboe", "symbol": "VXTLT", "fallbacks": []}
+  },
+  {
+    "id": "us_ief_vxief",
+    "board": "bond",
+    "display_name": "7–10年美国国债 / VXIEF",
+    "timezone": "America/New_York",
+    "job_group": "us",
+    "underlying": {"provider": "yahoo", "symbol": "IEF"},
+    "vol": {"provider": "cboe", "symbol": "VXIEF", "fallbacks": []}
+  },
+  {
+    "id": "us_hyg_vxhyg",
+    "board": "bond",
+    "display_name": "高收益债 / VXHYG",
+    "timezone": "America/New_York",
+    "job_group": "us",
+    "underlying": {"provider": "yahoo", "symbol": "HYG"},
+    "vol": {"provider": "cboe", "symbol": "VXHYG", "fallbacks": []}
+  },
+  {
+    "id": "us_lqd_vxlqd",
+    "board": "bond",
+    "display_name": "投资级债 / VXLQD",
+    "timezone": "America/New_York",
+    "job_group": "us",
+    "underlying": {"provider": "yahoo", "symbol": "LQD"},
+    "vol": {"provider": "cboe", "symbol": "VXLQD", "fallbacks": []}
   }
 ]

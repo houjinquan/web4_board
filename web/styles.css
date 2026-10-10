@@ -77,7 +77,9 @@
   --summary-split-height: 16rem;
   --summary-split-height-index: 19rem;
   --summary-split-height-us-equity: 13rem;
-  --summary-split-height-asset: 8.5rem;
+  --summary-split-height-asset: 13rem;
+  --summary-split-height-term: 13rem;
+  --summary-split-height-bond: 11rem;
   --detail-primary-chart-h: 360px;
 }
 
@@ -464,6 +466,16 @@ a.subtab { display: inline-block; }
 .split-panel[data-board="asset"] .split-table {
   height: var(--summary-split-height-asset);
   max-height: var(--summary-split-height-asset);
+}
+.split-panel[data-board="term"] .split-chart,
+.split-panel[data-board="term"] .split-table {
+  height: var(--summary-split-height-term);
+  max-height: var(--summary-split-height-term);
+}
+.split-panel[data-board="bond"] .split-chart,
+.split-panel[data-board="bond"] .split-table {
+  height: var(--summary-split-height-bond);
+  max-height: var(--summary-split-height-bond);
 }
 .split-chart {
   display: flex;

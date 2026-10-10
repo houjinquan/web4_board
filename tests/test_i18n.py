@@ -33,6 +33,27 @@ MARKET_IDS = [
     "us_ibm_vxibm",
     "us_gld_gvz",
     "us_uso_ovx",
+    "us_dji_vxd",
+    "us_spx_vixeq",
+    "us_rut_rvx",
+    "us_efa_vxefa",
+    "us_fxi_vxfxi",
+    "us_smh_vxsmh",
+    "us_vix_vvix",
+    "us_spx_vix1d",
+    "us_spx_vix9d",
+    "us_spx_vix3m",
+    "us_spx_vix6m",
+    "us_spx_vix1y",
+    "us_spx_vixmo",
+    "us_gdx_vxgdx",
+    "us_slv_vxslv",
+    "us_ung_vxung",
+    "us_ibit_bitvx",
+    "us_tlt_vxtlt",
+    "us_ief_vxief",
+    "us_hyg_vxhyg",
+    "us_lqd_vxlqd",
 ]
 
 
@@ -66,6 +87,11 @@ def test_i18n_files_share_keys():
     assert zh["tabs"]["index"] == "指数情绪"
     assert zh["tabs"]["us_equity"] == "美国个股情绪"
     assert zh["tabs"]["asset"] == "大类资产情绪"
+    assert zh["tabs"]["term"] == "标普期限"
+    assert zh["tabs"]["bond"] == "债券情绪"
+    assert zh["markets"]["us_gdx_vxgdx"] == "金矿股 / VXGDX"
+    assert zh["marketNames"]["us_spx_vix1d"]["underlying"] == "1日"
+    assert zh["marketNames"]["us_spx_vixeq"]["underlying"] == "成分股"
     assert zh["markets"]["us_aapl_vxapl"] == "苹果 / VXAPL"
     assert zh["marketNames"]["us_aapl_vxapl"]["underlying"] == "苹果"
     assert zh["marketNames"]["us_aapl_vxapl"]["vol"] == "VXAPL"
@@ -369,8 +395,10 @@ def test_frontend_sentiment_board_tabs_contract():
     chip_src = risk.split("const marketChips", 1)[1].split("const tableRows", 1)[0]
     assert "marketShortName" in chip_src or "marketNames." in chip_src
     state = (JS_DIR / "state.js").read_text(encoding="utf-8")
-    assert 'SENTIMENT_BOARDS = ["index", "us_equity", "asset"]' in state
+    assert 'SENTIMENT_BOARDS = ["index", "term", "us_equity", "asset", "bond"]' in state
     assert 'index: "us_spx_vix"' in state
+    assert 'term: "us_spx_vix1d"' in state
+    assert 'bond: "us_tlt_vxtlt"' in state
     assert 'us_equity: "us_aapl_vxapl"' in state
     assert 'asset: "us_gld_gvz"' in state
     core = (JS_DIR / "core.js").read_text(encoding="utf-8")
@@ -927,10 +955,14 @@ def test_sentiment_chips_scroll_and_boards_have_their_own_height():
     assert "--summary-split-height: 16rem" in css
     assert "--summary-split-height-index: 19rem" in css
     assert "--summary-split-height-us-equity: 13rem" in css
-    assert "--summary-split-height-asset: 8.5rem" in css
+    assert "--summary-split-height-asset: 13rem" in css
+    assert "--summary-split-height-term: 13rem" in css
+    assert "--summary-split-height-bond: 11rem" in css
     assert '[data-board="index"]' in css
     assert '[data-board="us_equity"]' in css
     assert '[data-board="asset"]' in css
+    assert '[data-board="term"]' in css
+    assert '[data-board="bond"]' in css
 
 
 def test_option_tooltip_copy():

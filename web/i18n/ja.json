@@ -117,7 +117,28 @@
     "us_gs_vxgs": "ゴールドマン / VXGS",
     "us_ibm_vxibm": "IBM / VXIBM",
     "us_gld_gvz": "金 / GVZ",
-    "us_uso_ovx": "原油 / OVX"
+    "us_uso_ovx": "原油 / OVX",
+    "us_dji_vxd": "Dow / VXD",
+    "us_spx_vixeq": "Constituents / VIXEQ",
+    "us_rut_rvx": "Russell 2000 / RVX",
+    "us_efa_vxefa": "EAFE / VXEFA",
+    "us_fxi_vxfxi": "China large-cap / VXFXI",
+    "us_smh_vxsmh": "Semiconductors / VXSMH",
+    "us_vix_vvix": "VIX / VVIX",
+    "us_spx_vix1d": "1-day / VIX1D",
+    "us_spx_vix9d": "9-day / VIX9D",
+    "us_spx_vix3m": "3-month / VIX3M",
+    "us_spx_vix6m": "6-month / VIX6M",
+    "us_spx_vix1y": "1-year / VIX1Y",
+    "us_spx_vixmo": "Monthly / VIXMO",
+    "us_gdx_vxgdx": "Gold miners / VXGDX",
+    "us_slv_vxslv": "Silver / VXSLV",
+    "us_ung_vxung": "Natural gas / VXUNG",
+    "us_ibit_bitvx": "Bitcoin / BITVX",
+    "us_tlt_vxtlt": "20Y+ Treasury / VXTLT",
+    "us_ief_vxief": "7–10Y Treasury / VXIEF",
+    "us_hyg_vxhyg": "High yield / VXHYG",
+    "us_lqd_vxlqd": "Investment grade / VXLQD"
   },
   "marketNames": {
     "us_spx_vix": {
@@ -183,6 +204,90 @@
     "us_uso_ovx": {
       "underlying": "原油",
       "vol": "OVX"
+    },
+    "us_dji_vxd": {
+      "underlying": "Dow",
+      "vol": "VXD"
+    },
+    "us_spx_vixeq": {
+      "underlying": "Constituents",
+      "vol": "VIXEQ"
+    },
+    "us_rut_rvx": {
+      "underlying": "Russell 2000",
+      "vol": "RVX"
+    },
+    "us_efa_vxefa": {
+      "underlying": "EAFE",
+      "vol": "VXEFA"
+    },
+    "us_fxi_vxfxi": {
+      "underlying": "China large-cap",
+      "vol": "VXFXI"
+    },
+    "us_smh_vxsmh": {
+      "underlying": "Semiconductors",
+      "vol": "VXSMH"
+    },
+    "us_vix_vvix": {
+      "underlying": "VIX",
+      "vol": "VVIX"
+    },
+    "us_spx_vix1d": {
+      "underlying": "1-day",
+      "vol": "VIX1D"
+    },
+    "us_spx_vix9d": {
+      "underlying": "9-day",
+      "vol": "VIX9D"
+    },
+    "us_spx_vix3m": {
+      "underlying": "3-month",
+      "vol": "VIX3M"
+    },
+    "us_spx_vix6m": {
+      "underlying": "6-month",
+      "vol": "VIX6M"
+    },
+    "us_spx_vix1y": {
+      "underlying": "1-year",
+      "vol": "VIX1Y"
+    },
+    "us_spx_vixmo": {
+      "underlying": "Monthly",
+      "vol": "VIXMO"
+    },
+    "us_gdx_vxgdx": {
+      "underlying": "Gold miners",
+      "vol": "VXGDX"
+    },
+    "us_slv_vxslv": {
+      "underlying": "Silver",
+      "vol": "VXSLV"
+    },
+    "us_ung_vxung": {
+      "underlying": "Natural gas",
+      "vol": "VXUNG"
+    },
+    "us_ibit_bitvx": {
+      "underlying": "Bitcoin",
+      "vol": "BITVX"
+    },
+    "us_tlt_vxtlt": {
+      "underlying": "20Y+ Treasury",
+      "vol": "VXTLT"
+    },
+    "us_ief_vxief": {
+      "underlying": "7–10Y Treasury",
+      "vol": "VXIEF"
+    },
+    "us_hyg_vxhyg": {
+      "underlying": "High yield",
+      "vol": "VXHYG"
+    },
+    "us_lqd_vxlqd": {
+      "underlying": "Investment grade",
+      "vol": "VXLQD"
     }
   },
   "regime": {
@@ -353,7 +458,9 @@
     "inflation": "インフレ",
     "labor": "雇用",
     "growth": "成長",
-    "tune": "戦略調整"
+    "tune": "戦略調整",
+    "term": "S&P期限",
+    "bond": "債券センチメント"
   },
   "tune": {
     "title": "戦略調整",

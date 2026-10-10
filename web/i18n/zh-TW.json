@@ -117,7 +117,28 @@
     "us_gs_vxgs": "高盛 / VXGS",
     "us_ibm_vxibm": "IBM / VXIBM",
     "us_gld_gvz": "黃金 / GVZ",
-    "us_uso_ovx": "原油 / OVX"
+    "us_uso_ovx": "原油 / OVX",
+    "us_dji_vxd": "道瓊斯 / VXD",
+    "us_spx_vixeq": "標普500成分股 / VIXEQ",
+    "us_rut_rvx": "羅素2000 / RVX",
+    "us_efa_vxefa": "發達市場（除美加）/ VXEFA",
+    "us_fxi_vxfxi": "中國大盤 / VXFXI",
+    "us_smh_vxsmh": "半導體 / VXSMH",
+    "us_vix_vvix": "VIX / VVIX",
+    "us_spx_vix1d": "標普500 / VIX1D",
+    "us_spx_vix9d": "標普500 / VIX9D",
+    "us_spx_vix3m": "標普500 / VIX3M",
+    "us_spx_vix6m": "標普500 / VIX6M",
+    "us_spx_vix1y": "標普500 / VIX1Y",
+    "us_spx_vixmo": "標普500 / VIXMO",
+    "us_gdx_vxgdx": "金礦股 / VXGDX",
+    "us_slv_vxslv": "白銀 / VXSLV",
+    "us_ung_vxung": "天然氣 / VXUNG",
+    "us_ibit_bitvx": "比特幣 / BITVX",
+    "us_tlt_vxtlt": "20年以上美國國債 / VXTLT",
+    "us_ief_vxief": "7–10年美國國債 / VXIEF",
+    "us_hyg_vxhyg": "高收益債 / VXHYG",
+    "us_lqd_vxlqd": "投資級債 / VXLQD"
   },
   "marketNames": {
     "us_spx_vix": {
@@ -183,6 +204,90 @@
     "us_uso_ovx": {
       "underlying": "原油",
       "vol": "OVX"
+    },
+    "us_dji_vxd": {
+      "underlying": "道瓊斯",
+      "vol": "VXD"
+    },
+    "us_spx_vixeq": {
+      "underlying": "成分股",
+      "vol": "VIXEQ"
+    },
+    "us_rut_rvx": {
+      "underlying": "羅素2000",
+      "vol": "RVX"
+    },
+    "us_efa_vxefa": {
+      "underlying": "發達市場",
+      "vol": "VXEFA"
+    },
+    "us_fxi_vxfxi": {
+      "underlying": "中國大盤",
+      "vol": "VXFXI"
+    },
+    "us_smh_vxsmh": {
+      "underlying": "半導體",
+      "vol": "VXSMH"
+    },
+    "us_vix_vvix": {
+      "underlying": "VIX",
+      "vol": "VVIX"
+    },
+    "us_spx_vix1d": {
+      "underlying": "1日",
+      "vol": "VIX1D"
+    },
+    "us_spx_vix9d": {
+      "underlying": "9日",
+      "vol": "VIX9D"
+    },
+    "us_spx_vix3m": {
+      "underlying": "3個月",
+      "vol": "VIX3M"
+    },
+    "us_spx_vix6m": {
+      "underlying": "6個月",
+      "vol": "VIX6M"
+    },
+    "us_spx_vix1y": {
+      "underlying": "1年",
+      "vol": "VIX1Y"
+    },
+    "us_spx_vixmo": {
+      "underlying": "月度",
+      "vol": "VIXMO"
+    },
+    "us_gdx_vxgdx": {
+      "underlying": "金礦股",
+      "vol": "VXGDX"
+    },
+    "us_slv_vxslv": {
+      "underlying": "白銀",
+      "vol": "VXSLV"
+    },
+    "us_ung_vxung": {
+      "underlying": "天然氣",
+      "vol": "VXUNG"
+    },
+    "us_ibit_bitvx": {
+      "underlying": "比特幣",
+      "vol": "BITVX"
+    },
+    "us_tlt_vxtlt": {
+      "underlying": "長期國債",
+      "vol": "VXTLT"
+    },
+    "us_ief_vxief": {
+      "underlying": "中期國債",
+      "vol": "VXIEF"
+    },
+    "us_hyg_vxhyg": {
+      "underlying": "高收益債",
+      "vol": "VXHYG"
+    },
+    "us_lqd_vxlqd": {
+      "underlying": "投資級債",
+      "vol": "VXLQD"
     }
   },
   "regime": {
@@ -353,7 +458,9 @@
     "inflation": "通脹",
     "labor": "就業",
     "growth": "增長",
-    "tune": "策略優化"
+    "tune": "策略優化",
+    "term": "標普期限",
+    "bond": "債券情緒"
   },
   "tune": {
     "title": "策略優化",

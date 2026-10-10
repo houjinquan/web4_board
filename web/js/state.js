@@ -15,30 +15,53 @@ export const UI_SESSION_KEY = "web4_board_ui_session";
 export const MACRO_TABS = ["rates", "inflation", "labor", "growth"];
 export const RANGE_MONTHS = { "1M": 1, "3M": 3, "6M": 6, "1Y": 12, "3Y": 36, "5Y": 60, "10Y": 120, "20Y": 240 };
 export const DEFAULT_MARKET_ID = "us_spx_vix";
-export const SENTIMENT_BOARDS = ["index", "us_equity", "asset"];
+export const SENTIMENT_BOARDS = ["index", "term", "us_equity", "asset", "bond"];
 export const DEFAULT_MARKET_BY_BOARD = {
   index: "us_spx_vix",
+  term: "us_spx_vix1d",
   us_equity: "us_aapl_vxapl",
   asset: "us_gld_gvz",
+  bond: "us_tlt_vxtlt",
 };
 /** Fallback when summary cards are not loaded yet. Summary `board` wins once present. */
 export const MARKET_BOARD = {
+  us_dji_vxd: "index",
   us_spx_vix: "index",
+  us_spx_vixeq: "index",
   us_ndx_vxn: "index",
+  us_rut_rvx: "index",
+  us_efa_vxefa: "index",
   jp_n225_jniv: "index",
   hk_hsi_vhsi: "index",
   hk_hscei_vhscei: "index",
+  us_fxi_vxfxi: "index",
   cn_50etf_qvix: "index",
   cn_300etf_qvix: "index",
   us_ewz_vxewz: "index",
   us_eem_vxeem: "index",
+  us_smh_vxsmh: "index",
+  us_vix_vvix: "index",
+  us_spx_vix1d: "term",
+  us_spx_vix9d: "term",
+  us_spx_vix3m: "term",
+  us_spx_vix6m: "term",
+  us_spx_vix1y: "term",
+  us_spx_vixmo: "term",
   us_aapl_vxapl: "us_equity",
   us_amzn_vxazn: "us_equity",
   us_googl_vxgog: "us_equity",
   us_gs_vxgs: "us_equity",
   us_ibm_vxibm: "us_equity",
+  us_gdx_vxgdx: "asset",
   us_gld_gvz: "asset",
+  us_slv_vxslv: "asset",
   us_uso_ovx: "asset",
+  us_ung_vxung: "asset",
+  us_ibit_bitvx: "asset",
+  us_tlt_vxtlt: "bond",
+  us_ief_vxief: "bond",
+  us_hyg_vxhyg: "bond",
+  us_lqd_vxlqd: "bond",
 };
 export const DEFAULT_OPTION_TICKER = "QQQ";
 export const OPTION_TICKERS = ["QQQ", "SPY", "USAR", "MP", "RKLB"];
