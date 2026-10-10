@@ -18,6 +18,7 @@ from api.refresh_service import (
     reconcile_refresh_status,
     refresh_all_total,
     refresh_board_total,
+    request_refresh_cancel,
     run_rebuild_all,
     run_rebuild_board,
     run_rebuild_market,
@@ -237,7 +238,9 @@ def _run_refresh_job(
             run_refresh_market(market_id or "", data_dir, settings)
     except Exception as exc:
         current = read_refresh_status(data_dir)
-        if current.get("state") == "running":
+        if current.get("state") in {"cancelled"}:
+            pass
+        elif current.get("state") == "running":
             write_refresh_status(
                 data_dir,
                 {
@@ -255,10 +258,21 @@ def _run_refresh_job(
 
 @router.get("/refresh/status", response_model=RefreshStatusResponse)
 def refresh_status(request: Request) -> RefreshStatusResponse:
-    """前端轮询刷新进度（idle / running / done / failed）。无锁的 running 会收成 idle。"""
+    """前端轮询刷新进度（idle / running / done / failed / cancelled）。无锁的 running 会收成 idle。"""
     data_dir = _data_dir(request)
     lock = _refresh_lock(request)
     payload = reconcile_refresh_status(data_dir, lock_held=lock.is_held())
+    return RefreshStatusResponse(**payload)
+
+
+@router.post("/refresh/cancel", response_model=RefreshStatusResponse)
+def refresh_cancel(
+    request: Request,
+    _admin: dict = Depends(verify_admin),
+) -> RefreshStatusResponse:
+    """请求中止波动率刷新；空闲时幂等成功。"""
+    data_dir = _data_dir(request)
+    payload = request_refresh_cancel(data_dir)
     return RefreshStatusResponse(**payload)
 
 

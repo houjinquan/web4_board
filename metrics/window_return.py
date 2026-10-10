@@ -60,6 +60,25 @@ def _win_rate(closed: list[float]) -> float | None:
     return sum(1 for value in closed if value > 0) / len(closed)
 
 
+def _buy_hold_curve(closes: list[float | None]) -> list[float | None]:
+    """与策略 curve 同长：首笔正收盘起算累计收益率（价比 − 1），此前为 None。"""
+    n = len(closes)
+    out: list[float | None] = [None] * n
+    start = next((i for i, close in enumerate(closes) if close is not None and close > 0), None)
+    if start is None:
+        return out
+    base = float(closes[start])
+    last = 0.0
+    for i in range(start, n):
+        close = closes[i]
+        if close is None or close <= 0:
+            out[i] = last
+        else:
+            last = float(close) / base - 1.0
+            out[i] = last
+    return out
+
+
 def _buy_hold_metrics(closes: list[float | None], dates: list[str]) -> dict[str, float | None]:
     """窗口内第一笔正收盘为 1，之后缺失收盘沿用上一档。手续费为 0。"""
     empty: dict[str, float | None] = {
@@ -211,6 +230,7 @@ def simulate_marker_window(
 
     return {
         "curve": curve,
+        "buy_hold_curve": _buy_hold_curve(close_list),
         "metrics": _with_trade_stats(
             _metrics([1.0 + v for v in curve], day_list),
             close_list,
@@ -309,6 +329,7 @@ def simulate_signal_window(
 
     return {
         "curve": curve,
+        "buy_hold_curve": _buy_hold_curve(close_list),
         "metrics": _with_trade_stats(
             _metrics([1.0 + v for v in curve], day_list),
             close_list,

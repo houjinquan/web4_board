@@ -157,6 +157,13 @@ export const appState = {
   refreshPollStartedAt: null,
   macroRefreshPollTimer: null,
   macroRefreshPollStartedAt: null,
+  /** idle | running | continue */
+  refreshUiMode: "idle",
+  /** vol | options | macro | null */
+  refreshFamily: null,
+  /** Last refresh intent for 继续 */
+  refreshIntent: null,
+  combinedRefreshActive: false,
   currentUser: null,
   authMode: "login",
   riskChartCollapsed: false,

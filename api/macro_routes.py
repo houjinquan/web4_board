@@ -14,6 +14,7 @@ from api.macro_refresh_service import (
     idle_macro_refresh_status,
     read_macro_refresh_status,
     reconcile_macro_refresh_status,
+    request_macro_refresh_cancel,
     run_macro_rebuild,
     run_macro_refresh,
     write_macro_refresh_status,
@@ -116,6 +117,15 @@ def macro_refresh_status(request: Request) -> RefreshStatusResponse:
     lock = _macro_lock(request)
     payload = reconcile_macro_refresh_status(data_dir, lock_held=lock.is_held())
     return RefreshStatusResponse(**payload)
+
+
+@router.post("/refresh/cancel", response_model=RefreshStatusResponse)
+def macro_refresh_cancel(
+    request: Request,
+    _admin: dict = Depends(verify_admin),
+) -> RefreshStatusResponse:
+    data_dir = _data_dir(request)
+    return RefreshStatusResponse(**request_macro_refresh_cancel(data_dir))
 
 
 @router.post("/refresh", response_model=RefreshStatusResponse, status_code=202)

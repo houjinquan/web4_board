@@ -177,7 +177,8 @@ export function narrativeBoardHtml(markets, focusId) {
     const code = m.narrative || "";
     const narrative = code ? t(`p_v_link.narrative.${code}`) : t("p_v_link.pcl.dash");
     const active = m.id === focusId ? " active" : "";
-    return `<a class="hero-narrative-row${active}" href="#/m/${m.id}">
+    const tip = `${marketShortName(m.id)} · ${narrative} · ${m.as_of || "—"}`;
+    return `<a class="hero-narrative-row${active}" href="#/m/${m.id}" title="${tip.replace(/"/g, "&quot;")}">
       <span class="hero-narrative-name">${marketShortName(m.id)}</span>
       <span class="hero-narrative-text">${narrative}</span>
       <span class="hero-narrative-date">${m.as_of || "—"}</span>
@@ -185,7 +186,7 @@ export function narrativeBoardHtml(markets, focusId) {
   }).join("");
   return `<aside class="hero-narratives">
     <h3 class="hero-narratives-title">${t("detail.narrativeBoard")}</h3>
-    ${rows}
+    <div class="hero-narratives-list">${rows}</div>
   </aside>`;
 }
 

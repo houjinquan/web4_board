@@ -20,6 +20,10 @@ from metrics.build_macro_cache import rebuild_all_macro_cache, rebuild_macro_tab
 from storage.file_lock import write_json_atomic
 
 
+class MacroRefreshCancelled(Exception):
+    """宏观刷新在序列边界响应取消。"""
+
+
 def _now_bj() -> str:
     return datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d %H:%M:%S")
 
@@ -42,7 +46,35 @@ def idle_macro_refresh_status() -> dict:
         "item_id": None,
         "skipped": [],
         "skipped_only": False,
+        "cancel_requested": False,
     }
+
+
+def request_macro_refresh_cancel(data_dir: Path) -> dict:
+    current = read_macro_refresh_status(data_dir)
+    if current.get("state") != "running":
+        return current
+    current["cancel_requested"] = True
+    write_macro_refresh_status(data_dir, current)
+    return current
+
+
+def mark_macro_refresh_cancelled(data_dir: Path) -> None:
+    current = read_macro_refresh_status(data_dir)
+    write_macro_refresh_status(
+        data_dir,
+        {
+            **current,
+            "state": "cancelled",
+            "cancel_requested": False,
+            "finished_at_bj": _now_bj(),
+        },
+    )
+
+
+def raise_if_macro_cancelled(data_dir: Path) -> None:
+    if read_macro_refresh_status(data_dir).get("cancel_requested"):
+        raise MacroRefreshCancelled()
 
 
 def read_macro_refresh_status(data_dir: Path) -> dict:
@@ -66,11 +98,18 @@ def reconcile_macro_refresh_status(data_dir: Path, *, lock_held: bool) -> dict:
 
 
 def _mark_macro(data_dir: Path, *, item_id: str | None, done: int, total: int) -> None:
+    raise_if_macro_cancelled(data_dir)
     current = read_macro_refresh_status(data_dir)
     current["page"] = "macro"
     current["item_id"] = item_id
     current["progress"] = {"done": done, "total": total}
     write_macro_refresh_status(data_dir, current)
+
+
+def _running_macro_payload(data_dir: Path, payload: dict) -> dict:
+    if read_macro_refresh_status(data_dir).get("cancel_requested"):
+        payload = {**payload, "cancel_requested": True}
+    return payload
 
 
 def _first_indicator_id(series_list) -> str | None:
@@ -115,16 +154,19 @@ def run_macro_refresh(data_dir: Path, *, tab: str | None = None, force: bool = F
         total = len(series_list)
         write_macro_refresh_status(
             data_dir,
-            {
-                **idle_macro_refresh_status(),
-                "state": "running",
-                "scope": "macro_tab",
-                "market_id": tab,
-                "page": "macro",
-                "item_id": _first_indicator_id(series_list),
-                "progress": {"done": 0, "total": total},
-                "started_at_bj": _now_bj(),
-            },
+            _running_macro_payload(
+                data_dir,
+                {
+                    **idle_macro_refresh_status(),
+                    "state": "running",
+                    "scope": "macro_tab",
+                    "market_id": tab,
+                    "page": "macro",
+                    "item_id": _first_indicator_id(series_list),
+                    "progress": {"done": 0, "total": total},
+                    "started_at_bj": _now_bj(),
+                },
+            ),
         )
 
         def progress_cb(done: int, tot: int) -> None:
@@ -136,12 +178,16 @@ def run_macro_refresh(data_dir: Path, *, tab: str | None = None, force: bool = F
             _mark_macro(data_dir, item_id=indicator_label_id(series.id), done=done, total=tot)
 
         try:
+            raise_if_macro_cancelled(data_dir)
             refresh_macro_tab(
                 data_dir,
                 tab,
                 progress_cb=progress_cb,
                 on_item_start=on_item_start,
             )
+        except MacroRefreshCancelled:
+            mark_macro_refresh_cancelled(data_dir)
+            return
         except Exception as exc:
             write_macro_refresh_status(
                 data_dir,
@@ -182,16 +228,19 @@ def run_macro_refresh(data_dir: Path, *, tab: str | None = None, force: bool = F
         return
     write_macro_refresh_status(
         data_dir,
-        {
-            **idle_macro_refresh_status(),
-            "state": "running",
-            "scope": "macro",
-            "page": "macro",
-            "item_id": _first_indicator_id(series_list),
-            "skipped": skipped,
-            "progress": {"done": skipped_count, "total": total},
-            "started_at_bj": _now_bj(),
-        },
+        _running_macro_payload(
+            data_dir,
+            {
+                **idle_macro_refresh_status(),
+                "state": "running",
+                "scope": "macro",
+                "page": "macro",
+                "item_id": _first_indicator_id(series_list),
+                "skipped": skipped,
+                "progress": {"done": skipped_count, "total": total},
+                "started_at_bj": _now_bj(),
+            },
+        ),
     )
 
     def progress_cb(done: int, tot: int) -> None:
@@ -203,6 +252,7 @@ def run_macro_refresh(data_dir: Path, *, tab: str | None = None, force: bool = F
         _mark_macro(data_dir, item_id=indicator_label_id(series.id), done=done, total=tot)
 
     try:
+        raise_if_macro_cancelled(data_dir)
         refresh_all_macro(
             data_dir,
             progress_cb=progress_cb,
@@ -212,6 +262,9 @@ def run_macro_refresh(data_dir: Path, *, tab: str | None = None, force: bool = F
             progress_offset=skipped_count,
             progress_total=total,
         )
+    except MacroRefreshCancelled:
+        mark_macro_refresh_cancelled(data_dir)
+        return
     except Exception as exc:
         write_macro_refresh_status(
             data_dir,
@@ -262,25 +315,33 @@ def run_macro_rebuild(data_dir: Path, *, tab: str | None = None, force: bool = F
         return
     write_macro_refresh_status(
         data_dir,
-        {
-            **idle_macro_refresh_status(),
-            "state": "running",
-            "scope": "macro_tab" if tab else "macro",
-            "market_id": tab,
-            "skipped": [f"macro:{name}" for name in fresh_tabs],
-            "progress": {"done": 0, "total": 1},
-            "started_at_bj": _now_bj(),
-        },
+        _running_macro_payload(
+            data_dir,
+            {
+                **idle_macro_refresh_status(),
+                "state": "running",
+                "scope": "macro_tab" if tab else "macro",
+                "market_id": tab,
+                "skipped": [f"macro:{name}" for name in fresh_tabs],
+                "progress": {"done": 0, "total": 1},
+                "started_at_bj": _now_bj(),
+            },
+        ),
     )
     ran_tabs = [tab] if tab else [name for name in MACRO_TABS if name not in fresh_tabs]
     try:
+        raise_if_macro_cancelled(data_dir)
         if tab:
             rebuild_macro_tab_cache(tab, data_dir)
         elif fresh_tabs:
             for name in ran_tabs:
+                raise_if_macro_cancelled(data_dir)
                 rebuild_macro_tab_cache(name, data_dir)
         else:
             rebuild_all_macro_cache(data_dir)
+    except MacroRefreshCancelled:
+        mark_macro_refresh_cancelled(data_dir)
+        return
     except Exception as exc:
         write_macro_refresh_status(
             data_dir,

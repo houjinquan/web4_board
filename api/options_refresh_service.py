@@ -18,6 +18,10 @@ from storage.file_lock import write_json_atomic
 logger = logging.getLogger(__name__)
 
 
+class OptionsRefreshCancelled(Exception):
+    """期权刷新在 ticker 边界响应取消。"""
+
+
 def _now_bj() -> str:
     return datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d %H:%M:%S")
 
@@ -40,7 +44,35 @@ def idle_options_refresh_status() -> dict:
         "item_id": None,
         "skipped": [],
         "skipped_only": False,
+        "cancel_requested": False,
     }
+
+
+def request_options_refresh_cancel(data_dir: Path) -> dict:
+    current = read_options_refresh_status(data_dir)
+    if current.get("state") != "running":
+        return current
+    current["cancel_requested"] = True
+    write_options_refresh_status(data_dir, current)
+    return current
+
+
+def mark_options_refresh_cancelled(data_dir: Path) -> None:
+    current = read_options_refresh_status(data_dir)
+    write_options_refresh_status(
+        data_dir,
+        {
+            **current,
+            "state": "cancelled",
+            "cancel_requested": False,
+            "finished_at_bj": _now_bj(),
+        },
+    )
+
+
+def raise_if_options_cancelled(data_dir: Path) -> None:
+    if read_options_refresh_status(data_dir).get("cancel_requested"):
+        raise OptionsRefreshCancelled()
 
 
 def read_options_refresh_status(data_dir: Path) -> dict:
@@ -179,6 +211,7 @@ def run_options_rebuild(
         )
         return
     started_at = _now_bj()
+    prior = read_options_refresh_status(data_dir)
     write_options_refresh_status(
         data_dir,
         {
@@ -190,6 +223,7 @@ def run_options_rebuild(
             "item_id": tickers[0] if tickers else None,
             "progress": {"done": 0, "total": len(tickers)},
             "started_at_bj": started_at,
+            "cancel_requested": bool(prior.get("cancel_requested")),
         },
     )
     try:
@@ -197,6 +231,7 @@ def run_options_rebuild(
         settings = load_settings()
         failed_tickers: list[str] = []
         for i, sym in enumerate(tickers):
+            raise_if_options_cancelled(data_dir)
             current = read_options_refresh_status(data_dir)
             current["page"] = "options"
             current["item_id"] = sym
@@ -242,9 +277,13 @@ def run_options_rebuild(
         )
         if final_state == "done" and ticker is None:
             remember(data_dir, options=True)
+    except OptionsRefreshCancelled:
+        mark_options_refresh_cancelled(data_dir)
     except Exception as exc:  # noqa: BLE001
         logger.exception("options rebuild failed")
         current = read_options_refresh_status(data_dir)
+        if current.get("state") == "cancelled":
+            return
         write_options_refresh_status(
             data_dir,
             {

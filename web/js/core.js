@@ -510,9 +510,25 @@ export function renderRefreshMenu() {
   menu.hidden = !isAdmin();
   const btn = document.getElementById("refresh-menu-btn");
   if (!btn) return;
-  btn.textContent = `${t("refresh.menu")} ▾`;
-  if (canSeeTooltips()) btn.title = t("refresh.menu");
-  else btn.removeAttribute("title");
+  const mode = appState.refreshUiMode || "idle";
+  if (mode === "running") {
+    btn.textContent = t("refresh.abort");
+    if (canSeeTooltips()) btn.title = t("refresh.abort");
+    else btn.removeAttribute("title");
+  } else if (mode === "continue") {
+    btn.textContent = `${t("refresh.continue")} ▾`;
+    if (canSeeTooltips()) btn.title = t("refresh.continue");
+    else btn.removeAttribute("title");
+  } else {
+    btn.textContent = `${t("refresh.menu")} ▾`;
+    if (canSeeTooltips()) btn.title = t("refresh.menu");
+    else btn.removeAttribute("title");
+  }
+  const resumeItem = menu.querySelector('[data-action="resume"]');
+  if (resumeItem) {
+    resumeItem.hidden = mode !== "continue";
+    resumeItem.textContent = t("refresh.continue");
+  }
   menu.querySelector('[data-action="combined"]').textContent = t("refresh.combined");
   menu.querySelector('[data-action="vol"]').textContent = t("refresh.vol");
   menu.querySelector('[data-action="options"]').textContent = t("refresh.optionsMenu");
@@ -636,17 +652,43 @@ export function renderPageMeta(route) {
   el.textContent = parts.join(" · ");
 }
 
-export function setRefreshUiBusy(busy, text, { showBanner = true } = {}) {
-  document.querySelectorAll(".btn-refresh, .card-refresh, .row-refresh, .tab-refresh").forEach((el) => {
-    el.disabled = busy;
-    el.classList.toggle("loading", busy && el.classList.contains("btn-refresh"));
+export function setRefreshUiBusy(busy, text, { showBanner = true, mode = null } = {}) {
+  const nextMode = mode || (busy ? "running" : "idle");
+  appState.refreshUiMode = nextMode;
+  const running = nextMode === "running";
+  const canAbort = running;
+  document.querySelectorAll(".card-refresh, .row-refresh, .tab-refresh, .chart-refresh").forEach((el) => {
+    el.disabled = running;
   });
+  document.querySelectorAll(".refresh-dropdown-item").forEach((el) => {
+    el.disabled = running;
+  });
+  const btn = document.getElementById("refresh-menu-btn");
+  if (btn) {
+    btn.disabled = false;
+    btn.classList.toggle("loading", canAbort);
+  }
+  const dropdown = document.getElementById("refresh-dropdown");
+  if (dropdown && running) {
+    dropdown.hidden = true;
+    if (btn) btn.setAttribute("aria-expanded", "false");
+  }
+  renderRefreshMenu();
   const banner = document.getElementById("refresh-banner");
   if (text && showBanner) {
     banner.hidden = false;
     banner.textContent = text;
-  } else {
+  } else if (!showBanner || !text) {
     banner.hidden = true;
     banner.textContent = "";
   }
+}
+
+export function clearRefreshContinueMode() {
+  if (appState.refreshUiMode !== "continue") return;
+  appState.refreshUiMode = "idle";
+  appState.refreshIntent = null;
+  appState.refreshFamily = null;
+  appState.combinedRefreshActive = false;
+  setRefreshUiBusy(false, "");
 }

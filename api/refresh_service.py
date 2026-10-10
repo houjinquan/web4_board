@@ -33,6 +33,10 @@ logger = logging.getLogger(__name__)
 BOARDS = ("index", "term", "us_equity", "asset", "bond")
 
 
+class RefreshCancelled(Exception):
+    """任务在市场/步骤边界响应取消。"""
+
+
 def _now_bj() -> str:
     return datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d %H:%M:%S")
 
@@ -57,7 +61,36 @@ def idle_refresh_status() -> dict:
         "item_id": None,
         "skipped": [],
         "skipped_only": False,
+        "cancel_requested": False,
     }
+
+
+def request_refresh_cancel(data_dir: Path) -> dict:
+    """请求取消；非 running 时幂等返回当前状态。"""
+    current = read_refresh_status(data_dir)
+    if current.get("state") != "running":
+        return current
+    current["cancel_requested"] = True
+    write_refresh_status(data_dir, current)
+    return current
+
+
+def mark_refresh_cancelled(data_dir: Path) -> None:
+    current = read_refresh_status(data_dir)
+    write_refresh_status(
+        data_dir,
+        {
+            **current,
+            "state": "cancelled",
+            "cancel_requested": False,
+            "finished_at_bj": _now_bj(),
+        },
+    )
+
+
+def raise_if_refresh_cancelled(data_dir: Path) -> None:
+    if read_refresh_status(data_dir).get("cancel_requested"):
+        raise RefreshCancelled()
 
 
 def read_refresh_status(data_dir: Path) -> dict:
@@ -108,6 +141,13 @@ def _mark_current(
     write_refresh_status(data_dir, current)
 
 
+def _preserve_cancel(data_dir: Path, payload: dict) -> dict:
+    """后台任务重写 running 状态时保留已发出的取消请求。"""
+    if read_refresh_status(data_dir).get("cancel_requested"):
+        payload = {**payload, "cancel_requested": True}
+    return payload
+
+
 def refresh_all_total() -> int:
     """波动率全量刷新步数：全部市场 + 日度利率 raw 序列。"""
     return len(load_markets()) + len(iter_raw_series(frequencies=MACRO_DAILY_FREQUENCIES))
@@ -128,6 +168,7 @@ def _refresh_daily_rates(data_dir: Path, *, progress_offset: int, progress_total
         write_refresh_status(data_dir, current)
 
     def on_rate_start(series, done: int, total: int) -> None:
+        raise_if_refresh_cancelled(data_dir)
         _mark_current(
             data_dir,
             page="rates",
@@ -292,19 +333,22 @@ def _run_vol_scope(
     first = first_real or (steps[0] if steps else None)
     write_refresh_status(
         data_dir,
-        {
-            **idle_refresh_status(),
-            "state": "running",
-            "scope": scope,
-            "market_id": market_id,
-            "board": board,
-            "page": first.page if first else None,
-            "item_id": first.item_id if first else None,
-            "skipped": keys,
-            "skipped_only": False,
-            "progress": {"done": 0, "total": total},
-            "started_at_bj": _now_bj(),
-        },
+        _preserve_cancel(
+            data_dir,
+            {
+                **idle_refresh_status(),
+                "state": "running",
+                "scope": scope,
+                "market_id": market_id,
+                "board": board,
+                "page": first.page if first else None,
+                "item_id": first.item_id if first else None,
+                "skipped": keys,
+                "skipped_only": False,
+                "progress": {"done": 0, "total": total},
+                "started_at_bj": _now_bj(),
+            },
+        ),
     )
     if first_real is None:
         write_refresh_status(
@@ -319,44 +363,53 @@ def _run_vol_scope(
         )
         return
 
-    if refresh and (
-        margin == "always"
-        or (margin == "if_cn" and any(market.id in CN_MARKET_IDS for market in markets))
-    ):
-        refresh_margin_overlay(data_dir, settings, mode="intraday")
-
     done = 0
     executed: set[str] = set()
     rates_ran = False
-    for step in steps:
-        if step.skip:
-            done += step.weight
-            _set_progress(data_dir, done, total)
-            continue
-        if step.kind == "market" and step.market is not None:
-            _mark_current(
-                data_dir,
-                page=step.page,
-                item_id=step.item_id,
-                done=done,
-                total=total,
-            )
+    try:
+        raise_if_refresh_cancelled(data_dir)
+        if refresh and (
+            margin == "always"
+            or (margin == "if_cn" and any(market.id in CN_MARKET_IDS for market in markets))
+        ):
+            refresh_margin_overlay(data_dir, settings, mode="intraday")
+
+        for step in steps:
+            raise_if_refresh_cancelled(data_dir)
+            if step.skip:
+                done += step.weight
+                _set_progress(data_dir, done, total)
+                continue
+            if step.kind == "market" and step.market is not None:
+                _mark_current(
+                    data_dir,
+                    page=step.page,
+                    item_id=step.item_id,
+                    done=done,
+                    total=total,
+                )
+                if refresh:
+                    ok = refresh_market(step.market, data_dir, settings, mode="intraday")
+                    if not ok:
+                        _fail_vol(data_dir, step.market.id)
+                else:
+                    cache = rebuild_market_cache(step.market.id, data_dir, settings)
+                    write_market_cache(data_dir, cache)
+                executed.add(step.market.id)
+                done += 1
+                _set_progress(data_dir, done, total)
+                continue
             if refresh:
-                ok = refresh_market(step.market, data_dir, settings, mode="intraday")
-                if not ok:
-                    _fail_vol(data_dir, step.market.id)
-            else:
-                cache = rebuild_market_cache(step.market.id, data_dir, settings)
-                write_market_cache(data_dir, cache)
-            executed.add(step.market.id)
-            done += 1
+                _refresh_daily_rates(data_dir, progress_offset=done, progress_total=total)
+            done += step.weight
+            rates_ran = True
             _set_progress(data_dir, done, total)
-            continue
-        if refresh:
-            _refresh_daily_rates(data_dir, progress_offset=done, progress_total=total)
-        done += step.weight
-        rates_ran = True
-        _set_progress(data_dir, done, total)
+    except RefreshCancelled:
+        if executed:
+            write_summary_cache(data_dir, rebuild_summary(data_dir, settings))
+            _commit_vol_success(data_dir, markets, executed, rates_ran=False)
+        mark_refresh_cancelled(data_dir)
+        return
 
     write_summary_cache(data_dir, rebuild_summary(data_dir, settings))
     if audit:
@@ -442,20 +495,29 @@ def run_refresh_market(market_id: str, data_dir: Path, settings: Settings | None
         raise ValueError(f"unknown market_id: {market_id}")
     write_refresh_status(
         data_dir,
-        {
-            **idle_refresh_status(),
-            "state": "running",
-            "scope": "market",
-            "market_id": market_id,
-            "page": market.board,
-            "item_id": market_id,
-            "progress": {"done": 0, "total": 1},
-            "started_at_bj": _now_bj(),
-        },
+        _preserve_cancel(
+            data_dir,
+            {
+                **idle_refresh_status(),
+                "state": "running",
+                "scope": "market",
+                "market_id": market_id,
+                "page": market.board,
+                "item_id": market_id,
+                "progress": {"done": 0, "total": 1},
+                "started_at_bj": _now_bj(),
+            },
+        ),
     )
-    if market_id in CN_MARKET_IDS:
-        refresh_margin_overlay(data_dir, settings, mode="intraday")
-    ok = refresh_market(market, data_dir, settings, mode="intraday")
+    try:
+        raise_if_refresh_cancelled(data_dir)
+        if market_id in CN_MARKET_IDS:
+            refresh_margin_overlay(data_dir, settings, mode="intraday")
+        raise_if_refresh_cancelled(data_dir)
+        ok = refresh_market(market, data_dir, settings, mode="intraday")
+    except RefreshCancelled:
+        mark_refresh_cancelled(data_dir)
+        return
     if not ok:
         write_refresh_status(
             data_dir,
@@ -545,19 +607,27 @@ def run_rebuild_market(market_id: str, data_dir: Path, settings: Settings | None
         raise ValueError(f"unknown market_id: {market_id}")
     write_refresh_status(
         data_dir,
-        {
-            **idle_refresh_status(),
-            "state": "running",
-            "scope": "market",
-            "market_id": market_id,
-            "page": market.board,
-            "item_id": market_id,
-            "progress": {"done": 0, "total": 1},
-            "started_at_bj": _now_bj(),
-        },
+        _preserve_cancel(
+            data_dir,
+            {
+                **idle_refresh_status(),
+                "state": "running",
+                "scope": "market",
+                "market_id": market_id,
+                "page": market.board,
+                "item_id": market_id,
+                "progress": {"done": 0, "total": 1},
+                "started_at_bj": _now_bj(),
+            },
+        ),
     )
-    cache = rebuild_market_cache(market.id, data_dir, settings)
-    write_market_cache(data_dir, cache)
+    try:
+        raise_if_refresh_cancelled(data_dir)
+        cache = rebuild_market_cache(market.id, data_dir, settings)
+        write_market_cache(data_dir, cache)
+    except RefreshCancelled:
+        mark_refresh_cancelled(data_dir)
+        return
     write_refresh_status(
         data_dir,
         {

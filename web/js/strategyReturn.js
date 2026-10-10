@@ -83,16 +83,47 @@ function metricHtml(label, text, cls) {
   return `<div class="return-metric"><span class="label">${esc(label)}</span><span class="value${extra}">${esc(text)}</span></div>`;
 }
 
-function paintCurve(dates, curve) {
+function paintCurve(dates, curve, buyHoldCurve) {
   const el = document.getElementById("chart-return");
   if (!el) return;
   const chart = ensureChart("chart-return");
   if (!chart) return;
   const th = chartTheme();
   const n = Math.min(dates.length, (curve || []).length);
+  const bh = (buyHoldCurve || []).slice(0, n);
+  const hasBuyHold = bh.some((v) => v != null && Number.isFinite(Number(v)));
+  const series = [{
+    type: "line",
+    name: t("returns.title"),
+    data: (curve || []).slice(0, n),
+    showSymbol: false,
+    lineStyle: { color: th.linePrimary, width: th.lineWidthPrimary },
+    itemStyle: { color: th.linePrimary },
+  }];
+  if (hasBuyHold) {
+    series.push({
+      type: "line",
+      name: t("returns.buyHoldCurve"),
+      data: bh,
+      showSymbol: false,
+      lineStyle: {
+        color: th.lineSecondary,
+        width: th.lineWidthSecondary,
+        type: "dashed",
+      },
+      itemStyle: { color: th.lineSecondary },
+    });
+  }
   chart.setOption({
     backgroundColor: th.chartBg,
-    grid: { left: 64, right: 24, top: 16, bottom: 28 },
+    grid: { left: 64, right: 24, top: hasBuyHold ? 36 : 16, bottom: 28 },
+    legend: hasBuyHold ? {
+      top: 0,
+      right: 8,
+      textStyle: { color: th.text, fontSize: 11 },
+      itemWidth: 14,
+      itemHeight: 8,
+    } : undefined,
     tooltip: {
       trigger: "axis",
       backgroundColor: th.surface,
@@ -116,14 +147,7 @@ function paintCurve(dates, curve) {
         formatter: (v) => `${(Number(v) * 100).toFixed(1)}%`,
       },
     },
-    series: [{
-      type: "line",
-      name: t("returns.title"),
-      data: (curve || []).slice(0, n),
-      showSymbol: false,
-      lineStyle: { color: th.linePrimary, width: th.lineWidthPrimary },
-      itemStyle: { color: th.linePrimary },
-    }],
+    series,
   }, { notMerge: true });
   requestAnimationFrame(() => chart.resize());
 }
@@ -224,7 +248,7 @@ export function paintStrategyReturn({ title, pack, dates, columns, formatCell })
       metricHtml(t("returns.winRate"), fmtReturnPct(metrics.win_rate), ""),
     ].join("");
   }
-  paintCurve(dates || [], pack.curve || []);
+  paintCurve(dates || [], pack.curve || [], pack.buy_hold_curve || []);
   renderTradeTable(pack.trades || [], columns, formatCell);
 }
 

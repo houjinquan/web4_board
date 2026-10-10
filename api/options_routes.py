@@ -16,6 +16,7 @@ from api.options_refresh_service import (
     idle_options_refresh_status,
     read_options_refresh_status,
     reconcile_options_refresh_status,
+    request_options_refresh_cancel,
     run_options_rebuild,
     write_options_refresh_status,
 )
@@ -174,6 +175,15 @@ def options_refresh_status(request: Request) -> RefreshStatusResponse:
     lock = _options_lock(request)
     payload = reconcile_options_refresh_status(data_dir, lock_held=lock.is_held())
     return RefreshStatusResponse(**payload)
+
+
+@router.post("/options/refresh/cancel", response_model=RefreshStatusResponse)
+def options_refresh_cancel(
+    request: Request,
+    _admin: dict = Depends(verify_admin),
+) -> RefreshStatusResponse:
+    data_dir = _data_dir(request)
+    return RefreshStatusResponse(**request_options_refresh_cancel(data_dir))
 
 
 @router.post("/options/refresh", response_model=RefreshStatusResponse, status_code=202)

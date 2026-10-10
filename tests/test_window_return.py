@@ -31,6 +31,7 @@ def test_flat_window_is_zero_curve():
     assert out["metrics"]["win_rate"] is None
     assert out["metrics"]["buy_hold_total_return"] == pytest.approx(-0.10)
     assert out["metrics"]["buy_hold_max_drawdown"] == pytest.approx(0.9 / 1.1 - 1.0)
+    assert out["buy_hold_curve"] == pytest.approx([0.0, 0.10, -0.10])
 
 
 def test_close_before_first_entry_is_ignored():

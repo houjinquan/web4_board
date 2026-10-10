@@ -6,6 +6,8 @@ from api.refresh_service import (
     idle_refresh_status,
     read_refresh_status,
     reconcile_refresh_status,
+    request_refresh_cancel,
+    run_refresh_all,
     run_refresh_market,
     write_refresh_status,
 )
@@ -54,6 +56,54 @@ def test_idle_and_read_write_status(tmp_path):
     got = read_refresh_status(tmp_path)
     assert got["state"] == "running"
     assert got["progress"]["done"] == 1
+
+
+def test_request_refresh_cancel_idle_is_idempotent(tmp_path):
+    got = request_refresh_cancel(tmp_path)
+    assert got["state"] == "idle"
+    assert got.get("cancel_requested") is False
+
+
+def test_run_refresh_all_honours_cancel_between_markets(tmp_path, monkeypatch):
+    calls = []
+
+    def fake_refresh(market, data_dir, settings=None, mode="intraday"):
+        calls.append(market.id)
+        if len(calls) == 1:
+            request_refresh_cancel(tmp_path)
+        return True
+
+    monkeypatch.setattr("api.refresh_service.refresh_market", fake_refresh)
+    monkeypatch.setattr("api.refresh_service.refresh_margin_overlay", lambda *a, **k: None)
+    monkeypatch.setattr("api.refresh_service.refresh_all_macro", lambda *a, **k: None)
+    monkeypatch.setattr("api.refresh_service.maybe_auto_sync", lambda *a, **k: None)
+    monkeypatch.setattr(
+        "api.refresh_service.rebuild_summary",
+        lambda *a, **k: {"markets": []},
+    )
+    monkeypatch.setattr("api.refresh_service.write_summary_cache", lambda *a, **k: None)
+    monkeypatch.setattr("api.refresh_service.audit_all", lambda *a, **k: [])
+    monkeypatch.setattr("api.refresh_service.warn_if_unhealthy", lambda *a, **k: [])
+    monkeypatch.setattr(
+        "api.refresh_service.plan_vol_steps",
+        lambda markets, stamps, *, force, include_rates: [
+            type("S", (), {
+                "kind": "market",
+                "skip_key": "",
+                "skip": False,
+                "weight": 1,
+                "page": m.board,
+                "item_id": m.id,
+                "market": m,
+            })()
+            for m in markets[:3]
+        ],
+    )
+
+    run_refresh_all(tmp_path, force=True)
+    status = read_refresh_status(tmp_path)
+    assert status["state"] == "cancelled"
+    assert len(calls) == 1
 
 
 def test_run_refresh_market_updates_summary(tmp_path, monkeypatch):
