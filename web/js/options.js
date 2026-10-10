@@ -4,7 +4,7 @@ import {
 } from "./state.js";
 import {
   t, api, parseHash, subtabScrollHtml, tooltipTitle, syncStickyOffsets, scrollActiveSubtabIntoView,
-  fmtNum, fmtPct, optionsTabRefreshBtn,
+  fmtNum, fmtPct,
 } from "./core.js";
 import {
   chartTheme, fmtChartValue, fmtCompactNumber, tooltipCommon, tooltipSeriesValue,
@@ -457,7 +457,6 @@ export function renderOptionsBoard(ticker) {
     <section class="board-panel options-panel">
       <div class="subtabs overview-tools">
         <h2 class="panel-title">${t("tabs.options")}</h2>
-        ${optionsTabRefreshBtn()}
       </div>
       <div class="subtab-strip sticky-subtabs" role="tablist">
         ${subtabScrollHtml(chips || `<p class="muted">${t("detail.loading")}</p>`)}
@@ -491,7 +490,6 @@ export function renderOptionsBoard(ticker) {
   bindOptRangePills();
   bindOptionStrategySelect();
   bindOptionKlineToggle();
-  bindOptionsTabRefresh();
   loadOptionsSeries();
 }
 
@@ -517,12 +515,6 @@ function paintOptionStrategyReturn(series) {
     dates: s ? windowSliceDates(s.dates, s.range_windows, appState.selectedRange) : [],
     columns: optionReturnColumns(),
     formatCell: formatOptionTrade,
-  });
-}
-
-export function bindOptionsTabRefresh() {
-  document.querySelector(".options-tab-refresh")?.addEventListener("click", () => {
-    hub.startOptionsRefresh();
   });
 }
 

@@ -1,11 +1,11 @@
 /** Macro tabs: rates / inflation / labor / growth. */
 import {
-  MACRO_RANGES, RANGE_MONTHS, FAMILY_TAB, LEGACY_TO_FAMILY, appState, hub, saveSessionUi,
+  MACRO_RANGES, RANGE_MONTHS, FAMILY_TAB, LEGACY_TO_FAMILY, appState, saveSessionUi,
 } from "./state.js";
 import {
   t, api, signedClass, canSeeTooltips, subtabEqualHtml, syncStickyOffsets,
   scrollMacroChartIntoView, scrollActiveSubtabIntoView,
-  currentTheme, macroTabRefreshBtn, parseHash,
+  currentTheme, parseHash,
 } from "./core.js";
 import {
   disposeCharts, chartTheme, fmtChartValue, tooltipCommon, tooltipSeriesValue,
@@ -25,12 +25,6 @@ export function fmtMacroDelta(row) {
   if (d == null || Number.isNaN(d)) return "—";
   const abs = fmtMacroNum(Math.abs(d), row.unit);
   return `${d > 0 ? "+" : d < 0 ? "−" : ""}${abs}`;
-}
-
-export function bindMacroTabRefresh(tab) {
-  document.querySelector(".tab-refresh")?.addEventListener("click", () => {
-    hub.startMacroRefresh(tab);
-  });
 }
 
 export function familyLabel(id) {
@@ -602,7 +596,6 @@ export function renderMacroTable(tab) {
     <section class="board-panel macro-panel">
       <div class="subtabs overview-tools${appState.macroChartCollapsed ? " summary-only" : ""}">
         <h2 class="panel-title">${t(`tabs.${tab}`)} · ${t("macro.summaryTitle")}</h2>
-        ${macroTabRefreshBtn(tab)}
         <button type="button" class="chart-toggle" id="macro-chart-toggle">${collapseLabel}</button>
       </div>
       ${overviewBlock}
@@ -661,7 +654,6 @@ export function renderMacroTable(tab) {
     });
   }
   loadAndPaintMacroFamily(appState.macroFocusId);
-  bindMacroTabRefresh(tab);
   syncStickyOffsets();
   scrollActiveSubtabIntoView();
 }
@@ -743,7 +735,6 @@ export async function renderMacroStackTab(tab, familyRow) {
     <section class="board-panel macro-panel">
       <div class="subtabs overview-tools${appState.macroChartCollapsed ? " summary-only" : ""}">
         <h2 class="panel-title">${t(`tabs.${tab}`)} · ${t("macro.summaryTitle")}</h2>
-        ${macroTabRefreshBtn(tab)}
         <button type="button" class="chart-toggle" id="macro-chart-toggle">${collapseLabel}</button>
       </div>
       ${overviewBlock}
@@ -809,7 +800,6 @@ export async function renderMacroStackTab(tab, familyRow) {
       setTimeout(() => scrollMacroChartIntoView(block), 50);
     }
   }
-  bindMacroTabRefresh(tab);
   syncStickyOffsets();
 }
 

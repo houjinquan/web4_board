@@ -119,6 +119,31 @@ def rebuild_market_cache(
     }
 
 
+def latest_narrative(card: dict, settings: Settings) -> str | None:
+    """取默认区间最后一根日线的叙事；没有序列时为空。"""
+    by_range = card.get("series_by_range") or {}
+    if not isinstance(by_range, dict):
+        return None
+
+    def narratives_of(payload: object) -> list:
+        if not isinstance(payload, dict):
+            return []
+        daily = (payload.get("p_v_link") or {}).get("daily") or {}
+        raw = daily.get("narrative") or []
+        return list(raw) if isinstance(raw, list) else []
+
+    chosen = by_range.get(settings.default_range)
+    if not narratives_of(chosen):
+        chosen = next((payload for payload in by_range.values() if narratives_of(payload)), None)
+    narratives = narratives_of(chosen)
+    if not narratives:
+        return None
+    last = narratives[-1]
+    if last in (None, ""):
+        return "none"
+    return str(last)
+
+
 def rebuild_summary(data_dir: Path, settings: Settings | None = None) -> dict:
     """汇总各市场卡片。全球 Regime 只按 board=index 的卡片计数。"""
     settings = settings or load_settings()
@@ -140,9 +165,10 @@ def rebuild_summary(data_dir: Path, settings: Settings | None = None) -> dict:
                     "as_of": card.get("as_of"),
                     "timezone": card.get("timezone"),
                     "job_group": card.get("job_group", market.job_group),
-                    "board": card.get("board", market.board),
+                    "board": market.board,
                     "stale": card.get("stale", False),
                     "divergence": card.get("divergence"),
+                    "narrative": latest_narrative(card, settings),
                 }
             )
     now_bj = datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d %H:%M:%S")

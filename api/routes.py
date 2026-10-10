@@ -13,6 +13,7 @@ from api.auth import ingest_enabled, verify_admin
 from api.refresh_service import (
     BOARDS,
     idle_refresh_status,
+    plan_vol_steps,
     read_refresh_status,
     reconcile_refresh_status,
     refresh_all_total,
@@ -23,8 +24,10 @@ from api.refresh_service import (
     run_refresh_all,
     run_refresh_board,
     run_refresh_market,
+    skip_keys,
     write_refresh_status,
 )
+from api.refresh_stamps import read_stamps
 from api.schemas import (
     MarketDetailResponse,
     RefreshRequest,
@@ -214,21 +217,22 @@ def _run_refresh_job(
     scope: str,
     market_id: str | None,
     board: str | None = None,
+    force: bool = False,
 ) -> None:
     """后台任务：本机 ingest，阿里云只 rebuild。结束时必须释放锁。"""
     settings = load_settings()
     try:
         if not ingest_enabled():
             if scope == "all":
-                run_rebuild_all(data_dir, settings)
+                run_rebuild_all(data_dir, settings, force=force)
             elif scope == "board":
-                run_rebuild_board(board or "", data_dir, settings)
+                run_rebuild_board(board or "", data_dir, settings, force=force)
             else:
                 run_rebuild_market(market_id or "", data_dir, settings)
         elif scope == "all":
-            run_refresh_all(data_dir, settings)
+            run_refresh_all(data_dir, settings, force=force)
         elif scope == "board":
-            run_refresh_board(board or "", data_dir, settings)
+            run_refresh_board(board or "", data_dir, settings, force=force)
         else:
             run_refresh_market(market_id or "", data_dir, settings)
     except Exception as exc:
@@ -287,23 +291,42 @@ def refresh_start(
     markets = load_markets()
     first_market = markets[0].id if markets else None
     if body.scope == "all":
+        scoped = markets
+        include_rates = True
         item_id = first_market
+        page = scoped[0].board if scoped else "vol"
         total = refresh_all_total()
     elif body.scope == "board":
-        board_ids = [m.id for m in markets if m.board == body.board]
-        item_id = board_ids[0] if board_ids else None
+        scoped = [m for m in markets if m.board == body.board]
+        include_rates = body.board == "index"
+        item_id = scoped[0].id if scoped else None
+        page = body.board or "vol"
         total = refresh_board_total(body.board or "")
     else:
+        scoped = [m for m in markets if m.id == body.market_id]
+        include_rates = False
         item_id = body.market_id
+        page = scoped[0].board if scoped else "vol"
         total = 1
+    skipped: list[str] = []
+    if body.scope != "market" and not body.force:
+        skipped = skip_keys(
+            plan_vol_steps(
+                scoped,
+                read_stamps(data_dir),
+                force=False,
+                include_rates=include_rates,
+            )
+        )
     started = {
         **idle_refresh_status(),
         "state": "running",
         "scope": body.scope,
         "market_id": body.market_id,
         "board": body.board,
-        "page": "vol",
+        "page": page,
         "item_id": item_id,
+        "skipped": skipped,
         "progress": {"done": 0, "total": total},
         "started_at_bj": datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d %H:%M:%S"),
     }
@@ -315,5 +338,6 @@ def refresh_start(
         body.scope,
         body.market_id,
         body.board,
+        body.force,
     )
     return RefreshStatusResponse(**started)

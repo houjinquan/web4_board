@@ -8,6 +8,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from api.refresh_service import indicator_label_id
+from api.refresh_stamps import macro_tab_is_fresh, read_stamps, remember
 from ingest.macro_orchestrator import (
     MACRO_NON_DAILY_FREQUENCIES,
     iter_raw_series,
@@ -39,6 +40,8 @@ def idle_macro_refresh_status() -> dict:
         "failed_market": None,
         "page": None,
         "item_id": None,
+        "skipped": [],
+        "skipped_only": False,
     }
 
 
@@ -76,8 +79,37 @@ def _first_indicator_id(series_list) -> str | None:
     return indicator_label_id(series_list[0].id)
 
 
-def run_macro_refresh(data_dir: Path, *, tab: str | None = None) -> None:
+MACRO_TABS = ("rates", "inflation", "labor", "growth")
+
+
+def _finish_macro_skipped(data_dir: Path, *, total: int, skipped: list[str], scope: str, tab: str | None) -> None:
+    write_macro_refresh_status(
+        data_dir,
+        {
+            **idle_macro_refresh_status(),
+            "state": "done",
+            "scope": scope,
+            "market_id": tab,
+            "skipped": skipped,
+            "skipped_only": True,
+            "progress": {"done": total, "total": total},
+            "started_at_bj": _now_bj(),
+            "finished_at_bj": _now_bj(),
+        },
+    )
+
+
+def run_macro_refresh(data_dir: Path, *, tab: str | None = None, force: bool = False) -> None:
     """本机 ingest（若开）+ 重建 cache；仅月/季/周等非日度宏观，或指定 tab。"""
+    if tab and not force and macro_tab_is_fresh(read_stamps(data_dir), tab):
+        _finish_macro_skipped(
+            data_dir,
+            total=len(iter_raw_series_for_tab(tab)),
+            skipped=[f"macro:{tab}"],
+            scope="macro_tab",
+            tab=tab,
+        )
+        return
     if tab:
         series_list = iter_raw_series_for_tab(tab)
         total = len(series_list)
@@ -130,10 +162,24 @@ def run_macro_refresh(data_dir: Path, *, tab: str | None = None) -> None:
                 "finished_at_bj": _now_bj(),
             },
         )
+        remember(data_dir, macro_tabs=[tab], rates=tab == "rates")
         return
 
-    series_list = iter_raw_series(frequencies=MACRO_NON_DAILY_FREQUENCIES)
-    total = len(series_list)
+    stamps = read_stamps(data_dir)
+    fresh_tabs = [] if force else [name for name in MACRO_TABS if macro_tab_is_fresh(stamps, name)]
+    non_daily = iter_raw_series(frequencies=MACRO_NON_DAILY_FREQUENCIES)
+    skip_ids: set[str] = set()
+    for name in fresh_tabs:
+        for series in iter_raw_series_for_tab(name):
+            if series.frequency in MACRO_NON_DAILY_FREQUENCIES:
+                skip_ids.add(series.id)
+    series_list = [series for series in non_daily if series.id not in skip_ids]
+    total = len(non_daily)
+    skipped_count = total - len(series_list)
+    skipped = [f"macro:{name}" for name in fresh_tabs]
+    if not series_list:
+        _finish_macro_skipped(data_dir, total=total, skipped=skipped, scope="macro", tab=None)
+        return
     write_macro_refresh_status(
         data_dir,
         {
@@ -142,7 +188,8 @@ def run_macro_refresh(data_dir: Path, *, tab: str | None = None) -> None:
             "scope": "macro",
             "page": "macro",
             "item_id": _first_indicator_id(series_list),
-            "progress": {"done": 0, "total": total},
+            "skipped": skipped,
+            "progress": {"done": skipped_count, "total": total},
             "started_at_bj": _now_bj(),
         },
     )
@@ -161,6 +208,9 @@ def run_macro_refresh(data_dir: Path, *, tab: str | None = None) -> None:
             progress_cb=progress_cb,
             on_item_start=on_item_start,
             frequencies=MACRO_NON_DAILY_FREQUENCIES,
+            only_ids={series.id for series in series_list},
+            progress_offset=skipped_count,
+            progress_total=total,
         )
     except Exception as exc:
         write_macro_refresh_status(
@@ -182,10 +232,34 @@ def run_macro_refresh(data_dir: Path, *, tab: str | None = None) -> None:
             "finished_at_bj": _now_bj(),
         },
     )
+    remember(
+        data_dir,
+        macro_tabs=[name for name in MACRO_TABS if name not in fresh_tabs],
+    )
 
 
-def run_macro_rebuild(data_dir: Path, *, tab: str | None = None) -> None:
+def run_macro_rebuild(data_dir: Path, *, tab: str | None = None, force: bool = False) -> None:
     """仅按 parquet 重建 cache（阿里云）。"""
+    stamps = read_stamps(data_dir)
+    if tab and not force and macro_tab_is_fresh(stamps, tab):
+        _finish_macro_skipped(
+            data_dir,
+            total=1,
+            skipped=[f"macro:{tab}"],
+            scope="macro_tab",
+            tab=tab,
+        )
+        return
+    fresh_tabs = [] if force or tab else [name for name in MACRO_TABS if macro_tab_is_fresh(stamps, name)]
+    if not tab and fresh_tabs and len(fresh_tabs) == len(MACRO_TABS):
+        _finish_macro_skipped(
+            data_dir,
+            total=1,
+            skipped=[f"macro:{name}" for name in fresh_tabs],
+            scope="macro",
+            tab=None,
+        )
+        return
     write_macro_refresh_status(
         data_dir,
         {
@@ -193,13 +267,18 @@ def run_macro_rebuild(data_dir: Path, *, tab: str | None = None) -> None:
             "state": "running",
             "scope": "macro_tab" if tab else "macro",
             "market_id": tab,
+            "skipped": [f"macro:{name}" for name in fresh_tabs],
             "progress": {"done": 0, "total": 1},
             "started_at_bj": _now_bj(),
         },
     )
+    ran_tabs = [tab] if tab else [name for name in MACRO_TABS if name not in fresh_tabs]
     try:
         if tab:
             rebuild_macro_tab_cache(tab, data_dir)
+        elif fresh_tabs:
+            for name in ran_tabs:
+                rebuild_macro_tab_cache(name, data_dir)
         else:
             rebuild_all_macro_cache(data_dir)
     except Exception as exc:
@@ -221,4 +300,9 @@ def run_macro_rebuild(data_dir: Path, *, tab: str | None = None) -> None:
             "progress": {"done": 1, "total": 1},
             "finished_at_bj": _now_bj(),
         },
+    )
+    remember(
+        data_dir,
+        macro_tabs=[name for name in ran_tabs if name],
+        rates=tab == "rates",
     )

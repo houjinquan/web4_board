@@ -73,13 +73,8 @@
   --z-modal: 40;
   --z-grain: 50;
   --board-rail-inset: 0.85rem;
-  /* 情绪页「全球市场」右表自然高度（1 表头 + 7 行完整可见 + 卡片内边距）。各 tab 摘要左右栏共用，禁止 JS 再按内容回写。 */
+  /* 宏观页摘要左右栏共用高度。 */
   --summary-split-height: 16rem;
-  --summary-split-height-index: 19rem;
-  --summary-split-height-us-equity: 13rem;
-  --summary-split-height-asset: 13rem;
-  --summary-split-height-term: 13rem;
-  --summary-split-height-bond: 11rem;
   --detail-primary-chart-h: 360px;
 }
 
@@ -452,31 +447,6 @@ a.subtab { display: inline-block; }
 .split-table {
   overflow: auto;
 }
-.split-panel[data-board="index"] .split-chart,
-.split-panel[data-board="index"] .split-table {
-  height: var(--summary-split-height-index);
-  max-height: var(--summary-split-height-index);
-}
-.split-panel[data-board="us_equity"] .split-chart,
-.split-panel[data-board="us_equity"] .split-table {
-  height: var(--summary-split-height-us-equity);
-  max-height: var(--summary-split-height-us-equity);
-}
-.split-panel[data-board="asset"] .split-chart,
-.split-panel[data-board="asset"] .split-table {
-  height: var(--summary-split-height-asset);
-  max-height: var(--summary-split-height-asset);
-}
-.split-panel[data-board="term"] .split-chart,
-.split-panel[data-board="term"] .split-table {
-  height: var(--summary-split-height-term);
-  max-height: var(--summary-split-height-term);
-}
-.split-panel[data-board="bond"] .split-chart,
-.split-panel[data-board="bond"] .split-table {
-  height: var(--summary-split-height-bond);
-  max-height: var(--summary-split-height-bond);
-}
 .split-chart {
   display: flex;
   flex-direction: column;
@@ -626,6 +596,47 @@ a.subtab { display: inline-block; }
   align-items: start;
   justify-content: start;
 }
+.detail-hero-body.has-narratives {
+  grid-template-columns: max-content max-content minmax(14rem, 1fr);
+  width: 100%;
+}
+.hero-narratives {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+}
+.hero-narratives-title {
+  margin: 0 0 0.2rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.hero-narrative-row {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) auto;
+  gap: 0.2rem 0.65rem;
+  align-items: baseline;
+  padding: 0.16rem 0.35rem;
+  border-radius: 0.35rem;
+  color: inherit;
+  text-decoration: none;
+  font-size: 0.82rem;
+}
+.hero-narrative-row:hover { background: var(--grid); }
+.hero-narrative-row.active {
+  background: var(--control-active-bg);
+  color: var(--control-active-text);
+}
+.hero-narrative-name { font-weight: 600; white-space: nowrap; }
+.hero-narrative-text { min-width: 0; white-space: nowrap; }
+.hero-narrative-date {
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.hero-narrative-row.active .hero-narrative-date { color: inherit; }
 
 .hero-metrics-panel {
   min-width: 0;
@@ -950,7 +961,8 @@ button.hero-metric.active .value {
   .split-panel { grid-template-columns: 1fr; }
   .labor-overview-charts { grid-template-columns: 1fr; }
   .chart-focus-wide { height: 300px; }
-  .detail-hero-body { grid-template-columns: 1fr; }
+  .detail-hero-body,
+  .detail-hero-body.has-narratives { grid-template-columns: 1fr; }
   .page-footer {
     position: static;
     flex-direction: column;

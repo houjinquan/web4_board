@@ -6,7 +6,7 @@ import {
 import {
   t, api, authHeaders, parseHash, renderHeader, bindAuthModal, restoreSession,
   detectLang, loadI18n, showToast, parseBjMs, setRefreshUiBusy, syncStickyOffsets,
-  renderRefreshMenu, refreshStatusText, marketBoard,
+  renderRefreshMenu, refreshStatusText, skipNames, marketBoard,
 } from "./core.js";
 import { disposeCharts, refitAllLegendCharts } from "./charts.js";
 import { renderHome, renderMarketDetail, loadSeries } from "./risk.js";
@@ -14,12 +14,35 @@ import { redirectMacroDetail, renderMacroTable } from "./macro.js";
 import { renderOptionsBoard, loadOptionsSeries } from "./options.js";
 import { renderTune } from "./tune.js";
 
-async function postRefresh(scope, marketId, board) {
+let carrySkips = [];
+
+function withCarry(status) {
+  const skipped = [...carrySkips, ...((status && status.skipped) || [])];
+  const unique = [];
+  skipped.forEach((key) => {
+    if (key && !unique.includes(key)) unique.push(key);
+  });
+  return { ...(status || {}), skipped: unique };
+}
+
+function settleRefreshBanner(final, announceAllSkipped) {
+  const announce = announceAllSkipped == null
+    ? Boolean(final && final.skipped_only)
+    : Boolean(announceAllSkipped);
+  const merged = withCarry(final);
+  if (announce && merged.skipped.length) {
+    setRefreshUiBusy(false, t("refresh.doneSkipped", { names: skipNames(merged.skipped) }), { showBanner: true });
+  } else {
+    setRefreshUiBusy(false, "");
+  }
+}
+
+async function postRefresh(scope, marketId, board, force) {
   /** 管理员触发全部、单板或单市场刷新。指数板的利率由服务端追加。 */
   let body;
-  if (scope === "all") body = { scope: "all" };
-  else if (scope === "board") body = { scope: "board", board };
-  else body = { scope: "market", market_id: marketId };
+  if (scope === "all") body = { scope: "all", force: Boolean(force) };
+  else if (scope === "board") body = { scope: "board", board, force: Boolean(force) };
+  else body = { scope: "market", market_id: marketId, force: true };
   const res = await fetch("/api/refresh", {
     method: "POST",
     credentials: "include",
@@ -34,8 +57,10 @@ async function getRefreshStatus() {
   return api("/api/refresh/status");
 }
 
-async function postMacroRefresh(tab) {
-  const body = tab ? { tab } : {};
+async function postMacroRefresh(tab, force) {
+  const body = {};
+  if (tab) body.tab = tab;
+  if (force) body.force = true;
   return fetch("/api/macro/refresh", {
     method: "POST",
     credentials: "include",
@@ -49,8 +74,10 @@ async function getMacroRefreshStatus() {
   return api("/api/macro/refresh/status");
 }
 
-async function postOptionsRefresh(ticker) {
-  const body = ticker ? { ticker } : {};
+async function postOptionsRefresh(ticker, force) {
+  const body = {};
+  if (ticker) body.ticker = ticker;
+  if (force) body.force = true;
   return fetch("/api/options/refresh", {
     method: "POST",
     credentials: "include",
@@ -72,7 +99,7 @@ async function pollOptionsRefreshUntilDone({ showBanner = true } = {}) {
       return { ...status, state: "failed", error: "timeout" };
     }
     if (status.state === "running") {
-      setRefreshUiBusy(true, refreshStatusText(status), { showBanner });
+      setRefreshUiBusy(true, refreshStatusText(withCarry(status)), { showBanner });
     }
     if (status.state === "done" || status.state === "failed" || status.state === "idle") {
       return status;
@@ -87,7 +114,7 @@ async function pollOptionsRefreshUntilDone({ showBanner = true } = {}) {
   }
 }
 
-async function startOptionsRefresh(ticker, { quietBanner = false, quiet = false } = {}) {
+async function startOptionsRefresh(ticker, { quietBanner = false, quiet = false, force = false } = {}) {
   if (appState.optionsRefreshPollTimer) clearTimeout(appState.optionsRefreshPollTimer);
   appState.optionsRefreshPollStartedAt = Date.now();
   setRefreshUiBusy(
@@ -99,7 +126,7 @@ async function startOptionsRefresh(ticker, { quietBanner = false, quiet = false 
     }),
     { showBanner: !quietBanner },
   );
-  const res = await postOptionsRefresh(ticker);
+  const res = await postOptionsRefresh(ticker, force);
   if (res.status === 401 || res.status === 403) {
     setRefreshUiBusy(false, "");
     appState.optionsRefreshPollStartedAt = null;
@@ -122,7 +149,8 @@ async function startOptionsRefresh(ticker, { quietBanner = false, quiet = false 
   const final = await pollOptionsRefreshUntilDone({ showBanner: !quietBanner });
   appState.optionsRefreshPollStartedAt = null;
   if (final.state === "done") {
-    setRefreshUiBusy(false, "");
+    if (quiet) setRefreshUiBusy(false, "");
+    else settleRefreshBanner(final);
     try {
       appState.optionsSummaryCache = await api("/api/options");
     } catch (err) {
@@ -147,7 +175,7 @@ async function pollMacroRefreshUntilDone({ showBanner = true } = {}) {
       return { ...status, state: "failed", error: "timeout" };
     }
     if (status.state === "running") {
-      setRefreshUiBusy(true, refreshStatusText(status), { showBanner });
+      setRefreshUiBusy(true, refreshStatusText(withCarry(status)), { showBanner });
     }
     if (status.state === "done" || status.state === "failed" || status.state === "idle") {
       return status;
@@ -162,7 +190,7 @@ async function pollMacroRefreshUntilDone({ showBanner = true } = {}) {
   }
 }
 
-async function startMacroRefresh(tab, { quietBanner = false } = {}) {
+async function startMacroRefresh(tab, { quietBanner = false, force = false, priorAllSkipped = null } = {}) {
   if (appState.macroRefreshPollTimer) clearTimeout(appState.macroRefreshPollTimer);
   appState.macroRefreshPollStartedAt = Date.now();
   setRefreshUiBusy(
@@ -170,7 +198,7 @@ async function startMacroRefresh(tab, { quietBanner = false } = {}) {
     quietBanner ? "" : refreshStatusText({ page: "macro", progress: { done: 0, total: 1 } }),
     { showBanner: !quietBanner },
   );
-  const res = await postMacroRefresh(tab);
+  const res = await postMacroRefresh(tab, force);
   if (res.status === 401 || res.status === 403) {
     setRefreshUiBusy(false, "");
     appState.macroRefreshPollStartedAt = null;
@@ -193,7 +221,8 @@ async function startMacroRefresh(tab, { quietBanner = false } = {}) {
   const final = await pollMacroRefreshUntilDone({ showBanner: !quietBanner });
   appState.macroRefreshPollStartedAt = null;
   if (final.state === "done") {
-    setRefreshUiBusy(false, "");
+    const announce = priorAllSkipped == null ? null : Boolean(priorAllSkipped && final.skipped_only);
+    settleRefreshBanner(final, announce);
     try {
       appState.macroSummaryCache = await api("/api/macro/summary");
     } catch (err) {
@@ -210,23 +239,39 @@ async function startMacroRefresh(tab, { quietBanner = false } = {}) {
 }
 
 async function startCombinedRefresh() {
-  const volFinal = await startRefresh("all", null, { quiet: true });
+  carrySkips = [];
+  const volFinal = await startRefresh("all", null, { quiet: true, force: false });
   if (volFinal.state !== "done") {
+    carrySkips = [];
     toastRefreshFinal(volFinal);
     return;
   }
-  const optFinal = await startOptionsRefresh(null, { quiet: true });
+  carrySkips = [...(volFinal.skipped || [])];
+  const optFinal = await startOptionsRefresh(null, { quiet: true, force: false });
   if (optFinal.state !== "done") {
+    carrySkips = [];
     toastRefreshFinal(optFinal);
     return;
   }
-  await startMacroRefresh();
+  carrySkips = [...carrySkips, ...(optFinal.skipped || [])];
+  const prior = Boolean(volFinal.skipped_only && optFinal.skipped_only);
+  await startMacroRefresh(null, { force: false, priorAllSkipped: prior });
+  carrySkips = [];
+}
+
+function startCurrentTabRefresh() {
+  carrySkips = [];
+  const route = parseHash();
+  if (route.view === "options") return startOptionsRefresh(null, { force: true });
+  if (route.view === "macro") return startMacroRefresh(route.tab, { force: true });
+  const board = marketBoard(route.id || DEFAULT_MARKET_ID);
+  return startRefresh("board", null, { board, force: true });
 }
 
 async function applyRefreshBanner(res) {
   try {
     const started = await res.json();
-    setRefreshUiBusy(true, refreshStatusText(started), { showBanner: true });
+    setRefreshUiBusy(true, refreshStatusText(withCarry(started)), { showBanner: true });
   } catch (err) {
     console.error(err);
   }
@@ -258,7 +303,7 @@ async function pollRefreshUntilDone({ showBanner = true } = {}) {
       return { ...status, state: "failed", error: "timeout" };
     }
     if (status.state === "running") {
-      setRefreshUiBusy(true, refreshStatusText(status), { showBanner });
+      setRefreshUiBusy(true, refreshStatusText(withCarry(status)), { showBanner });
     }
     if (status.state === "done" || status.state === "failed" || status.state === "idle") {
       return status;
@@ -301,7 +346,7 @@ async function reloadAfterRefresh(scope, marketId, board) {
   }
 }
 
-async function startRefresh(scope, marketId, { quiet = false, quietBanner = false, board = null } = {}) {
+async function startRefresh(scope, marketId, { quiet = false, quietBanner = false, board = null, force = false } = {}) {
   /** 点刷新：409 表示已有任务；完成后重拉 summary/详情。 */
   const boardId = scope === "board" ? (board || marketId) : null;
   if (appState.refreshPollTimer) clearTimeout(appState.refreshPollTimer);
@@ -309,14 +354,14 @@ async function startRefresh(scope, marketId, { quiet = false, quietBanner = fals
   const showBanner = !quietBanner;
   setRefreshUiBusy(
     true,
-    showBanner ? refreshStatusText({
-      page: "vol",
+    showBanner ? refreshStatusText(withCarry({
+      page: scope === "board" ? (board || "vol") : "vol",
       item_id: scope === "board" ? "" : (marketId || ""),
       progress: { done: 0, total: scope === "all" || scope === "board" ? 0 : 1 },
-    }) : "",
+    })) : "",
     { showBanner },
   );
-  const res = await postRefresh(scope, marketId, boardId);
+  const res = await postRefresh(scope, marketId, boardId, scope === "market" ? true : force);
   if (res.status === 401 || res.status === 403) {
     setRefreshUiBusy(false, "");
     appState.refreshPollStartedAt = null;
@@ -339,7 +384,8 @@ async function startRefresh(scope, marketId, { quiet = false, quietBanner = fals
   const final = await pollRefreshUntilDone({ showBanner });
   appState.refreshPollStartedAt = null;
   if (final.state === "done") {
-    setRefreshUiBusy(false, "");
+    if (quiet) setRefreshUiBusy(false, "");
+    else settleRefreshBanner(final);
     await reloadAfterRefresh(scope, marketId, boardId);
     if (!quiet) showToast(t("refresh.done"));
   } else if (final.state === "failed" && !quiet) {
@@ -365,8 +411,9 @@ function bindRefreshMenu() {
       dropdown.hidden = true;
       btn.setAttribute("aria-expanded", "false");
       const action = item.dataset.action;
-      if (action === "combined") startCombinedRefresh();
-      else if (action === "vol") startRefresh("all");
+      if (action === "tab") startCurrentTabRefresh();
+      else if (action === "combined") startCombinedRefresh();
+      else if (action === "vol") startRefresh("all", null, { force: false });
       else if (action === "options") startOptionsRefresh();
       else if (action === "macro") startMacroRefresh();
     };

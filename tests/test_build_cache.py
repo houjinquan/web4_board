@@ -66,6 +66,27 @@ def test_cn_market_cache_includes_margin_overlay(tmp_path):
     assert series["margin_source"] == "ifund"
 
 
+def test_summary_card_keeps_latest_narrative(tmp_path):
+    df = pd.DataFrame(
+        {
+            "date": pd.date_range("2024-01-02", periods=40, freq="B"),
+            "underlying_close": [100 + i for i in range(40)],
+            "vol_close": [18 + (i % 5) * 0.2 for i in range(40)],
+            "source": ["test"] * 40,
+        }
+    )
+    upsert_bars("us_spx_vix", df, tmp_path)
+    settings = load_settings()
+    card = rebuild_market_cache("us_spx_vix", tmp_path, settings)
+    from metrics.build_cache import write_market_cache
+
+    write_market_cache(tmp_path, card)
+    narratives = card["series_by_range"][settings.default_range]["p_v_link"]["daily"]["narrative"]
+    summary = rebuild_summary(tmp_path, settings)
+    row = next(item for item in summary["markets"] if item["id"] == "us_spx_vix")
+    assert row["narrative"] == narratives[-1]
+
+
 def test_rebuild_summary_regime_counts_only_index_board(tmp_path):
     """高低恐慌只数 board=index；个股和大类资产不进入 high/low。"""
 

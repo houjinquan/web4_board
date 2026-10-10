@@ -18,6 +18,7 @@ from api.macro_refresh_service import (
     run_macro_refresh,
     write_macro_refresh_status,
 )
+from api.refresh_stamps import macro_tab_is_fresh, read_stamps
 from api.schemas import (
     MacroFamilyDetailResponse,
     MacroIndicatorDetailResponse,
@@ -52,12 +53,17 @@ def _macro_lock(request: Request) -> RefreshLock:
     return RefreshLock(_data_dir(request) / ".macro_refresh.lock")
 
 
-def _run_macro_job(lock: RefreshLock, data_dir: Path, tab: str | None = None) -> None:
+def _run_macro_job(
+    lock: RefreshLock,
+    data_dir: Path,
+    tab: str | None = None,
+    force: bool = False,
+) -> None:
     try:
         if ingest_enabled():
-            run_macro_refresh(data_dir, tab=tab)
+            run_macro_refresh(data_dir, tab=tab, force=force)
         else:
-            run_macro_rebuild(data_dir, tab=tab)
+            run_macro_rebuild(data_dir, tab=tab, force=force)
     except Exception as exc:
         current = read_macro_refresh_status(data_dir)
         if current.get("state") == "running":
@@ -126,6 +132,7 @@ def macro_refresh_start(
         raise HTTPException(status_code=409, detail=current)
 
     tab = body.tab if body else None
+    force = bool(body.force) if body else False
     if tab and tab not in {f.tab for f in load_macro().families}:
         lock.release()
         raise HTTPException(status_code=400, detail=f"Unknown macro tab: {tab}")
@@ -135,14 +142,23 @@ def macro_refresh_start(
         if tab
         else len(iter_raw_series(frequencies=MACRO_NON_DAILY_FREQUENCIES))
     )
+    stamps = read_stamps(data_dir)
+    macro_tabs = ("rates", "inflation", "labor", "growth")
+    if force:
+        skipped: list[str] = []
+    elif tab:
+        skipped = [f"macro:{tab}"] if macro_tab_is_fresh(stamps, tab) else []
+    else:
+        skipped = [f"macro:{name}" for name in macro_tabs if macro_tab_is_fresh(stamps, name)]
     started = {
         **idle_macro_refresh_status(),
         "state": "running",
         "scope": "macro_tab" if tab else "macro",
         "market_id": tab,
+        "skipped": skipped,
         "progress": {"done": 0, "total": total},
         "started_at_bj": datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d %H:%M:%S"),
     }
     write_macro_refresh_status(data_dir, started)
-    background_tasks.add_task(_run_macro_job, lock, data_dir, tab)
+    background_tasks.add_task(_run_macro_job, lock, data_dir, tab, force)
     return RefreshStatusResponse(**started)

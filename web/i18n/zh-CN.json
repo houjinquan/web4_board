@@ -39,6 +39,7 @@
     "windowPct": "{window}分位",
     "gaugePct": "{window}分位",
     "gaugeAria": "波动率分位指针图",
+    "narrativeBoard": "当日叙事",
     "statsTitle": "分区间统计",
     "colWindow": "区间",
     "colPct": "Vol 分位",
@@ -410,6 +411,8 @@
     "running": "正在刷新…（{done}/{total}）",
     "runningItem": "正在刷新 {page} · {item}（{done}/{total}）",
     "done": "刷新完成",
+    "doneSkipped": "刷新完成；跳过（{names}）",
+    "skipSuffix": "；跳过（{names}）",
     "failed": "刷新失败：{error}",
     "failedItem": "刷新失败：{page} · {item}",
     "timeout": "刷新超时，请稍后重试",
@@ -418,7 +421,15 @@
     "optionsMenu": "刷新期权",
     "page": {
       "vol": "波动率",
+      "index": "指数波动率",
+      "term": "标普期限波动率",
+      "us_equity": "美国个股波动率",
+      "asset": "大类资产波动率",
+      "bond": "债券波动率",
       "rates": "利率",
+      "inflation": "通胀",
+      "labor": "就业",
+      "growth": "增长",
       "macro": "宏观",
       "options": "期权"
     }

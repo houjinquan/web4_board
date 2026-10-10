@@ -203,6 +203,7 @@ def refresh_all_macro(
     auto_sync: bool = True,
     progress_offset: int = 0,
     progress_total: int | None = None,
+    only_ids: Collection[str] | None = None,
 ) -> None:
     """拉数（可选）并重建 macro cache；成功后 maybe_auto_sync。
 
@@ -212,6 +213,9 @@ def refresh_all_macro(
     """
     settings = load_settings()
     series_list = iter_raw_series(frequencies=frequencies)
+    if only_ids is not None:
+        allowed = set(only_ids)
+        series_list = [series for series in series_list if series.id in allowed]
     n = len(series_list)
     total = progress_total if progress_total is not None else n
     _ingest_raw_series_list(

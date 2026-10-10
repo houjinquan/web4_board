@@ -392,8 +392,10 @@ def test_frontend_sentiment_board_tabs_contract():
     assert "us_equity" in js and "asset" in js
     risk = (JS_DIR / "risk.js").read_text(encoding="utf-8")
     assert 'hub.startRefresh("all"' not in risk
-    chip_src = risk.split("const marketChips", 1)[1].split("const tableRows", 1)[0]
+    chip_src = risk.split("const marketChips", 1)[1].split("const narrativeRows", 1)[0]
     assert "marketShortName" in chip_src or "marketNames." in chip_src
+    assert "hero-narrative-row" in risk
+    assert "macro.summaryTitle" not in risk
     state = (JS_DIR / "state.js").read_text(encoding="utf-8")
     assert 'SENTIMENT_BOARDS = ["index", "term", "us_equity", "asset", "bond"]' in state
     assert 'index: "us_spx_vix"' in state
@@ -406,10 +408,12 @@ def test_frontend_sentiment_board_tabs_contract():
     assert "function defaultMarketForBoard" in core
     assert 'parts[0] === "m"' in core
     app = (JS_DIR / "app.js").read_text(encoding="utf-8")
-    assert 'startRefresh("all")' in app
+    assert 'startRefresh("all"' in app
     assert 'scope: "board"' in app or 'scope === "board"' in app
     assert "sentiment:" in app
-    assert 'hub.startRefresh("board"' in risk
+    assert 'data-action="tab"' in (WEB / "index.html").read_text(encoding="utf-8")
+    assert "startCurrentTabRefresh" in app
+    assert "force: true" in app
     assert "t(`markets.${d.id}`)" in risk
 
 
@@ -829,7 +833,8 @@ def test_options_tab_contracts():
     assert "donchianChannelSeries" in options
     assert "legendOiPcr" in options
     assert "oi_pcr" in options
-    assert "options-tab-refresh" in options
+    assert "options-tab-refresh" not in options
+    assert "hero-narrative-row" not in options
     assert "startOptionsRefresh" in (JS_DIR / "app.js").read_text(encoding="utf-8")
     assert "CallOI_ChgMean3" in options
     assert 'optionStrategyProfile: "p_option_link_v1"' in state
@@ -943,7 +948,7 @@ def test_tune_buy_hold_is_a_single_benchmark():
     assert "buy_hold_total_return" not in compared
 
 
-def test_sentiment_chips_scroll_and_boards_have_their_own_height():
+def test_sentiment_chips_scroll_without_summary_split():
     risk = (JS_DIR / "risk.js").read_text(encoding="utf-8")
     macro = (JS_DIR / "macro.js").read_text(encoding="utf-8")
     css = (WEB / "styles.css").read_text(encoding="utf-8")
@@ -951,18 +956,11 @@ def test_sentiment_chips_scroll_and_boards_have_their_own_height():
     assert "subtabEqualHtml(marketChips" not in risk
     assert "subtabEqualHtml(chips)" in macro
     assert "data-board" not in macro
-    assert 'class="split-panel" data-board="${currentBoard}"' in risk
+    assert 'class="split-panel" data-board="${currentBoard}"' not in risk
+    assert "hero-narrative-row" in risk
     assert "--summary-split-height: 16rem" in css
-    assert "--summary-split-height-index: 19rem" in css
-    assert "--summary-split-height-us-equity: 13rem" in css
-    assert "--summary-split-height-asset: 13rem" in css
-    assert "--summary-split-height-term: 13rem" in css
-    assert "--summary-split-height-bond: 11rem" in css
-    assert '[data-board="index"]' in css
-    assert '[data-board="us_equity"]' in css
-    assert '[data-board="asset"]' in css
-    assert '[data-board="term"]' in css
-    assert '[data-board="bond"]' in css
+    assert "--summary-split-height-index" not in css
+    assert '[data-board="index"]' not in css
 
 
 def test_option_tooltip_copy():

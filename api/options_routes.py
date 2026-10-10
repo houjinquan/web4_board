@@ -19,6 +19,7 @@ from api.options_refresh_service import (
     run_options_rebuild,
     write_options_refresh_status,
 )
+from api.refresh_stamps import options_is_fresh, read_stamps
 from api.schemas import OptionsSeriesResponse, OptionsSummaryResponse, RefreshStatusResponse
 from config import PROJECT_ROOT, load_settings
 from metrics.options_cache import option_chip_tickers, option_default_ticker
@@ -34,6 +35,7 @@ _SIGNAL_KEYS = ("signal", "patterns", "score", "reason_cn")
 class OptionsRefreshRequest(BaseModel):
     """POST /api/options/refresh：全量或单个 ticker。"""
     ticker: str | None = Field(default=None, description="Omit to rebuild all watchlist tickers")
+    force: bool = False
 
 
 def _data_dir(request: Request | None = None, override: Path | None = None) -> Path:
@@ -111,9 +113,14 @@ def _options_lock(request: Request) -> RefreshLock:
     return RefreshLock(_data_dir(request) / ".options_refresh.lock")
 
 
-def _run_options_job(lock: RefreshLock, data_dir: Path, ticker: str | None) -> None:
+def _run_options_job(
+    lock: RefreshLock,
+    data_dir: Path,
+    ticker: str | None,
+    force: bool = False,
+) -> None:
     try:
-        run_options_rebuild(data_dir, ticker=ticker)
+        run_options_rebuild(data_dir, ticker=ticker, force=force)
     except Exception as exc:  # noqa: BLE001
         current = read_options_refresh_status(data_dir)
         if current.get("state") == "running":
@@ -178,6 +185,7 @@ def options_refresh_start(
 ) -> RefreshStatusResponse:
     tickers = option_chip_tickers()
     ticker = (body.ticker.upper().strip() if body and body.ticker else None)
+    force = bool(body.force) if body else False
     if ticker and ticker not in tickers:
         raise HTTPException(status_code=400, detail="Unknown options ticker")
 
@@ -194,11 +202,16 @@ def options_refresh_start(
         "page": "options",
         "item_id": ticker or (tickers[0] if tickers else None),
         "market_id": ticker,
+        "skipped": (
+            ["options"]
+            if ticker is None and not force and options_is_fresh(read_stamps(data_dir))
+            else []
+        ),
         "progress": {"done": 0, "total": 1 if ticker else len(tickers)},
         "started_at_bj": datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d %H:%M:%S"),
     }
     write_options_refresh_status(data_dir, started)
-    background_tasks.add_task(_run_options_job, lock, data_dir, ticker)
+    background_tasks.add_task(_run_options_job, lock, data_dir, ticker, force)
     return RefreshStatusResponse(**started)
 
 

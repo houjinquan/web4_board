@@ -39,6 +39,7 @@
     "windowPct": "{window} 분위",
     "gaugePct": "{window} 분위",
     "gaugeAria": "변동성 분위 게이지",
+    "narrativeBoard": "당일 서사",
     "statsTitle": "구간별 통계",
     "colWindow": "구간",
     "colPct": "Vol 분위",
@@ -409,6 +410,8 @@
     "running": "새로고침 중… ({done}/{total})",
     "runningItem": "새로고침 중 {page} · {item} ({done}/{total})",
     "done": "새로고침 완료",
+    "doneSkipped": "새로고침 완료; 건너뜀 ({names})",
+    "skipSuffix": "; 건너뜀 ({names})",
     "failed": "새로고침 실패: {error}",
     "failedItem": "새로고침 실패: {page} · {item}",
     "timeout": "새로고침이 시간 초과되었습니다. 나중에 다시 시도해 주세요.",
@@ -418,7 +421,15 @@
     "optionsMenu": "옵션 새로고침",
     "page": {
       "vol": "변동성",
+      "index": "지수 변동성",
+      "term": "S&P 만기 변동성",
+      "us_equity": "미국 개별주식 변동성",
+      "asset": "자산 변동성",
+      "bond": "채권 변동성",
       "rates": "금리",
+      "inflation": "인플레이션",
+      "labor": "고용",
+      "growth": "성장",
       "macro": "거시",
       "options": "옵션"
     }

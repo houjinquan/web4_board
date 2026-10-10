@@ -39,6 +39,7 @@
     "windowPct": "{window} percentile",
     "gaugePct": "{window} percentile",
     "gaugeAria": "Volatility percentile gauge",
+    "narrativeBoard": "Latest narrative",
     "statsTitle": "Stats by window",
     "colWindow": "Window",
     "colPct": "Vol percentile",
@@ -410,6 +411,8 @@
     "running": "Refreshing… ({done}/{total})",
     "runningItem": "Refreshing {page} · {item} ({done}/{total})",
     "done": "Refresh complete",
+    "doneSkipped": "Refresh complete; skipped ({names})",
+    "skipSuffix": "; skipped ({names})",
     "failed": "Refresh failed: {error}",
     "failedItem": "Refresh failed: {page} · {item}",
     "timeout": "Refresh timed out. Please try again later.",
@@ -418,7 +421,15 @@
     "optionsMenu": "Refresh options",
     "page": {
       "vol": "Volatility",
+      "index": "Index volatility",
+      "term": "S&P tenor volatility",
+      "us_equity": "US single-stock volatility",
+      "asset": "Asset volatility",
+      "bond": "Bond volatility",
       "rates": "Rates",
+      "inflation": "Inflation",
+      "labor": "Labor",
+      "growth": "Growth",
       "macro": "Macro",
       "options": "Options"
     }

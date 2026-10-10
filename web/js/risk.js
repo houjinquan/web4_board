@@ -5,7 +5,7 @@ import {
 import {
   t, tm, api, isAdmin, tooltipTitle, fmtNum, fmtPct, signedClass, parseHash,
   isCnMarginMarket, subtabScrollHtml, syncStickyOffsets, scrollActiveSubtabIntoView,
-  riskTabRefreshBtn, marketShortName, marketBoard, defaultMarketForBoard,
+  marketShortName, marketBoard, defaultMarketForBoard,
 } from "./core.js";
 import {
   disposeCharts, chartTheme, fmtChartValue, fmtCompactNumber, tooltipCommon, tooltipSeriesValue,
@@ -21,12 +21,6 @@ import {
 } from "./strategyReturn.js";
 
 const echarts = window.echarts;
-
-export function bindRiskTabRefresh(board) {
-  document.querySelector(".risk-tab-refresh")?.addEventListener("click", () => {
-    hub.startRefresh("board", null, { board, quietBanner: true });
-  });
-}
 
 export function windowPct(d, key) {
   if (key === "10Y") return d.vol_percentile == null ? null : Number(d.vol_percentile);
@@ -178,7 +172,24 @@ export function percentileGaugeHtml(d) {
     </div>`;
 }
 
-export function detailHeroHtml(d) {
+export function narrativeBoardHtml(markets, focusId) {
+  const rows = markets.map((m) => {
+    const code = m.narrative || "";
+    const narrative = code ? t(`p_v_link.narrative.${code}`) : t("p_v_link.pcl.dash");
+    const active = m.id === focusId ? " active" : "";
+    return `<a class="hero-narrative-row${active}" href="#/m/${m.id}">
+      <span class="hero-narrative-name">${marketShortName(m.id)}</span>
+      <span class="hero-narrative-text">${narrative}</span>
+      <span class="hero-narrative-date">${m.as_of || "—"}</span>
+    </a>`;
+  }).join("");
+  return `<aside class="hero-narratives">
+    <h3 class="hero-narratives-title">${t("detail.narrativeBoard")}</h3>
+    ${rows}
+  </aside>`;
+}
+
+export function detailHeroHtml(d, narrativeHtml = "") {
   const chg5 = d.vol_change_5d;
   const ret1m = d.underlying_return_1m;
   const pctCell = (key) => {
@@ -196,7 +207,7 @@ export function detailHeroHtml(d) {
         <h2>${t(`markets.${d.id}`)}</h2>
         <span class="hero-asof">${t("detail.heroAsOf", { time: d.as_of || "—" })}</span>
       </div>
-      <div class="detail-hero-body">
+      <div class="detail-hero-body${narrativeHtml ? " has-narratives" : ""}">
         ${percentileGaugeHtml(d)}
         <div class="hero-metrics-panel">
           <div class="hero-metrics-grid">
@@ -216,6 +227,7 @@ export function detailHeroHtml(d) {
             ${heroMetricHtml(t("detail.return1m"), fmtPct(ret1m), signedClass(ret1m))}
           </div>
         </div>
+        ${narrativeHtml}
       </div>
     </div>`;
 }
@@ -250,106 +262,23 @@ export function renderRiskBoard(selectedMarketId) {
       <div class="summary-chip-name">${marketShortName(m.id)}</div>
     </a>`;
   }).join("");
-  const tableRows = markets.map((m) => {
-    const pct = pctForOverview(m);
-    const pctTxt = pct == null ? "—" : `${fmtNum(pct, 1)}%`;
-    const adminBtn = isAdmin()
-      ? `<button type="button" class="row-refresh" data-market="${m.id}"${tooltipTitle(t("refresh.market"))}>↻</button>`
-      : "";
-    return `<tr class="risk-row${m.id === focusId ? " active" : ""}" data-id="${m.id}">
-      <td><a href="#/m/${m.id}">${t(`markets.${m.id}`)}</a>${adminBtn}</td>
-      <td class="num">${fmtNum(m.vol_last)}</td>
-      <td class="num">${pctTxt}</td>
-      <td>${m.as_of || "—"}</td>
-    </tr>`;
-  }).join("");
-  const collapseLabel = appState.riskChartCollapsed ? t("ui.expandSummary") : t("ui.collapseSummary");
-  const detailBlock = marketDetailChartsHtml(focusId);
-  const pctPills = ["5Y", "10Y"].map((w) => (
-    `<button type="button" data-pct="${w}" class="${w === appState.overviewPctWindow ? "active" : ""}">${t(`home.pct${w}`)}</button>`
-  )).join("");
-
-  const overviewBlock = appState.riskChartCollapsed
-    ? ""
-    : `<div class="split-panel" data-board="${currentBoard}">
-        <div class="split-chart">
-          <div class="wide-chart-head">
-            <h3 class="split-title">${t("home.chartPct")}</h3>
-            <div class="range-pills overview-pct">${pctPills}</div>
-          </div>
-          <div id="risk-overview-chart" class="chart chart-overview"></div>
-        </div>
-        <div class="split-table">
-          <table class="macro-table stats narrow-table">
-            <thead><tr>
-              <th>${t("home.colMarket")}</th>
-              <th>${t("home.colVol")}</th>
-              <th>${t("home.percentileCol")}</th>
-              <th>${t("home.asOf")}</th>
-            </tr></thead>
-            <tbody>${tableRows || `<tr><td colspan="4" class="muted">${t("detail.loading")}</td></tr>`}</tbody>
-          </table>
-        </div>
-      </div>`;
+  const narrativeRows = markets.length ? narrativeBoardHtml(markets, focusId) : "";
+  const detailBlock = marketDetailChartsHtml(focusId, narrativeRows);
 
   app.innerHTML = `
     <section class="board-panel">
-      <div class="subtabs overview-tools${appState.riskChartCollapsed ? " summary-only" : ""}">
-        <h2 class="panel-title">${t("home.allMarkets")} · ${t("macro.summaryTitle")}</h2>
-        ${riskTabRefreshBtn(currentBoard)}
-        <button type="button" class="chart-toggle" id="risk-chart-toggle">${collapseLabel}</button>
-      </div>
-      ${overviewBlock}
       <div class="subtab-strip sticky-subtabs" role="tablist">
         ${subtabScrollHtml(marketChips || `<p class="muted">${t("detail.loading")}</p>`)}
       </div>
       <div class="wide-charts">${detailBlock}</div>
     </section>`;
 
-  const toggle = document.getElementById("risk-chart-toggle");
-  if (toggle) {
-    toggle.onclick = () => {
-      appState.riskChartCollapsed = !appState.riskChartCollapsed;
-      saveSessionUi();
-      renderRiskBoard(focusId);
-    };
-  }
-  const pctHost = app.querySelector(".overview-pct");
-  if (pctHost) {
-    pctHost.onclick = (e) => {
-      const btn = e.target.closest("button[data-pct]");
-      if (!btn) return;
-      e.preventDefault();
-      e.stopPropagation();
-      const next = btn.dataset.pct;
-      if (!next || next === appState.overviewPctWindow) return;
-      appState.overviewPctWindow = next;
-      renderRiskBoard(focusId);
-    };
-  }
-  app.querySelectorAll(".row-refresh").forEach((btn) => {
-    btn.onclick = (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      hub.startRefresh("market", btn.dataset.market);
-    };
-  });
-  app.querySelectorAll(".risk-row").forEach((tr) => {
-    tr.onclick = (e) => {
-      if (e.target.closest(".row-refresh")) return;
-      location.hash = `#/m/${tr.dataset.id}`;
-    };
-  });
-  if (!appState.riskChartCollapsed) {
-    paintRiskOverviewChart(markets);
-  }
   bindMarketDetailCharts(focusId);
-  bindRiskTabRefresh(currentBoard);
   syncStickyOffsets();
   scrollActiveSubtabIntoView();
 }
 
-export function marketDetailChartsHtml(marketId) {
+export function marketDetailChartsHtml(marketId, narrativeHtml = "") {
   const d = appState.detailCache && appState.detailCache.id === marketId ? appState.detailCache : null;
   if (!d) {
     return `<p class="muted">${t("detail.loading")}</p>`;
@@ -361,7 +290,7 @@ export function marketDetailChartsHtml(marketId) {
     <p class="footnote" id="fn-margin"></p>` : "";
   return `
     <div class="detail-inline">
-      ${detailHeroHtml(d)}
+      ${detailHeroHtml(d, narrativeHtml)}
       <section class="chart-section">
         <div class="chart-wrap">
           ${chartToolbarHtml({

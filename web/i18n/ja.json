@@ -39,6 +39,7 @@
     "windowPct": "{window}分位",
     "gaugePct": "{window}分位",
     "gaugeAria": "ボラティリティ分位ゲージ",
+    "narrativeBoard": "当日のナラティブ",
     "statsTitle": "期間別統計",
     "colWindow": "期間",
     "colPct": "Vol分位",
@@ -409,6 +410,8 @@
     "running": "更新中…（{done}/{total}）",
     "runningItem": "更新中 {page} · {item}（{done}/{total}）",
     "done": "更新完了",
+    "doneSkipped": "更新完了；スキップ（{names}）",
+    "skipSuffix": "；スキップ（{names}）",
     "failed": "更新失敗：{error}",
     "failedItem": "更新失敗：{page} · {item}",
     "timeout": "更新がタイムアウトしました。しばらくしてから再試行してください。",
@@ -418,7 +421,15 @@
     "optionsMenu": "オプション更新",
     "page": {
       "vol": "ボラティリティ",
+      "index": "指数ボラティリティ",
+      "term": "S&P期限ボラティリティ",
+      "us_equity": "米国個別株ボラティリティ",
+      "asset": "資産ボラティリティ",
+      "bond": "債券ボラティリティ",
       "rates": "金利",
+      "inflation": "インフレ",
+      "labor": "雇用",
+      "growth": "成長",
       "macro": "マクロ",
       "options": "オプション"
     }

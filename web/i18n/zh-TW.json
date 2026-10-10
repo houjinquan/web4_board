@@ -39,6 +39,7 @@
     "windowPct": "{window}分位",
     "gaugePct": "{window}分位",
     "gaugeAria": "波動率分位指針圖",
+    "narrativeBoard": "當日敘事",
     "statsTitle": "分區間統計",
     "colWindow": "區間",
     "colPct": "Vol 分位",
@@ -409,6 +410,8 @@
     "running": "正在刷新…（{done}/{total}）",
     "runningItem": "正在刷新 {page} · {item}（{done}/{total}）",
     "done": "刷新完成",
+    "doneSkipped": "刷新完成；跳過（{names}）",
+    "skipSuffix": "；跳過（{names}）",
     "failed": "刷新失敗：{error}",
     "failedItem": "刷新失敗：{page} · {item}",
     "timeout": "刷新超時，請稍後重試",
@@ -418,7 +421,15 @@
     "optionsMenu": "刷新期權",
     "page": {
       "vol": "波動率",
+      "index": "指數波動率",
+      "term": "標普期限波動率",
+      "us_equity": "美國個股波動率",
+      "asset": "大類資產波動率",
+      "bond": "債券波動率",
       "rates": "利率",
+      "inflation": "通脹",
+      "labor": "就業",
+      "growth": "增長",
       "macro": "宏觀",
       "options": "期權"
     }

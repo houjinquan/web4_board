@@ -159,7 +159,7 @@ def test_refresh_all_names_current_page_and_item(tmp_path, monkeypatch):
     monkeypatch.setattr("api.refresh_service.warn_if_unhealthy", lambda *a, **k: [])
 
     run_refresh_all(tmp_path)
-    assert seen[0][0] == "vol"
+    assert seen[0][0] == "index"
     assert seen[0][2] == 0
     assert seen[-1] == ("rates", "us_10y", 7)
 
@@ -309,3 +309,85 @@ def test_run_rebuild_board_filters_to_asset(monkeypatch, tmp_path):
     assert status["state"] == "done"
     assert status["scope"] == "board"
     assert status["progress"]["total"] == len(expected)
+
+
+def _quiet_refresh(monkeypatch):
+    monkeypatch.setattr("api.refresh_service.refresh_margin_overlay", lambda *a, **k: None)
+    monkeypatch.setattr("api.refresh_service.maybe_auto_sync", lambda *a, **k: None)
+    monkeypatch.setattr(
+        "api.refresh_service.rebuild_summary",
+        lambda *a, **k: {"as_of": "2026-01-01", "markets": []},
+    )
+    monkeypatch.setattr("api.refresh_service.write_summary_cache", lambda *a, **k: None)
+    monkeypatch.setattr("api.refresh_service.audit_all", lambda *a, **k: [])
+    monkeypatch.setattr("api.refresh_service.warn_if_unhealthy", lambda *a, **k: [])
+
+
+def test_wide_refresh_skips_fresh_board_and_rates(monkeypatch, tmp_path):
+    from api.refresh_service import run_refresh_all, run_refresh_board
+    from api.refresh_stamps import read_stamps
+
+    _quiet_refresh(monkeypatch)
+    called: list[str] = []
+    monkeypatch.setattr(
+        "api.refresh_service.refresh_market",
+        lambda market, *a, **k: called.append(market.id) or True,
+    )
+    monkeypatch.setattr("api.refresh_service.refresh_all_macro", lambda *a, **k: called.append("rates"))
+
+    run_refresh_board("term", tmp_path, force=True)
+    called.clear()
+    run_refresh_all(tmp_path, force=False)
+    status = read_refresh_status(tmp_path)
+    assert "us_spx_vix1d" not in called
+    assert "board:term" in status["skipped"]
+    assert status["progress"]["total"] == status["progress"]["done"]
+    assert status["skipped_only"] is False
+    stamps = read_stamps(tmp_path)
+    assert stamps["boards"]["term"]
+
+
+def test_market_refresh_ignores_stamp_and_records_only_that_market(monkeypatch, tmp_path):
+    from api.refresh_service import run_refresh_all, run_refresh_market
+    from api.refresh_stamps import read_stamps, remember
+
+    _seed(tmp_path)
+    _quiet_refresh(monkeypatch)
+    called: list[str] = []
+    monkeypatch.setattr(
+        "api.refresh_service.refresh_market",
+        lambda market, *a, **k: called.append(market.id) or True,
+    )
+    remember(tmp_path, markets=["us_spx_vix"])
+    run_refresh_market("us_spx_vix", tmp_path)
+    assert called == ["us_spx_vix"]
+    called.clear()
+    monkeypatch.setattr("api.refresh_service.refresh_all_macro", lambda *a, **k: None)
+    run_refresh_all(tmp_path, force=False)
+    assert "us_spx_vix" not in called
+    status = read_refresh_status(tmp_path)
+    assert "market:us_spx_vix" in status["skipped"]
+    stamps = read_stamps(tmp_path)
+    assert "index" not in stamps["boards"]
+    assert stamps["markets"]["us_spx_vix"]
+
+
+def test_failed_board_refresh_does_not_stamp(monkeypatch, tmp_path):
+    from api.refresh_service import run_refresh_board
+    from api.refresh_stamps import read_stamps
+
+    _quiet_refresh(monkeypatch)
+
+    def fake_refresh(market, *a, **k):
+        return market.id != "us_spx_vix1d"
+
+    monkeypatch.setattr("api.refresh_service.refresh_market", fake_refresh)
+    try:
+        run_refresh_board("term", tmp_path, force=True)
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError("expected failure")
+    stamps = read_stamps(tmp_path)
+    assert "term" not in stamps["boards"]
+    assert read_refresh_status(tmp_path)["state"] == "failed"

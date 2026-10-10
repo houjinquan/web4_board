@@ -53,6 +53,7 @@ class MarketSummaryItem(BaseModel):
     board: str
     stale: bool = False
     divergence: DivergenceModel | None = None
+    narrative: str | None = None
 
 
 class SummaryResponse(BaseModel):
@@ -121,11 +122,13 @@ class RefreshRequest(BaseModel):
     scope: Literal["all", "market", "board"]
     market_id: str | None = None
     board: Literal["index", "term", "us_equity", "asset", "bond"] | None = None
+    force: bool = False
 
 
 class MacroRefreshRequest(BaseModel):
     """POST /api/macro/refresh：全量非日度宏观，或指定 tab。"""
     tab: Literal["rates", "inflation", "labor", "growth"] | None = None
+    force: bool = False
 
 
 class RefreshStatusResponse(BaseModel):
@@ -141,6 +144,8 @@ class RefreshStatusResponse(BaseModel):
     failed_market: str | None = None
     page: str | None = None
     item_id: str | None = None
+    skipped: list[str] = Field(default_factory=list)
+    skipped_only: bool = False
 
 
 class MacroIndicatorRow(BaseModel):

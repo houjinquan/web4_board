@@ -517,11 +517,19 @@ export function renderRefreshMenu() {
   menu.querySelector('[data-action="vol"]').textContent = t("refresh.vol");
   menu.querySelector('[data-action="options"]').textContent = t("refresh.optionsMenu");
   menu.querySelector('[data-action="macro"]').textContent = t("refresh.macro");
+  const tabItem = menu.querySelector('[data-action="tab"]');
+  if (tabItem) {
+    const route = parseHash();
+    const showTab = route.view === "home" || route.view === "market"
+      || route.view === "options" || route.view === "macro";
+    tabItem.hidden = !showTab;
+    tabItem.textContent = t("refresh.tab");
+  }
 }
 
 export function refreshItemLabel(page, itemId) {
   if (!itemId) return "";
-  if (page === "vol") {
+  if (page === "vol" || SENTIMENT_BOARDS.includes(page)) {
     const key = `marketNames.${itemId}.underlying`;
     const name = t(key);
     return name === key ? itemId : name;
@@ -534,6 +542,42 @@ export function refreshItemLabel(page, itemId) {
   return String(itemId);
 }
 
+export function skipNames(skipped) {
+  /** 整板跳过用板块名；一块里的市场都跳过时也收成板块名。 */
+  const keys = Array.isArray(skipped) ? skipped : [];
+  const labels = [];
+  const seen = new Set();
+  const add = (label) => {
+    if (!label || seen.has(label)) return;
+    seen.add(label);
+    labels.push(label);
+  };
+  const marketIds = keys.filter((key) => key.startsWith("market:")).map((key) => key.slice(7));
+  const byBoard = {};
+  marketIds.forEach((id) => {
+    const board = marketBoard(id);
+    if (!byBoard[board]) byBoard[board] = [];
+    byBoard[board].push(id);
+  });
+  const collapsed = new Set();
+  Object.entries(byBoard).forEach(([board, ids]) => {
+    const universe = Object.entries(MARKET_BOARD).filter(([, value]) => value === board).map(([id]) => id);
+    if (universe.length && universe.every((id) => ids.includes(id))) collapsed.add(board);
+  });
+  keys.forEach((key) => {
+    if (key.startsWith("board:")) add(t(`refresh.page.${key.slice(6)}`));
+    else if (key.startsWith("macro:")) add(t(`refresh.page.${key.slice(6)}`));
+    else if (key === "rates" || key === "options") add(t(`refresh.page.${key}`));
+    else if (key.startsWith("market:")) {
+      const id = key.slice(7);
+      const board = marketBoard(id);
+      if (collapsed.has(board)) add(t(`refresh.page.${board}`));
+      else add(refreshItemLabel("vol", id));
+    }
+  });
+  return labels.join("、");
+}
+
 export function refreshStatusText(status, { failed = false } = {}) {
   const done = status?.progress?.done ?? 0;
   const total = status?.progress?.total ?? 0;
@@ -541,28 +585,17 @@ export function refreshStatusText(status, { failed = false } = {}) {
   const itemId = status?.item_id;
   const pageName = page ? t(`refresh.page.${page}`) : "";
   const item = page && itemId ? refreshItemLabel(page, itemId) : "";
+  const names = skipNames(status?.skipped);
   if (failed) {
     if (pageName && item) return t("refresh.failedItem", { page: pageName, item });
     return t("refresh.failed", { error: status?.error || "unknown" });
   }
-  if (pageName && item) return t("refresh.runningItem", { page: pageName, item, done, total });
-  return t("refresh.running", { done, total });
-}
-
-export function macroTabRefreshBtn(tab) {
-  if (!isAdmin()) return "";
-  return `<button type="button" class="btn-refresh tab-refresh" data-tab="${tab}"${tooltipTitle(t("refresh.tab"))}>↻ ${t("refresh.tab")}</button>`;
-}
-
-export function riskTabRefreshBtn(board) {
-  if (!isAdmin()) return "";
-  const boardAttr = board ? ` data-board="${board}"` : "";
-  return `<button type="button" class="btn-refresh tab-refresh risk-tab-refresh"${boardAttr}${tooltipTitle(t("refresh.tab"))}>↻ ${t("refresh.tab")}</button>`;
-}
-
-export function optionsTabRefreshBtn() {
-  if (!isAdmin()) return "";
-  return `<button type="button" class="btn-refresh tab-refresh options-tab-refresh"${tooltipTitle(t("refresh.options"))}>↻ ${t("refresh.options")}</button>`;
+  if (status?.skipped_only && names) return t("refresh.doneSkipped", { names });
+  let text = "";
+  if (pageName && item) text = t("refresh.runningItem", { page: pageName, item, done, total });
+  else text = t("refresh.running", { done, total });
+  if (names) text += t("refresh.skipSuffix", { names });
+  return text;
 }
 
 export function renderHeader() {

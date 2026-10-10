@@ -150,6 +150,15 @@
     "vol": {"provider": "cboe", "symbol": "VXSMH", "fallbacks": []}
   },
   {
+    "id": "us_gdx_vxgdx",
+    "board": "index",
+    "display_name": "金矿股 / VXGDX",
+    "timezone": "America/New_York",
+    "job_group": "us",
+    "underlying": {"provider": "yahoo", "symbol": "GDX"},
+    "vol": {"provider": "cboe", "symbol": "VXGDX", "fallbacks": []}
+  },
+  {
     "id": "us_vix_vvix",
     "board": "index",
     "display_name": "VIX / VVIX",
@@ -256,15 +265,6 @@
     "job_group": "us",
     "underlying": {"provider": "yahoo", "symbol": "IBM"},
     "vol": {"provider": "cboe", "symbol": "VXIBM", "fallbacks": []}
-  },
-  {
-    "id": "us_gdx_vxgdx",
-    "board": "asset",
-    "display_name": "金矿股 / VXGDX",
-    "timezone": "America/New_York",
-    "job_group": "us",
-    "underlying": {"provider": "yahoo", "symbol": "GDX"},
-    "vol": {"provider": "cboe", "symbol": "VXGDX", "fallbacks": []}
   },
   {
     "id": "us_gld_gvz",

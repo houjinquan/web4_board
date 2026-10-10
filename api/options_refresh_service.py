@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 
+from api.refresh_stamps import options_is_fresh, read_stamps, remember
 from ingest.yahoo import fetch_yahoo_ohlc  # imported here so tests can patch this name
 from metrics.options_cache import default_option_root, option_chip_tickers, write_options_cache
 from storage.file_lock import write_json_atomic
@@ -37,6 +38,8 @@ def idle_options_refresh_status() -> dict:
         "failed_market": None,
         "page": None,
         "item_id": None,
+        "skipped": [],
+        "skipped_only": False,
     }
 
 
@@ -152,12 +155,29 @@ def run_options_rebuild(
     data_dir: Path,
     *,
     ticker: str | None = None,
+    force: bool = False,
 ) -> None:
     """Rebuild options cache (Yahoo OHLC + web4_option bars/signals)."""
     from config import load_settings  # local to avoid import-time side-effects
 
     chip_tickers = option_chip_tickers()
     tickers = [ticker.upper()] if ticker else chip_tickers
+    if ticker is None and not force and options_is_fresh(read_stamps(data_dir)):
+        write_options_refresh_status(
+            data_dir,
+            {
+                **idle_options_refresh_status(),
+                "state": "done",
+                "scope": "options",
+                "page": "options",
+                "skipped": ["options"],
+                "skipped_only": True,
+                "progress": {"done": len(tickers), "total": len(tickers)},
+                "started_at_bj": _now_bj(),
+                "finished_at_bj": _now_bj(),
+            },
+        )
+        return
     started_at = _now_bj()
     write_options_refresh_status(
         data_dir,
@@ -220,6 +240,8 @@ def run_options_rebuild(
                 "error": ",".join(failed_tickers) if failed_tickers else None,
             },
         )
+        if final_state == "done" and ticker is None:
+            remember(data_dir, options=True)
     except Exception as exc:  # noqa: BLE001
         logger.exception("options rebuild failed")
         current = read_options_refresh_status(data_dir)
