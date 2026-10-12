@@ -885,18 +885,26 @@ export function candleAxisTooltip(th, extra, closes, dates) {
     const list = Array.isArray(params) ? params : [params];
     const date = list[0]?.axisValueLabel || list[0]?.axisValue || "";
     const rows = [`<div>${date}</div>`];
+    const i = (dates || extra?.dates || []).indexOf(date);
     const candle = list.find((x) => x.seriesType === "candlestick");
+    let closeValue = null;
     if (candle) {
       const ohlc = candleOhlc(candle);
-      if (ohlc) {
-        const i = (dates || extra?.dates || []).indexOf(date);
-        rows.push(formatCloseWithChange(
-          t("detail.candleClose"),
-          fmtChartValue(ohlc.close),
-          closeChangePct(closes, i),
-          th,
-        ));
+      if (ohlc && ohlc.close != null && Number.isFinite(Number(ohlc.close))) {
+        closeValue = ohlc.close;
       }
+    }
+    if (closeValue == null && i >= 0) {
+      const fromSeries = closes?.[i];
+      if (fromSeries != null && Number.isFinite(Number(fromSeries))) closeValue = fromSeries;
+    }
+    if (closeValue != null) {
+      rows.push(formatCloseWithChange(
+        t("detail.candleClose"),
+        fmtChartValue(closeValue),
+        closeChangePct(closes, i),
+        th,
+      ));
     }
     const pcl = extra ? strategyPclHtml(date, extra, { includeSignal: true }) : "";
     if (pcl) rows.push(pcl);
@@ -1349,6 +1357,19 @@ export async function loadSeries() {
       }]
     : [];
 
+  const underlyingCloses = s.underlying_ohlc?.close || [];
+  const mainCloseHeader = (date) => {
+    const i = s.dates.indexOf(date);
+    if (i < 0) return "";
+    const closeValue = underlyingCloses[i];
+    if (closeValue == null || !Number.isFinite(Number(closeValue))) return "";
+    return formatCloseWithChange(
+      t("detail.candleClose"),
+      fmtChartValue(closeValue),
+      closeChangePct(underlyingCloses, i),
+      th,
+    );
+  };
   main?.setOption({
     backgroundColor: th.chartBg,
     tooltip: orderedAxisTooltip(
@@ -1358,6 +1379,7 @@ export async function loadSeries() {
       extra
         ? (date) => strategyPclHtml(date, extra, { includeSignal: true })
         : "",
+      mainCloseHeader,
     ),
     legend: fitted.legend,
     dataZoom: detailInsideDataZoom([0, 1], appState.detailRangeWindow),

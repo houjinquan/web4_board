@@ -612,7 +612,7 @@ export function tooltipSeriesValue(p) {
   return fmtChartValue(raw);
 }
 
-export function orderedAxisTooltip(th, seriesOrder, skipNames = [], footerHtml) {
+export function orderedAxisTooltip(th, seriesOrder, skipNames = [], footerHtml, headerHtml) {
   const skip = new Set(skipNames.filter(Boolean));
   const cfg = tooltipCommon(th);
   cfg.order = "seriesAsc";
@@ -630,13 +630,16 @@ export function orderedAxisTooltip(th, seriesOrder, skipNames = [], footerHtml) 
     for (const name of byName.keys()) {
       if (!ordered.includes(name)) ordered.push(name);
     }
-    const rows = ordered.map((name) => {
+    const rows = [`<div>${axisLabel}</div>`];
+    const head = typeof headerHtml === "function" ? headerHtml(axisLabel) : (headerHtml || "");
+    if (head) rows.push(head);
+    for (const name of ordered) {
       const p = byName.get(name);
-      return `${p.marker} ${name}&nbsp;&nbsp;<b>${tooltipSeriesValue(p)}</b>`;
-    });
+      rows.push(`${p.marker} ${name}&nbsp;&nbsp;<b>${tooltipSeriesValue(p)}</b>`);
+    }
     const foot = typeof footerHtml === "function" ? footerHtml(axisLabel) : (footerHtml || "");
-    const tail = foot ? `<br/>${foot}` : "";
-    return `<div>${axisLabel}</div>${rows.join("<br/>")}${tail}`;
+    if (foot) rows.push(foot);
+    return rows.join("<br/>");
   };
   return cfg;
 }

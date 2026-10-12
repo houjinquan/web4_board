@@ -660,6 +660,29 @@ def test_candle_tooltip_omits_donchian_and_volume_rows():
     assert "fmtCompactNumber" not in body
     assert 'p.seriesType === "candlestick") continue' not in body
     assert "seriesName" not in body
+    # line 模式无 candlestick 时仍用 closes[i] 补收盘行
+    assert "closes?.[i]" in body or "closes[i]" in body
+
+
+def test_main_chart_tooltip_includes_underlying_close():
+    """主图 tooltip：日期后、序列/PCL 前显示标的收盘(+涨幅)。"""
+    risk = (JS_DIR / "risk.js").read_text(encoding="utf-8")
+    charts = (JS_DIR / "charts.js").read_text(encoding="utf-8")
+    assert "mainCloseHeader" in risk
+    assert "underlying_ohlc?.close" in risk
+    assert "mainCloseHeader," in risk
+    assert re.search(
+        r"export function orderedAxisTooltip\(th, seriesOrder, skipNames = \[\], footerHtml, headerHtml\)",
+        charts,
+    )
+    oatt = re.search(
+        r"export function orderedAxisTooltip[\s\S]*?(?=\nexport function )",
+        charts,
+    )
+    assert oatt
+    body = oatt.group(0)
+    assert "headerHtml" in body
+    assert "rows.push(head)" in body
 
 
 def test_p_state_and_pulse_are_separate_lines():

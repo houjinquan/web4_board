@@ -184,7 +184,7 @@ PCL 的 L 行：
 4. 若该日有 marker：§7.2 开平损（一行或两行）  
 5. 当日叙事（无动作后缀）+ P / C / L  
 
-主图 axis tooltip：在现有 vol / 收益 / 副图读数之后，策略 overlay 时追加 4–5（无 OHLC）。箭头 `coord` 的 y 为 `underlying_return_pct[i]`，挂在收益% 那条 series 上；灰带仍铺主图上格。
+主图 axis tooltip：日期之后先显示标的收盘 `detail.candleClose` + 涨跌幅（相对 `underlying_ohlc.close` 上一有效收盘，与 K 线一致；无 close 则省略该行），再跟 vol / 收益 / 副图读数；策略 overlay 时在末尾追加叙事与 P / C / L。箭头 `coord` 的 y 为 `underlying_return_pct[i]`，挂在收益% 那条 series 上；灰带仍铺主图上格。
 
 ### 7.4 箭头颜色
 
