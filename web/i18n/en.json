@@ -684,6 +684,10 @@
   },
   "returns": {
     "title": "Strategy return",
+    "colInstrument": "Instrument",
+    "colStrategy": "Strategy",
+    "colAnnualized": "Ann. return",
+    "overlay": "Overlay",
     "total": "Total return",
     "annualized": "Annualized",
     "sharpe": "Sharpe",

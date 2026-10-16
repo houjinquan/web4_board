@@ -21,6 +21,13 @@ import {
   klineModeLabel, strategyReturnSectionHtml, windowSliceDates, paintStrategyReturn,
   optionReturnColumns, formatOptionTrade,
 } from "./strategyReturn.js";
+import {
+  BUY_HOLD_ID,
+  OPTION_STRATEGY_IDS,
+  beginCompareRequest,
+  handoffReturnOverlay,
+  isCompareCurrent,
+} from "./returnOverlay.js";
 
 const OPT_CHART_IDS = ["opt-chart-price", "opt-chart-oi", "opt-chart-vol"];
 
@@ -387,7 +394,7 @@ function bindOptRangePills() {
           appState.optionsSeriesCache.range_windows,
           appState.selectedRange,
         );
-        paintOptionStrategyReturn(appState.optionsSeriesCache);
+        refreshOptionCompare(appState.optionsSeriesCache);
         return;
       }
       appState.detailZoom = { start: 0, end: 100 };
@@ -407,8 +414,13 @@ export function bindOptionStrategySelect() {
   syncOptionStrategySelectUI();
   document.querySelectorAll(".option-strategy-select").forEach((sel) => {
     sel.onchange = () => {
-      const allowed = new Set(["p_option_link_v1", "p_option_link_v2"]);
-      appState.optionStrategyProfile = allowed.has(sel.value) ? sel.value : "p_option_link_v1";
+      const allowed = new Set(OPTION_STRATEGY_IDS);
+      const previous = appState.optionStrategyProfile;
+      const next = allowed.has(sel.value) ? sel.value : "p_option_link_v1";
+      if (previous !== next && allowed.has(previous) && allowed.has(next)) {
+        appState.returnOverlays = handoffReturnOverlay(appState.returnOverlays, previous, next);
+      }
+      appState.optionStrategyProfile = next;
       syncOptionStrategySelectUI();
       saveSessionUi();
       loadOptionsSeries();
@@ -502,25 +514,90 @@ function bindOptionKlineToggle() {
   };
 }
 
+let optionCompareRows = null;
+
+function optionOverlayLabels() {
+  return {
+    p_option_link_v1: t("options.pOptionLinkV1"),
+    p_option_link_v2: t("options.pOptionLinkV2"),
+    [BUY_HOLD_ID]: t("returns.buyHoldCurve"),
+  };
+}
+
+function optionComparePeers() {
+  const focus = (appState.optionsFocusTicker || DEFAULT_OPTION_TICKER).toUpperCase();
+  return (appState.optionsSummaryCache?.tickers || []).map((id) => ({
+    id,
+    name: id,
+    href: `#/options/${id}`,
+    active: id.toUpperCase() === focus,
+  }));
+}
+
 function paintOptionStrategyReturn(series) {
   const s = series || appState.optionsSeriesCache;
   const profile = appState.optionStrategyProfile || "p_option_link_v1";
-  const pack = s?.strategy_windows?.[profile]?.[appState.selectedRange] || null;
+  const packsById = {};
+  for (const id of OPTION_STRATEGY_IDS) {
+    packsById[id] = s?.strategy_windows?.[id]?.[appState.selectedRange] || null;
+  }
   const rawMarkers = s?.markers;
   const markers = Array.isArray(rawMarkers)
     ? rawMarkers
     : (rawMarkers?.[profile] || []);
+  const labels = optionOverlayLabels();
   paintStrategyReturn({
     title: t("returns.title"),
-    pack,
+    pack: packsById[profile],
     dates: s ? windowSliceDates(s.dates, s.range_windows, appState.selectedRange) : [],
     columns: optionReturnColumns(),
     formatCell: formatOptionTrade,
     markers,
+    primaryId: profile,
+    primaryLabel: labels[profile] || profile,
+    familyIds: OPTION_STRATEGY_IDS,
+    overlayLabels: labels,
+    packsById,
+    compareRows: optionCompareRows || optionComparePeers().map((row) => ({ ...row, metrics: null })),
+    onOverlaysChange: (next) => {
+      appState.returnOverlays = next;
+      saveSessionUi();
+      paintOptionStrategyReturn(appState.optionsSeriesCache);
+    },
   });
 }
 
+async function refreshOptionCompare(series) {
+  const s = series || appState.optionsSeriesCache;
+  const profile = appState.optionStrategyProfile || "p_option_link_v1";
+  if (!s) {
+    beginCompareRequest();
+    optionCompareRows = null;
+    paintOptionStrategyReturn(s);
+    return;
+  }
+  const token = beginCompareRequest();
+  const peers = optionComparePeers();
+  optionCompareRows = peers.map((row) => ({ ...row, metrics: null }));
+  paintOptionStrategyReturn(s);
+  try {
+    const body = await api(
+      `/api/options/strategy-returns?profile=${encodeURIComponent(profile)}&range=${encodeURIComponent(appState.selectedRange)}`,
+    );
+    if (!isCompareCurrent(token)) return;
+    const byId = new Map((body.rows || []).map((row) => [row.id, row.metrics]));
+    optionCompareRows = peers.map((row) => ({
+      ...row,
+      metrics: byId.has(row.id) ? byId.get(row.id) : null,
+    }));
+    paintOptionStrategyReturn(s);
+  } catch {
+    if (!isCompareCurrent(token)) return;
+  }
+}
+
 export async function loadOptionsSeries() {
+  beginCompareRequest();
   clearDetailCursorPin();
   syncOptionStrategySelectUI();
   const route = parseHash();
@@ -542,6 +619,8 @@ export async function loadOptionsSeries() {
     }
   } catch (err) {
     console.error(err);
+    appState.optionsSeriesCache = null;
+    paintOptionStrategyReturn(null);
     const meta = document.getElementById("page-meta");
     if (meta) meta.textContent = t("options.errorMissing");
     return;
@@ -590,7 +669,7 @@ export async function loadOptionsSeries() {
   footnote("fn-opt-price", s.source, s.as_of, !available);
   footnote("fn-opt-oi", s.source, s.as_of, false);
   footnote("fn-opt-vol", s.source, s.as_of, false);
-  paintOptionStrategyReturn(s);
+  refreshOptionCompare(s);
 
   const trio = [price, oiChart, volChart].filter(Boolean);
   appState.detailChartTrio = trio;

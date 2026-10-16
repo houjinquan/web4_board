@@ -130,9 +130,24 @@ def test_series_p_v_link_overlay_filter(tmp_path):
     assert short["p_v_link_status"]["position"] in {"flat", "long", "short"}
     assert short["p_v_link_status"]["cell"] in {"open", "flat", "stop", "hold", "none"}
     assert isinstance(short["p_v_link_status"]["warmup"], bool)
+    assert set(short["strategy_windows"]) == {
+        "p_v_link_ls",
+        "p_v_link_ol",
+        "p_v_link_os",
+    }
+    both = client.get(
+        "/api/markets/us_spx_vix/series?range=3M&overlays=p_v_link_ol,p_v_link_ls"
+    ).json()
+    assert both["p_v_link_status"]["overlay"] == "p_v_link_ol"
+    assert set(both["strategy_windows"]) == {
+        "p_v_link_ls",
+        "p_v_link_ol",
+        "p_v_link_os",
+    }
     div = client.get(
         "/api/markets/us_spx_vix/series?range=3M&overlays=divergence"
     ).json()
+    assert div["strategy_windows"] == {}
     assert div["p_v_link_markers"] == []
     assert short["p_v_link_daily"]["cell"]
     assert len(short["p_v_link_daily"]["cell"]) == len(short["dates"])
@@ -143,6 +158,33 @@ def test_series_p_v_link_overlay_filter(tmp_path):
     assert "l_pct" in short["p_v_link_daily"]
     none_daily = none.get("p_v_link_daily") or {}
     assert none_daily.get("cell") in (None, [])
+
+
+def test_board_strategy_returns_keeps_missing_markets(tmp_path):
+    from config import load_markets
+
+    _seed(tmp_path)
+    client = TestClient(create_app(data_dir=tmp_path))
+    response = client.get(
+        "/api/boards/index/strategy-returns?overlay=p_v_link_ol&range=3M"
+    )
+    assert response.status_code == 200
+    body = response.json()
+    ids = [item.id for item in load_markets() if item.board == "index"]
+    assert [row["id"] for row in body["rows"]] == ids
+    by_id = {row["id"]: row["metrics"] for row in body["rows"]}
+    assert by_id["us_ndx_vxn"] is None
+    series = client.get(
+        "/api/markets/us_spx_vix/series?range=3M&overlays=p_v_link_ol"
+    ).json()
+    assert by_id["us_spx_vix"] == series["strategy_windows"]["p_v_link_ol"]["3M"]["metrics"]
+    assert "curve" not in body["rows"][0]
+    assert client.get(
+        "/api/boards/nope/strategy-returns?overlay=p_v_link_ol&range=3M"
+    ).status_code == 400
+    assert client.get(
+        "/api/boards/index/strategy-returns?overlay=divergence&range=3M"
+    ).status_code == 400
 
 
 def test_detail_has_stats(tmp_path):

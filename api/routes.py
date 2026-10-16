@@ -34,11 +34,13 @@ from api.schemas import (
     RefreshRequest,
     RefreshStatusResponse,
     SeriesResponse,
+    StrategyReturnRow,
+    StrategyReturnTableResponse,
     SummaryResponse,
 )
 from config import PROJECT_ROOT, load_markets, load_settings
 from metrics.series import chart_range_codes
-from metrics.window_return import build_marker_windows
+from metrics.window_return import build_marker_windows, window_metrics
 from storage.file_lock import RefreshLock
 
 router = APIRouter(prefix="/api", tags=["api"])
@@ -85,6 +87,69 @@ def markets() -> list[dict]:
         }
         for m in load_markets()
     ]
+
+
+_PV_BOOKS = {
+    "p_v_link_os": "short",
+    "p_v_link_ol": "long",
+    "p_v_link_ls": "ls",
+}
+
+
+def _market_window_metrics(payload: dict, overlay: str, range_code: str) -> dict | None:
+    """优先 ALL 序列，否则用该区间自己的切片。账本或序列缺失时返回 None。"""
+    series_by_range = payload.get("series_by_range") or {}
+    series = series_by_range.get("ALL") or series_by_range.get(range_code)
+    if not isinstance(series, dict):
+        return None
+    book = ((series.get("p_v_link") or {}).get(_PV_BOOKS[overlay]) or {})
+    if not book:
+        return None
+    packed = build_marker_windows(
+        series.get("dates") or [],
+        (series.get("underlying_ohlc") or {}).get("close") or [],
+        book.get("markers") or [],
+        series.get("range_windows") or {},
+        range_code,
+    )
+    return window_metrics(packed, range_code)
+
+
+@router.get("/boards/{board}/strategy-returns", response_model=StrategyReturnTableResponse)
+def board_strategy_returns(
+    board: str,
+    request: Request,
+    overlay: str = Query(),
+    range: str = Query(default="1Y", alias="range"),
+) -> StrategyReturnTableResponse:
+    """当前情绪板每个子标的在选定策略和区间上的指标。"""
+    if board not in BOARDS:
+        raise HTTPException(status_code=400, detail="Invalid board")
+    if overlay not in _PV_BOOKS:
+        raise HTTPException(status_code=400, detail="Invalid overlay")
+    if range not in chart_range_codes(load_settings()):
+        raise HTTPException(status_code=400, detail="Invalid range")
+    rows: list[StrategyReturnRow] = []
+    data_dir = _data_dir(request)
+    for market in load_markets():
+        if market.board != board:
+            continue
+        metrics = None
+        path = data_dir / "cache" / "markets" / f"{market.id}.json"
+        if path.is_file():
+            try:
+                payload = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                payload = None
+            if isinstance(payload, dict):
+                metrics = _market_window_metrics(payload, overlay, range)
+        rows.append(StrategyReturnRow(id=market.id, metrics=metrics))
+    return StrategyReturnTableResponse(
+        board=board,
+        strategy=overlay,
+        range=range,
+        rows=rows,
+    )
 
 
 @router.get("/markets/{market_id}", response_model=MarketDetailResponse)
@@ -172,13 +237,16 @@ def market_series(
     strategy_windows: dict = {}
     if overlay_key:
         closes = (series.get("underlying_ohlc") or {}).get("close") or []
-        strategy_windows[overlay_key] = build_marker_windows(
-            series["dates"],
-            closes,
-            pv_markers,
-            series.get("range_windows") or {},
-            range,
-        )
+        blob = series.get("p_v_link") or {}
+        for book_overlay, (_blob_key, book_key) in book_map.items():
+            book = blob.get(book_key) or {}
+            strategy_windows[book_overlay] = build_marker_windows(
+                series["dates"],
+                closes,
+                book.get("markers") or [],
+                series.get("range_windows") or {},
+                range,
+            )
     return SeriesResponse(
         range=range,
         dates=series["dates"],

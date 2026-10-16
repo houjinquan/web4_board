@@ -128,6 +128,28 @@ def _apply_fill(
     return equity, target, entry_equity, turnover, closed
 
 
+COMPARE_METRIC_KEYS = (
+    "total_return",
+    "annualized_return",
+    "sharpe",
+    "max_drawdown",
+    "buy_hold_total_return",
+    "buy_hold_annualized_return",
+    "buy_hold_max_drawdown",
+    "n_trades",
+    "win_rate",
+)
+
+
+def window_metrics(packed: dict, range_code: str) -> dict[str, float | None] | None:
+    """只留下对比表要的指标。缺窗口时返回 None。"""
+    block = (packed or {}).get(range_code) or {}
+    metrics = block.get("metrics") if isinstance(block, dict) else None
+    if not isinstance(metrics, dict):
+        return None
+    return {key: metrics.get(key) for key in COMPARE_METRIC_KEYS}
+
+
 def _with_trade_stats(
     metrics: dict[str, float | None],
     closes: list[float | None],

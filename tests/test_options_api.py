@@ -208,6 +208,36 @@ def test_options_series_old_cache_no_option_missing_returns_empty_list(tmp_path)
     assert body["option_missing"] == []
 
 
+def test_options_strategy_returns_lists_chips_and_missing_cache(tmp_path):
+    from metrics.options_cache import option_chip_tickers
+
+    _seed_options_cache(tmp_path)
+    client = TestClient(create_app(data_dir=tmp_path))
+    response = client.get(
+        "/api/options/strategy-returns?profile=p_option_link_v1&range=6M"
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["board"] == "options"
+    assert body["strategy"] == "p_option_link_v1"
+    chips = option_chip_tickers()
+    assert [row["id"] for row in body["rows"]] == chips
+    by_id = {row["id"]: row["metrics"] for row in body["rows"]}
+    assert "QQQ" in by_id
+    series = client.get("/api/options/QQQ?range=6M").json()
+    assert by_id["QQQ"] == series["strategy_windows"]["p_option_link_v1"]["6M"]["metrics"]
+    (tmp_path / "cache" / "options" / "QQQ.json").unlink()
+    again = client.get(
+        "/api/options/strategy-returns?profile=p_option_link_v1&range=6M"
+    ).json()
+    missing = {row["id"]: row["metrics"] for row in again["rows"]}
+    assert missing["QQQ"] is None
+    assert [row["id"] for row in again["rows"]] == chips
+    assert client.get(
+        "/api/options/strategy-returns?profile=nope&range=6M"
+    ).status_code == 400
+
+
 def test_options_invalid_range(tmp_path):
     _seed_options_cache(tmp_path)
     client = TestClient(create_app(data_dir=tmp_path))

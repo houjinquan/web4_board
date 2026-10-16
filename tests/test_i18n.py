@@ -1016,3 +1016,92 @@ def test_option_tooltip_copy():
         or 'saved.optionStrategyProfile === "p_option_link_v1"' in state
     )
 
+
+def test_return_panel_copy_and_layout():
+    packs = {
+        lang: json.loads((I18N / f"{lang}.json").read_text(encoding="utf-8"))
+        for lang in LANGS
+    }
+    copy = {
+        "zh-CN": ("指数名称", "策略", "年化收益", "叠加"),
+        "zh-TW": ("指數名稱", "策略", "年化收益", "疊加"),
+        "en": ("Instrument", "Strategy", "Ann. return", "Overlay"),
+        "ja": ("銘柄", "戦略", "年率収益", "重ね表示"),
+        "ko": ("종목", "전략", "연환산 수익", "겹쳐 보기"),
+    }
+    keys = ("colInstrument", "colStrategy", "colAnnualized", "overlay")
+    for lang, values in copy.items():
+        block = packs[lang]["returns"]
+        for key, value in zip(keys, values):
+            assert block[key] == value
+    strip = (JS_DIR / "strategyReturn.js").read_text(encoding="utf-8")
+    css = (WEB / "styles.css").read_text(encoding="utf-8")
+    for token in (
+        "return-tables",
+        "return-trades-scroll",
+        "return-compare",
+        "return-overlay",
+        "primaryLabel",
+        "sortCompareRows",
+        "tradeCellTone",
+        'pop.style.position = "fixed"',
+    ):
+        assert token in strip
+    assert "max-height: 320px" in css
+    assert "max-width: 800px" in css
+    assert 'name: t("returns.title")' not in strip
+    assert "returns.title" in strip
+    compare = strip.split("function renderCompareTable", 1)[1]
+    order = [
+        "returns.colInstrument",
+        "returns.colStrategy",
+        "returns.total",
+        "returns.colAnnualized",
+        "returns.sharpe",
+        "returns.maxDrawdown",
+        "returns.buyHoldTotal",
+        "returns.buyHoldAnnualized",
+        "returns.buyHoldMaxDrawdown",
+        "returns.trades",
+        "returns.winRate",
+    ]
+    positions = [compare.index(key) for key in order]
+    assert positions == sorted(positions)
+    assert strip.count("markPoint") == 1
+    risk = (JS_DIR / "risk.js").read_text(encoding="utf-8")
+    options = (JS_DIR / "options.js").read_text(encoding="utf-8")
+    macro = (JS_DIR / "macro.js").read_text(encoding="utf-8")
+    for token in ("handoffReturnOverlay", "beginCompareRequest", "isCompareCurrent", "strategy-returns"):
+        assert token in risk
+        assert token in options
+    assert "/api/boards/" in risk
+    assert "/api/options/strategy-returns" in options
+    assert "strategyReturnSectionHtml" not in macro
+    assert "isStrategyOverlay" in risk
+    assert "paintStrategyReturn({ pack: null })" in risk
+
+
+def test_overlay_menu_stays_open_and_compare_token_leads_fetch():
+    panel = (JS_DIR / "strategyReturn.js").read_text(encoding="utf-8")
+    menu = panel.split("function renderOverlayMenu", 1)[1].split("function overlaySeries", 1)[0]
+    assert '".return-overlay-pop")?.hidden === false' in menu
+    assert 'event.key === "Escape"' in menu
+
+    risk = (JS_DIR / "risk.js").read_text(encoding="utf-8")
+    load = risk.split("export async function loadSeries()", 1)[1]
+    assert load.index("beginCompareRequest()") < load.index("await ")
+    refresh = risk.split("async function refreshMarketCompare", 1)[1].split("export async function loadSeries", 1)[0]
+    before_token = refresh.split("const token = beginCompareRequest()", 1)[0]
+    assert "beginCompareRequest()" in before_token
+    fallback = load.split("catch (fallbackErr)", 1)[1].split("throw fallbackErr", 1)[0]
+    assert "paintStrategyReturn({ pack: null })" in fallback
+
+    options = (JS_DIR / "options.js").read_text(encoding="utf-8")
+    load_opt = options.split("export async function loadOptionsSeries()", 1)[1].split("function resizeOptCharts", 1)[0]
+    assert load_opt.index("beginCompareRequest()") < load_opt.index("await ")
+    refresh_opt = options.split("async function refreshOptionCompare", 1)[1].split("export async function loadOptionsSeries", 1)[0]
+    assert "beginCompareRequest()" in refresh_opt.split("const token = beginCompareRequest()", 1)[0]
+    caught = load_opt.split("catch (err)", 1)[1].split("if (s.missing)", 1)[0]
+    assert "optionsSeriesCache = null" in caught
+    assert "paintOptionStrategyReturn(null)" in caught
+

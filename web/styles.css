@@ -1587,13 +1587,33 @@ button.hero-metric.active .value {
 @media (max-width: 800px) {
   .tune-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-.return-table-wrap {
+.return-tables {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: start;
   margin-top: 0.45rem;
+}
+.return-trades-scroll,
+.return-compare-scroll {
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  overflow: visible;
 }
+.return-trades-scroll {
+  max-height: 320px;
+  overflow: auto;
+}
+.return-trades { width: max-content; }
+.return-compare { width: max-content; min-width: 100%; }
+.return-compare th,
+.return-compare td { white-space: nowrap; }
+.return-compare-scroll { overflow-x: auto; }
+.return-overlay,
+.return-overlay-menu { position: relative; }
 .return-trades th { position: relative; vertical-align: bottom; }
+@media (max-width: 800px) {
+  .return-tables { grid-template-columns: 1fr; }
+}
 .col-filter-head { display: flex; align-items: center; gap: 0.25rem; }
 .col-filter-btn {
   border: 1px solid var(--border);

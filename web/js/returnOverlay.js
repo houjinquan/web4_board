@@ -1,0 +1,81 @@
+/** Overlay checklist, compare-row order, and trade-cell tone. No DOM. */
+
+export const BUY_HOLD_ID = "buy_hold";
+export const MARKET_STRATEGY_IDS = ["p_v_link_ls", "p_v_link_ol", "p_v_link_os"];
+export const OPTION_STRATEGY_IDS = ["p_option_link_v1", "p_option_link_v2"];
+
+const STRATEGY_IDS = new Set([...MARKET_STRATEGY_IDS, ...OPTION_STRATEGY_IDS]);
+const ALLOWED = new Set([BUY_HOLD_ID, ...STRATEGY_IDS]);
+
+let compareToken = 0;
+
+export function normalizeReturnOverlays(raw) {
+  if (!Array.isArray(raw)) return [BUY_HOLD_ID];
+  return raw.filter((id) => ALLOWED.has(id));
+}
+
+export function handoffReturnOverlay(checked, previousPrimary, nextPrimary) {
+  const kept = normalizeReturnOverlays(checked).filter((id) => id !== nextPrimary);
+  if (
+    previousPrimary
+    && previousPrimary !== nextPrimary
+    && STRATEGY_IDS.has(previousPrimary)
+    && !kept.includes(previousPrimary)
+  ) {
+    kept.push(previousPrimary);
+  }
+  return kept;
+}
+
+export function overlayMenuIds(familyIds, primaryId) {
+  return [...(familyIds || []).filter((id) => id !== primaryId), BUY_HOLD_ID];
+}
+
+export function activeOverlayIds(checked, familyIds, primaryId) {
+  const menu = new Set(overlayMenuIds(familyIds, primaryId));
+  const picked = new Set(normalizeReturnOverlays(checked));
+  return overlayMenuIds(familyIds, primaryId).filter((id) => menu.has(id) && picked.has(id));
+}
+
+export function sortCompareRows(rows) {
+  return rows
+    .map((row, index) => ({ row, index }))
+    .sort((a, b) => {
+      const aMissing = !Number.isFinite(a.row.totalReturn);
+      const bMissing = !Number.isFinite(b.row.totalReturn);
+      if (aMissing && bMissing) return a.row.order - b.row.order;
+      if (aMissing) return 1;
+      if (bMissing) return -1;
+      if (a.row.totalReturn !== b.row.totalReturn) return b.row.totalReturn - a.row.totalReturn;
+      return a.row.order - b.row.order;
+    })
+    .map((item) => item.row);
+}
+
+export function tradeCellTone(key, raw) {
+  if (key === "side") {
+    if (raw === "buy") return "pos";
+    if (raw === "sell") return "neg";
+    return "";
+  }
+  if (key === "action") {
+    if (raw === "open") return "pos";
+    if (raw === "close" || raw === "stop") return "neg";
+    return "";
+  }
+  if (key === "position") {
+    if (raw === "long") return "pos";
+    if (raw === "short") return "neg";
+    return "";
+  }
+  return "";
+}
+
+export function beginCompareRequest() {
+  compareToken += 1;
+  return compareToken;
+}
+
+export function isCompareCurrent(token) {
+  return token === compareToken;
+}

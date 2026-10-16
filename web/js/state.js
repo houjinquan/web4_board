@@ -1,4 +1,5 @@
 /** Shared mutable board state and cross-module callbacks. */
+import { normalizeReturnOverlays } from "./returnOverlay.js";
 export const LANGS = [
   { id: "zh-CN", label: "简体" },
   { id: "zh-TW", label: "繁體" },
@@ -203,6 +204,7 @@ export const appState = {
   tuneKeeping: false,
   tunePendingGroup: "",
   tunePendingKeep: null,
+  returnOverlays: ["buy_hold"],
 };
 
 /** Persist board UI across refresh (tab close clears sessionStorage). */
@@ -219,6 +221,7 @@ export function saveSessionUi() {
       optionStrategyProfile: appState.optionStrategyProfile,
       klineMode: appState.klineMode === "line" ? "line" : "candle",
       optionKlineMode: appState.optionKlineMode === "line" ? "line" : "candle",
+      returnOverlays: appState.returnOverlays,
       hash: location.hash || "",
     };
     sessionStorage.setItem(UI_SESSION_KEY, JSON.stringify(payload));
@@ -262,6 +265,7 @@ export function restoreSessionUi() {
   } else {
     appState.optionStrategyProfile = "p_option_link_v1";
   }
+  appState.returnOverlays = normalizeReturnOverlays(saved.returnOverlays);
   appState.klineMode = saved.klineMode === "line" ? "line" : "candle";
   appState.optionKlineMode = saved.optionKlineMode === "line" ? "line" : "candle";
   if (typeof saved.riskChartCollapsed === "boolean") {

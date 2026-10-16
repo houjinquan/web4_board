@@ -19,6 +19,13 @@ import {
   klineModeLabel, strategyReturnSectionHtml, windowSliceDates, paintStrategyReturn,
   marketReturnColumns, formatMarketTrade,
 } from "./strategyReturn.js";
+import {
+  BUY_HOLD_ID,
+  MARKET_STRATEGY_IDS,
+  beginCompareRequest,
+  handoffReturnOverlay,
+  isCompareCurrent,
+} from "./returnOverlay.js";
 
 const echarts = window.echarts;
 
@@ -124,7 +131,7 @@ function followSelectedRange(d, key) {
       appState.seriesWindows,
       appState.selectedRange,
     );
-    paintMarketStrategyReturn();
+    refreshMarketCompare();
   }
 }
 
@@ -480,7 +487,12 @@ export function bindOverlaySelects() {
   document.querySelectorAll(".overlay-select").forEach((sel) => {
     sel.value = appState.overlay;
     sel.onchange = () => {
-      appState.overlay = sel.value;
+      const previous = appState.overlay;
+      const next = sel.value;
+      if (previous !== next && PV_LINK_OVERLAYS.has(previous) && PV_LINK_OVERLAYS.has(next)) {
+        appState.returnOverlays = handoffReturnOverlay(appState.returnOverlays, previous, next);
+      }
+      appState.overlay = next;
       document.querySelectorAll(".overlay-select").forEach((s) => { s.value = appState.overlay; });
       saveSessionUi();
       loadSeries();
@@ -1270,25 +1282,94 @@ export function paddedExtent(values, lo = 0.9, hi = 1.1) {
   return { min: Math.min(...nums) * lo, max: Math.max(...nums) * hi };
 }
 
+let marketCompareRows = null;
+
+function marketOverlayLabels() {
+  return {
+    p_v_link_ls: t("detail.overlayPVLinkLs"),
+    p_v_link_ol: t("detail.overlayPVLinkOl"),
+    p_v_link_os: t("detail.overlayPVLinkOs"),
+    [BUY_HOLD_ID]: t("returns.buyHoldCurve"),
+  };
+}
+
+function marketComparePeers() {
+  const focusId = appState.detailCache?.id || parseHash().id;
+  const board = marketBoard(focusId);
+  return (appState.summaryCache?.markets || [])
+    .filter((item) => item.board === board)
+    .map((item) => ({
+      id: item.id,
+      name: marketShortName(item.id),
+      href: `#/m/${item.id}`,
+      active: item.id === focusId,
+    }));
+}
+
 function paintMarketStrategyReturn(series) {
   const s = series || appState.detailSeriesPayload;
   if (!s || !isStrategyOverlay(appState.overlay)) {
     paintStrategyReturn({ pack: null });
     return;
   }
-  const pack = s.strategy_windows?.[appState.overlay]?.[appState.selectedRange] || null;
+  const packsById = {};
+  for (const id of MARKET_STRATEGY_IDS) {
+    packsById[id] = s.strategy_windows?.[id]?.[appState.selectedRange] || null;
+  }
+  const labels = marketOverlayLabels();
   paintStrategyReturn({
     title: t("returns.title"),
-    pack,
+    pack: packsById[appState.overlay],
     dates: windowSliceDates(s.dates, s.range_windows, appState.selectedRange),
     columns: marketReturnColumns(),
     formatCell: formatMarketTrade,
     markers: s.p_v_link_markers || [],
+    primaryId: appState.overlay,
+    primaryLabel: labels[appState.overlay] || appState.overlay,
+    familyIds: MARKET_STRATEGY_IDS,
+    overlayLabels: labels,
+    packsById,
+    compareRows: marketCompareRows || marketComparePeers().map((row) => ({ ...row, metrics: null })),
+    onOverlaysChange: (next) => {
+      appState.returnOverlays = next;
+      saveSessionUi();
+      paintMarketStrategyReturn(appState.detailSeriesPayload);
+    },
   });
+}
+
+async function refreshMarketCompare(series) {
+  const s = series || appState.detailSeriesPayload;
+  if (!s || !isStrategyOverlay(appState.overlay)) {
+    beginCompareRequest();
+    marketCompareRows = null;
+    paintMarketStrategyReturn(s);
+    return;
+  }
+  const token = beginCompareRequest();
+  const peers = marketComparePeers();
+  marketCompareRows = peers.map((row) => ({ ...row, metrics: null }));
+  paintMarketStrategyReturn(s);
+  const board = marketBoard(appState.detailCache?.id || parseHash().id);
+  try {
+    const body = await api(
+      `/api/boards/${encodeURIComponent(board)}/strategy-returns?overlay=${encodeURIComponent(appState.overlay)}&range=${encodeURIComponent(appState.selectedRange)}`,
+    );
+    if (!isCompareCurrent(token)) return;
+    const byId = new Map((body.rows || []).map((row) => [row.id, row.metrics]));
+    marketCompareRows = peers.map((row) => ({
+      ...row,
+      metrics: byId.has(row.id) ? byId.get(row.id) : null,
+    }));
+    paintMarketStrategyReturn(s);
+  } catch {
+    if (!isCompareCurrent(token)) return;
+  }
 }
 
 export async function loadSeries() {
   /** 拉当前 range 的序列并画主图、两张 K、融资 overlay（不销毁上方概览柱图）。 */
+  beginCompareRequest();
   if (!appState.detailCache) return;
   const marketId = appState.detailCache.id;
   const qs = appState.overlay ? `&overlays=${appState.overlay}` : "";
@@ -1299,7 +1380,12 @@ export async function loadSeries() {
     try {
       s = await api(`/api/markets/${marketId}/series?range=ALL${qs}${bust}`);
     } catch (err) {
-      s = await api(`/api/markets/${marketId}/series?range=${appState.selectedRange}${qs}${bust}`);
+      try {
+        s = await api(`/api/markets/${marketId}/series?range=${appState.selectedRange}${qs}${bust}`);
+      } catch (fallbackErr) {
+        paintStrategyReturn({ pack: null });
+        throw fallbackErr;
+      }
     }
     if (s.range === "ALL") {
       appState.detailSeriesPayload = s;
@@ -1487,7 +1573,7 @@ export async function loadSeries() {
   }
 
   renderOverlayNote(s);
-  paintMarketStrategyReturn(s);
+  refreshMarketCompare(s);
   requestAnimationFrame(() => {
     resizeDetailCharts();
     requestAnimationFrame(resizeDetailCharts);

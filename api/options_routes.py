@@ -21,11 +21,17 @@ from api.options_refresh_service import (
     write_options_refresh_status,
 )
 from api.refresh_stamps import options_is_fresh, read_stamps
-from api.schemas import OptionsSeriesResponse, OptionsSummaryResponse, RefreshStatusResponse
+from api.schemas import (
+    OptionsSeriesResponse,
+    OptionsSummaryResponse,
+    RefreshStatusResponse,
+    StrategyReturnRow,
+    StrategyReturnTableResponse,
+)
 from config import PROJECT_ROOT, load_settings
 from metrics.options_cache import option_chip_tickers, option_default_ticker
 from metrics.series import chart_range_codes
-from metrics.window_return import build_signal_windows
+from metrics.window_return import build_signal_windows, window_metrics
 from storage.file_lock import RefreshLock
 
 router = APIRouter(prefix="/api", tags=["options"])
@@ -223,6 +229,44 @@ def options_refresh_start(
     write_options_refresh_status(data_dir, started)
     background_tasks.add_task(_run_options_job, lock, data_dir, ticker, force)
     return RefreshStatusResponse(**started)
+
+
+_OPTION_PROFILES = ("p_option_link_v1", "p_option_link_v2")
+
+
+@router.get("/options/strategy-returns", response_model=StrategyReturnTableResponse)
+def options_strategy_returns(
+    request: Request,
+    profile: str = Query(),
+    range: str = Query(default="6M", alias="range"),
+) -> StrategyReturnTableResponse:
+    """期权芯片上每个标的在选定策略和区间上的指标。"""
+    if profile not in _OPTION_PROFILES:
+        raise HTTPException(status_code=400, detail="Invalid profile")
+    if range not in chart_range_codes(load_settings()):
+        raise HTTPException(status_code=400, detail="Invalid range")
+    rows: list[StrategyReturnRow] = []
+    data_dir = _data_dir(request)
+    for ticker in option_chip_tickers():
+        metrics = None
+        path = data_dir / "cache" / "options" / f"{ticker}.json"
+        if path.is_file():
+            try:
+                payload = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                payload = None
+            series_by_range = (payload or {}).get("series_by_range") or {}
+            series = series_by_range.get("ALL") or series_by_range.get(range)
+            if isinstance(series, dict):
+                packed = _options_strategy_windows(series, range)
+                metrics = window_metrics(packed.get(profile) or {}, range)
+        rows.append(StrategyReturnRow(id=ticker, metrics=metrics))
+    return StrategyReturnTableResponse(
+        board="options",
+        strategy=profile,
+        range=range,
+        rows=rows,
+    )
 
 
 @router.get("/options/{ticker}", response_model=OptionsSeriesResponse)

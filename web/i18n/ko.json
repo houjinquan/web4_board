@@ -684,6 +684,10 @@
   },
   "returns": {
     "title": "전략 수익률",
+    "colInstrument": "종목",
+    "colStrategy": "전략",
+    "colAnnualized": "연환산 수익",
+    "overlay": "겹쳐 보기",
     "total": "총수익",
     "annualized": "연환산",
     "sharpe": "샤프",

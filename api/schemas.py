@@ -112,6 +112,19 @@ class SeriesResponse(BaseModel):
     strategy_windows: dict[str, Any] = Field(default_factory=dict)
 
 
+class StrategyReturnRow(BaseModel):
+    id: str
+    metrics: dict[str, Any] | None = None
+
+
+class StrategyReturnTableResponse(BaseModel):
+    """板块或期权页的策略对比表。只有指标，没有曲线和成交。"""
+    board: str
+    strategy: str
+    range: str
+    rows: list[StrategyReturnRow] = Field(default_factory=list)
+
+
 class RefreshProgressModel(BaseModel):
     done: int = 0
     total: int = 0
