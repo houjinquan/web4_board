@@ -12,7 +12,7 @@ import { disposeCharts, refitAllLegendCharts } from "./charts.js";
 import { renderHome, renderMarketDetail, loadSeries } from "./risk.js";
 import { redirectMacroDetail, renderMacroTable } from "./macro.js";
 import { renderOptionsBoard, loadOptionsSeries } from "./options.js";
-import { renderTune } from "./tune.js";
+import { renderTune, leaveTunePage, pollTuneKeep } from "./tune.js";
 
 let carrySkips = [];
 
@@ -559,6 +559,7 @@ function render() {
   disposeCharts();
   renderHeader();
   const route = parseHash();
+  if (route.view !== "tune") leaveTunePage();
   if (route.view === "market") renderMarketDetail();
   else if (route.view === "options") renderOptionsBoard(route.ticker);
   else if (route.view === "macro") renderMacroTable(route.tab);
@@ -638,7 +639,17 @@ async function init() {
       appState.refreshFamily = null;
     });
   }
+  appState.watchTuneKeep = watchTuneKeep;
+  await watchTuneKeep();
   await routeTo();
+}
+
+async function watchTuneKeep() {
+  const status = await pollTuneKeep();
+  if (status && status.state === "done") {
+    const group = status.group === "index" ? "index" : status.group;
+    await reloadAfterRefresh("board", null, group);
+  }
 }
 
 async function routeTo() {

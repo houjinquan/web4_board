@@ -1565,13 +1565,16 @@ button.hero-metric.active .value {
 .return-metric .value { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 0.95rem; font-variant-numeric: tabular-nums; }
 .chart.chart-return { height: 280px; }
 .tune-panel { display: flex; flex-direction: column; gap: 0.8rem; }
+.tune-params { display: flex; flex-wrap: wrap; gap: 0.55rem 0.7rem; }
+.tune-range-error { color: #c4473a; }
 .tune-controls { display: flex; flex-direction: column; gap: 0.75rem; }
 .tune-field { border: 1px solid var(--border); border-radius: var(--radius-md); padding: 0.55rem 0.75rem 0.7rem; }
 .tune-field legend { padding: 0 0.3rem; color: var(--muted); font-size: 0.75rem; }
+.tune-books-row { display: flex; align-items: center; flex-wrap: wrap; gap: 0.65rem 1.25rem; }
 .tune-checks { display: flex; flex-wrap: wrap; gap: 0.35rem 0.9rem; }
 .tune-check { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.88rem; }
-.tune-param { display: inline-flex; flex-direction: column; gap: 0.25rem; margin-right: 1rem; font-size: 0.8rem; color: var(--muted); }
-.tune-param input, .tune-param select { color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 0.3rem 0.45rem; min-width: 8rem; }
+.tune-param { display: inline-flex; flex-direction: column; gap: 0.2rem; width: 6.5rem; font-size: 0.78rem; color: var(--muted); }
+.tune-param input, .tune-param select { color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 0.28rem 0.4rem; width: 100%; min-width: 0; box-sizing: border-box; }
 .tune-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .tune-range { margin-top: 0.2rem; }
 .tune-card { border: 1px solid var(--border); border-radius: var(--radius-md); padding: 0.75rem 0.85rem 0.4rem; margin-top: 0.8rem; }

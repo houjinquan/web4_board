@@ -24,6 +24,23 @@ TUNE_KEYS: tuple[str, ...] = (
 
 TUNE_RANGES: tuple[str, ...] = ("1M", "3M", "6M", "1Y", "YTD", "3Y", "5Y", "10Y")
 
+INDEX_DEFAULT_MARKETS: tuple[str, ...] = (
+    "us_dji_vxd",
+    "us_spx_vix",
+    "us_spx_vixeq",
+    "us_ndx_vxn",
+    "us_rut_rvx",
+    "us_efa_vxefa",
+    "jp_n225_jniv",
+    "hk_hsi_vhsi",
+    "hk_hscei_vhscei",
+    "us_fxi_vxfxi",
+    "us_ewz_vxewz",
+    "us_eem_vxeem",
+    "us_smh_vxsmh",
+    "us_gdx_vxgdx",
+)
+
 _BOUNDS: dict[str, tuple[int, int]] = {
     "atr_n": (2, 250),
     "donchian_n": (2, 250),

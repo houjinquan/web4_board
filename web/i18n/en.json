@@ -211,7 +211,7 @@
       "vol": "VXD"
     },
     "us_spx_vixeq": {
-      "underlying": "Constituents",
+      "underlying": "S&P constituents",
       "vol": "VIXEQ"
     },
     "us_rut_rvx": {
@@ -485,6 +485,10 @@
     "confirm": "Preview",
     "keep": "Keep",
     "discard": "Discard",
+    "cancel": "Cancel",
+    "switchLose": "Switching discards unkept changes.",
+    "rangeError": "Must be {min}–{max}",
+    "keeping": "Keeping {page}… ({done}/{total}) · {item}",
     "before": "Before",
     "after": "After",
     "delta": "Delta",

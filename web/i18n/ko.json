@@ -211,7 +211,7 @@
       "vol": "VXD"
     },
     "us_spx_vixeq": {
-      "underlying": "Constituents",
+      "underlying": "S&P 구성종목",
       "vol": "VIXEQ"
     },
     "us_rut_rvx": {
@@ -485,6 +485,10 @@
     "confirm": "확인",
     "keep": "유지",
     "discard": "버리기",
+    "cancel": "취소",
+    "switchLose": "저장하지 않은 변경은 전환하면 사라집니다.",
+    "rangeError": "{min}–{max} 범위",
+    "keeping": "저장 중 {page}… ({done}/{total}) · {item}",
     "before": "전",
     "after": "후",
     "delta": "전후 차",

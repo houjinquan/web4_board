@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -218,6 +218,63 @@ def _min_trend_days(raw) -> int:
     return days
 
 
+PV_LINK_GROUPS: tuple[str, ...] = ("index", "us_equity", "asset", "bond")
+
+
+def group_for_board(board: str) -> str:
+    """标普期限与指数情绪共用 index 这份参数。"""
+    if board == "term":
+        return "index"
+    if board not in PV_LINK_GROUPS:
+        raise KeyError(board)
+    return board
+
+
+def _pv_link_from_raw(raw: dict[str, Any]) -> PVLinkSettings:
+    return PVLinkSettings(
+        donchian_n=int(raw["donchian_n"]),
+        atr_n=int(raw["atr_n"]),
+        percentile_years=int(raw["percentile_years"]),
+        percentile_years_l1=int(raw["percentile_years_l1"]),
+        min_percentile_samples=int(raw["min_percentile_samples"]),
+        min_percentile_samples_l1=int(raw["min_percentile_samples_l1"]),
+        warmup_bars=int(raw["warmup_bars"]),
+        min_trend_days=_min_trend_days(raw["min_trend_days"]),
+        width_pct_max=float(raw["width_pct_max"]),
+        l1_climax=float(raw["l1_climax"]),
+        l3_climax=float(raw["l3_climax"]),
+        l1_build_max=float(raw["l1_build_max"]),
+        l3_build_max=float(raw["l3_build_max"]),
+        l1_hold_max=float(raw["l1_hold_max"]),
+        l3_hold_max=float(raw["l3_hold_max"]),
+        l1_stop_suppress_max=float(raw["l1_stop_suppress_max"]),
+        l3_stop_suppress_max=float(raw["l3_stop_suppress_max"]),
+        l1_stable_max=float(raw["l1_stable_max"]),
+        l3_stable_max=float(raw["l3_stable_max"]),
+        ls_reverse_short_slaughter=bool(raw["ls_reverse_short_slaughter"]),
+        ls_reverse_up_stable=bool(raw["ls_reverse_up_stable"]),
+        ls_reverse_dull_knife=bool(raw["ls_reverse_dull_knife"]),
+    )
+
+
+def load_p_v_link(group: str, config_dir: Path | None = None) -> PVLinkSettings:
+    """读取一组 p_v_link。未知组或缺少字段时抛 KeyError。"""
+    if group not in PV_LINK_GROUPS:
+        raise KeyError(group)
+    path = (config_dir or CONFIG_DIR) / "p_v_link" / f"{group}.json"
+    return _pv_link_from_raw(json.loads(path.read_text(encoding="utf-8")))
+
+
+def settings_for_market(
+    settings: Settings,
+    market_id: str,
+    config_dir: Path | None = None,
+) -> Settings:
+    """把 settings.p_v_link 换成该市场所属组的文件。"""
+    market = get_market(market_id, config_dir)
+    return replace(settings, p_v_link=load_p_v_link(group_for_board(market.board), config_dir))
+
+
 def load_settings(config_dir: Path | None = None) -> Settings:
     """读取计算与调度参数。"""
     path = (config_dir or CONFIG_DIR) / "settings.json"
@@ -226,7 +283,6 @@ def load_settings(config_dir: Path | None = None) -> Settings:
     reg = raw["regime"]
     asia = raw["asia_window"]
     us = raw["us_window"]
-    s1 = raw["p_v_link"]
     return Settings(
         percentile_years=raw["percentile_years"],
         realized_vol_window=raw["realized_vol_window"],
@@ -264,30 +320,7 @@ def load_settings(config_dir: Path | None = None) -> Settings:
         ingest_overlap_days=int(raw.get("ingest_overlap_days", 5)),
         ohlc_heal_lookback_days=int(raw.get("ohlc_heal_lookback_days", 90)),
         stats_windows=raw["stats_windows"],
-        p_v_link=PVLinkSettings(
-            donchian_n=int(s1["donchian_n"]),
-            atr_n=int(s1["atr_n"]),
-            percentile_years=int(s1["percentile_years"]),
-            percentile_years_l1=int(s1["percentile_years_l1"]),
-            min_percentile_samples=int(s1["min_percentile_samples"]),
-            min_percentile_samples_l1=int(s1["min_percentile_samples_l1"]),
-            warmup_bars=int(s1["warmup_bars"]),
-            min_trend_days=_min_trend_days(s1["min_trend_days"]),
-            width_pct_max=float(s1["width_pct_max"]),
-            l1_climax=float(s1["l1_climax"]),
-            l3_climax=float(s1["l3_climax"]),
-            l1_build_max=float(s1["l1_build_max"]),
-            l3_build_max=float(s1["l3_build_max"]),
-            l1_hold_max=float(s1["l1_hold_max"]),
-            l3_hold_max=float(s1["l3_hold_max"]),
-            l1_stop_suppress_max=float(s1["l1_stop_suppress_max"]),
-            l3_stop_suppress_max=float(s1["l3_stop_suppress_max"]),
-            l1_stable_max=float(s1["l1_stable_max"]),
-            l3_stable_max=float(s1["l3_stable_max"]),
-            ls_reverse_short_slaughter=bool(s1["ls_reverse_short_slaughter"]),
-            ls_reverse_up_stable=bool(s1["ls_reverse_up_stable"]),
-            ls_reverse_dull_knife=bool(s1["ls_reverse_dull_knife"]),
-        ),
+        p_v_link=load_p_v_link("index", config_dir),
     )
 
 

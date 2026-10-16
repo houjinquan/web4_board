@@ -10,30 +10,6 @@
     "flat_but_panic_vol_pct_min": 80,
     "flat_but_panic_vol_change_min": 2.0
   },
-  "p_v_link": {
-    "donchian_n": 22,
-    "atr_n": 20,
-    "percentile_years": 3,
-    "percentile_years_l1": 1,
-    "min_percentile_samples": 252,
-    "min_percentile_samples_l1": 200,
-    "warmup_bars": 252,
-    "min_trend_days": 5,
-    "width_pct_max": 70,
-    "l1_climax": 90,
-    "l3_climax": 80,
-    "l1_build_max": 80,
-    "l3_build_max": 70,
-    "l1_hold_max": 70,
-    "l3_hold_max": 60,
-    "l1_stop_suppress_max": 10,
-    "l3_stop_suppress_max": 20,
-    "l1_stable_max": 70,
-    "l3_stable_max": 60,
-    "ls_reverse_short_slaughter": false,
-    "ls_reverse_up_stable": true,
-    "ls_reverse_dull_knife": true
-  },
   "regime": {
     "low_percentile": 30,
     "high_percentile": 70

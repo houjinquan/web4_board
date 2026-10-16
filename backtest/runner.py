@@ -12,7 +12,7 @@ import pandas as pd
 
 from backtest.config import STRATEGIES, BacktestConfig
 from backtest.engine import result_to_summary, simulate_positions
-from config import PROJECT_ROOT, Settings, load_markets, load_settings
+from config import PROJECT_ROOT, Settings, load_markets, load_settings, settings_for_market
 from strategy.p_v_link import compute_p_v_link
 from storage.parquet_store import read_bars
 
@@ -176,7 +176,7 @@ def run_all_markets(
         if bars.empty:
             skipped.append({"market_id": m.id, "reason": "empty_bars"})
             continue
-        rows.extend(run_market(bars, market_id=m.id, settings=settings, cfg=cfg))
+        rows.extend(run_market(bars, market_id=m.id, settings=settings_for_market(settings, m.id), cfg=cfg))
 
     return {
         "config": asdict(cfg),

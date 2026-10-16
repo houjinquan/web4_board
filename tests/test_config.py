@@ -1,6 +1,8 @@
+import json
+
 import pytest
 
-from config import _min_trend_days, load_markets, load_settings
+from config import CONFIG_DIR, _min_trend_days, load_markets, load_settings
 
 
 def test_load_markets_boards_and_ids():
@@ -125,6 +127,31 @@ def test_p_v_link_settings():
     assert not hasattr(st, "l_climax")
     assert not hasattr(st, "l_hold_max")
     assert s.percentile_years == 10
+
+
+def test_p_v_link_groups_share_index_for_term(tmp_path):
+    from config import PV_LINK_GROUPS, group_for_board, load_p_v_link, settings_for_market
+
+    assert PV_LINK_GROUPS == ("index", "us_equity", "asset", "bond")
+    assert group_for_board("term") == "index"
+    assert group_for_board("us_equity") == "us_equity"
+    equity = load_p_v_link("us_equity")
+    assert equity.atr_n == load_settings().p_v_link.atr_n
+    bound = settings_for_market(load_settings(), "us_spx_vix1d")
+    assert bound.p_v_link == load_p_v_link("index")
+    assert "p_v_link" not in json.loads((CONFIG_DIR / "settings.json").read_text(encoding="utf-8"))
+
+
+def test_load_p_v_link_rejects_unknown_group_and_missing_key(tmp_path):
+    from config import load_p_v_link
+
+    dest = tmp_path / "p_v_link"
+    dest.mkdir()
+    (dest / "index.json").write_text("{}", encoding="utf-8")
+    with pytest.raises(KeyError):
+        load_p_v_link("nope", tmp_path)
+    with pytest.raises(KeyError):
+        load_p_v_link("index", tmp_path)
 
 
 def test_min_trend_days_rejects_below_one():

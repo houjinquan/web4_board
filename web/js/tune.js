@@ -1,9 +1,12 @@
-/** Admin-only local tab: preview one P_V_LINK parameter, then keep or discard. */
+/** Admin-only local tab: preview several P_V_LINK parameters for one group, then keep or discard. */
 import { RANGES, appState } from "./state.js";
-import { t, api, authHeaders, isAdmin, showToast, marketShortName, parseHash, signedClass } from "./core.js";
+import {
+  t, api, authHeaders, isAdmin, showToast, marketShortName, parseHash, signedClass, setRefreshUiBusy,
+} from "./core.js";
 import { chartTheme, ensureChart, axisCommon } from "./charts.js";
 
 const echarts = window.echarts;
+let tuneTimer = null;
 
 const COMPARED = [
   ["total_return", "returns.total", "pct", true],
@@ -27,45 +30,67 @@ function esc(value) {
     .replace(/"/g, "&quot;");
 }
 
-function paramRow() {
-  const rows = appState.tuneCatalog?.parameters || [];
-  return rows.find((row) => row.key === appState.tuneParameter) || null;
+function catalogRows() {
+  return appState.tuneCatalog?.parameters || [];
 }
 
-function selectionBody() {
-  return {
-    parameter: appState.tuneParameter,
-    value: Number(appState.tuneValue),
-    markets: appState.tuneMarketIds.slice(),
-    strategies: appState.tuneStrategies.slice(),
-  };
+function fieldText(row) {
+  return String(appState.tuneValues?.[row.key] ?? "").trim();
 }
 
-function integerInRange() {
-  const row = paramRow();
-  if (!row) return false;
-  const text = String(appState.tuneValue ?? "").trim();
+function fieldOk(row) {
+  const text = fieldText(row);
   if (!/^-?\d+$/.test(text)) return false;
   const value = Number(text);
   return value >= row.min && value <= row.max;
 }
 
+function currentOverrides() {
+  const overrides = {};
+  catalogRows().forEach((row) => {
+    const text = fieldText(row);
+    if (text !== String(row.value)) overrides[row.key] = Number(text);
+  });
+  return overrides;
+}
+
+function currentBody() {
+  return {
+    group: appState.tuneGroup,
+    overrides: currentOverrides(),
+    markets: appState.tuneMarketIds.slice(),
+    strategies: appState.tuneStrategies.slice(),
+  };
+}
+
+function paramsDirty() {
+  return catalogRows().some((row) => fieldText(row) !== String(row.value));
+}
+
+function isDirty() {
+  return Boolean(appState.tunePayload) || paramsDirty();
+}
+
 function canConfirm() {
-  const row = paramRow();
-  if (!row || appState.tuneBusy) return false;
+  if (appState.tuneBusy || appState.tuneKeeping) return false;
   if (!appState.tuneMarketIds.length || !appState.tuneStrategies.length) return false;
-  if (!integerInRange()) return false;
-  return Number(appState.tuneValue) !== Number(row.value);
+  if (!catalogRows().every(fieldOk)) return false;
+  return Object.keys(currentOverrides()).length > 0;
 }
 
 function sameConfirmed() {
   const saved = appState.tuneConfirmed;
-  if (!saved || appState.tuneBusy) return false;
-  const now = selectionBody();
-  return saved.parameter === now.parameter
-    && saved.value === now.value
-    && saved.markets.join("\0") === now.markets.join("\0")
-    && saved.strategies.join("\0") === now.strategies.join("\0");
+  if (!saved || appState.tuneBusy || appState.tuneKeeping) return false;
+  const now = currentBody();
+  return JSON.stringify(saved) === JSON.stringify(now);
+}
+
+function rememberSelection() {
+  const group = appState.tuneGroup;
+  appState.tuneSelection[group] = {
+    markets: appState.tuneMarketIds.slice(),
+    strategies: appState.tuneStrategies.slice(),
+  };
 }
 
 function fmtCount(value, signed) {
@@ -100,15 +125,44 @@ function deltaClass(before, after) {
   return delta > 0 ? "pos" : "neg";
 }
 
+function loadSavedValues(catalog) {
+  const values = {};
+  catalog.parameters.forEach((row) => {
+    values[row.key] = String(row.value);
+  });
+  appState.tuneValues = values;
+  appState.tuneValuesGroup = catalog.group;
+}
+
 function ensureSelection(catalog) {
-  if (appState.tuneReady) return;
-  appState.tuneMarketIds = catalog.markets.map((market) => market.id);
-  appState.tuneStrategies = catalog.strategies.slice();
-  appState.tuneParameter = catalog.parameters[0]?.key || "atr_n";
-  const row = catalog.parameters.find((item) => item.key === appState.tuneParameter);
-  appState.tuneValue = row ? String(row.value) : "";
+  const group = catalog.group;
+  if (!appState.tuneSelection[group]) {
+    appState.tuneSelection[group] = {
+      markets: catalog.defaults.markets.slice(),
+      strategies: catalog.defaults.strategies.slice(),
+    };
+  }
+  const saved = appState.tuneSelection[group];
+  appState.tuneMarketIds = saved.markets.slice();
+  appState.tuneStrategies = saved.strategies.slice();
+  if (appState.tuneValuesGroup !== group) loadSavedValues(catalog);
   if (!RANGES.includes(appState.tuneRange)) appState.tuneRange = "1Y";
-  appState.tuneReady = true;
+}
+
+export function enterTunePage() {
+  if (appState.tuneSession) return;
+  appState.tuneSession = true;
+  appState.tuneGroup = "index";
+  appState.tuneSelection = {};
+  appState.tuneRange = "1Y";
+  appState.tunePayload = null;
+  appState.tuneConfirmed = null;
+  appState.tuneValues = {};
+  appState.tuneValuesGroup = "";
+}
+
+export function leaveTunePage() {
+  appState.tuneSession = false;
 }
 
 function statusText(message) {
@@ -145,6 +199,29 @@ function errorText(error) {
   return t("tune.failed");
 }
 
+function groupButtons() {
+  const locked = appState.tuneKeeping ? " disabled" : "";
+  const active = (group) => (group === appState.tuneGroup ? " active" : "");
+  return [
+    `<button type="button" class="board-tab${active("index")}" data-group="index"${locked}>${esc(t("tabs.index"))}</button>`,
+    `<button type="button" class="board-tab${active("us_equity")}" data-group="us_equity"${locked}>${esc(t("tabs.us_equity"))}</button>`,
+    `<button type="button" class="board-tab${active("asset")}" data-group="asset"${locked}>${esc(t("tabs.asset"))}</button>`,
+    `<button type="button" class="board-tab${active("bond")}" data-group="bond"${locked}>${esc(t("tabs.bond"))}</button>`,
+  ].join("");
+}
+
+function actionButtons() {
+  const locked = appState.tuneKeeping ? " disabled" : "";
+  const confirmDisabled = !canConfirm() ? " disabled" : "";
+  const keepDisabled = !sameConfirmed() ? " disabled" : "";
+  const discardDisabled = appState.tuneBusy || appState.tuneKeeping || !isDirty() ? " disabled" : "";
+  return `<div class="tune-actions">
+      <button type="button" class="btn-refresh" id="tune-confirm"${confirmDisabled}${locked}>${esc(t("tune.confirm"))}</button>
+      <button type="button" class="btn-refresh" id="tune-keep"${keepDisabled}${locked}>${esc(t("tune.keep"))}</button>
+      <button type="button" class="btn-refresh" id="tune-discard"${discardDisabled}${locked}>${esc(t("tune.discard"))}</button>
+    </div>`;
+}
+
 function controlsHtml() {
   const catalog = appState.tuneCatalog;
   const markets = catalog.markets.map((market) => {
@@ -155,13 +232,18 @@ function controlsHtml() {
     const checked = appState.tuneStrategies.includes(name) ? " checked" : "";
     return `<label class="tune-check"><input type="checkbox" data-book="${esc(name)}"${checked}>${esc(t(`tune.book.${name}`))}</label>`;
   }).join("");
-  const options = catalog.parameters.map((row) => {
-    const selected = row.key === appState.tuneParameter ? " selected" : "";
-    return `<option value="${esc(row.key)}"${selected}>${esc(t(`tune.param.${row.key}`))}</option>`;
+  const params = catalog.parameters.map((row) => {
+    const bad = !fieldOk(row);
+    const hint = bad
+      ? t("tune.rangeError", { min: row.min, max: row.max })
+      : `${row.min}–${row.max}`;
+    return `<label class="tune-param">${esc(t(`tune.param.${row.key}`))}
+      <input data-param="${esc(row.key)}" type="number" step="1" inputmode="numeric" value="${esc(appState.tuneValues[row.key] ?? "")}">
+      <span class="${bad ? "tune-range-error" : "muted"}">${esc(hint)}</span>
+    </label>`;
   }).join("");
-  const row = paramRow();
-  const hint = row ? `${row.min}–${row.max}` : "";
   return `
+    <div class="subtab-strip" role="tablist">${groupButtons()}</div>
     <div class="tune-controls">
       <fieldset class="tune-field">
         <legend>${esc(t("tune.markets"))}</legend>
@@ -169,22 +251,26 @@ function controlsHtml() {
       </fieldset>
       <fieldset class="tune-field">
         <legend>${esc(t("tune.books"))}</legend>
-        <div class="tune-checks">${books}</div>
+        <div class="tune-books-row">
+          <div class="tune-checks">${books}</div>
+          ${actionButtons()}
+        </div>
       </fieldset>
-      <label class="tune-param">${esc(t("tune.parameter"))}
-        <select id="tune-parameter">${options}</select>
-      </label>
-      <label class="tune-param">${esc(t("tune.value"))}
-        <input id="tune-value" type="number" step="1" inputmode="numeric" value="${esc(appState.tuneValue)}" aria-describedby="tune-hint">
-        <span id="tune-hint" class="muted">${esc(hint)}</span>
-      </label>
-      <div class="tune-actions">
-        <button type="button" class="btn-refresh" id="tune-confirm">${esc(t("tune.confirm"))}</button>
-        <button type="button" class="btn-refresh" id="tune-keep">${esc(t("tune.keep"))}</button>
-        <button type="button" class="btn-refresh" id="tune-discard">${esc(t("tune.discard"))}</button>
-      </div>
+      <div class="tune-params">${params}</div>
     </div>
     <p id="tune-status" class="muted"></p>`;
+}
+
+function dialogHtml() {
+  return `<div id="tune-switch-dialog" class="auth-modal" hidden>
+    <div class="auth-dialog" role="dialog" aria-modal="true">
+      <p>${esc(t("tune.switchLose"))}</p>
+      <div class="tune-actions">
+        <button type="button" class="btn-refresh" data-action="switch-confirm">${esc(t("tune.confirm"))}</button>
+        <button type="button" class="btn-refresh" data-action="switch-cancel">${esc(t("tune.cancel"))}</button>
+      </div>
+    </div>
+  </div>`;
 }
 
 function rangeHtml() {
@@ -228,10 +314,9 @@ function cardsHtml() {
     const pack = card.windows?.[range];
     const compared = COMPARED.map(([key, label, format, colorDelta]) => metricHtml(key, label, format, pack, colorDelta)).join("");
     const benchmark = BENCHMARK.map(([key, label, format]) => benchmarkHtml(key, label, format, pack)).join("");
-    const metrics = compared + benchmark;
     return `<article class="tune-card">
       <h3>${esc(title)}</h3>
-      <div class="tune-metrics">${metrics}</div>
+      <div class="tune-metrics">${compared}${benchmark}</div>
       <div id="tune-chart-${index}" class="chart tune-chart"></div>
     </article>`;
   }).join("");
@@ -299,15 +384,6 @@ function paintCharts() {
   });
 }
 
-function syncButtons() {
-  const confirm = document.getElementById("tune-confirm");
-  const keep = document.getElementById("tune-keep");
-  const discard = document.getElementById("tune-discard");
-  if (confirm) confirm.disabled = !canConfirm();
-  if (keep) keep.disabled = !sameConfirmed();
-  if (discard) discard.disabled = appState.tuneBusy || (!appState.tunePayload && !appState.tuneConfirmed);
-}
-
 function clearTuneCharts() {
   appState.charts = appState.charts.filter((chart) => {
     const id = chart.getDom?.()?.id || "";
@@ -317,17 +393,46 @@ function clearTuneCharts() {
   });
 }
 
+function hideSwitchDialog() {
+  const dialog = document.getElementById("tune-switch-dialog");
+  if (dialog) dialog.hidden = true;
+  appState.tunePendingGroup = "";
+}
+
+function showSwitchDialog(group) {
+  appState.tunePendingGroup = group;
+  const dialog = document.getElementById("tune-switch-dialog");
+  if (dialog) dialog.hidden = false;
+}
+
+async function switchGroup(group) {
+  hideSwitchDialog();
+  appState.tuneGroup = group;
+  appState.tuneValuesGroup = "";
+  appState.tunePayload = null;
+  appState.tuneConfirmed = null;
+  await renderTune();
+}
+
 function paintBoard() {
   const root = document.getElementById("tune-root");
   if (!root || !appState.tuneCatalog) return;
   clearTuneCharts();
-  root.innerHTML = `${controlsHtml()}<div class="tune-range">${rangeHtml()}</div><div id="tune-cards">${cardsHtml()}</div>`;
+  root.innerHTML = `${controlsHtml()}<div class="tune-range">${rangeHtml()}</div><div id="tune-cards">${cardsHtml()}</div>${dialogHtml()}`;
   bindControls();
   paintCharts();
-  syncButtons();
 }
 
 function bindControls() {
+  document.querySelectorAll("#tune-root button[data-group]").forEach((button) => {
+    button.onclick = () => {
+      if (appState.tuneKeeping) return;
+      const group = button.dataset.group;
+      if (!group || group === appState.tuneGroup) return;
+      if (isDirty()) showSwitchDialog(group);
+      else switchGroup(group);
+    };
+  });
   document.querySelectorAll("#tune-root input[data-market]").forEach((input) => {
     input.onchange = () => {
       const id = input.dataset.market;
@@ -336,7 +441,8 @@ function bindControls() {
       else ids.delete(id);
       const order = appState.tuneCatalog.markets.map((market) => market.id);
       appState.tuneMarketIds = order.filter((marketId) => ids.has(marketId));
-      syncButtons();
+      rememberSelection();
+      paintBoard();
     };
   });
   document.querySelectorAll("#tune-root input[data-book]").forEach((input) => {
@@ -346,27 +452,22 @@ function bindControls() {
       if (input.checked) names.add(name);
       else names.delete(name);
       appState.tuneStrategies = appState.tuneCatalog.strategies.filter((strategy) => names.has(strategy));
-      syncButtons();
-    };
-  });
-  const select = document.getElementById("tune-parameter");
-  if (select) {
-    select.onchange = () => {
-      appState.tuneParameter = select.value;
-      const row = paramRow();
-      appState.tuneValue = row ? String(row.value) : "";
-      appState.tunePayload = null;
-      appState.tuneConfirmed = null;
+      rememberSelection();
       paintBoard();
     };
-  }
-  const value = document.getElementById("tune-value");
-  if (value) {
-    value.oninput = () => {
-      appState.tuneValue = value.value;
-      syncButtons();
+  });
+  document.querySelectorAll("#tune-root input[data-param]").forEach((input) => {
+    input.oninput = () => {
+      appState.tuneValues[input.dataset.param] = input.value;
+      paintBoard();
+      const next = document.querySelector(`#tune-root input[data-param="${input.dataset.param}"]`);
+      if (next) {
+        next.focus();
+        const pos = input.value.length;
+        next.setSelectionRange?.(pos, pos);
+      }
     };
-  }
+  });
   document.getElementById("tune-confirm")?.addEventListener("click", confirmDraft);
   document.getElementById("tune-keep")?.addEventListener("click", keepDraft);
   document.getElementById("tune-discard")?.addEventListener("click", discardDraft);
@@ -376,16 +477,40 @@ function bindControls() {
       paintBoard();
     };
   });
+  const dialog = document.getElementById("tune-switch-dialog");
+  dialog?.querySelector("[data-action=switch-confirm]")?.addEventListener("click", () => {
+    const group = appState.tunePendingGroup;
+    if (group) switchGroup(group);
+  });
+  dialog?.querySelector("[data-action=switch-cancel]")?.addEventListener("click", hideSwitchDialog);
+  if (dialog) {
+    dialog.onclick = (event) => {
+      if (event.target.id === "tune-switch-dialog") hideSwitchDialog();
+    };
+  }
+  if (!appState.tuneEscapeBound) {
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape") return;
+      const open = document.getElementById("tune-switch-dialog");
+      if (open && !open.hidden) hideSwitchDialog();
+    });
+    appState.tuneEscapeBound = true;
+  }
 }
 
 async function confirmDraft() {
   if (!canConfirm()) return;
-  const body = selectionBody();
+  const body = currentBody();
   appState.tuneBusy = true;
-  syncButtons();
+  paintBoard();
   statusText(t("tune.busy"));
   try {
-    appState.tunePayload = await postJson("/api/tune/preview", body);
+    appState.tunePayload = await postJson("/api/tune/preview", {
+      group: body.group,
+      overrides: body.overrides,
+      markets: body.markets,
+      strategies: body.strategies,
+    });
     appState.tuneConfirmed = body;
     statusText("");
   } catch (error) {
@@ -398,37 +523,111 @@ async function confirmDraft() {
 
 async function keepDraft() {
   if (!sameConfirmed()) return;
-  const saved = appState.tuneConfirmed;
-  appState.tuneBusy = true;
-  syncButtons();
-  statusText(t("tune.busy"));
+  const body = currentBody();
+  appState.tunePendingKeep = body;
+  appState.tuneKeeping = true;
+  paintBoard();
   try {
-    const written = await postJson("/api/tune/keep", {
-      parameter: saved.parameter,
-      value: saved.value,
-    });
-    const row = paramRow();
-    if (row && row.key === written.parameter) row.value = written.value;
-    appState.tuneValue = String(written.value);
-    appState.tunePayload = null;
-    appState.tuneConfirmed = null;
-    showToast(t("tune.rebuilt"));
-    statusText("");
+    await postJson("/api/tune/keep", { group: body.group, overrides: body.overrides });
+    if (typeof appState.watchTuneKeep === "function") appState.watchTuneKeep();
+    else pollTuneKeep();
   } catch (error) {
+    appState.tuneKeeping = false;
     statusText(errorText(error));
-  } finally {
-    appState.tuneBusy = false;
     paintBoard();
   }
 }
 
 function discardDraft() {
-  const row = paramRow();
-  appState.tuneValue = row ? String(row.value) : "";
+  loadSavedValues(appState.tuneCatalog);
   appState.tunePayload = null;
   appState.tuneConfirmed = null;
   statusText("");
   paintBoard();
+}
+
+function applyKept() {
+  const pending = appState.tunePendingKeep;
+  const catalog = appState.tuneCatalogs?.[pending?.group] || appState.tuneCatalog;
+  if (pending && catalog) {
+    Object.entries(pending.overrides).forEach(([key, value]) => {
+      const row = catalog.parameters.find((item) => item.key === key);
+      if (row) row.value = value;
+    });
+    if (catalog.group === appState.tuneGroup) loadSavedValues(catalog);
+  }
+  appState.tunePendingKeep = null;
+  appState.tunePayload = null;
+  appState.tuneConfirmed = null;
+}
+
+export async function pollTuneKeep() {
+  if (!isAdmin()) return null;
+  let status = null;
+  try {
+    status = await api("/api/tune/status");
+  } catch {
+    return null;
+  }
+  if (status.state === "running" || (appState.tuneKeeping && status.state === "idle")) {
+    appState.tuneKeeping = true;
+    if (status.state !== "running") {
+      appState.tuneIdlePolls = (appState.tuneIdlePolls || 0) + 1;
+      if (appState.tuneIdlePolls > 5) {
+        appState.tuneKeeping = false;
+        appState.tuneIdlePolls = 0;
+        setRefreshUiBusy(false, "");
+        if (parseHash().view === "tune") paintBoard();
+        return status;
+      }
+      clearTimeout(tuneTimer);
+      tuneTimer = setTimeout(() => {
+        if (typeof appState.watchTuneKeep === "function") appState.watchTuneKeep();
+        else pollTuneKeep();
+      }, 2000);
+      return status;
+    }
+    appState.tuneIdlePolls = 0;
+    const progress = status.progress || { done: 0, total: 0 };
+    const item = status.item_id ? marketShortName(status.item_id) : "";
+    setRefreshUiBusy(true, t("tune.keeping", {
+      page: t(`tabs.${status.group}`),
+      done: progress.done,
+      total: progress.total,
+      item,
+    }), { mode: "running" });
+    clearTimeout(tuneTimer);
+    tuneTimer = setTimeout(() => {
+      if (typeof appState.watchTuneKeep === "function") appState.watchTuneKeep();
+      else pollTuneKeep();
+    }, 2000);
+    return status;
+  }
+  clearTimeout(tuneTimer);
+  if (status.state === "done" && appState.tuneKeeping) {
+    applyKept();
+    appState.tuneKeeping = false;
+    setRefreshUiBusy(false, "");
+    showToast(t("tune.rebuilt"));
+    if (parseHash().view === "tune") paintBoard();
+    return status;
+  }
+  if (status.state === "failed" && appState.tuneKeeping) {
+    appState.tuneKeeping = false;
+    setRefreshUiBusy(true, t("tune.failed"), { mode: "failed" });
+    if (parseHash().view === "tune") paintBoard();
+    return status;
+  }
+  return status;
+}
+
+async function loadCatalog(group) {
+  if (!appState.tuneCatalogs) appState.tuneCatalogs = {};
+  if (!appState.tuneCatalogs[group]) {
+    appState.tuneCatalogs[group] = await api(`/api/tune/catalog?group=${encodeURIComponent(group)}`);
+  }
+  appState.tuneCatalog = appState.tuneCatalogs[group];
+  ensureSelection(appState.tuneCatalog);
 }
 
 export async function renderTune() {
@@ -438,18 +637,16 @@ export async function renderTune() {
     app.innerHTML = `<section class="board-panel"><p>${esc(t("tune.needAdmin"))}</p></section>`;
     return;
   }
-  app.innerHTML = `<section class="board-panel tune-panel"><h2 class="panel-title">${esc(t("tune.title"))}</h2><div id="tune-root"></div></section>`;
-  if (!appState.tuneCatalog) {
-    try {
-      appState.tuneCatalog = await api("/api/tune/catalog");
-    } catch (error) {
-      const detail = String(error.message || "");
-      const message = detail.includes("403") ? t("tune.localOnly") : t("tune.needAdmin");
-      document.getElementById("tune-root").innerHTML = `<p>${esc(message)}</p>`;
-      return;
-    }
+  enterTunePage();
+  app.innerHTML = `<section class="board-panel tune-panel"><div id="tune-root"></div></section>`;
+  try {
+    await loadCatalog(appState.tuneGroup || "index");
+  } catch (error) {
+    const detail = String(error.message || "");
+    const message = detail.includes("403") ? t("tune.localOnly") : t("tune.needAdmin");
+    document.getElementById("tune-root").innerHTML = `<p>${esc(message)}</p>`;
+    return;
   }
   if (appState.tuneRenderStamp !== stamp || parseHash().view !== "tune") return;
-  ensureSelection(appState.tuneCatalog);
   paintBoard();
 }

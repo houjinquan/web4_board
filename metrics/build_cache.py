@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 
-from config import MarketConfig, Settings, load_markets, load_settings
+from config import MarketConfig, Settings, load_markets, load_settings, settings_for_market
 from ingest.ifund import CN_MARKET_IDS, MARGIN_EXCITED_LINE
 from metrics.divergence import detect_divergence
 from metrics.percentile import expanding_percentile
@@ -41,9 +41,12 @@ def rebuild_market_cache(
     latest: dict | None = None,
     stale: bool = False,
     source: str = "",
+    bind_group: bool = True,
 ) -> dict:
     """算分位、背离、分窗口统计、各 range 序列；A 股附加融资 overlay。"""
     settings = settings or load_settings()
+    if bind_group:
+        settings = settings_for_market(settings, market_id)
     bars = read_bars(market_id, data_dir)
     if bars.empty:
         return {

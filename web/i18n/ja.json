@@ -211,7 +211,7 @@
       "vol": "VXD"
     },
     "us_spx_vixeq": {
-      "underlying": "Constituents",
+      "underlying": "S&P構成銘柄",
       "vol": "VIXEQ"
     },
     "us_rut_rvx": {
@@ -485,6 +485,10 @@
     "confirm": "確認",
     "keep": "保持",
     "discard": "破棄",
+    "cancel": "キャンセル",
+    "switchLose": "未保存の変更は切り替えると失われます。",
+    "rangeError": "{min}–{max} の範囲",
+    "keeping": "保存中 {page}…（{done}/{total}）· {item}",
     "before": "前",
     "after": "後",
     "delta": "前後差",

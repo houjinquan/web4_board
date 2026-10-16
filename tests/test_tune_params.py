@@ -4,16 +4,16 @@ from strategy.tune_params import TUNE_KEYS, TUNE_RANGES, tune_catalog, validate_
 from config import load_settings
 
 
-def test_tune_market_ids_stay_the_original_seven():
-    from api.tune_routes import TUNE_MARKET_IDS
+def test_tune_groups_cover_index_term_equity_and_bond():
+    from backtest.tune import markets_for_group
 
-    assert TUNE_MARKET_IDS == (
-        "us_spx_vix", "us_ndx_vxn", "jp_n225_jniv", "hk_hsi_vhsi",
-        "hk_hscei_vhscei", "cn_50etf_qvix", "cn_300etf_qvix",
-    )
-    assert "us_dji_vxd" not in TUNE_MARKET_IDS
-    assert "us_spx_vix1d" not in TUNE_MARKET_IDS
-    assert "us_tlt_vxtlt" not in TUNE_MARKET_IDS
+    index_ids = [market.id for market in markets_for_group("index")]
+    assert "us_dji_vxd" in index_ids
+    assert "us_spx_vix1d" in index_ids
+    assert "us_tlt_vxtlt" not in index_ids
+    assert [market.id for market in markets_for_group("bond")] == [
+        "us_tlt_vxtlt", "us_ief_vxief", "us_hyg_vxhyg", "us_lqd_vxlqd",
+    ]
 
 
 def test_catalog_covers_the_fourteen_keys():

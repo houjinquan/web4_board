@@ -45,13 +45,12 @@ def test_compare_pairs_books_and_skips_empty_market():
     out = compare_tune(
         {"us_spx_vix": _bars(), "us_ndx_vxn": _bars().iloc[0:0]},
         settings=settings,
-        parameter="atr_n",
-        value=30,
+        overrides={"atr_n": 30},
         market_ids=["us_spx_vix", "us_ndx_vxn"],
         strategies=["long", "ls"],
     )
-    assert out["committed"] == 3
-    assert out["draft"] == 30
+    assert out["committed"] == {"atr_n": 3}
+    assert "draft" not in out
     assert [(c["market_id"], c["strategy"]) for c in out["cards"]] == [
         ("us_spx_vix", "long"),
         ("us_spx_vix", "ls"),
@@ -66,3 +65,17 @@ def test_compare_pairs_books_and_skips_empty_market():
     assert out["cards"][2]["error"] == "empty_bars"
     assert out["cards"][2]["windows"] is None
     assert out["cards"][3]["error"] == "empty_bars"
+
+
+def test_compare_applies_two_overrides_together():
+    settings = _tiny_settings()
+    out = compare_tune(
+        {"us_spx_vix": _bars()},
+        settings=settings,
+        overrides={"atr_n": 30, "donchian_n": 40},
+        market_ids=["us_spx_vix"],
+        strategies=["ls"],
+    )
+    assert out["committed"] == {"atr_n": 3, "donchian_n": 3}
+    assert out["overrides"] == {"atr_n": 30, "donchian_n": 40}
+    assert out["cards"][0]["error"] is None

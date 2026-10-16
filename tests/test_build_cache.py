@@ -8,6 +8,41 @@ from storage.margin_store import upsert_margin_ratio
 from storage.parquet_store import upsert_bars
 
 
+def test_rebuild_binds_group_unless_draft(tmp_path, monkeypatch):
+    from dataclasses import replace
+
+    from config import load_settings
+    from metrics.build_cache import rebuild_market_cache
+    from storage.parquet_store import upsert_bars
+
+    df = pd.DataFrame({
+        "date": pd.date_range("2026-01-01", periods=30, freq="B"),
+        "underlying_close": [100 + i for i in range(30)],
+        "vol_close": [20 + i * 0.05 for i in range(30)],
+        "source": ["test"] * 30,
+    })
+    upsert_bars("us_aapl_vxapl", df, tmp_path)
+    seen = []
+
+    def capture(bars, range_code, settings):
+        seen.append(settings.p_v_link.atr_n)
+        return {"dates": [], "underlying_return_pct": []}
+
+    monkeypatch.setattr("metrics.build_cache.build_series_payload", capture)
+    monkeypatch.setattr(
+        "metrics.build_cache.settings_for_market",
+        lambda settings, market_id, config_dir=None: replace(
+            settings, p_v_link=replace(settings.p_v_link, atr_n=7)
+        ),
+    )
+    rebuild_market_cache("us_aapl_vxapl", tmp_path, load_settings())
+    assert seen[0] == 7
+    seen.clear()
+    draft = replace(load_settings(), p_v_link=replace(load_settings().p_v_link, atr_n=9))
+    rebuild_market_cache("us_aapl_vxapl", tmp_path, draft, bind_group=False)
+    assert seen[0] == 9
+
+
 def test_market_cache_has_required_keys(tmp_path):
     df = pd.DataFrame(
         {
