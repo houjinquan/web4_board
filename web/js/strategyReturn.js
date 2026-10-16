@@ -356,7 +356,7 @@ function renderOverlayMenu({ familyIds, primaryId, overlayLabels, onOverlaysChan
     const checked = active.has(id) ? " checked" : "";
     return `<label class="col-filter-opt"><input type="checkbox" data-overlay="${esc(id)}"${checked}><span>${esc(label)}</span></label>`;
   }).join("");
-  host.innerHTML = `<div class="return-overlay-menu"><button type="button" class="col-filter-btn return-overlay-btn">${esc(t("returns.overlay"))}</button><div class="col-filter-pop return-overlay-pop"${wasOpen ? "" : " hidden"}>${options}</div></div>`;
+  host.innerHTML = `<div class="return-overlay-menu"><button type="button" class="chart-toggle return-overlay-btn">${esc(t("returns.overlay"))}</button><div class="col-filter-pop return-overlay-pop"${wasOpen ? "" : " hidden"}>${options}</div></div>`;
   const pop = host.querySelector(".return-overlay-pop");
   host.querySelector(".return-overlay-btn").onclick = (event) => {
     event.stopPropagation();
