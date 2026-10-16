@@ -952,19 +952,8 @@ def test_return_metric_copy_and_strip_order():
     assert packs["ko"]["tune"]["delta"] == "전후 차"
     assert packs["en"]["tune"]["delta"] == "Delta"
     strip = (JS_DIR / "strategyReturn.js").read_text(encoding="utf-8")
-    order = [
-        "returns.total",
-        "returns.annualized",
-        "returns.sharpe",
-        "returns.maxDrawdown",
-        "returns.buyHoldTotal",
-        "returns.buyHoldAnnualized",
-        "returns.buyHoldMaxDrawdown",
-        "returns.trades",
-        "returns.winRate",
-    ]
-    positions = [strip.index(key) for key in order]
-    assert positions == sorted(positions)
+    assert "strategy-return-metrics" not in strip
+    assert "return-metrics" not in strip
 
 
 def test_tune_buy_hold_is_a_single_benchmark():
@@ -1049,6 +1038,11 @@ def test_return_panel_copy_and_layout():
         assert token in strip
     assert "max-height: 320px" in css
     assert "max-width: 800px" in css
+    assert "return-trades-toggle" in strip
+    assert "trades-collapsed" in css
+    assert 'left: "center"' in strip
+    assert "return-metrics" not in strip
+    assert "returnTradesCollapsed" in (JS_DIR / "state.js").read_text(encoding="utf-8")
     assert 'name: t("returns.title")' not in strip
     assert "returns.title" in strip
     compare = strip.split("function renderCompareTable", 1)[1]

@@ -205,6 +205,7 @@ export const appState = {
   tunePendingGroup: "",
   tunePendingKeep: null,
   returnOverlays: ["buy_hold"],
+  returnTradesCollapsed: false,
 };
 
 /** Persist board UI across refresh (tab close clears sessionStorage). */
@@ -222,6 +223,7 @@ export function saveSessionUi() {
       klineMode: appState.klineMode === "line" ? "line" : "candle",
       optionKlineMode: appState.optionKlineMode === "line" ? "line" : "candle",
       returnOverlays: appState.returnOverlays,
+      returnTradesCollapsed: !!appState.returnTradesCollapsed,
       hash: location.hash || "",
     };
     sessionStorage.setItem(UI_SESSION_KEY, JSON.stringify(payload));
@@ -266,6 +268,9 @@ export function restoreSessionUi() {
     appState.optionStrategyProfile = "p_option_link_v1";
   }
   appState.returnOverlays = normalizeReturnOverlays(saved.returnOverlays);
+  if (typeof saved.returnTradesCollapsed === "boolean") {
+    appState.returnTradesCollapsed = saved.returnTradesCollapsed;
+  }
   appState.klineMode = saved.klineMode === "line" ? "line" : "candle";
   appState.optionKlineMode = saved.optionKlineMode === "line" ? "line" : "candle";
   if (typeof saved.riskChartCollapsed === "boolean") {

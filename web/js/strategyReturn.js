@@ -1,5 +1,5 @@
 /** Strategy return curve and position-change table shared by vol and options. */
-import { appState } from "./state.js";
+import { appState, saveSessionUi } from "./state.js";
 import { t, fmtNum } from "./core.js";
 import { chartTheme, ensureChart, axisCommon } from "./charts.js";
 import {
@@ -33,15 +33,17 @@ export function strategyReturnSectionHtml({ leading = "", trailing = "" } = {}) 
         ${trailing}
         <div class="return-overlay" id="return-overlay"></div>
       </div>
-      <div class="return-metrics" id="strategy-return-metrics"></div>
       <div id="chart-return" class="chart chart-return"></div>
     </div>
-    <div class="return-tables">
-      <div class="return-trades-scroll">
-        <table class="macro-table return-trades" id="strategy-return-table">
-          <thead></thead>
-          <tbody></tbody>
-        </table>
+    <div class="return-tables${appState.returnTradesCollapsed ? " trades-collapsed" : ""}">
+      <div class="return-trades-col">
+        <button type="button" class="return-trades-toggle" id="return-trades-toggle" aria-expanded="${appState.returnTradesCollapsed ? "false" : "true"}" aria-label="${esc(appState.returnTradesCollapsed ? t("returns.expandTrades") : t("returns.collapseTrades"))}">${appState.returnTradesCollapsed ? "›" : "‹"}</button>
+        <div class="return-trades-scroll">
+          <table class="macro-table return-trades" id="strategy-return-table">
+            <thead></thead>
+            <tbody></tbody>
+          </table>
+        </div>
       </div>
       <div class="return-compare-scroll">
         <table class="macro-table return-compare" id="strategy-return-compare">
@@ -92,11 +94,6 @@ function clearReturnChart() {
   if (!inst) return;
   inst.dispose();
   appState.charts = appState.charts.filter((c) => c !== inst);
-}
-
-function metricHtml(label, text, cls) {
-  const extra = cls ? ` ${cls}` : "";
-  return `<div class="return-metric"><span class="label">${esc(label)}</span><span class="value${extra}">${esc(text)}</span></div>`;
 }
 
 function markerTipText(marker) {
@@ -193,7 +190,7 @@ function paintCurve(dates, primaryLabel, curve, extras, markers) {
     grid: { left: 64, right: 24, top: showLegend ? 36 : 22, bottom: 28 },
     legend: showLegend ? {
       top: 0,
-      right: 8,
+      left: "center",
       textStyle: { color: th.text, fontSize: 11 },
       itemWidth: 14,
       itemHeight: 8,
@@ -420,6 +417,31 @@ function overlaySeries(pack, packsById, familyIds, primaryId, overlayLabels) {
   return extras;
 }
 
+function applyReturnTradesCollapse() {
+  const tables = document.querySelector("#strategy-return .return-tables");
+  const btn = document.getElementById("return-trades-toggle");
+  if (!tables || !btn) return;
+  const collapsed = !!appState.returnTradesCollapsed;
+  tables.classList.toggle("trades-collapsed", collapsed);
+  btn.setAttribute("aria-expanded", collapsed ? "false" : "true");
+  btn.setAttribute("aria-label", collapsed ? t("returns.expandTrades") : t("returns.collapseTrades"));
+  btn.textContent = collapsed ? "›" : "‹";
+}
+
+function bindReturnTradesToggle() {
+  const btn = document.getElementById("return-trades-toggle");
+  if (!btn) return;
+  if (btn.dataset.bound !== "1") {
+    btn.dataset.bound = "1";
+    btn.addEventListener("click", () => {
+      appState.returnTradesCollapsed = !appState.returnTradesCollapsed;
+      saveSessionUi();
+      applyReturnTradesCollapse();
+    });
+  }
+  applyReturnTradesCollapse();
+}
+
 export function paintStrategyReturn({
   title,
   pack,
@@ -445,21 +467,7 @@ export function paintStrategyReturn({
   section.hidden = false;
   const titleEl = document.getElementById("strategy-return-title");
   if (titleEl) titleEl.textContent = title || t("returns.title");
-  const metrics = pack.metrics || {};
-  const host = document.getElementById("strategy-return-metrics");
-  if (host) {
-    host.innerHTML = [
-      metricHtml(t("returns.total"), fmtReturnPct(metrics.total_return), signedCls(metrics.total_return)),
-      metricHtml(t("returns.annualized"), fmtReturnPct(metrics.annualized_return), signedCls(metrics.annualized_return)),
-      metricHtml(t("returns.sharpe"), fmtSharpe(metrics.sharpe), ""),
-      metricHtml(t("returns.maxDrawdown"), fmtReturnPct(metrics.max_drawdown), signedCls(metrics.max_drawdown)),
-      metricHtml(t("returns.buyHoldTotal"), fmtReturnPct(metrics.buy_hold_total_return), signedCls(metrics.buy_hold_total_return)),
-      metricHtml(t("returns.buyHoldAnnualized"), fmtReturnPct(metrics.buy_hold_annualized_return), signedCls(metrics.buy_hold_annualized_return)),
-      metricHtml(t("returns.buyHoldMaxDrawdown"), fmtReturnPct(metrics.buy_hold_max_drawdown), signedCls(metrics.buy_hold_max_drawdown)),
-      metricHtml(t("returns.trades"), fmtTradeCount(metrics.n_trades), ""),
-      metricHtml(t("returns.winRate"), fmtReturnPct(metrics.win_rate), ""),
-    ].join("");
-  }
+  bindReturnTradesToggle();
   renderOverlayMenu({ familyIds, primaryId, overlayLabels, onOverlaysChange });
   paintCurve(
     dates || [],

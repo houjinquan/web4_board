@@ -688,6 +688,8 @@
     "colStrategy": "Strategy",
     "colAnnualized": "Ann. return",
     "overlay": "Overlay",
+    "collapseTrades": "Collapse side table",
+    "expandTrades": "Expand side table",
     "total": "Total return",
     "annualized": "Annualized",
     "sharpe": "Sharpe",

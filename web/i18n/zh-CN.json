@@ -688,6 +688,8 @@
     "colStrategy": "策略",
     "colAnnualized": "年化收益",
     "overlay": "叠加",
+    "collapseTrades": "折叠左侧表",
+    "expandTrades": "展开左侧表",
     "total": "总收益",
     "annualized": "年化",
     "sharpe": "夏普",

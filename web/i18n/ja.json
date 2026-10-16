@@ -688,6 +688,8 @@
     "colStrategy": "戦略",
     "colAnnualized": "年率収益",
     "overlay": "重ね表示",
+    "collapseTrades": "左の表を折りたたむ",
+    "expandTrades": "左の表を展開",
     "total": "総収益",
     "annualized": "年率",
     "sharpe": "シャープ",

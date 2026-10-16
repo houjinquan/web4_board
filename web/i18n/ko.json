@@ -688,6 +688,8 @@
     "colStrategy": "전략",
     "colAnnualized": "연환산 수익",
     "overlay": "겹쳐 보기",
+    "collapseTrades": "왼쪽 표 접기",
+    "expandTrades": "왼쪽 표 펼치기",
     "total": "총수익",
     "annualized": "연환산",
     "sharpe": "샤프",
