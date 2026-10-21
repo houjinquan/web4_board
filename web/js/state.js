@@ -192,6 +192,8 @@ export const appState = {
   tuneCatalogs: {},
   tuneSession: false,
   tuneGroup: "index",
+  tuneFamily: "p_v_link",
+  tuneVariant: "",
   tuneSelection: {},
   tuneValues: {},
   tuneValuesGroup: "",
@@ -247,7 +249,8 @@ export function restoreSessionUi() {
     appState.macroSelectedRange = saved.macroSelectedRange;
   }
   if (
-    RETIRED_PV_LINK_OVERLAYS.has(saved.overlay)
+    saved.overlay === "divergence"
+    || RETIRED_PV_LINK_OVERLAYS.has(saved.overlay)
     || LEGACY_OVERLAYS.has(saved.overlay)
   ) {
     appState.overlay = "p_v_link_ls";
@@ -261,7 +264,11 @@ export function restoreSessionUi() {
   }
   if (
     saved.optionStrategyProfile === "p_option_link_v1" ||
-    saved.optionStrategyProfile === "p_option_link_v2"
+    saved.optionStrategyProfile === "p_option_link_v2" ||
+    saved.optionStrategyProfile === "donchian_mid" ||
+    saved.optionStrategyProfile === "donchian_long" ||
+    saved.optionStrategyProfile === "turtle_mid" ||
+    saved.optionStrategyProfile === "turtle_long"
   ) {
     appState.optionStrategyProfile = saved.optionStrategyProfile;
   } else {

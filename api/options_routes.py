@@ -28,10 +28,19 @@ from api.schemas import (
     StrategyReturnRow,
     StrategyReturnTableResponse,
 )
-from config import PROJECT_ROOT, load_settings
+import pandas as pd
+
+from config import PROJECT_ROOT, load_donchian, load_settings, load_turtle
 from metrics.options_cache import option_chip_tickers, option_default_ticker
-from metrics.series import chart_range_codes
-from metrics.window_return import build_signal_windows, window_metrics
+from metrics.series import _empty_donchian, _empty_turtle, chart_range_codes
+from metrics.window_return import (
+    build_fill_windows,
+    build_marker_windows,
+    build_signal_windows,
+    window_metrics,
+)
+from strategy.donchian import compute_donchian
+from strategy.turtle import compute_turtle
 from storage.file_lock import RefreshLock
 
 router = APIRouter(prefix="/api", tags=["options"])
@@ -94,10 +103,63 @@ def normalize_options_daily(raw: Any) -> dict[str, Any]:
     return daily
 
 
+def _price_present(series: dict) -> bool:
+    closes = ((series.get("ohlc") or {}).get("close") or [])
+    return any(value is not None for value in closes)
+
+
+def _bars_from_series(series: dict) -> pd.DataFrame | None:
+    if not _price_present(series):
+        return None
+    ohlc = series.get("ohlc") or {}
+    closes = ohlc.get("close") or []
+    return pd.DataFrame({
+        "date": series.get("dates") or [],
+        "underlying_open": ohlc.get("open") or closes,
+        "underlying_high": ohlc.get("high") or closes,
+        "underlying_low": ohlc.get("low") or closes,
+        "underlying_close": closes,
+    })
+
+
+def _channel_books(series: dict) -> tuple[dict, dict]:
+    """缓存里已有指数组通道时直接用；旧缓存按正股 OHLC 现算。没有价格时给空列表。"""
+    donchian = series.get("donchian") if isinstance(series.get("donchian"), dict) else None
+    turtle = series.get("turtle") if isinstance(series.get("turtle"), dict) else None
+    if donchian and turtle:
+        return donchian, turtle
+    bars = _bars_from_series(series)
+    if bars is None:
+        return donchian or _empty_donchian(), turtle or _empty_turtle()
+    if not donchian:
+        donchian = compute_donchian(bars, load_donchian("index"))
+    if not turtle:
+        turtle = compute_turtle(bars, load_turtle("index"))
+    return donchian, turtle
+
+
+def _chart_for(donchian: dict, turtle: dict, profile: str) -> dict:
+    name = profile.split("_", 1)[1]
+    if profile.startswith("donchian_"):
+        book = donchian.get(name) or {}
+        return {"upper": book.get("upper") or [], "lower": book.get("lower") or []}
+    if profile.startswith("turtle_"):
+        book = turtle.get(name) or {}
+        return {
+            "entry_upper": book.get("entry_upper") or [],
+            "entry_lower": book.get("entry_lower") or [],
+            "exit_upper": book.get("exit_upper") or [],
+            "exit_lower": book.get("exit_lower") or [],
+            "stop": book.get("stop") or [],
+        }
+    return {}
+
+
 def _options_strategy_windows(series: dict, range_code: str) -> dict[str, Any]:
-    """v1/v2 各按区间按钮算一条扣费后的收益率。"""
+    """v1/v2 按信号重放，唐奇安按 marker，海龟按成交。"""
     dates = series.get("dates") or []
-    closes = (series.get("ohlc") or {}).get("close") or []
+    ohlc = series.get("ohlc") or {}
+    closes = ohlc.get("close") or []
     windows = series.get("range_windows") or {}
     daily = normalize_options_daily(series.get("daily"))
     out: dict[str, Any] = {}
@@ -112,6 +174,26 @@ def _options_strategy_windows(series: dict, range_code: str) -> dict[str, Any]:
             block.get("reason_cn") or [],
             windows,
             range_code,
+        )
+    donchian, turtle = _channel_books(series)
+    for name in ("mid", "long"):
+        book = donchian.get(name) or {}
+        out[f"donchian_{name}"] = build_marker_windows(
+            dates, closes, book.get("markers") or [], windows, range_code
+        )
+        fills = (turtle.get(name) or {}).get("fills") or []
+        turtle_book = turtle.get(name) or {}
+        out[f"turtle_{name}"] = build_fill_windows(
+            dates,
+            ohlc.get("open") or closes,
+            ohlc.get("high") or closes,
+            ohlc.get("low") or closes,
+            closes,
+            fills,
+            windows,
+            range_code,
+            carried_shares=float(turtle_book.get("carried_shares") or 0.0),
+            carried_units=int(turtle_book.get("carried_units") or 0),
         )
     return out
 
@@ -231,7 +313,15 @@ def options_refresh_start(
     return RefreshStatusResponse(**started)
 
 
-_OPTION_PROFILES = ("p_option_link_v1", "p_option_link_v2")
+_OPTION_PROFILES = (
+    "p_option_link_v1",
+    "p_option_link_v2",
+    "donchian_mid",
+    "donchian_long",
+    "turtle_mid",
+    "turtle_long",
+)
+_CHANNEL_PROFILES = _OPTION_PROFILES[2:]
 
 
 @router.get("/options/strategy-returns", response_model=StrategyReturnTableResponse)
@@ -258,8 +348,11 @@ def options_strategy_returns(
             series_by_range = (payload or {}).get("series_by_range") or {}
             series = series_by_range.get("ALL") or series_by_range.get(range)
             if isinstance(series, dict):
-                packed = _options_strategy_windows(series, range)
-                metrics = window_metrics(packed.get(profile) or {}, range)
+                if profile in _CHANNEL_PROFILES and not _price_present(series):
+                    metrics = None
+                else:
+                    packed = _options_strategy_windows(series, range)
+                    metrics = window_metrics(packed.get(profile) or {}, range)
         rows.append(StrategyReturnRow(id=ticker, metrics=metrics))
     return StrategyReturnTableResponse(
         board="options",
@@ -274,6 +367,7 @@ def options_series(
     ticker: str,
     request: Request,
     range: str = Query(default="6M", alias="range"),
+    profile: str = Query(default=""),
 ) -> OptionsSeriesResponse:
     settings = load_settings()
     if range not in chart_range_codes(settings):
@@ -286,6 +380,8 @@ def options_series(
     series = (payload.get("series_by_range") or {}).get(range)
     if not series:
         raise HTTPException(status_code=404, detail="Series not found")
+    donchian, turtle = _channel_books(series)
+    chart = _chart_for(donchian, turtle, profile) if profile in _CHANNEL_PROFILES else {}
     return OptionsSeriesResponse(
         ticker=payload.get("ticker") or symbol,
         range=range,
@@ -307,4 +403,7 @@ def options_series(
         missing=bool(payload.get("missing")),
         range_windows=series.get("range_windows") or {},
         strategy_windows=_options_strategy_windows(series, range),
+        donchian=donchian,
+        turtle=turtle,
+        strategy_chart=chart,
     )

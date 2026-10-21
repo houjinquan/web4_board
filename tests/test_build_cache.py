@@ -24,7 +24,7 @@ def test_rebuild_binds_group_unless_draft(tmp_path, monkeypatch):
     upsert_bars("us_aapl_vxapl", df, tmp_path)
     seen = []
 
-    def capture(bars, range_code, settings):
+    def capture(bars, range_code, settings, **_extra):
         seen.append(settings.p_v_link.atr_n)
         return {"dates": [], "underlying_return_pct": []}
 

@@ -53,6 +53,10 @@
     "overlayPVLinkLs": "P_V_LINK_LS",
     "overlayPVLinkOl": "P_V_LINK_OL",
     "overlayPVLinkOs": "P_V_LINK_OS",
+    "overlayDonchianMid": "Donchian mid",
+    "overlayDonchianLong": "Donchian long",
+    "overlayTurtleMid": "Turtle mid",
+    "overlayTurtleLong": "Turtle long",
     "subplotLabel": "Subplot",
     "chartMain": "{underlying} and {vol} change",
     "chartMainHint": "Left axis: {vol} level. Right axis: {underlying} return from the start of the range.",
@@ -73,6 +77,12 @@
     "legendVolumeMa10": "Vol MA10",
     "legendVolumeMa20": "Vol MA20",
     "legendDonchian": "Donchian box",
+    "legendEntry": "Entry channel",
+    "legendExit": "Exit channel",
+    "legendStop": "Stop",
+    "legendEntry": "Entry channel",
+    "legendExit": "Exit channel",
+    "legendStop": "Stop",
     "footnote": "Source: {source} · Updated: {as_of}",
     "ohlcFallback": "Only closes are available; shown as a line.",
     "disclaimer": "Personal research only. Not investment advice.",
@@ -341,7 +351,8 @@
     "kind": {
       "open": "Open",
       "close": "Close",
-      "reverse": "Reverse"
+      "reverse": "Reverse",
+      "add": "Add"
     },
     "pcl": {
       "dash": "—",
@@ -480,6 +491,10 @@
     "title": "Strategy tune",
     "markets": "Markets",
     "books": "Books",
+    "family": "Strategy",
+    "familyPv": "P_V_LINK",
+    "familyDonchian": "Donchian",
+    "familyTurtle": "Turtle",
     "parameter": "Parameter",
     "value": "New value",
     "confirm": "Preview",
@@ -506,6 +521,9 @@
       "ls_rev_all": "All reverses"
     },
     "param": {
+      "n": "Window",
+      "entry_n": "Entry window",
+      "exit_n": "Exit window",
       "atr_n": "ATR window",
       "donchian_n": "Donchian window",
       "min_trend_days": "Minimum trend days",
@@ -698,6 +716,9 @@
     "buyHoldAnnualized": "Buy & hold ann.",
     "buyHoldMaxDrawdown": "Buy & hold max DD",
     "buyHoldCurve": "Buy & hold return",
+    "positionWeight": "Position",
+    "unitLong": "Long {n}",
+    "unitShort": "Short {n}",
     "trades": "Trades",
     "winRate": "Win rate",
     "colDate": "Date",
@@ -718,7 +739,8 @@
       "open": "Open",
       "close": "Close",
       "stop": "Stop",
-      "reverse": "Reverse"
+      "reverse": "Reverse",
+      "add": "Add"
     },
     "position": {
       "long": "Long",

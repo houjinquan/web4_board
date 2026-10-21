@@ -53,6 +53,10 @@
     "overlayPVLinkLs": "P_V_LINK_LS",
     "overlayPVLinkOl": "P_V_LINK_OL",
     "overlayPVLinkOs": "P_V_LINK_OS",
+    "overlayDonchianMid": "Donchian mid",
+    "overlayDonchianLong": "Donchian long",
+    "overlayTurtleMid": "Turtle mid",
+    "overlayTurtleLong": "Turtle long",
     "subplotLabel": "副次チャート",
     "chartMain": "{underlying}と{vol}の変化率",
     "chartMainHint": "左軸は{vol}、右軸は期間始点からの{underlying}騰落率。",
@@ -73,6 +77,12 @@
     "legendVolumeMa10": "出来高 MA10",
     "legendVolumeMa20": "出来高 MA20",
     "legendDonchian": "Donchian ボックス",
+    "legendEntry": "Entry channel",
+    "legendExit": "Exit channel",
+    "legendStop": "Stop",
+    "legendEntry": "Entry channel",
+    "legendExit": "Exit channel",
+    "legendStop": "Stop",
     "footnote": "出典：{source} · 更新日：{as_of}",
     "ohlcFallback": "終値のみのため折れ線で表示",
     "disclaimer": "個人研究用であり、投資助言ではありません。",
@@ -341,7 +351,8 @@
     "kind": {
       "open": "建て",
       "close": "返済",
-      "reverse": "反対売買"
+      "reverse": "反対売買",
+      "add": "増し玉"
     },
     "pcl": {
       "dash": "—",
@@ -480,6 +491,10 @@
     "title": "戦略調整",
     "markets": "市場ペア",
     "books": "帳簿",
+    "family": "戦略",
+    "familyPv": "P_V_LINK",
+    "familyDonchian": "Donchian",
+    "familyTurtle": "Turtle",
     "parameter": "パラメータ",
     "value": "新しい値",
     "confirm": "確認",
@@ -506,6 +521,9 @@
       "ls_rev_all": "三反転すべて"
     },
     "param": {
+      "n": "期間",
+      "entry_n": "エントリー期間",
+      "exit_n": "エグジット期間",
       "atr_n": "ATR 期間",
       "donchian_n": "ドンチャン期間",
       "min_trend_days": "トレンド最低日数",
@@ -698,6 +716,9 @@
     "buyHoldAnnualized": "買い持ち年率",
     "buyHoldMaxDrawdown": "買い持ち最大下落",
     "buyHoldCurve": "買い持ち収益率",
+    "positionWeight": "ポジション",
+    "unitLong": "買い {n}",
+    "unitShort": "売り {n}",
     "trades": "取引回数",
     "winRate": "勝率",
     "colDate": "日付",
@@ -718,7 +739,8 @@
       "open": "新規",
       "close": "決済",
       "stop": "損切り",
-      "reverse": "ドテン"
+      "reverse": "ドテン",
+      "add": "増し玉"
     },
     "position": {
       "long": "ロング",

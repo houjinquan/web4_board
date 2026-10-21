@@ -53,6 +53,10 @@
     "overlayPVLinkLs": "P_V_LINK_LS",
     "overlayPVLinkOl": "P_V_LINK_OL",
     "overlayPVLinkOs": "P_V_LINK_OS",
+    "overlayDonchianMid": "唐奇安mid",
+    "overlayDonchianLong": "唐奇安long",
+    "overlayTurtleMid": "海龜mid",
+    "overlayTurtleLong": "海龜long",
     "subplotLabel": "副圖",
     "chartMain": "{underlying}和{vol}變化率",
     "chartMainHint": "左軸{vol}點位；右軸{underlying}相對區間起點漲跌幅。",
@@ -73,6 +77,12 @@
     "legendVolumeMa10": "量 MA10",
     "legendVolumeMa20": "量 MA20",
     "legendDonchian": "Donchian 盒",
+    "legendEntry": "進場通道",
+    "legendExit": "退出通道",
+    "legendStop": "止損",
+    "legendEntry": "進場通道",
+    "legendExit": "退出通道",
+    "legendStop": "止損",
     "footnote": "資料來源：{source} · 更新日期：{as_of}",
     "ohlcFallback": "該序列僅有收盤，已降級為折線",
     "disclaimer": "個人研究，不構成投資建議。",
@@ -341,7 +351,8 @@
     "kind": {
       "open": "開",
       "close": "平",
-      "reverse": "反手"
+      "reverse": "反手",
+      "add": "加倉"
     },
     "pcl": {
       "dash": "—",
@@ -480,6 +491,10 @@
     "title": "策略優化",
     "markets": "市場對",
     "books": "賬本",
+    "family": "策略",
+    "familyPv": "P_V_LINK",
+    "familyDonchian": "唐奇安",
+    "familyTurtle": "海龜",
     "parameter": "參數",
     "value": "新值",
     "confirm": "確認",
@@ -506,6 +521,9 @@
       "ls_rev_all": "三反手全開"
     },
     "param": {
+      "n": "窗口",
+      "entry_n": "進場窗口",
+      "exit_n": "退出窗口",
       "atr_n": "ATR 窗口",
       "donchian_n": "唐奇安窗口",
       "min_trend_days": "趨勢最少天數",
@@ -698,6 +716,9 @@
     "buyHoldAnnualized": "買入持有年化",
     "buyHoldMaxDrawdown": "買入持有最大回撤",
     "buyHoldCurve": "買入持有收益率",
+    "positionWeight": "倉位",
+    "unitLong": "多 {n}",
+    "unitShort": "空 {n}",
     "trades": "交易次數",
     "winRate": "勝率",
     "colDate": "日期",
@@ -718,7 +739,8 @@
       "open": "開倉",
       "close": "平倉",
       "stop": "止損",
-      "reverse": "反手"
+      "reverse": "反手",
+      "add": "加倉"
     },
     "position": {
       "long": "多頭",

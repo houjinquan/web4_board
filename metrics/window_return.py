@@ -210,6 +210,7 @@ def simulate_marker_window(
     n_trades = 0
     closed_returns: list[float] = []
     curve: list[float] = []
+    position_weights: list[float] = []
     trades: list[dict[str, str]] = []
 
     for i, day in enumerate(day_list):
@@ -249,9 +250,11 @@ def simulate_marker_window(
                 }
             )
         curve.append(equity - 1.0)
+        position_weights.append(float(held))
 
     return {
         "curve": curve,
+        "position": position_weights,
         "buy_hold_curve": _buy_hold_curve(close_list),
         "metrics": _with_trade_stats(
             _metrics([1.0 + v for v in curve], day_list),
@@ -314,6 +317,7 @@ def simulate_signal_window(
     n_trades = 0
     closed_returns: list[float] = []
     curve: list[float] = []
+    position_weights: list[float] = []
     trades: list[dict[str, Any]] = []
 
     for i, day in enumerate(day_list):
@@ -348,9 +352,11 @@ def simulate_signal_window(
                 }
             )
         curve.append(equity - 1.0)
+        position_weights.append(float(held))
 
     return {
         "curve": curve,
+        "position": position_weights,
         "buy_hold_curve": _buy_hold_curve(close_list),
         "metrics": _with_trade_stats(
             _metrics([1.0 + v for v in curve], day_list),
@@ -381,6 +387,164 @@ def _window_bounds(
             continue
         out[str(key)] = (start, end)
     return out
+
+
+def shares_before(fills: Sequence[dict[str, Any]], day: str) -> tuple[float, int]:
+    """窗口左端之前仍持有的股数和带符号单位数。"""
+    shares = 0.0
+    units = 0
+    for fill in sorted(fills, key=lambda item: str(item.get("date"))):
+        if str(fill.get("date")) >= day:
+            break
+        kind = str(fill.get("kind") or "")
+        side = str(fill.get("side") or "")
+        delta = float(fill.get("shares") or 0.0)
+        units = int(fill.get("units_after") or 0)
+        if kind in {"open", "add"}:
+            shares += delta if side == "buy" else -delta
+        else:
+            shares = 0.0
+    return shares, units
+
+
+def simulate_fill_window(
+    dates: Sequence[str],
+    opens: Sequence[Any],
+    highs: Sequence[Any],
+    lows: Sequence[Any],
+    closes: Sequence[Any],
+    fills: Sequence[dict[str, Any]],
+    *,
+    fee_bps: float = FEE_BPS,
+    start_shares: float = 0.0,
+    start_units: int = 0,
+) -> dict[str, Any]:
+    """按成交价重放海龟。旧仓走到成交价，扣名义金额手续费，新仓再走到今收。"""
+    del highs, lows
+    dates = list(dates)
+    opens = list(opens)
+    closes = list(closes)
+    day_list = [str(d) for d in dates]
+    n = len(day_list)
+    open_list = [_as_float(v) for v in _align(opens, n)]
+    close_list = [_as_float(v) for v in _align(closes, n)]
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    for fill in fills:
+        grouped.setdefault(str(fill.get("date")), []).append(fill)
+    fee = _fee_rate(fee_bps)
+    equity = 1.0
+    shares = float(start_shares)
+    units = int(start_units)
+    entry_equity: float | None = equity if shares else None
+    n_trades = 0
+    closed_returns: list[float] = []
+    curve: list[float] = []
+    position: list[float] = []
+    trades: list[dict[str, Any]] = []
+    prev_close: float | None = None
+
+    for i, day in enumerate(day_list):
+        close = close_list[i]
+        open_ = open_list[i]
+        cursor = prev_close if prev_close is not None else open_
+        if close is None or cursor is None or equity <= 0:
+            curve.append(0.0 if not curve else curve[-1])
+            position.append(0.0)
+            if close is not None:
+                prev_close = close
+            continue
+        for fill in grouped.get(day, []):
+            price = float(fill["price"])
+            equity += shares * (price - cursor)
+            kind = str(fill.get("kind") or "")
+            side = str(fill.get("side") or "")
+            sign = 1.0 if side == "buy" else -1.0
+            delta = float(fill.get("shares") or 0.0)
+            new_units = int(fill.get("units_after") or 0)
+            new_shares = shares + sign * delta if kind in {"open", "add"} else 0.0
+            if kind == "open":
+                entry_equity = equity
+            equity -= abs(new_shares - shares) * price * fee
+            turnover = abs(new_units - units)
+            n_trades += turnover
+            if new_units == 0 and entry_equity not in (None, 0):
+                closed_returns.append(equity / entry_equity - 1.0)
+                entry_equity = None
+            shares = new_shares
+            units = new_units
+            cursor = price
+            position_name = "long" if units > 0 else "short" if units < 0 else "flat"
+            trades.append({
+                "date": day,
+                "narrative": "",
+                "side": side,
+                "action": kind,
+                "position": position_name,
+                "units": abs(units),
+            })
+        equity += shares * (close - cursor)
+        curve.append(equity - 1.0)
+        position.append(shares * close / equity if equity else 0.0)
+        prev_close = close
+
+    return {
+        "curve": curve,
+        "position": position,
+        "buy_hold_curve": _buy_hold_curve(close_list),
+        "metrics": _with_trade_stats(
+            _metrics([1.0 + v for v in curve], day_list),
+            close_list,
+            day_list,
+            n_trades,
+            closed_returns,
+        ),
+        "trades": trades,
+    }
+
+
+def build_fill_windows(
+    dates: Sequence[str],
+    opens: Sequence[Any],
+    highs: Sequence[Any],
+    lows: Sequence[Any],
+    closes: Sequence[Any],
+    fills: Sequence[dict[str, Any]],
+    range_windows: dict[str, Sequence[int]] | None,
+    range_code: str,
+    *,
+    fee_bps: float = FEE_BPS,
+    carried_shares: float = 0.0,
+    carried_units: int = 0,
+) -> dict[str, dict[str, Any]]:
+    """每个区间按钮各重放一条海龟曲线。窗口开始前已持有的仓位继续计权重。"""
+    day_list = [str(d) for d in dates]
+    n = len(day_list)
+    open_list = _align(opens, n)
+    high_list = _align(highs, n)
+    low_list = _align(lows, n)
+    close_list = _align(closes, n)
+    packed: dict[str, dict[str, Any]] = {}
+    for key, (start, end) in _window_bounds(n, range_windows, range_code).items():
+        sl = slice(start, end + 1)
+        window_dates = day_list[sl]
+        date_set = set(window_dates)
+        window_fills = [fill for fill in fills if str(fill.get("date")) in date_set]
+        if start == 0:
+            seed_shares, seed_units = float(carried_shares), int(carried_units)
+        else:
+            seed_shares, seed_units = shares_before(fills, window_dates[0])
+        packed[key] = simulate_fill_window(
+            window_dates,
+            open_list[sl],
+            high_list[sl],
+            low_list[sl],
+            close_list[sl],
+            window_fills,
+            fee_bps=fee_bps,
+            start_shares=seed_shares,
+            start_units=seed_units,
+        )
+    return packed
 
 
 def build_marker_windows(

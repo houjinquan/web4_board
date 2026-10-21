@@ -53,6 +53,14 @@
     "overlayPVLinkLs": "P_V_LINK_LS",
     "overlayPVLinkOl": "P_V_LINK_OL",
     "overlayPVLinkOs": "P_V_LINK_OS",
+    "overlayDonchianMid": "唐奇安mid",
+    "overlayDonchianLong": "唐奇安long",
+    "overlayTurtleMid": "海龟mid",
+    "overlayTurtleLong": "海龟long",
+    "overlayDonchianMid": "唐奇安mid",
+    "overlayDonchianLong": "唐奇安long",
+    "overlayTurtleMid": "海龟mid",
+    "overlayTurtleLong": "海龟long",
     "subplotLabel": "副图",
     "chartMain": "{underlying}和{vol}变化率",
     "chartMainHint": "左轴{vol}点位；右轴{underlying}相对区间起点涨跌幅。",
@@ -73,6 +81,12 @@
     "legendVolumeMa10": "量 MA10",
     "legendVolumeMa20": "量 MA20",
     "legendDonchian": "Donchian 盒",
+    "legendEntry": "进场通道",
+    "legendExit": "退出通道",
+    "legendStop": "止损",
+    "legendEntry": "进场通道",
+    "legendExit": "退出通道",
+    "legendStop": "止损",
     "footnote": "数据来源：{source} · 更新日期：{as_of}",
     "ohlcFallback": "该序列仅有收盘，已降级为折线",
     "disclaimer": "个人研究，不构成投资建议。",
@@ -341,7 +355,8 @@
     "kind": {
       "open": "开",
       "close": "平",
-      "reverse": "反手"
+      "reverse": "反手",
+      "add": "加仓"
     },
     "pcl": {
       "dash": "—",
@@ -480,6 +495,10 @@
     "title": "策略优化",
     "markets": "市场对",
     "books": "账本",
+    "family": "策略",
+    "familyPv": "P_V_LINK",
+    "familyDonchian": "唐奇安",
+    "familyTurtle": "海龟",
     "parameter": "参数",
     "value": "新值",
     "confirm": "确认",
@@ -506,6 +525,9 @@
       "ls_rev_all": "三反手全开"
     },
     "param": {
+      "n": "窗口",
+      "entry_n": "进场窗口",
+      "exit_n": "退出窗口",
       "atr_n": "ATR 窗口",
       "donchian_n": "唐奇安窗口",
       "min_trend_days": "趋势最少天数",
@@ -698,6 +720,9 @@
     "buyHoldAnnualized": "买入持有年化",
     "buyHoldMaxDrawdown": "买入持有最大回撤",
     "buyHoldCurve": "买入持有收益率",
+    "positionWeight": "仓位",
+    "unitLong": "多 {n}",
+    "unitShort": "空 {n}",
     "trades": "交易次数",
     "winRate": "胜率",
     "colDate": "日期",
@@ -718,7 +743,8 @@
       "open": "开仓",
       "close": "平仓",
       "stop": "止损",
-      "reverse": "反手"
+      "reverse": "反手",
+      "add": "加仓"
     },
     "position": {
       "long": "多头",

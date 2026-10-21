@@ -55,8 +55,11 @@ function currentOverrides() {
 }
 
 function currentBody() {
+  const family = appState.tuneFamily || "p_v_link";
   return {
     group: appState.tuneGroup,
+    family,
+    variant: family === "p_v_link" ? "" : (appState.tuneVariant || appState.tuneStrategies[0] || "mid"),
     overrides: currentOverrides(),
     markets: appState.tuneMarketIds.slice(),
     strategies: appState.tuneStrategies.slice(),
@@ -90,6 +93,8 @@ function rememberSelection() {
   appState.tuneSelection[group] = {
     markets: appState.tuneMarketIds.slice(),
     strategies: appState.tuneStrategies.slice(),
+    family: appState.tuneFamily || "p_v_link",
+    variant: appState.tuneVariant || "mid",
   };
 }
 
@@ -143,8 +148,14 @@ function ensureSelection(catalog) {
     };
   }
   const saved = appState.tuneSelection[group];
-  appState.tuneMarketIds = saved.markets.slice();
-  appState.tuneStrategies = saved.strategies.slice();
+  const allowed = new Set(catalog.strategies || []);
+  appState.tuneMarketIds = saved.markets?.length
+    ? saved.markets.slice()
+    : catalog.defaults.markets.slice();
+  saved.markets = appState.tuneMarketIds.slice();
+  const strategies = saved.strategies.filter((name) => allowed.has(name));
+  appState.tuneStrategies = strategies.length ? strategies : catalog.defaults.strategies.slice();
+  saved.strategies = appState.tuneStrategies.slice();
   if (appState.tuneValuesGroup !== group) loadSavedValues(catalog);
   if (!RANGES.includes(appState.tuneRange)) appState.tuneRange = "1Y";
 }
@@ -153,6 +164,8 @@ export function enterTunePage() {
   if (appState.tuneSession) return;
   appState.tuneSession = true;
   appState.tuneGroup = "index";
+  appState.tuneFamily = "p_v_link";
+  appState.tuneVariant = "";
   appState.tuneSelection = {};
   appState.tuneRange = "1Y";
   appState.tunePayload = null;
@@ -199,6 +212,22 @@ function errorText(error) {
   return t("tune.failed");
 }
 
+function bookLabel(name) {
+  const family = appState.tuneFamily || "p_v_link";
+  if (name === "mid") return t(family === "turtle" ? "detail.overlayTurtleMid" : "detail.overlayDonchianMid");
+  if (name === "long") return t(family === "turtle" ? "detail.overlayTurtleLong" : "detail.overlayDonchianLong");
+  return t(`tune.book.${name}`);
+}
+
+function familyRadios() {
+  const family = appState.tuneFamily || "p_v_link";
+  const choice = (id, label) => {
+    const checked = family === id ? " checked" : "";
+    return `<label class="tune-check"><input type="radio" name="tune-family" data-family="${id}"${checked}>${esc(t(label))}</label>`;
+  };
+  return `<fieldset class="tune-field"><legend>${esc(t("tune.family"))}</legend><div class="tune-checks">${choice("p_v_link", "tune.familyPv")}${choice("donchian", "tune.familyDonchian")}${choice("turtle", "tune.familyTurtle")}</div></fieldset>`;
+}
+
 function groupButtons() {
   const locked = appState.tuneKeeping ? " disabled" : "";
   const active = (group) => (group === appState.tuneGroup ? " active" : "");
@@ -228,9 +257,13 @@ function controlsHtml() {
     const checked = appState.tuneMarketIds.includes(market.id) ? " checked" : "";
     return `<label class="tune-check"><input type="checkbox" data-market="${esc(market.id)}"${checked}>${esc(marketShortName(market.id))}</label>`;
   }).join("");
+  const single = catalog.family && catalog.family !== "p_v_link";
   const books = catalog.strategies.map((name) => {
     const checked = appState.tuneStrategies.includes(name) ? " checked" : "";
-    return `<label class="tune-check"><input type="checkbox" data-book="${esc(name)}"${checked}>${esc(t(`tune.book.${name}`))}</label>`;
+    if (single) {
+      return `<label class="tune-check"><input type="radio" name="tune-variant" data-variant="${esc(name)}"${checked}>${esc(bookLabel(name))}</label>`;
+    }
+    return `<label class="tune-check"><input type="checkbox" data-book="${esc(name)}"${checked}>${esc(bookLabel(name))}</label>`;
   }).join("");
   const params = catalog.parameters.map((row) => {
     const bad = !fieldOk(row);
@@ -244,6 +277,7 @@ function controlsHtml() {
   }).join("");
   return `
     <div class="subtab-strip" role="tablist">${groupButtons()}</div>
+    ${familyRadios()}
     <div class="tune-controls">
       <fieldset class="tune-field">
         <legend>${esc(t("tune.markets"))}</legend>
@@ -307,7 +341,7 @@ function cardsHtml() {
   if (!payload) return "";
   const range = appState.tuneRange;
   return payload.cards.map((card, index) => {
-    const title = `${marketShortName(card.market_id)} · ${t(`tune.book.${card.strategy}`)}`;
+    const title = `${marketShortName(card.market_id)} · ${bookLabel(card.strategy)}`;
     if (card.error) {
       return `<article class="tune-card"><h3>${esc(title)}</h3><p class="muted">${esc(t("tune.emptyBars"))}</p></article>`;
     }
@@ -399,19 +433,43 @@ function hideSwitchDialog() {
   appState.tunePendingGroup = "";
 }
 
-function showSwitchDialog(group) {
-  appState.tunePendingGroup = group;
+function showSwitchDialog(next) {
+  appState.tunePendingSwitch = next;
+  appState.tunePendingGroup = next.group || "";
   const dialog = document.getElementById("tune-switch-dialog");
   if (dialog) dialog.hidden = false;
 }
 
-async function switchGroup(group) {
+async function applySwitch(next) {
   hideSwitchDialog();
+  const group = next.group || appState.tuneGroup;
+  if (next.group && next.group !== appState.tuneGroup) rememberSelection();
   appState.tuneGroup = group;
+  if (!appState.tuneSelection[group]) {
+    appState.tuneSelection[group] = { markets: [], strategies: [], family: "p_v_link", variant: "mid" };
+  }
+  const saved = appState.tuneSelection[group];
+  if (next.family) {
+    saved.family = next.family;
+    saved.variant = next.family === "p_v_link" ? "mid" : (next.variant || "mid");
+    saved.strategies = [];
+  }
+  if (next.variant && !next.family) {
+    saved.family = appState.tuneFamily || saved.family;
+    saved.variant = next.variant;
+    saved.strategies = [next.variant];
+  }
+  appState.tuneFamily = saved.family || "p_v_link";
+  appState.tuneVariant = appState.tuneFamily === "p_v_link" ? "" : (saved.variant || "mid");
   appState.tuneValuesGroup = "";
   appState.tunePayload = null;
   appState.tuneConfirmed = null;
+  appState.tunePendingSwitch = null;
   await renderTune();
+}
+
+async function switchGroup(group) {
+  await applySwitch({ group });
 }
 
 function paintBoard() {
@@ -429,8 +487,8 @@ function bindControls() {
       if (appState.tuneKeeping) return;
       const group = button.dataset.group;
       if (!group || group === appState.tuneGroup) return;
-      if (isDirty()) showSwitchDialog(group);
-      else switchGroup(group);
+      if (isDirty()) showSwitchDialog({ group });
+      else applySwitch({ group });
     };
   });
   document.querySelectorAll("#tune-root input[data-market]").forEach((input) => {
@@ -478,9 +536,39 @@ function bindControls() {
     };
   });
   const dialog = document.getElementById("tune-switch-dialog");
+  document.querySelectorAll("#tune-root input[data-family]").forEach((input) => {
+    input.onchange = () => {
+      const family = input.dataset.family;
+      if (!family || family === appState.tuneFamily) return;
+      const next = { family, variant: "mid" };
+      if (isDirty()) {
+        input.checked = false;
+        const current = document.querySelector(`#tune-root input[data-family="${appState.tuneFamily || "p_v_link"}"]`);
+        if (current) current.checked = true;
+        showSwitchDialog(next);
+      } else {
+        applySwitch(next);
+      }
+    };
+  });
+  document.querySelectorAll("#tune-root input[data-variant]").forEach((input) => {
+    input.onchange = () => {
+      const variant = input.dataset.variant;
+      if (!variant || variant === appState.tuneVariant) return;
+      const next = { variant };
+      if (isDirty()) {
+        input.checked = false;
+        const current = document.querySelector(`#tune-root input[data-variant="${appState.tuneVariant || "mid"}"]`);
+        if (current) current.checked = true;
+        showSwitchDialog(next);
+      } else {
+        applySwitch(next);
+      }
+    };
+  });
   dialog?.querySelector("[data-action=switch-confirm]")?.addEventListener("click", () => {
-    const group = appState.tunePendingGroup;
-    if (group) switchGroup(group);
+    const pending = appState.tunePendingSwitch;
+    if (pending) applySwitch(pending);
   });
   dialog?.querySelector("[data-action=switch-cancel]")?.addEventListener("click", hideSwitchDialog);
   if (dialog) {
@@ -505,12 +593,7 @@ async function confirmDraft() {
   paintBoard();
   statusText(t("tune.busy"));
   try {
-    appState.tunePayload = await postJson("/api/tune/preview", {
-      group: body.group,
-      overrides: body.overrides,
-      markets: body.markets,
-      strategies: body.strategies,
-    });
+    appState.tunePayload = await postJson("/api/tune/preview", body);
     appState.tuneConfirmed = body;
     statusText("");
   } catch (error) {
@@ -528,7 +611,12 @@ async function keepDraft() {
   appState.tuneKeeping = true;
   paintBoard();
   try {
-    await postJson("/api/tune/keep", { group: body.group, overrides: body.overrides });
+    await postJson("/api/tune/keep", {
+      group: body.group,
+      family: body.family,
+      variant: body.variant,
+      overrides: body.overrides,
+    });
     if (typeof appState.watchTuneKeep === "function") appState.watchTuneKeep();
     else pollTuneKeep();
   } catch (error) {
@@ -623,10 +711,17 @@ export async function pollTuneKeep() {
 
 async function loadCatalog(group) {
   if (!appState.tuneCatalogs) appState.tuneCatalogs = {};
-  if (!appState.tuneCatalogs[group]) {
-    appState.tuneCatalogs[group] = await api(`/api/tune/catalog?group=${encodeURIComponent(group)}`);
+  const saved = appState.tuneSelection?.[group];
+  const family = saved?.family || "p_v_link";
+  const variant = family === "p_v_link" ? "" : (saved?.variant || "mid");
+  appState.tuneFamily = family;
+  appState.tuneVariant = variant;
+  const key = `${group}|${family}|${variant}`;
+  if (!appState.tuneCatalogs[key]) {
+    const query = new URLSearchParams({ group, family, variant: variant || "mid" });
+    appState.tuneCatalogs[key] = await api(`/api/tune/catalog?${query}`);
   }
-  appState.tuneCatalog = appState.tuneCatalogs[group];
+  appState.tuneCatalog = appState.tuneCatalogs[key];
   ensureSelection(appState.tuneCatalog);
 }
 

@@ -19,7 +19,7 @@ import {
 } from "./risk.js";
 import {
   klineModeLabel, strategyReturnSectionHtml, windowSliceDates, paintStrategyReturn,
-  optionReturnColumns, formatOptionTrade,
+  optionReturnColumns, channelReturnColumns, formatOptionTrade, formatMarketTrade,
 } from "./strategyReturn.js";
 import {
   BUY_HOLD_ID,
@@ -433,6 +433,10 @@ function optionStrategySelectHtml() {
     <select class="option-strategy-select">
       <option value="p_option_link_v1">${t("options.pOptionLinkV1")}</option>
       <option value="p_option_link_v2">${t("options.pOptionLinkV2")}</option>
+      <option value="donchian_mid">${t("detail.overlayDonchianMid")}</option>
+      <option value="donchian_long">${t("detail.overlayDonchianLong")}</option>
+      <option value="turtle_mid">${t("detail.overlayTurtleMid")}</option>
+      <option value="turtle_long">${t("detail.overlayTurtleLong")}</option>
     </select></label>`;
 }
 
@@ -520,6 +524,10 @@ function optionOverlayLabels() {
   return {
     p_option_link_v1: t("options.pOptionLinkV1"),
     p_option_link_v2: t("options.pOptionLinkV2"),
+    donchian_mid: t("detail.overlayDonchianMid"),
+    donchian_long: t("detail.overlayDonchianLong"),
+    turtle_mid: t("detail.overlayTurtleMid"),
+    turtle_long: t("detail.overlayTurtleLong"),
     [BUY_HOLD_ID]: t("returns.buyHoldCurve"),
   };
 }
@@ -541,17 +549,23 @@ function paintOptionStrategyReturn(series) {
   for (const id of OPTION_STRATEGY_IDS) {
     packsById[id] = s?.strategy_windows?.[id]?.[appState.selectedRange] || null;
   }
+  const channel = profile.startsWith("donchian_") || profile.startsWith("turtle_");
+  const channelBook = channel
+    ? ((profile.endsWith("_long") ? s?.[profile.startsWith("turtle_") ? "turtle" : "donchian"]?.long : s?.[profile.startsWith("turtle_") ? "turtle" : "donchian"]?.mid) || s?.strategy_chart || {})
+    : null;
   const rawMarkers = s?.markers;
-  const markers = Array.isArray(rawMarkers)
-    ? rawMarkers
-    : (rawMarkers?.[profile] || []);
+  const markers = channelBook
+    ? (channelBook.markers || channelBook.fills || [])
+    : Array.isArray(rawMarkers)
+      ? rawMarkers
+      : (rawMarkers?.[profile] || []);
   const labels = optionOverlayLabels();
   paintStrategyReturn({
     title: t("returns.title"),
     pack: packsById[profile],
     dates: s ? windowSliceDates(s.dates, s.range_windows, appState.selectedRange) : [],
-    columns: optionReturnColumns(),
-    formatCell: formatOptionTrade,
+    columns: channel ? channelReturnColumns() : optionReturnColumns(),
+    formatCell: channel ? formatMarketTrade : formatOptionTrade,
     markers,
     primaryId: profile,
     primaryLabel: labels[profile] || profile,
@@ -638,17 +652,31 @@ export async function loadOptionsSeries() {
   const available = !!s.ohlc_available;
   const volume = s.volume || [];
   const daily = s.daily || {};
+  const channelFamily = profile.startsWith("turtle_")
+    ? "turtle"
+    : profile.startsWith("donchian_")
+      ? "donchian"
+      : "";
+  const channelBook = channelFamily
+    ? ((profile === "turtle_mid" || profile === "donchian_mid"
+      ? s[channelFamily]?.mid
+      : s[channelFamily]?.long) || s.strategy_chart || {})
+    : null;
   const rawMarkers = s.markers;
-  const markers = Array.isArray(rawMarkers)
-    ? rawMarkers
-    : (rawMarkers?.[profile] || []);
+  const markers = channelBook
+    ? (channelBook.markers || channelBook.fills || [])
+    : Array.isArray(rawMarkers)
+      ? rawMarkers
+      : (rawMarkers?.[profile] || []);
   const th = chartTheme();
-  const extra = {
-    daily: {
-      donchian_upper: s.donchian_upper,
-      donchian_lower: s.donchian_lower,
-    },
-  };
+  const extra = channelFamily
+    ? { chartKind: channelFamily, strategy_chart: channelBook, strategyChart: channelBook }
+    : {
+      daily: {
+        donchian_upper: s.donchian_upper,
+        donchian_lower: s.donchian_lower,
+      },
+    };
 
   const price = ensureChart("opt-chart-price");
   const oiChart = ensureChart("opt-chart-oi");
@@ -773,7 +801,9 @@ function paintPriceChart(chart, dates, ohlc, available, volume, markers, daily, 
       ]
     : [];
   const legendData = [];
-  if (donchian.length) legendData.push(t("detail.legendDonchian"));
+  if (extra?.chartKind === "turtle") {
+    legendData.push(t("detail.legendEntry"), t("detail.legendExit"), t("detail.legendStop"));
+  } else if (donchian.length) legendData.push(t("detail.legendDonchian"));
   if (showVol) legendData.push(legendVol, legendMa10, legendMa20);
   const plotTop = legendData.length ? 36 : 22;
   chart.setOption({

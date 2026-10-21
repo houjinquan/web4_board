@@ -501,6 +501,77 @@ def test_app_js_default_range_and_no_stats_table():
     assert 'color0: "transparent"' in text
 
 
+def test_channel_strategy_labels_drop_divergence_menu():
+    packs = {
+        lang: json.loads((I18N / f"{lang}.json").read_text(encoding="utf-8"))
+        for lang in LANGS
+    }
+    keys = (
+        "overlayDonchianMid",
+        "overlayDonchianLong",
+        "overlayTurtleMid",
+        "overlayTurtleLong",
+    )
+    for lang in LANGS:
+        for key in keys:
+            assert packs[lang]["detail"][key]
+    assert packs["zh-CN"]["detail"]["overlayTurtleMid"] == "海龟mid"
+    assert packs["zh-TW"]["detail"]["overlayTurtleMid"] == "海龜mid"
+    assert packs["en"]["detail"]["overlayDonchianMid"] == "Donchian mid"
+    risk = (JS_DIR / "risk.js").read_text(encoding="utf-8")
+    menu = risk.split("export function overlaySelectHtml", 1)[1].split("function klineToggleHtml", 1)[0]
+    assert "overlayDiv" not in menu
+    assert 'value="divergence"' not in menu
+    assert 'value="donchian_mid"' in menu
+    assert 'value="turtle_long"' in menu
+
+
+def test_return_chart_has_position_grid():
+    text = (JS_DIR / "strategyReturn.js").read_text(encoding="utf-8")
+    css = (WEB / "styles.css").read_text(encoding="utf-8")
+    assert "gridIndex: 1" in text
+    assert 'step: "end"' in text
+    assert "position" in text
+    assert ".chart.chart-return { height: 420px; }" in css
+    packs = {
+        lang: json.loads((I18N / f"{lang}.json").read_text(encoding="utf-8"))
+        for lang in LANGS
+    }
+    for lang in LANGS:
+        assert packs[lang]["returns"]["positionWeight"]
+        assert packs[lang]["returns"]["position"]["long"]
+        assert packs[lang]["p_v_link"]["kind"]["add"]
+        assert packs[lang]["returns"]["action"]["add"]
+    assert packs["zh-CN"]["returns"]["unitLong"] == "多 {n}"
+    assert packs["zh-CN"]["returns"]["unitShort"] == "空 {n}"
+
+
+def test_turtle_chart_draws_stop():
+    risk = (JS_DIR / "risk.js").read_text(encoding="utf-8")
+    options = (JS_DIR / "options.js").read_text(encoding="utf-8")
+    assert "strategy_chart" in risk
+    assert "entry_upper" in risk
+    assert "legendStop" in risk
+    assert "turtle_mid" in options
+    assert "strategy_chart" in options
+    assert "donchian_upper" in options
+    assert packs_have_stop_legend()
+
+
+def packs_have_stop_legend():
+    packs = {
+        lang: json.loads((I18N / f"{lang}.json").read_text(encoding="utf-8"))
+        for lang in LANGS
+    }
+    assert packs["zh-CN"]["detail"]["legendEntry"] == "进场通道"
+    assert packs["zh-CN"]["detail"]["legendExit"] == "退出通道"
+    assert packs["zh-CN"]["detail"]["legendStop"] == "止损"
+    for lang in LANGS:
+        for key in ("legendEntry", "legendExit", "legendStop"):
+            assert packs[lang]["detail"][key]
+    return True
+
+
 def test_retired_overlay_and_subplot_restore_contracts():
     state = (JS_DIR / "state.js").read_text(encoding="utf-8")
     assert 'SUBPLOT_IDS = new Set(["atr", "rv"])' in state

@@ -17,6 +17,59 @@ def _copy_groups(tmp_path):
     return group_dir
 
 
+def _copy_channel_groups(tmp_path):
+    for folder in ("p_v_link", "donchian", "turtle"):
+        dest = tmp_path / folder
+        dest.mkdir()
+        for name in ("index", "us_equity", "asset", "bond"):
+            (dest / f"{name}.json").write_bytes((CONFIG_DIR / folder / f"{name}.json").read_bytes())
+    return dest
+
+
+def _silence_keep(monkeypatch):
+    monkeypatch.setattr("backtest.tune.rebuild_market_cache", lambda *_a, **_k: {"id": _a[0]})
+    monkeypatch.setattr("backtest.tune.rebuild_summary", lambda *_a, **_k: {"markets": []})
+    monkeypatch.setattr("backtest.tune.write_market_cache", lambda *_a, **_k: None)
+    monkeypatch.setattr("backtest.tune.write_summary_cache", lambda *_a, **_k: None)
+
+
+def test_keep_index_restores_options_when_rebuild_fails(tmp_path, monkeypatch):
+    _copy_channel_groups(tmp_path)
+    before = (tmp_path / "donchian" / "index.json").read_bytes()
+    option = tmp_path / "cache" / "options" / "SPY.json"
+    option.parent.mkdir(parents=True)
+    option.write_text("old", encoding="utf-8")
+    _silence_keep(monkeypatch)
+
+    def boom(data_dir):
+        folder = data_dir / "cache" / "options"
+        (folder / "SPY.json").write_text("new", encoding="utf-8")
+        (folder / "QQQ.json").write_text("new", encoding="utf-8")
+        raise RuntimeError("options failed")
+
+    monkeypatch.setattr("backtest.tune.rebuild_options_cache", boom)
+    with pytest.raises(RuntimeError, match="options failed"):
+        run_tune_keep(
+            tmp_path, "index", {"n": 25}, config_dir=tmp_path, family="donchian", variant="mid",
+        )
+    assert option.read_text(encoding="utf-8") == "old"
+    assert not (option.parent / "QQQ.json").exists()
+    assert (tmp_path / "donchian" / "index.json").read_bytes() == before
+
+
+def test_keep_donchian_writes_only_selected_variant(tmp_path, monkeypatch):
+    _copy_channel_groups(tmp_path)
+    pv_before = (tmp_path / "p_v_link" / "index.json").read_bytes()
+    _silence_keep(monkeypatch)
+    run_tune_keep(
+        tmp_path, "index", {"n": 25}, config_dir=tmp_path, family="donchian", variant="mid",
+    )
+    raw = json.loads((tmp_path / "donchian" / "index.json").read_text(encoding="utf-8"))
+    assert raw["mid"]["n"] == 25
+    assert raw["long"]["n"] == 50
+    assert (tmp_path / "p_v_link" / "index.json").read_bytes() == pv_before
+
+
 def test_keep_equity_does_not_touch_index_and_counts_group(tmp_path, monkeypatch):
     from backtest.tune import markets_for_group
 

@@ -110,6 +110,7 @@ class SeriesResponse(BaseModel):
     p_v_link_daily: dict[str, Any] = Field(default_factory=dict)
     range_windows: dict[str, list[int]] = Field(default_factory=dict)
     strategy_windows: dict[str, Any] = Field(default_factory=dict)
+    strategy_chart: dict[str, Any] = Field(default_factory=dict)
 
 
 class StrategyReturnRow(BaseModel):
@@ -370,3 +371,6 @@ class OptionsSeriesResponse(BaseModel):
     missing: bool = False
     range_windows: dict[str, list[int]] = Field(default_factory=dict)
     strategy_windows: dict[str, Any] = Field(default_factory=dict)
+    donchian: dict[str, Any] = Field(default_factory=dict)
+    turtle: dict[str, Any] = Field(default_factory=dict)
+    strategy_chart: dict[str, Any] = Field(default_factory=dict)

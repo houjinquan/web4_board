@@ -134,16 +134,16 @@ def test_series_p_v_link_overlay_filter(tmp_path):
         "p_v_link_ls",
         "p_v_link_ol",
         "p_v_link_os",
+        "donchian_mid",
+        "donchian_long",
+        "turtle_mid",
+        "turtle_long",
     }
     both = client.get(
         "/api/markets/us_spx_vix/series?range=3M&overlays=p_v_link_ol,p_v_link_ls"
     ).json()
     assert both["p_v_link_status"]["overlay"] == "p_v_link_ol"
-    assert set(both["strategy_windows"]) == {
-        "p_v_link_ls",
-        "p_v_link_ol",
-        "p_v_link_os",
-    }
+    assert set(both["strategy_windows"]) == set(short["strategy_windows"])
     div = client.get(
         "/api/markets/us_spx_vix/series?range=3M&overlays=divergence"
     ).json()
@@ -158,6 +158,30 @@ def test_series_p_v_link_overlay_filter(tmp_path):
     assert "l_pct" in short["p_v_link_daily"]
     none_daily = none.get("p_v_link_daily") or {}
     assert none_daily.get("cell") in (None, [])
+
+
+def test_series_donchian_mid_windows_and_chart(tmp_path):
+    _seed(tmp_path)
+    client = TestClient(create_app(data_dir=tmp_path))
+    body = client.get(
+        "/api/markets/us_spx_vix/series?range=3M&overlays=donchian_mid"
+    ).json()
+    assert set(body["strategy_windows"]) == {
+        "p_v_link_ls",
+        "p_v_link_ol",
+        "p_v_link_os",
+        "donchian_mid",
+        "donchian_long",
+        "turtle_mid",
+        "turtle_long",
+    }
+    assert body["strategy_chart"]["upper"]
+    assert "position" in body["strategy_windows"]["donchian_mid"]["3M"]
+    assert "position" in body["strategy_windows"]["turtle_mid"]["3M"]
+    returns = client.get("/api/boards/index/strategy-returns?overlay=donchian_mid&range=3M")
+    assert returns.status_code == 200
+    rejected = client.get("/api/boards/index/strategy-returns?overlay=nope&range=3M")
+    assert rejected.status_code == 400
 
 
 def test_board_strategy_returns_keeps_missing_markets(tmp_path):

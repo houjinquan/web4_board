@@ -198,3 +198,72 @@ def test_all_range_keeps_full_history_and_window_bounds():
     sliced = build_series_payload(bars, "1Y", settings)
     assert len(sliced["dates"]) == settings.range_trading_days["1Y"]
     assert sliced["range_windows"] == {}
+
+
+def test_series_payload_includes_donchian_and_turtle():
+    from config import DonchianSettings, DonchianVariant, TurtleSettings, TurtleVariant
+
+    bars = pd.DataFrame({
+        "date": pd.date_range("2024-01-02", periods=30, freq="B"),
+        "underlying_open": [100.0] * 30,
+        "underlying_high": [101.0] * 30,
+        "underlying_low": [99.0] * 30,
+        "underlying_close": [100.0] * 30,
+        "vol_close": [15.0] * 30,
+        "source": ["t"] * 30,
+    })
+    donchian = DonchianSettings(mid=DonchianVariant(n=3), long=DonchianVariant(n=5))
+    turtle = TurtleSettings(
+        atr_n=3, risk_pct=0.01, add_n=0.5, stop_n=2, max_units=4,
+        mid=TurtleVariant(3, 2, True), long=TurtleVariant(5, 3, False),
+    )
+    payload = build_series_payload(bars, "1M", load_settings(), donchian=donchian, turtle=turtle)
+    assert len(payload["donchian"]["mid"]["upper"]) == len(payload["dates"])
+    assert len(payload["donchian"]["mid"]["lower"]) == len(payload["dates"])
+    assert isinstance(payload["turtle"]["long"]["fills"], list)
+    assert len(payload["turtle"]["long"]["stop"]) == len(payload["dates"])
+    empty = build_series_payload(pd.DataFrame(), "1M", load_settings())
+    assert empty["donchian"]["mid"]["upper"] == []
+    assert empty["turtle"]["long"]["fills"] == []
+
+
+def test_sliced_turtle_carries_open_position_into_the_window():
+    from api.routes import _strategy_windows_for_series
+    from metrics.series import _slice_turtle
+
+    blank = [None, None, None]
+    book = {
+        "fills": [
+            {"date": "2024-01-01", "side": "buy", "kind": "open", "shares": 1.0, "units_after": 1},
+            {"date": "2024-01-01", "side": "buy", "kind": "add", "shares": 1.0, "units_after": 2},
+            {"date": "2024-01-02", "side": "sell", "kind": "close", "shares": 2.0, "units_after": 0},
+            {"date": "2024-01-02", "side": "buy", "kind": "open", "shares": 1.5, "units_after": 1},
+        ],
+        "stop": [98.0, 99.0, 99.0],
+        "entry_upper": blank,
+        "entry_lower": blank,
+        "exit_upper": blank,
+        "exit_lower": blank,
+    }
+    empty = {key: [] if key == "fills" else blank for key in book}
+    sliced = _slice_turtle(
+        {"dates": ["2024-01-01", "2024-01-02", "2024-01-03"], "mid": book, "long": empty},
+        ["2024-01-03"],
+    )
+    assert sliced["mid"]["fills"] == []
+    assert sliced["mid"]["stop"] == [99.0]
+    assert sliced["mid"]["carried_shares"] == pytest.approx(1.5)
+    assert sliced["mid"]["carried_units"] == 1
+    windows = _strategy_windows_for_series(
+        {
+            "dates": ["2024-01-03"],
+            "underlying_ohlc": {"open": [100.0], "high": [101.0], "low": [99.0], "close": [100.0]},
+            "range_windows": {},
+            "p_v_link": {},
+            "donchian": {"mid": {"markers": []}, "long": {"markers": []}},
+            "turtle": sliced,
+        },
+        "6M",
+    )
+    assert windows["turtle_mid"]["6M"]["position"][0] == pytest.approx(150.0)
+    assert windows["turtle_mid"]["6M"]["trades"] == []

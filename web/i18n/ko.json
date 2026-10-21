@@ -53,6 +53,10 @@
     "overlayPVLinkLs": "P_V_LINK_LS",
     "overlayPVLinkOl": "P_V_LINK_OL",
     "overlayPVLinkOs": "P_V_LINK_OS",
+    "overlayDonchianMid": "Donchian mid",
+    "overlayDonchianLong": "Donchian long",
+    "overlayTurtleMid": "Turtle mid",
+    "overlayTurtleLong": "Turtle long",
     "subplotLabel": "보조차트",
     "chartMain": "{underlying}와 {vol} 변화율",
     "chartMainHint": "좌축은 {vol}, 우축은 구간 시작 대비 {underlying} 수익률.",
@@ -73,6 +77,12 @@
     "legendVolumeMa10": "거래량 MA10",
     "legendVolumeMa20": "거래량 MA20",
     "legendDonchian": "Donchian 박스",
+    "legendEntry": "Entry channel",
+    "legendExit": "Exit channel",
+    "legendStop": "Stop",
+    "legendEntry": "Entry channel",
+    "legendExit": "Exit channel",
+    "legendStop": "Stop",
     "footnote": "출처: {source} · 업데이트: {as_of}",
     "ohlcFallback": "종가만 있어 선으로 표시합니다.",
     "disclaimer": "개인 연구용이며 투자 자문이 아닙니다.",
@@ -341,7 +351,8 @@
     "kind": {
       "open": "개시",
       "close": "청산",
-      "reverse": "반전"
+      "reverse": "반전",
+      "add": "추가"
     },
     "pcl": {
       "dash": "—",
@@ -480,6 +491,10 @@
     "title": "전략 조정",
     "markets": "시장 쌍",
     "books": "북",
+    "family": "전략",
+    "familyPv": "P_V_LINK",
+    "familyDonchian": "Donchian",
+    "familyTurtle": "Turtle",
     "parameter": "파라미터",
     "value": "새 값",
     "confirm": "확인",
@@ -506,6 +521,9 @@
       "ls_rev_all": "세 반전 모두"
     },
     "param": {
+      "n": "기간",
+      "entry_n": "진입 기간",
+      "exit_n": "청산 기간",
       "atr_n": "ATR 기간",
       "donchian_n": "돈치안 기간",
       "min_trend_days": "추세 최소 일수",
@@ -698,6 +716,9 @@
     "buyHoldAnnualized": "매수보유 연환산",
     "buyHoldMaxDrawdown": "매수보유 최대낙폭",
     "buyHoldCurve": "매수보유 수익률",
+    "positionWeight": "포지션",
+    "unitLong": "매수 {n}",
+    "unitShort": "매도 {n}",
     "trades": "거래 횟수",
     "winRate": "승률",
     "colDate": "날짜",
@@ -718,7 +739,8 @@
       "open": "진입",
       "close": "청산",
       "stop": "손절",
-      "reverse": "전환"
+      "reverse": "전환",
+      "add": "추가"
     },
     "position": {
       "long": "롱",

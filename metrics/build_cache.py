@@ -8,7 +8,14 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 
-from config import MarketConfig, Settings, load_markets, load_settings, settings_for_market
+from config import (
+    MarketConfig,
+    Settings,
+    group_for_board,
+    load_markets,
+    load_settings,
+    settings_for_market,
+)
 from ingest.ifund import CN_MARKET_IDS, MARGIN_EXCITED_LINE
 from metrics.divergence import detect_divergence
 from metrics.percentile import expanding_percentile
@@ -81,8 +88,9 @@ def rebuild_market_cache(
     div_code, div_msg = detect_divergence(ret_5d, vol_pct, vol_chg_5d, settings)
 
     default_range = settings.default_range
+    group = group_for_board(next(m for m in load_markets() if m.id == market_id).board)
     series_by_range = {
-        rc: build_series_payload(bars, rc, settings)
+        rc: build_series_payload(bars, rc, settings, group=group)
         for rc in chart_range_codes(settings)
     }
     if market_id in CN_MARKET_IDS:

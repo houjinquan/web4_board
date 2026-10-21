@@ -1,6 +1,6 @@
 /** Volatility board, market detail, candles, strategy overlays. */
 import {
-  RANGES, DEFAULT_MARKET_ID, PV_LINK_OVERLAYS, appState, hub, saveSessionUi,
+  RANGES, DEFAULT_MARKET_ID, appState, hub, saveSessionUi,
 } from "./state.js";
 import {
   t, tm, api, isAdmin, tooltipTitle, fmtNum, fmtPct, signedClass, parseHash,
@@ -17,7 +17,7 @@ import {
 } from "./charts.js";
 import {
   klineModeLabel, strategyReturnSectionHtml, windowSliceDates, paintStrategyReturn,
-  marketReturnColumns, formatMarketTrade,
+  marketReturnColumns, channelReturnColumns, formatMarketTrade,
 } from "./strategyReturn.js";
 import {
   BUY_HOLD_ID,
@@ -445,10 +445,13 @@ export function overlaySelectHtml() {
   return `<label class="toolbar-overlay">${t("detail.overlayLabel")}
     <select class="overlay-select">
       <option value="">${t("detail.overlayNone")}</option>
-      <option value="divergence">${t("detail.overlayDiv")}</option>
       <option value="p_v_link_ls">${t("detail.overlayPVLinkLs")}</option>
       <option value="p_v_link_ol">${t("detail.overlayPVLinkOl")}</option>
       <option value="p_v_link_os">${t("detail.overlayPVLinkOs")}</option>
+      <option value="donchian_mid">${t("detail.overlayDonchianMid")}</option>
+      <option value="donchian_long">${t("detail.overlayDonchianLong")}</option>
+      <option value="turtle_mid">${t("detail.overlayTurtleMid")}</option>
+      <option value="turtle_long">${t("detail.overlayTurtleLong")}</option>
     </select></label>`;
 }
 
@@ -489,7 +492,8 @@ export function bindOverlaySelects() {
     sel.onchange = () => {
       const previous = appState.overlay;
       const next = sel.value;
-      if (previous !== next && PV_LINK_OVERLAYS.has(previous) && PV_LINK_OVERLAYS.has(next)) {
+      const strategyIds = new Set(MARKET_STRATEGY_IDS);
+      if (previous !== next && strategyIds.has(previous) && strategyIds.has(next)) {
         appState.returnOverlays = handoffReturnOverlay(appState.returnOverlays, previous, next);
       }
       appState.overlay = next;
@@ -537,7 +541,7 @@ export function bindRangePills() {
 }
 
 export function isStrategyOverlay(ov) {
-  return PV_LINK_OVERLAYS.has(ov);
+  return MARKET_STRATEGY_IDS.includes(ov);
 }
 
 export function holdMarkArea(holds) {
@@ -1031,13 +1035,8 @@ function volumeBarColor(th, ohlc, available, i) {
   return pct >= 0 ? th.up : th.down;
 }
 
-export function donchianChannelSeries(dates, extra, th) {
-  const upperArr = extra?.daily?.donchian_upper;
-  const lowerArr = extra?.daily?.donchian_lower;
+function channelBand(dates, upperArr, lowerArr, name, stack, lineColor, fillColor) {
   if (!upperArr || !lowerArr) return [];
-  const name = t("detail.legendDonchian");
-  const lineColor = "rgba(37,99,235,0.55)";
-  const fillColor = "rgba(37,99,235,0.08)";
   const lower = dates.map((_, i) => {
     const u = upperArr[i];
     const lo = lowerArr[i];
@@ -1065,7 +1064,7 @@ export function donchianChannelSeries(dates, extra, th) {
       yAxisIndex: 0,
       showSymbol: false,
       lineStyle: { width: 1, color: lineColor },
-      stack: "donchian",
+      stack,
       z: 1,
       emphasis: { disabled: true },
     },
@@ -1078,7 +1077,7 @@ export function donchianChannelSeries(dates, extra, th) {
       showSymbol: false,
       lineStyle: { width: 0, opacity: 0 },
       areaStyle: { color: fillColor },
-      stack: "donchian",
+      stack,
       z: 1,
       tooltip: { show: false },
       emphasis: { disabled: true },
@@ -1095,6 +1094,48 @@ export function donchianChannelSeries(dates, extra, th) {
       emphasis: { disabled: true },
     },
   ];
+}
+
+function stopLineSeries(dates, values) {
+  const data = dates.map((_, i) => (values?.[i] == null ? null : Number(values[i])));
+  return {
+    name: t("detail.legendStop"),
+    type: "line",
+    data,
+    connectNulls: false,
+    showSymbol: false,
+    xAxisIndex: 0,
+    yAxisIndex: 0,
+    lineStyle: { width: 1, type: "dashed", color: "rgba(220,38,38,0.9)" },
+    itemStyle: { color: "rgba(220,38,38,0.9)" },
+    z: 3,
+    emphasis: { disabled: true },
+  };
+}
+
+export function donchianChannelSeries(dates, extra, th) {
+  const chart = extra?.strategyChart || extra?.strategy_chart || {};
+  if (extra?.chartKind === "turtle") {
+    return [
+      ...channelBand(
+        dates, chart.entry_upper, chart.entry_lower,
+        t("detail.legendEntry"), "turtle-entry",
+        "rgba(37,99,235,0.7)", "rgba(37,99,235,0.06)",
+      ),
+      ...channelBand(
+        dates, chart.exit_upper, chart.exit_lower,
+        t("detail.legendExit"), "turtle-exit",
+        "rgba(217,119,6,0.75)", "rgba(217,119,6,0.05)",
+      ),
+      stopLineSeries(dates, chart.stop),
+    ];
+  }
+  const upper = extra?.chartKind === "donchian" ? chart.upper : extra?.daily?.donchian_upper;
+  const lower = extra?.chartKind === "donchian" ? chart.lower : extra?.daily?.donchian_lower;
+  return channelBand(
+    dates, upper, lower, t("detail.legendDonchian"), "donchian",
+    "rgba(37,99,235,0.55)", "rgba(37,99,235,0.08)",
+  );
 }
 
 export function renderCandles(chart, dates, ohlc, available, name, extra, volume, chartType) {
@@ -1171,7 +1212,9 @@ export function renderCandles(chart, dates, ohlc, available, name, extra, volume
       ]
     : [];
   const legendData = [];
-  if (donchian.length) legendData.push(t("detail.legendDonchian"));
+  if (extra?.chartKind === "turtle") {
+    legendData.push(t("detail.legendEntry"), t("detail.legendExit"), t("detail.legendStop"));
+  } else if (donchian.length) legendData.push(t("detail.legendDonchian"));
   if (showVol) legendData.push(legendVol, legendMa10, legendMa20);
   const volAxisLabel = {
     color: th.axis,
@@ -1289,6 +1332,10 @@ function marketOverlayLabels() {
     p_v_link_ls: t("detail.overlayPVLinkLs"),
     p_v_link_ol: t("detail.overlayPVLinkOl"),
     p_v_link_os: t("detail.overlayPVLinkOs"),
+    donchian_mid: t("detail.overlayDonchianMid"),
+    donchian_long: t("detail.overlayDonchianLong"),
+    turtle_mid: t("detail.overlayTurtleMid"),
+    turtle_long: t("detail.overlayTurtleLong"),
     [BUY_HOLD_ID]: t("returns.buyHoldCurve"),
   };
 }
@@ -1321,7 +1368,9 @@ function paintMarketStrategyReturn(series) {
     title: t("returns.title"),
     pack: packsById[appState.overlay],
     dates: windowSliceDates(s.dates, s.range_windows, appState.selectedRange),
-    columns: marketReturnColumns(),
+    columns: String(appState.overlay || "").startsWith("donchian_") || String(appState.overlay || "").startsWith("turtle_")
+      ? channelReturnColumns()
+      : marketReturnColumns(),
     formatCell: formatMarketTrade,
     markers: s.p_v_link_markers || [],
     primaryId: appState.overlay,
@@ -1419,12 +1468,20 @@ export async function loadSeries() {
   const seriesNames = [legendVol, legendRet, legendSub];
   const width = main?.getWidth?.() || main?.getDom()?.clientWidth || 320;
   const fitted = fitLegendRowWithHint(th, mainHint, seriesNames, width);
+  const chartKind = String(appState.overlay || "").startsWith("turtle_")
+    ? "turtle"
+    : String(appState.overlay || "").startsWith("donchian_")
+      ? "donchian"
+      : "";
   const extra = isStrategyOverlay(appState.overlay)
     ? {
       overlay: appState.overlay,
       markers: s.p_v_link_markers || [],
-      holds: s.p_v_link_holds || [],
-      daily: s.p_v_link_daily || {},
+      holds: chartKind ? [] : (s.p_v_link_holds || []),
+      daily: chartKind ? {} : (s.p_v_link_daily || {}),
+      chartKind,
+      strategy_chart: s.strategy_chart || {},
+      strategyChart: s.strategy_chart || {},
       dates: s.dates,
     }
     : null;

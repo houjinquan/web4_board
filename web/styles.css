@@ -1554,7 +1554,7 @@ button.hero-metric.active .value {
   flex-shrink: 0;
 }
 .chart-toolbar .chart-toggle { margin-left: 0; }
-.chart.chart-return { height: 280px; }
+.chart.chart-return { height: 420px; }
 .tune-panel { display: flex; flex-direction: column; gap: 0.8rem; }
 .tune-params { display: flex; flex-wrap: wrap; gap: 0.55rem 0.7rem; }
 .tune-range-error { color: #c4473a; }

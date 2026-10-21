@@ -5,10 +5,13 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from config import Settings
+from config import DonchianSettings, Settings, TurtleSettings, load_donchian, load_turtle
 from metrics.divergence import detect_divergence
 from metrics.realized_vol import realized_vol_annualized
+from metrics.window_return import shares_before
+from strategy.donchian import compute_donchian
 from strategy.p_v_link import compute_p_v_link, slice_p_v_link, true_atr
+from strategy.turtle import compute_turtle
 
 
 def _tolist(series: pd.Series) -> list[float | None]:
@@ -60,6 +63,76 @@ def _empty_ohlc() -> dict:
 
 def _empty_p_v_link() -> dict:
     return slice_p_v_link({}, [])
+
+
+def _empty_donchian() -> dict:
+    def variant() -> dict:
+        return {"markers": [], "upper": [], "lower": []}
+
+    return {"dates": [], "mid": variant(), "long": variant()}
+
+
+def _empty_turtle() -> dict:
+    def variant() -> dict:
+        return {
+            "fills": [],
+            "stop": [],
+            "entry_upper": [],
+            "entry_lower": [],
+            "exit_upper": [],
+            "exit_lower": [],
+            "carried_shares": 0.0,
+            "carried_units": 0,
+        }
+
+    return {"dates": [], "mid": variant(), "long": variant()}
+
+
+def _align_by_dates(values: list, full_dates: list[str], dates: list[str]) -> list:
+    lookup = {day: index for index, day in enumerate(full_dates)}
+    aligned = []
+    for day in dates:
+        index = lookup.get(day)
+        aligned.append(None if index is None or index >= len(values) else values[index])
+    return aligned
+
+
+def _slice_donchian(full: dict, dates: list[str]) -> dict:
+    if not dates or not full.get("dates"):
+        return _empty_donchian()
+    date_set = set(dates)
+
+    def one(name: str) -> dict:
+        book = full[name]
+        return {
+            "markers": [marker for marker in book["markers"] if marker["date"] in date_set],
+            "upper": _align_by_dates(book["upper"], full["dates"], dates),
+            "lower": _align_by_dates(book["lower"], full["dates"], dates),
+        }
+
+    return {"dates": list(dates), "mid": one("mid"), "long": one("long")}
+
+
+def _slice_turtle(full: dict, dates: list[str]) -> dict:
+    if not dates or not full.get("dates"):
+        return _empty_turtle()
+    date_set = set(dates)
+
+    def one(name: str) -> dict:
+        book = full[name]
+        carried_shares, carried_units = shares_before(book["fills"], dates[0])
+        return {
+            "fills": [fill for fill in book["fills"] if fill["date"] in date_set],
+            "stop": _align_by_dates(book["stop"], full["dates"], dates),
+            "entry_upper": _align_by_dates(book["entry_upper"], full["dates"], dates),
+            "entry_lower": _align_by_dates(book["entry_lower"], full["dates"], dates),
+            "exit_upper": _align_by_dates(book["exit_upper"], full["dates"], dates),
+            "exit_lower": _align_by_dates(book["exit_lower"], full["dates"], dates),
+            "carried_shares": carried_shares,
+            "carried_units": carried_units,
+        }
+
+    return {"dates": list(dates), "mid": one("mid"), "long": one("long")}
 
 
 ALL_RANGE = "ALL"
@@ -119,7 +192,13 @@ def range_window_bounds(dates: list[str], settings: Settings) -> dict[str, list[
 
 
 def build_series_payload(
-    bars: pd.DataFrame, range_code: str, settings: Settings
+    bars: pd.DataFrame,
+    range_code: str,
+    settings: Settings,
+    *,
+    group: str | None = None,
+    donchian: DonchianSettings | None = None,
+    turtle: TurtleSettings | None = None,
 ) -> dict:
     """生成某一 range（如 3M）的前端图表数据。"""
     window = _slice_by_range(bars, range_code, settings)
@@ -137,6 +216,8 @@ def build_series_payload(
             "underlying_ohlc_available": False,
             "vol_ohlc_available": False,
             "p_v_link": _empty_p_v_link(),
+            "donchian": _empty_donchian(),
+            "turtle": _empty_turtle(),
             "range_windows": {},
         }
 
@@ -202,5 +283,11 @@ def build_series_payload(
         "underlying_ohlc_available": _ohlc_available(window, "underlying"),
         "vol_ohlc_available": _ohlc_available(window, "vol"),
         "p_v_link": slice_p_v_link(compute_p_v_link(bars, settings), dates),
+        "donchian": _slice_donchian(
+            compute_donchian(bars, donchian or load_donchian(group or "index")), dates
+        ),
+        "turtle": _slice_turtle(
+            compute_turtle(bars, turtle or load_turtle(group or "index")), dates
+        ),
         "range_windows": range_window_bounds(dates, settings) if range_code == ALL_RANGE else {},
     }

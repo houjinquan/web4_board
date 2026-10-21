@@ -14,6 +14,33 @@ from metrics.window_return import (
 )
 
 
+def test_fill_window_keeps_shares_opened_before_it():
+    from metrics.window_return import simulate_fill_window
+
+    out = simulate_fill_window(
+        ["2024-01-03", "2024-01-04"],
+        [100.0, 100.0],
+        [101.0, 111.0],
+        [99.0, 99.0],
+        [100.0, 110.0],
+        [],
+        start_shares=0.01,
+        start_units=1,
+    )
+    assert out["position"][0] == pytest.approx(1.0)
+    assert out["position"][1] != 0
+    assert out["trades"] == []
+
+
+def test_marker_window_position_follows_close_fill():
+    dates = ["2020-01-01", "2020-01-02"]
+    closes = [100.0, 110.0]
+    markers = [{"date": "2020-01-02", "side": "buy", "kind": "open"}]
+    out = simulate_marker_window(dates, closes, markers)
+    assert out["position"] == [0.0, 1.0]
+    assert out["curve"][0] == 0.0
+
+
 def test_fee_bps_is_two():
     assert FEE_BPS == 2.0
 

@@ -154,6 +154,50 @@ def test_load_p_v_link_rejects_unknown_group_and_missing_key(tmp_path):
         load_p_v_link("index", tmp_path)
 
 
+def test_donchian_and_turtle_defaults():
+    from config import group_for_board, load_donchian, load_turtle
+
+    for group in ("index", "us_equity", "asset", "bond"):
+        donchian = load_donchian(group)
+        assert donchian.mid.n == 20
+        assert donchian.long.n == 50
+        turtle = load_turtle(group)
+        assert turtle.atr_n == 20
+        assert turtle.risk_pct == 0.01
+        assert turtle.add_n == 0.5
+        assert turtle.stop_n == 2
+        assert turtle.max_units == 4
+        assert turtle.mid.entry_n == 20
+        assert turtle.mid.exit_n == 10
+        assert turtle.mid.skip_winner is True
+        assert turtle.long.entry_n == 55
+        assert turtle.long.exit_n == 20
+        assert turtle.long.skip_winner is False
+    assert load_donchian(group_for_board("term")) == load_donchian("index")
+    assert load_turtle(group_for_board("term")) == load_turtle("index")
+
+
+def test_turtle_rejects_exit_not_shorter_than_entry(tmp_path):
+    from config import load_turtle
+
+    dest = tmp_path / "turtle"
+    dest.mkdir()
+    (dest / "index.json").write_text(
+        json.dumps({
+            "atr_n": 20,
+            "risk_pct": 0.01,
+            "add_n": 0.5,
+            "stop_n": 2,
+            "max_units": 4,
+            "mid": {"entry_n": 20, "exit_n": 20, "skip_winner": True},
+            "long": {"entry_n": 55, "exit_n": 20, "skip_winner": False},
+        }),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError):
+        load_turtle("index", tmp_path)
+
+
 def test_min_trend_days_rejects_below_one():
     with pytest.raises(ValueError, match="min_trend_days"):
         _min_trend_days(0)
