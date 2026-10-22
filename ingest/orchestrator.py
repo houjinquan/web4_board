@@ -9,7 +9,7 @@ import pandas as pd
 
 from config import MarketConfig, Settings, load_settings
 from ingest.akshare_cn import fetch_cn_qvix_pair
-from ingest.base import IngestResult
+from ingest.base import IngestResult, RefreshOutcome
 from ingest.cboe import fetch_cboe_ohlc
 from ingest.ifund import fetch_ifund_spx_vix_pair
 from ingest.margin_ratio import fetch_margin_ratio
@@ -28,6 +28,47 @@ from storage.parquet_store import (
 )
 
 logger = logging.getLogger(__name__)
+
+# Re-export for callers / tests
+__all__ = ["RefreshOutcome", "format_refresh_failure", "refresh_market", "fetch_market_bars"]
+
+
+def format_refresh_failure(
+    market_id: str,
+    raw: str | None,
+    *,
+    empty_bars: bool = False,
+) -> str:
+    """把底层 error 归类成可读失败理由（超时 / 无数据 / 其它）。"""
+    detail = (raw or "").strip()
+    if not detail and empty_bars:
+        detail = "empty bars after fetch"
+    if not detail:
+        detail = "unknown error"
+    low = detail.lower()
+    timeout_hints = (
+        "timeout",
+        "timed out",
+        "time out",
+        "read timed out",
+        "connect timeout",
+        "deadline exceeded",
+    )
+    no_data_hints = (
+        "empty",
+        "no rows",
+        "no data",
+        "all vol sources failed",
+        "join empty",
+        "refusing close-only",
+    )
+    if any(h in low for h in timeout_hints):
+        kind = "超时"
+    elif any(h in low for h in no_data_hints):
+        kind = "无数据"
+    else:
+        kind = "拉取失败"
+    return f"{kind}：{detail}"
 
 
 def _fetch_start(
@@ -201,7 +242,7 @@ def refresh_market(
     data_dir: Path,
     settings: Settings | None = None,
     mode: str = "intraday",
-) -> bool:
+) -> RefreshOutcome:
     """拉取 → upsert parquet → 写市场 cache。失败且有旧数据则标 stale。"""
     settings = settings or load_settings()
     existing = read_bars(market.id, data_dir)
@@ -211,7 +252,12 @@ def refresh_market(
         fetch_mode = "backfill"
     result = fetch_market_bars(market, settings, mode=fetch_mode, data_dir=data_dir)
     if not result.ok or result.bars.empty:
-        logger.warning("refresh failed for %s: %s", market.id, result.error)
+        err = format_refresh_failure(
+            market.id,
+            result.error,
+            empty_bars=bool(result.ok and result.bars.empty),
+        )
+        logger.warning("refresh failed for %s: %s", market.id, err)
         if not existing.empty:
             cache = rebuild_market_cache(
                 market.id,
@@ -221,7 +267,7 @@ def refresh_market(
                 source=str(existing["source"].iloc[-1]),
             )
             write_market_cache(data_dir, cache)
-        return False
+        return RefreshOutcome(False, err)
 
     upsert_bars(market.id, result.bars, data_dir)
     if fetch_mode != "backfill":
@@ -249,7 +295,7 @@ def refresh_market(
         source=result.source,
     )
     write_market_cache(data_dir, cache)
-    return True
+    return RefreshOutcome(True)
 
 
 def refresh_margin_overlay(

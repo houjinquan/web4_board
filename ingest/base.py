@@ -15,3 +15,13 @@ class IngestResult:
     source: str
     ok: bool
     error: str | None = None
+
+
+@dataclass
+class RefreshOutcome:
+    """refresh_market 结果；__bool__ 与 ok 一致，便于现有 if/assert。"""
+    ok: bool
+    error: str | None = None
+
+    def __bool__(self) -> bool:
+        return self.ok

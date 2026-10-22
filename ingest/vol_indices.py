@@ -49,6 +49,7 @@ def fetch_vol_for_market(
     start: str,
 ) -> IngestResult:
     """Yahoo 波动率失败时按 markets.json 的 fallbacks 逐个试 Investing。"""
+    notes: list[str] = []
     try:
         ohlc = fetch_yahoo_ohlc(vol_symbol, start)
         if not ohlc.empty:
@@ -68,15 +69,24 @@ def fetch_vol_for_market(
                 "yahoo",
                 True,
             )
-    except Exception:
-        pass
+        notes.append(f"yahoo {vol_symbol}: empty")
+    except Exception as exc:  # noqa: BLE001
+        notes.append(f"yahoo {vol_symbol}: {exc}")
 
     for fb in fallbacks:
         if fb.provider == "investing" and fb.slug:
             result = fetch_investing_vol(fb.slug, start)
             if result.ok:
                 return result
-    return IngestResult(pd.DataFrame(), None, "none", False, "all vol sources failed")
+            notes.append(f"investing {fb.slug}: {result.error or 'failed'}")
+    detail = "; ".join(notes) if notes else "no sources tried"
+    return IngestResult(
+        pd.DataFrame(),
+        None,
+        "none",
+        False,
+        f"all vol sources failed ({detail})",
+    )
 
 
 def merge_underlying_vol(

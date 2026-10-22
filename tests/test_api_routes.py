@@ -365,6 +365,31 @@ def test_refresh_status_idle(tmp_path):
     assert r.json()["state"] == "idle"
 
 
+def test_refresh_last_empty_then_populated(tmp_path, monkeypatch):
+    from api.refresh_service import read_refresh_last, run_refresh_board
+
+    _seed(tmp_path)
+    client = TestClient(create_app(data_dir=tmp_path))
+    empty = client.get("/api/refresh/last")
+    assert empty.status_code == 200
+    assert empty.json()["state"] is None
+    _stub_board_refresh(monkeypatch)
+
+    def fake_refresh(market, *a, **k):
+        return market.id != "us_spx_vix1d"
+
+    monkeypatch.setattr("api.refresh_service.refresh_market", fake_refresh)
+    run_refresh_board("term", tmp_path, force=True)
+    last = read_refresh_last(tmp_path)
+    assert last["state"] == "done_with_errors"
+    r = client.get("/api/refresh/last")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["state"] == "done_with_errors"
+    assert any(f["id"] == "us_spx_vix1d" for f in body["failed"])
+    assert "us_spx_vix9d" in body["succeeded"]
+
+
 def test_refresh_status_heals_stale_running(tmp_path):
     _seed(tmp_path)
     write_refresh_status(

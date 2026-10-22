@@ -103,3 +103,19 @@ def remember(
     if options:
         stamps["options"] = day
     write_stamps(data_dir, stamps)
+
+
+def forget_markets(data_dir: Path, market_ids: list[str]) -> None:
+    """撕掉指定市场的盖章（失败重跑后需可被宽刷重试）。"""
+    if not market_ids:
+        return
+    stamps = read_stamps(data_dir)
+    markets = stamps.get("markets") or {}
+    changed = False
+    for market_id in market_ids:
+        if market_id in markets:
+            del markets[market_id]
+            changed = True
+    if changed:
+        stamps["markets"] = markets
+        write_stamps(data_dir, stamps)

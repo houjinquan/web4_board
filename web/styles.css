@@ -1273,6 +1273,23 @@ button.hero-metric.active .value {
   margin: 0.45rem 0 0;
 }
 
+.refresh-last {
+  margin: 0.35rem 0 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.refresh-last summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+
+.refresh-last-body {
+  margin: 0.35rem 0 0;
+  white-space: pre-wrap;
+  line-height: 1.45;
+}
+
 .toast {
   position: fixed;
   bottom: 3.5rem;

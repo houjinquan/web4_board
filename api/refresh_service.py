@@ -9,7 +9,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from api.refresh_stamps import (
-    board_is_fresh,
+    forget_markets,
     market_is_fresh,
     rates_is_fresh,
     read_stamps,
@@ -43,6 +43,63 @@ def _now_bj() -> str:
 
 def _status_path(data_dir: Path) -> Path:
     return data_dir / "cache" / "refresh_status.json"
+
+
+def _last_path(data_dir: Path) -> Path:
+    return data_dir / "cache" / "refresh_last.json"
+
+
+def empty_refresh_last() -> dict:
+    """最近一次波动率刷新结果模板。"""
+    return {
+        "started_at_bj": None,
+        "finished_at_bj": None,
+        "scope": None,
+        "board": None,
+        "market_id": None,
+        "force": False,
+        "state": None,
+        "succeeded": [],
+        "failed": [],
+        "skipped": [],
+        "rates_succeeded": False,
+        "rates_failed": False,
+    }
+
+
+def read_refresh_last(data_dir: Path) -> dict:
+    """读最近一次刷新结果；缺文件或坏 JSON 返回空模板。"""
+    path = _last_path(data_dir)
+    base = empty_refresh_last()
+    if not path.exists():
+        return base
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return base
+    if not isinstance(raw, dict):
+        return base
+    out = {**base, **{k: raw[k] for k in base if k in raw}}
+    for key in ("succeeded", "skipped"):
+        val = out.get(key)
+        out[key] = [str(x) for x in val] if isinstance(val, list) else []
+    failed = out.get("failed")
+    cleaned: list[dict] = []
+    if isinstance(failed, list):
+        for item in failed:
+            if isinstance(item, dict) and item.get("id"):
+                cleaned.append({"id": str(item["id"]), "error": str(item.get("error") or "")})
+            elif isinstance(item, str) and item:
+                cleaned.append({"id": item, "error": ""})
+    out["failed"] = cleaned
+    out["force"] = bool(out.get("force"))
+    out["rates_succeeded"] = bool(out.get("rates_succeeded"))
+    out["rates_failed"] = bool(out.get("rates_failed"))
+    return out
+
+
+def write_refresh_last(data_dir: Path, payload: dict) -> None:
+    write_json_atomic(_last_path(data_dir), payload)
 
 
 def idle_refresh_status() -> dict:
@@ -218,17 +275,11 @@ def plan_vol_steps(
     force: bool,
     include_rates: bool,
 ) -> list[_VolStep]:
-    """force 时一步都不跳。否则整板盖章优先于单市场盖章，日度利率单独看 rates。"""
+    """force 时一步都不跳。否则只按单市场盖章跳过；板戳仅作摘要不参与 skip。利率看 rates。"""
     steps: list[_VolStep] = []
     for market in markets:
-        board_skipped = (not force) and board_is_fresh(stamps, market.board)
-        market_skipped = board_skipped or ((not force) and market_is_fresh(stamps, market.id))
-        if board_skipped:
-            key = f"board:{market.board}"
-        elif market_skipped:
-            key = f"market:{market.id}"
-        else:
-            key = ""
+        market_skipped = (not force) and market_is_fresh(stamps, market.id)
+        key = f"market:{market.id}" if market_skipped else ""
         steps.append(
             _VolStep(
                 kind="market",
@@ -277,32 +328,54 @@ def _commit_vol_success(
     executed_ids: set[str],
     rates_ran: bool,
 ) -> None:
-    """整板都跑完才盖板；只跑完其中几只就盖那几只。利率只在这次真的跑过时盖。"""
-    boards: list[str] = []
-    markets: list[str] = []
+    """成功的市场逐个盖章；板内全部已是今日章时再盖板戳（摘要用）。利率仅真跑过才盖。"""
+    markets = [market_id for market_id in executed_ids]
+    remember(data_dir, markets=markets, rates=rates_ran)
+    stamps = read_stamps(data_dir)
     by_board: dict[str, list[str]] = {}
     for market in universe:
         by_board.setdefault(market.board, []).append(market.id)
-    for board, ids in by_board.items():
-        if ids and all(market_id in executed_ids for market_id in ids):
-            boards.append(board)
-        else:
-            markets.extend(market_id for market_id in ids if market_id in executed_ids)
-    remember(data_dir, boards=boards, markets=markets, rates=rates_ran)
+    boards = [
+        board
+        for board, ids in by_board.items()
+        if ids and all(market_is_fresh(stamps, market_id) for market_id in ids)
+    ]
+    if boards:
+        remember(data_dir, boards=boards)
 
 
-def _fail_vol(data_dir: Path, market_id: str) -> None:
-    write_refresh_status(
+def _finish_vol_last(
+    data_dir: Path,
+    *,
+    scope: str,
+    board: str | None,
+    market_id: str | None,
+    force: bool,
+    state: str,
+    started_at_bj: str | None,
+    succeeded: list[str],
+    failed: list[dict],
+    skipped: list[str],
+    rates_succeeded: bool = False,
+    rates_failed: bool = False,
+) -> None:
+    write_refresh_last(
         data_dir,
         {
-            **read_refresh_status(data_dir),
-            "state": "failed",
-            "failed_market": market_id,
-            "error": f"refresh failed for {market_id}",
+            "started_at_bj": started_at_bj,
             "finished_at_bj": _now_bj(),
+            "scope": scope,
+            "board": board,
+            "market_id": market_id,
+            "force": force,
+            "state": state,
+            "succeeded": succeeded,
+            "failed": failed,
+            "skipped": skipped,
+            "rates_succeeded": rates_succeeded,
+            "rates_failed": rates_failed,
         },
     )
-    raise RuntimeError(f"refresh failed for {market_id}")
 
 
 def _run_vol_scope(
@@ -320,7 +393,7 @@ def _run_vol_scope(
     audit: bool,
     sync: bool,
 ) -> None:
-    """按计划刷或重建。跳过的步数仍计入分母。整段失败不盖章。"""
+    """按计划刷或重建。跳过的步数仍计入分母。单市场失败继续；成功项盖章并写最近一次结果。"""
     steps = plan_vol_steps(
         markets,
         read_stamps(data_dir),
@@ -331,6 +404,7 @@ def _run_vol_scope(
     keys = skip_keys(steps)
     first_real = next((step for step in steps if not step.skip), None)
     first = first_real or (steps[0] if steps else None)
+    started_at = _now_bj()
     write_refresh_status(
         data_dir,
         _preserve_cancel(
@@ -346,11 +420,12 @@ def _run_vol_scope(
                 "skipped": keys,
                 "skipped_only": False,
                 "progress": {"done": 0, "total": total},
-                "started_at_bj": _now_bj(),
+                "started_at_bj": started_at,
             },
         ),
     )
     if first_real is None:
+        finished = _now_bj()
         write_refresh_status(
             data_dir,
             {
@@ -358,14 +433,28 @@ def _run_vol_scope(
                 "state": "done",
                 "skipped_only": True,
                 "progress": {"done": total, "total": total},
-                "finished_at_bj": _now_bj(),
+                "finished_at_bj": finished,
             },
+        )
+        _finish_vol_last(
+            data_dir,
+            scope=scope,
+            board=board,
+            market_id=market_id,
+            force=force,
+            state="done",
+            started_at_bj=started_at,
+            succeeded=[],
+            failed=[],
+            skipped=keys,
         )
         return
 
     done = 0
     executed: set[str] = set()
+    failed: list[dict] = []
     rates_ran = False
+    rates_failed = False
     try:
         raise_if_refresh_cancelled(data_dir)
         if refresh and (
@@ -389,9 +478,17 @@ def _run_vol_scope(
                     total=total,
                 )
                 if refresh:
-                    ok = refresh_market(step.market, data_dir, settings, mode="intraday")
-                    if not ok:
-                        _fail_vol(data_dir, step.market.id)
+                    outcome = refresh_market(step.market, data_dir, settings, mode="intraday")
+                    if not outcome:
+                        err = getattr(outcome, "error", None) or (
+                            f"拉取失败：refresh failed for {step.market.id}"
+                        )
+                        logger.warning("refresh failed for %s: %s", step.market.id, err)
+                        failed.append({"id": step.market.id, "error": err})
+                        forget_markets(data_dir, [step.market.id])
+                        done += 1
+                        _set_progress(data_dir, done, total)
+                        continue
                 else:
                     cache = rebuild_market_cache(step.market.id, data_dir, settings)
                     write_market_cache(data_dir, cache)
@@ -400,33 +497,76 @@ def _run_vol_scope(
                 _set_progress(data_dir, done, total)
                 continue
             if refresh:
-                _refresh_daily_rates(data_dir, progress_offset=done, progress_total=total)
+                try:
+                    _refresh_daily_rates(data_dir, progress_offset=done, progress_total=total)
+                    rates_ran = True
+                except RefreshCancelled:
+                    raise
+                except Exception as exc:
+                    logger.warning("rates refresh failed: %s", exc)
+                    rates_failed = True
+                    failed.append({"id": "rates", "error": str(exc)})
+            else:
+                rates_ran = True
             done += step.weight
-            rates_ran = True
             _set_progress(data_dir, done, total)
     except RefreshCancelled:
         if executed:
             write_summary_cache(data_dir, rebuild_summary(data_dir, settings))
             _commit_vol_success(data_dir, markets, executed, rates_ran=False)
         mark_refresh_cancelled(data_dir)
+        _finish_vol_last(
+            data_dir,
+            scope=scope,
+            board=board,
+            market_id=market_id,
+            force=force,
+            state="cancelled",
+            started_at_bj=started_at,
+            succeeded=sorted(executed),
+            failed=failed,
+            skipped=keys,
+            rates_succeeded=False,
+            rates_failed=rates_failed,
+        )
         return
 
-    write_summary_cache(data_dir, rebuild_summary(data_dir, settings))
-    if audit:
-        for msg in warn_if_unhealthy(audit_all(data_dir)):
-            logger.warning(msg)
-    if sync:
-        maybe_auto_sync(data_dir)
-    _commit_vol_success(data_dir, markets, executed, rates_ran)
+    if executed or rates_ran:
+        write_summary_cache(data_dir, rebuild_summary(data_dir, settings))
+        if audit:
+            for msg in warn_if_unhealthy(audit_all(data_dir)):
+                logger.warning(msg)
+        if sync:
+            maybe_auto_sync(data_dir)
+        _commit_vol_success(data_dir, markets, executed, rates_ran)
+
+    final_state = "done_with_errors" if failed else "done"
+    first_fail = failed[0]["id"] if failed else None
     write_refresh_status(
         data_dir,
         {
             **read_refresh_status(data_dir),
-            "state": "done",
+            "state": final_state,
             "skipped_only": False,
             "progress": {"done": total, "total": total},
             "finished_at_bj": _now_bj(),
+            "failed_market": first_fail,
+            "error": failed[0]["error"] if failed else None,
         },
+    )
+    _finish_vol_last(
+        data_dir,
+        scope=scope,
+        board=board,
+        market_id=market_id,
+        force=force,
+        state=final_state,
+        started_at_bj=started_at,
+        succeeded=sorted(executed),
+        failed=failed,
+        skipped=keys,
+        rates_succeeded=rates_ran,
+        rates_failed=rates_failed,
     )
 
 
@@ -488,11 +628,12 @@ def run_refresh_board(
 
 
 def run_refresh_market(market_id: str, data_dir: Path, settings: Settings | None = None) -> None:
-    """本机刷新单个市场；A 股市场会顺带刷融资比。"""
+    """本机刷新单个市场；A 股市场会顺带刷融资比。失败撕章。"""
     settings = settings or load_settings()
     market = next((m for m in load_markets() if m.id == market_id), None)
     if market is None:
         raise ValueError(f"unknown market_id: {market_id}")
+    started_at = _now_bj()
     write_refresh_status(
         data_dir,
         _preserve_cancel(
@@ -505,7 +646,7 @@ def run_refresh_market(market_id: str, data_dir: Path, settings: Settings | None
                 "page": market.board,
                 "item_id": market_id,
                 "progress": {"done": 0, "total": 1},
-                "started_at_bj": _now_bj(),
+                "started_at_bj": started_at,
             },
         ),
     )
@@ -514,22 +655,48 @@ def run_refresh_market(market_id: str, data_dir: Path, settings: Settings | None
         if market_id in CN_MARKET_IDS:
             refresh_margin_overlay(data_dir, settings, mode="intraday")
         raise_if_refresh_cancelled(data_dir)
-        ok = refresh_market(market, data_dir, settings, mode="intraday")
+        outcome = refresh_market(market, data_dir, settings, mode="intraday")
     except RefreshCancelled:
         mark_refresh_cancelled(data_dir)
+        _finish_vol_last(
+            data_dir,
+            scope="market",
+            board=market.board,
+            market_id=market_id,
+            force=True,
+            state="cancelled",
+            started_at_bj=started_at,
+            succeeded=[],
+            failed=[],
+            skipped=[],
+        )
         return
-    if not ok:
+    if not outcome:
+        err = getattr(outcome, "error", None) or f"拉取失败：refresh failed for {market_id}"
+        forget_markets(data_dir, [market_id])
         write_refresh_status(
             data_dir,
             {
                 **read_refresh_status(data_dir),
                 "state": "failed",
                 "failed_market": market_id,
-                "error": f"refresh failed for {market_id}",
+                "error": err,
                 "finished_at_bj": _now_bj(),
             },
         )
-        raise RuntimeError(f"refresh failed for {market_id}")
+        _finish_vol_last(
+            data_dir,
+            scope="market",
+            board=market.board,
+            market_id=market_id,
+            force=True,
+            state="failed",
+            started_at_bj=started_at,
+            succeeded=[],
+            failed=[{"id": market_id, "error": err}],
+            skipped=[],
+        )
+        raise RuntimeError(err)
     write_refresh_status(
         data_dir,
         {
@@ -547,6 +714,18 @@ def run_refresh_market(market_id: str, data_dir: Path, settings: Settings | None
             "state": "done",
             "finished_at_bj": _now_bj(),
         },
+    )
+    _finish_vol_last(
+        data_dir,
+        scope="market",
+        board=market.board,
+        market_id=market_id,
+        force=True,
+        state="done",
+        started_at_bj=started_at,
+        succeeded=[market_id],
+        failed=[],
+        skipped=[],
     )
 
 

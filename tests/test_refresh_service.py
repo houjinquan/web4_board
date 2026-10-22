@@ -373,9 +373,10 @@ def _quiet_refresh(monkeypatch):
     monkeypatch.setattr("api.refresh_service.warn_if_unhealthy", lambda *a, **k: [])
 
 
-def test_wide_refresh_skips_fresh_board_and_rates(monkeypatch, tmp_path):
+def test_wide_refresh_skips_fresh_markets_not_board_stamp(monkeypatch, tmp_path):
     from api.refresh_service import run_refresh_all, run_refresh_board
-    from api.refresh_stamps import read_stamps
+    from api.refresh_stamps import read_stamps, today_bj, write_stamps
+    from config import load_markets
 
     _quiet_refresh(monkeypatch)
     called: list[str] = []
@@ -386,15 +387,28 @@ def test_wide_refresh_skips_fresh_board_and_rates(monkeypatch, tmp_path):
     monkeypatch.setattr("api.refresh_service.refresh_all_macro", lambda *a, **k: called.append("rates"))
 
     run_refresh_board("term", tmp_path, force=True)
+    stamps = read_stamps(tmp_path)
+    assert stamps["boards"]["term"]
+    assert stamps["markets"]["us_spx_vix1d"]
     called.clear()
     run_refresh_all(tmp_path, force=False)
     status = read_refresh_status(tmp_path)
     assert "us_spx_vix1d" not in called
-    assert "board:term" in status["skipped"]
+    assert "market:us_spx_vix1d" in status["skipped"]
+    assert "board:term" not in status["skipped"]
     assert status["progress"]["total"] == status["progress"]["done"]
     assert status["skipped_only"] is False
+
+    # Board stamp alone must not skip markets.
+    equity_ids = [m.id for m in load_markets() if m.board == "us_equity"]
     stamps = read_stamps(tmp_path)
-    assert stamps["boards"]["term"]
+    stamps["boards"]["us_equity"] = today_bj()
+    for mid in equity_ids:
+        stamps["markets"].pop(mid, None)
+    write_stamps(tmp_path, stamps)
+    called.clear()
+    run_refresh_all(tmp_path, force=False)
+    assert any(mid in called for mid in equity_ids)
 
 
 def test_market_refresh_ignores_stamp_and_records_only_that_market(monkeypatch, tmp_path):
@@ -418,26 +432,78 @@ def test_market_refresh_ignores_stamp_and_records_only_that_market(monkeypatch, 
     status = read_refresh_status(tmp_path)
     assert "market:us_spx_vix" in status["skipped"]
     stamps = read_stamps(tmp_path)
-    assert "index" not in stamps["boards"]
     assert stamps["markets"]["us_spx_vix"]
+    # 板内其余市场本次跑完后，全体已是今日章 → 盖板戳作摘要
+    assert stamps["boards"]["index"]
 
 
-def test_failed_board_refresh_does_not_stamp(monkeypatch, tmp_path):
-    from api.refresh_service import run_refresh_board
+def test_partial_board_failure_continues_stamps_success_and_writes_last(monkeypatch, tmp_path):
+    from api.refresh_service import read_refresh_last, run_refresh_board
     from api.refresh_stamps import read_stamps
+    from config import load_markets
+    from ingest.base import RefreshOutcome
 
     _quiet_refresh(monkeypatch)
+    called: list[str] = []
 
     def fake_refresh(market, *a, **k):
-        return market.id != "us_spx_vix1d"
+        called.append(market.id)
+        if market.id == "us_spx_vix1d":
+            return RefreshOutcome(False, "无数据：empty vol from cboe")
+        return RefreshOutcome(True)
 
     monkeypatch.setattr("api.refresh_service.refresh_market", fake_refresh)
+    run_refresh_board("term", tmp_path, force=True)
+    term_ids = [m.id for m in load_markets() if m.board == "term"]
+    assert called == term_ids
+    status = read_refresh_status(tmp_path)
+    assert status["state"] == "done_with_errors"
+    stamps = read_stamps(tmp_path)
+    assert "term" not in stamps["boards"]
+    assert "us_spx_vix1d" not in stamps["markets"]
+    assert stamps["markets"]["us_spx_vix9d"]
+    last = read_refresh_last(tmp_path)
+    assert last["state"] == "done_with_errors"
+    assert "us_spx_vix9d" in last["succeeded"]
+    fail = next(f for f in last["failed"] if f["id"] == "us_spx_vix1d")
+    assert fail["error"].startswith("无数据：")
+    assert "cboe" in fail["error"]
+    assert last["scope"] == "board"
+    assert last["board"] == "term"
+
+
+def test_force_market_failure_tears_stamp(monkeypatch, tmp_path):
+    from api.refresh_service import run_refresh_market
+    from api.refresh_stamps import read_stamps, remember
+
+    _seed(tmp_path)
+    _quiet_refresh(monkeypatch)
+    remember(tmp_path, markets=["us_spx_vix"])
+    assert read_stamps(tmp_path)["markets"]["us_spx_vix"]
+    monkeypatch.setattr("api.refresh_service.refresh_market", lambda *a, **k: False)
     try:
-        run_refresh_board("term", tmp_path, force=True)
+        run_refresh_market("us_spx_vix", tmp_path)
     except RuntimeError:
         pass
     else:
         raise AssertionError("expected failure")
-    stamps = read_stamps(tmp_path)
-    assert "term" not in stamps["boards"]
+    assert "us_spx_vix" not in read_stamps(tmp_path)["markets"]
     assert read_refresh_status(tmp_path)["state"] == "failed"
+
+
+def test_retry_wide_refresh_only_reruns_unstamped(monkeypatch, tmp_path):
+    from api.refresh_service import run_refresh_board
+    from api.refresh_stamps import remember
+    from config import load_markets
+
+    _quiet_refresh(monkeypatch)
+    term_ids = [m.id for m in load_markets() if m.board == "term"]
+    remember(tmp_path, markets=[mid for mid in term_ids if mid != "us_spx_vix1d"])
+    called: list[str] = []
+    monkeypatch.setattr(
+        "api.refresh_service.refresh_market",
+        lambda market, *a, **k: called.append(market.id) or True,
+    )
+    run_refresh_board("term", tmp_path, force=False)
+    assert called == ["us_spx_vix1d"]
+    assert read_refresh_status(tmp_path)["state"] == "done"

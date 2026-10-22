@@ -422,7 +422,8 @@ def test_frontend_sentiment_board_tabs_contract():
     assert "sentiment:" in app
     assert 'data-action="tab"' in (WEB / "index.html").read_text(encoding="utf-8")
     assert "startCurrentTabRefresh" in app
-    assert "force: true" in app
+    assert "force: false, recordIntent: false" in app
+    assert 'scope === "market" ? true : force' in app
     assert "t(`markets.${d.id}`)" in risk
 
 

@@ -42,7 +42,7 @@
 - **ingest 开**：`refresh_market` 拉外网 → upsert parquet → `rebuild_market_cache` → 写 cache → `maybe_auto_sync`
 - **ingest 关**：只按已有 parquet 跑 `rebuild_market_cache`，不同步外网、不 scp
 
-并发刷新用文件锁 `data/.refresh.lock`；进行中再请求返回 409。进度写在 `data/cache/refresh_status.json`。
+并发刷新用文件锁 `data/.refresh.lock`；进行中再请求返回 409。进度写在 `data/cache/refresh_status.json`；最近一次结果在 `data/cache/refresh_last.json`（`GET /api/refresh/last`）。宽刷新按北京自然日跳过已盖章的**单市场**（及 `rates`）；板戳仅摘要。「刷新本 tab」`force=false`；卡片/图内 ↻ 为强制单市场。单市场失败不中断，终态 `done_with_errors`，成功盖章、失败撕章。
 
 ## 顶栏 tab
 
@@ -164,7 +164,7 @@ web4_board/
 │   └── i18n/            zh-CN / zh-TW / en / ja / ko
 ├── data/                运行时数据（不同步 auth.sqlite）
 │   ├── parquet/         日线与融资比
-│   ├── cache/           看板 JSON + refresh_status.json
+│   ├── cache/           看板 JSON + refresh_status.json + refresh_stamps.json + refresh_last.json
 │   └── auth.sqlite      用户库（仅本机/服务器各自一份）
 ├── tests/               pytest
 ├── deploy/              Nginx 示例

@@ -162,6 +162,27 @@ class RefreshStatusResponse(BaseModel):
     skipped_only: bool = False
 
 
+class RefreshFailedItem(BaseModel):
+    id: str
+    error: str = ""
+
+
+class RefreshLastResponse(BaseModel):
+    """最近一次波动率刷新结果（覆盖保留）。"""
+    started_at_bj: str | None = None
+    finished_at_bj: str | None = None
+    scope: str | None = None
+    board: str | None = None
+    market_id: str | None = None
+    force: bool = False
+    state: str | None = None
+    succeeded: list[str] = Field(default_factory=list)
+    failed: list[RefreshFailedItem] = Field(default_factory=list)
+    skipped: list[str] = Field(default_factory=list)
+    rates_succeeded: bool = False
+    rates_failed: bool = False
+
+
 class MacroIndicatorRow(BaseModel):
     id: str
     unit: str

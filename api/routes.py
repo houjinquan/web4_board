@@ -14,6 +14,7 @@ from api.refresh_service import (
     BOARDS,
     idle_refresh_status,
     plan_vol_steps,
+    read_refresh_last,
     read_refresh_status,
     reconcile_refresh_status,
     refresh_all_total,
@@ -31,6 +32,7 @@ from api.refresh_service import (
 from api.refresh_stamps import read_stamps
 from api.schemas import (
     MarketDetailResponse,
+    RefreshLastResponse,
     RefreshRequest,
     RefreshStatusResponse,
     SeriesResponse,
@@ -390,11 +392,17 @@ def _run_refresh_job(
 
 @router.get("/refresh/status", response_model=RefreshStatusResponse)
 def refresh_status(request: Request) -> RefreshStatusResponse:
-    """前端轮询刷新进度（idle / running / done / failed / cancelled）。无锁的 running 会收成 idle。"""
+    """前端轮询刷新进度（idle / running / done / done_with_errors / failed / cancelled）。无锁的 running 会收成 idle。"""
     data_dir = _data_dir(request)
     lock = _refresh_lock(request)
     payload = reconcile_refresh_status(data_dir, lock_held=lock.is_held())
     return RefreshStatusResponse(**payload)
+
+
+@router.get("/refresh/last", response_model=RefreshLastResponse)
+def refresh_last(request: Request) -> RefreshLastResponse:
+    """最近一次波动率刷新结果（成功盖章 / 失败 / 跳过）。"""
+    return RefreshLastResponse(**read_refresh_last(_data_dir(request)))
 
 
 @router.post("/refresh/cancel", response_model=RefreshStatusResponse)
