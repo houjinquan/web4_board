@@ -132,8 +132,18 @@ def _prefer_close(old, new):
     return new
 
 
+def _row_settled_underlying(row) -> bool:
+    """正成交量视为标的正式日线；0 / 空为盘中快照。"""
+    return _is_effective_volume(row["underlying_volume"])
+
+
 def merge_bars_frames(existing: pd.DataFrame, incoming: pd.DataFrame) -> pd.DataFrame:
-    """按 date 字段级合并；incoming 独有日期整行采用。"""
+    """按 date 字段级合并；incoming 独有日期整行采用。
+
+    标的侧：已正式（正成交量）不被后到的 0 量快照改开高低收；
+    快照之间、或正式覆盖快照，仍取 incoming。
+    波动率侧：有值就覆盖（与成交量无关）。
+    """
     if existing.empty:
         return (
             _ensure_optional_columns(incoming.copy())
@@ -158,6 +168,12 @@ def merge_bars_frames(existing: pd.DataFrame, incoming: pd.DataFrame) -> pd.Data
         .set_index("date")
     )
     records: list[dict] = []
+    underlying_ohlc = (
+        "underlying_open",
+        "underlying_high",
+        "underlying_low",
+    )
+    vol_ohlc = ("vol_open", "vol_high", "vol_low")
     for dt in left.index.union(right.index).sort_values():
         if dt not in right.index:
             rec = left.loc[dt].to_dict()
@@ -173,7 +189,15 @@ def merge_bars_frames(existing: pd.DataFrame, incoming: pd.DataFrame) -> pd.Data
         n = right.loc[dt]
         rec: dict = {"date": dt}
         adopted = False
-        for col in OPTIONAL_OHLC:
+        lock_underlying = _row_settled_underlying(o) and not _row_settled_underlying(n)
+        for col in underlying_ohlc:
+            val = o[col] if lock_underlying else _prefer_optional(o[col], n[col])
+            rec[col] = val
+            if not lock_underlying and not pd.isna(n[col]) and (
+                pd.isna(o[col]) or val == n[col]
+            ):
+                adopted = True
+        for col in vol_ohlc:
             val = _prefer_optional(o[col], n[col])
             rec[col] = val
             if not pd.isna(n[col]) and (pd.isna(o[col]) or val == n[col]):
@@ -185,10 +209,15 @@ def merge_bars_frames(existing: pd.DataFrame, incoming: pd.DataFrame) -> pd.Data
             rec["underlying_volume"] == n["underlying_volume"]
         ):
             adopted = True
-        for col in ("underlying_close", "vol_close"):
-            rec[col] = _prefer_close(o[col], n[col])
-            if not pd.isna(n[col]):
+        if lock_underlying:
+            rec["underlying_close"] = o["underlying_close"]
+        else:
+            rec["underlying_close"] = _prefer_close(o["underlying_close"], n["underlying_close"])
+            if not pd.isna(n["underlying_close"]):
                 adopted = True
+        rec["vol_close"] = _prefer_close(o["vol_close"], n["vol_close"])
+        if not pd.isna(n["vol_close"]):
+            adopted = True
         for col in OPTIONAL_SOURCE:
             val = _prefer_optional(o[col], n[col])
             rec[col] = val

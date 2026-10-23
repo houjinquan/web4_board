@@ -419,7 +419,7 @@ conda run -n web4_vi python -m scripts.sync_to_aliyun
 | us_ndx_vxn | NDX | VXN | Yahoo |
 | us_rut_rvx | RUT | RVX | Yahoo 标的 + Cboe |
 | us_efa_vxefa | EFA | VXEFA | Yahoo 标的 + Cboe |
-| jp_n225_jniv | 日经225 | JNIV | Yahoo 标的 + Investing API（Yahoo 无 JNIV） |
+| jp_n225_jniv | 日经225 | JNIV | Yahoo `^N225` + Yahoo `^NKVI.OS`（Investing 兜底） |
 | hk_hsi_vhsi | HSI | VHSI | Yahoo 标的 + Investing HK API |
 | hk_hscei_vhscei | HSCEI | VHSCEI | Yahoo 标的 + Investing HK API |
 | us_fxi_vxfxi | FXI | VXFXI | Yahoo 标的 + Cboe |

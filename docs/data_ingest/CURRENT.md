@@ -1,6 +1,6 @@
 # Web4 Board — 数据来源与刷新快照（派生）
 
-**最后同步:** 2026-10-09  
+**最后同步:** 2026-10-23  
 **状态:** 派生快照（个人翻阅）；**不是**真源  
 **仓库路径:** `web4_project/web4_board`
 
@@ -9,9 +9,9 @@
 1. `config/markets.json`（行情市场对、provider、代码、波动率兜底）
 2. `config/macro.json`（宏观序列、频率、fallback 链）
 3. `config/settings.json`（`backfill_years`、`ingest_overlap_days`、`ohlc_heal_lookback_days`、`vol_forward_fill_limit`）
-4. `storage/parquet_store.py`（行情全量 / 增量 / heal 起点，标的 OHLC 是否升全量）
+4. `storage/parquet_store.py`（行情全量 / 增量 / heal 起点；正成交量正式日线不被 0 量快照改回）
 5. `storage/macro_store.py`（宏观起点与频次 overlap）
-6. `ingest/orchestrator.py`、`ingest/cboe.py`、`ingest/macro_orchestrator.py`、`api/options_refresh_service.py`、`jobs/options_cache_rebuild.py`
+6. `ingest/orchestrator.py`、`ingest/yahoo.py`、`ingest/cboe.py`、`ingest/macro_orchestrator.py`、`api/options_refresh_service.py`、`jobs/options_cache_rebuild.py`
 7. 本文件（冲突时以上面为准）
 
 **维护:** 行情市场对有增删改，宏观的数据源、频率 overlap 或全量开关变了，期权的价格源或信号重建规则变了，以及上面的窗口数字变了，当天改这一份。`macro.json` 里只是多了一条已有数据源的序列，不改。命令参数以 README 为准。
@@ -34,7 +34,7 @@
 | `us_ndx_vxn` | index | Yahoo `^NDX` | Yahoo `^VXN` | 无 |
 | `us_rut_rvx` | index | Yahoo `^RUT` | Cboe `RVX` | 无 |
 | `us_efa_vxefa` | index | Yahoo `EFA` | Cboe `VXEFA` | 无 |
-| `jp_n225_jniv` | index | Yahoo `^N225` | Yahoo `^JNIV` | Investing `nikkei-volatility`，再 `nikkei-volatility-index` |
+| `jp_n225_jniv` | index | Yahoo `^N225` | Yahoo `^NKVI.OS`（`^JNIV` 已 404） | Investing `nikkei-volatility`，再 `nikkei-volatility-index` |
 | `hk_hsi_vhsi` | index | Yahoo `^HSI` | Yahoo `^VHSI` | Investing `hsi-volatility` |
 | `hk_hscei_vhscei` | index | Yahoo `^HSCE` | Yahoo `^VHSCEI` | Investing `hscei-volatility` |
 | `us_fxi_vxfxi` | index | Yahoo `FXI` | Cboe `VXFXI` | 无 |
@@ -69,6 +69,8 @@
 iFinD 只在本机已登录时可用。亚洲波动率是 Yahoo 空了才按兜底顺序走 Investing（历史 API，失败再 Playwright）。Yahoo 只要返回非空，就不会再试兜底。个股、巴西、新兴市场，以及 VIXEQ、RVX、VXEFA、VXFXI、VXSMH、VIX1Y、VIXMO、VXGDX、VXSLV、VXUNG、BITVX、VXTLT、VXIEF、VXHYG、VXLQD 把 Cboe 写成主源：Yahoo 上这些波动率没有连续日线。`^VIX1D`、`^VIX9D`、`^VIX3M`、`^VIX6M`、`^VXD`、`^VVIX` 仍走 Yahoo。Cboe 文件是 `https://cdn.cboe.com/api/global/us_indices/daily_prices/{SYMBOL}_History.csv`。多数含开高低收；VIXEQ、VIXMO、VXTLT、VXIEF、VXHYG、VXLQD 只有日期和一列收盘价。全量和增量都先下整份，再按起点截取。股价仍走 Yahoo。
 
 标的与波动率按交易日对齐。Cboe、Investing 这条合并允许波动率向前填充，上限 `vol_forward_fill_limit`（默认 3 个交易日）。
+
+Yahoo 标的盘中可写入成交量为 0 的当日快照并显示；收盘后同一天正成交量到了就原位覆盖。已正式（正成交量）的标的日线不会被后到的 0 量快照改开高低收。波动率指数成交量恒为 0，有数就覆盖。Yahoo 标的 + 任意波动率时：波动率源全挂仍写入标的，并沿用本地旧波动率；整次刷新算成功。刷新日志用 `zh-CN` 的 `marketNames.*.underlying` 简称（如「国企指数更新失败」）。
 
 ### 1.2 全量、增量、短窗
 

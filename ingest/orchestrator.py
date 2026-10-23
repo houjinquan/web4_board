@@ -13,11 +13,13 @@ from ingest.base import IngestResult, RefreshOutcome
 from ingest.cboe import fetch_cboe_ohlc
 from ingest.ifund import fetch_ifund_spx_vix_pair
 from ingest.margin_ratio import fetch_margin_ratio
+from ingest.market_labels import market_zh_underlying
 from ingest.vol_indices import fetch_vol_for_market, merge_underlying_vol, rename_ohlc_prefix
 from ingest.yahoo import fetch_yahoo_ohlc, fetch_yahoo_pair, fetch_yahoo_series
 from metrics.build_cache import rebuild_market_cache, write_market_cache
 from storage.margin_store import last_margin_date, upsert_margin_ratio
 from storage.parquet_store import (
+    compose_source,
     drop_underlying_bad_rows,
     heal_start,
     incremental_start,
@@ -68,7 +70,96 @@ def format_refresh_failure(
         kind = "无数据"
     else:
         kind = "拉取失败"
-    return f"{kind}：{detail}"
+    name = market_zh_underlying(market_id)
+    return f"{name}更新失败：{kind}：{detail}"
+
+
+def _vol_frame_from_bars(bars: pd.DataFrame) -> pd.DataFrame:
+    if bars.empty:
+        return pd.DataFrame()
+    cols = [c for c in bars.columns if c == "date" or c.startswith("vol_")]
+    if "date" not in cols or "vol_close" not in cols:
+        return pd.DataFrame()
+    return bars[cols].copy()
+
+
+def _finalize_underlying_vol(
+    market: MarketConfig,
+    underlying_df: pd.DataFrame,
+    vol_bars: pd.DataFrame | None,
+    vol_source: str,
+    settings: Settings,
+    data_dir: Path | None,
+    *,
+    vol_error: str | None = None,
+) -> IngestResult:
+    """合并标的与波动率；波动率失败时沿用本地旧值，标的仍可成功。"""
+    if vol_bars is not None and not vol_bars.empty:
+        merged = merge_underlying_vol(
+            underlying_df,
+            vol_bars,
+            vol_source,
+            settings.vol_forward_fill_limit,
+        )
+        if not merged.empty:
+            latest = {
+                "underlying_close": float(merged["underlying_close"].iloc[-1]),
+                "vol_close": float(merged["vol_close"].iloc[-1]),
+            }
+            return IngestResult(
+                merged, latest, str(merged["source"].iloc[-1]), True
+            )
+
+    existing = (
+        read_bars(market.id, data_dir) if data_dir is not None else pd.DataFrame()
+    )
+    vol_existing = _vol_frame_from_bars(existing)
+    if vol_existing.empty:
+        return IngestResult(
+            pd.DataFrame(),
+            None,
+            vol_source or "none",
+            False,
+            vol_error or "empty vol and no local history",
+        )
+
+    last_vol_src = "local"
+    if "vol_source" in existing.columns and existing["vol_source"].notna().any():
+        last_vol_src = str(existing["vol_source"].dropna().iloc[-1])
+    degrade_source = f"local:{last_vol_src}"
+    merged = merge_underlying_vol(
+        underlying_df,
+        vol_existing,
+        degrade_source,
+        settings.vol_forward_fill_limit,
+    )
+    last_vol = float(existing["vol_close"].dropna().iloc[-1])
+    if merged.empty:
+        # 增量窗口可能不含旧波动率日期，直接把最后已知波动率挂到新标的上
+        merged = underlying_df.copy()
+        merged["date"] = pd.to_datetime(merged["date"]).dt.normalize()
+        merged["vol_close"] = last_vol
+        merged["vol_source"] = degrade_source
+        if "underlying_source" not in merged.columns:
+            merged["underlying_source"] = "yahoo"
+        merged["source"] = [
+            compose_source(u_s, degrade_source, degrade_source)
+            for u_s in merged["underlying_source"]
+        ]
+    elif merged["vol_close"].isna().any():
+        merged = merged.copy()
+        merged["vol_close"] = merged["vol_close"].fillna(last_vol)
+
+    logger.warning(
+        "%s波动率更新失败，已写入标的并沿用旧波动率：%s",
+        market_zh_underlying(market.id),
+        vol_error or "empty vol",
+    )
+    latest = {
+        "underlying_close": float(merged["underlying_close"].iloc[-1]),
+        "vol_close": float(merged["vol_close"].iloc[-1]),
+    }
+    return IngestResult(merged, latest, str(merged["source"].iloc[-1]), True)
 
 
 def _fetch_start(
@@ -150,19 +241,15 @@ def fetch_market_bars(
         vol_result = fetch_vol_for_market(
             v.symbol, list(market.vol_fallbacks), start
         )
-        if not vol_result.ok:
-            return vol_result
-        merged = merge_underlying_vol(
+        return _finalize_underlying_vol(
+            market,
             underlying_df,
-            vol_result.bars,
+            vol_result.bars if vol_result.ok else None,
             vol_result.source,
-            settings.vol_forward_fill_limit,
+            settings,
+            data_dir,
+            vol_error=vol_result.error,
         )
-        latest = {
-            "underlying_close": float(merged["underlying_close"].iloc[-1]),
-            "vol_close": float(merged["vol_close"].iloc[-1]),
-        }
-        return IngestResult(merged, latest, vol_result.source, True)
 
     return IngestResult(
         pd.DataFrame(), None, "unknown", False, "unsupported provider combo"
@@ -207,24 +294,24 @@ def _fetch_yahoo_cboe_pair(
 
     vol_ohlc = fetch_cboe_ohlc(market.vol.symbol, start)
     if vol_ohlc.empty:
-        return IngestResult(
-            pd.DataFrame(), None, "yahoo|cboe", False, "empty vol from cboe"
+        return _finalize_underlying_vol(
+            market,
+            underlying_df,
+            None,
+            "yahoo|cboe",
+            settings,
+            data_dir,
+            vol_error="empty vol from cboe",
         )
-    merged = merge_underlying_vol(
+    return _finalize_underlying_vol(
+        market,
         underlying_df,
         rename_ohlc_prefix(vol_ohlc, "vol"),
         "cboe",
-        settings.vol_forward_fill_limit,
+        settings,
+        data_dir,
+        vol_error="yahoo/cboe join empty",
     )
-    if merged.empty:
-        return IngestResult(
-            pd.DataFrame(), None, "yahoo|cboe", False, "yahoo/cboe join empty"
-        )
-    latest = {
-        "underlying_close": float(merged["underlying_close"].iloc[-1]),
-        "vol_close": float(merged["vol_close"].iloc[-1]),
-    }
-    return IngestResult(merged, latest, str(merged["source"].iloc[-1]), True)
 
 
 def _overlap_has_underlying_bad(bars: pd.DataFrame, settings: Settings) -> bool:
@@ -247,8 +334,9 @@ def refresh_market(
     settings = settings or load_settings()
     existing = read_bars(market.id, data_dir)
     fetch_mode = mode
+    zh_name = market_zh_underlying(market.id)
     if mode != "backfill" and needs_ohlc_backfill(existing):
-        logger.info("ohlc incomplete for %s; backfilling", market.id)
+        logger.info("%s标的OHLC不完整，改为全量回填", zh_name)
         fetch_mode = "backfill"
     result = fetch_market_bars(market, settings, mode=fetch_mode, data_dir=data_dir)
     if not result.ok or result.bars.empty:
@@ -257,7 +345,7 @@ def refresh_market(
             result.error,
             empty_bars=bool(result.ok and result.bars.empty),
         )
-        logger.warning("refresh failed for %s: %s", market.id, err)
+        logger.warning("%s", err)
         if not existing.empty:
             cache = rebuild_market_cache(
                 market.id,
@@ -273,10 +361,7 @@ def refresh_market(
     if fetch_mode != "backfill":
         after = read_bars(market.id, data_dir)
         if _overlap_has_underlying_bad(after, settings):
-            logger.info(
-                "overlap still has underlying OHLC gaps for %s; healing",
-                market.id,
-            )
+            logger.info("%s重叠窗口仍有标的OHLC缺口，短窗修复", zh_name)
             bf = fetch_market_bars(
                 market, settings, mode="heal", data_dir=data_dir
             )
@@ -285,7 +370,7 @@ def refresh_market(
                 result = bf
     dropped = drop_underlying_bad_rows(market.id, data_dir)
     if dropped:
-        logger.info("dropped %s underlying-incomplete rows for %s", dropped, market.id)
+        logger.info("%s删除了%s行标的OHLC不完整记录", zh_name, dropped)
     cache = rebuild_market_cache(
         market.id,
         data_dir,

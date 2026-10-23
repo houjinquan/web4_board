@@ -68,6 +68,8 @@ def test_load_markets_boards_and_ids():
     assert by_id["us_vix_vvix"].underlying.symbol == "^VIX"
     assert by_id["us_vix_vvix"].vol.provider == "yahoo"
     assert by_id["us_vix_vvix"].vol.symbol == "^VVIX"
+    assert by_id["jp_n225_jniv"].underlying.symbol == "^N225"
+    assert by_id["jp_n225_jniv"].vol.symbol == "^NKVI.OS"
     assert all(by_id[i].job_group == "us" for i in (
         "us_ewz_vxewz", "us_eem_vxeem", "us_aapl_vxapl", "us_amzn_vxazn",
         "us_googl_vxgog", "us_gs_vxgs", "us_ibm_vxibm",

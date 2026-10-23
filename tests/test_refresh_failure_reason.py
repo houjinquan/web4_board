@@ -3,26 +3,27 @@ from ingest.orchestrator import RefreshOutcome, format_refresh_failure, refresh_
 
 def test_format_refresh_failure_timeout():
     msg = format_refresh_failure("hk_hsi_vhsi", "HTTPError: Read timed out")
-    assert msg.startswith("超时：")
+    assert msg.startswith("恒生指数更新失败：超时：")
     assert "timed out" in msg.lower()
 
 
 def test_format_refresh_failure_no_data():
     msg = format_refresh_failure("hk_hsi_vhsi", "empty series from yahoo")
-    assert msg.startswith("无数据：")
+    assert msg.startswith("恒生指数更新失败：无数据：")
     assert "yahoo" in msg
 
 
 def test_format_refresh_failure_empty_bars_without_error():
     msg = format_refresh_failure("us_eem_vxeem", None, empty_bars=True)
-    assert msg.startswith("无数据：")
+    assert msg.startswith("新兴市场更新失败：无数据：")
 
 
 def test_format_refresh_failure_all_vol_sources():
     msg = format_refresh_failure(
-        "hk_hsi_vhsi",
+        "hk_hscei_vhscei",
         "all vol sources failed (yahoo empty; investing hang-seng-vix: Timed out)",
     )
+    assert msg.startswith("国企指数更新失败：")
     assert "超时" in msg or "无数据" in msg
     assert "investing" in msg or "yahoo" in msg
 
@@ -46,5 +47,5 @@ def test_refresh_market_propagates_formatted_error(tmp_path, monkeypatch):
     monkeypatch.setattr("ingest.orchestrator.read_bars", lambda *a, **k: pd.DataFrame())
     out = refresh_market(market, tmp_path, load_settings(), mode="intraday")
     assert not out
-    assert out.error and out.error.startswith("超时：")
+    assert out.error and out.error.startswith("恒生指数更新失败：超时：")
     assert "timed out" in out.error.lower()

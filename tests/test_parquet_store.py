@@ -175,6 +175,7 @@ def test_incremental_start_force_full_ignores_existing(tmp_path):
 
 
 def test_merge_preserves_ohlc_when_incoming_close_only():
+    """正式日线遇无成交量 close-only：标的锁定，波动率仍可更新。"""
     existing = pd.DataFrame(
         {
             "date": pd.to_datetime(["2026-06-27"]),
@@ -200,10 +201,9 @@ def test_merge_preserves_ohlc_when_incoming_close_only():
     assert row["underlying_open"] == 7400.0
     assert row["underlying_high"] == 7500.0
     assert row["underlying_low"] == 7300.0
-    assert row["underlying_close"] == 7460.84
+    assert row["underlying_close"] == 7450.0
     assert row["underlying_volume"] == 1.2e9
     assert row["vol_close"] == 21.0
-    assert row["source"] == "investing_api:x"
 
 
 def test_merge_fills_missing_high_from_incoming():
@@ -250,6 +250,101 @@ def test_merge_keeps_effective_volume_over_zero():
         }
     )
     assert merge_bars_frames(existing, incoming).iloc[0]["underlying_volume"] == 500.0
+
+
+def test_merge_settled_underlying_not_demoted_by_zero_volume_snapshot():
+    """正成交量正式日线不能被后到的 0 量快照改开高低收。"""
+    existing = pd.DataFrame(
+        {
+            "date": pd.to_datetime(["2026-10-22"]),
+            "underlying_open": [64539.36],
+            "underlying_high": [64866.44],
+            "underlying_low": [62907.84],
+            "underlying_close": [62907.84],
+            "underlying_volume": [153_300_000.0],
+            "vol_close": [35.97],
+            "source": ["yahoo|yahoo"],
+        }
+    )
+    incoming = pd.DataFrame(
+        {
+            "date": pd.to_datetime(["2026-10-22"]),
+            "underlying_open": [64539.36],
+            "underlying_high": [64866.44],
+            "underlying_low": [63882.77],
+            "underlying_close": [63917.43],
+            "underlying_volume": [0.0],
+            "vol_close": [36.5],
+            "source": ["yahoo|yahoo"],
+        }
+    )
+    row = merge_bars_frames(existing, incoming).iloc[0]
+    assert row["underlying_close"] == 62907.84
+    assert row["underlying_low"] == 62907.84
+    assert row["underlying_volume"] == 153_300_000.0
+    assert row["vol_close"] == 36.5
+
+
+def test_merge_zero_volume_snapshots_overwrite_each_other():
+    existing = pd.DataFrame(
+        {
+            "date": pd.to_datetime(["2026-10-22"]),
+            "underlying_open": [64539.36],
+            "underlying_high": [64600.0],
+            "underlying_low": [64000.0],
+            "underlying_close": [64100.0],
+            "underlying_volume": [0.0],
+            "vol_close": [32.0],
+            "source": ["yahoo|yahoo"],
+        }
+    )
+    incoming = pd.DataFrame(
+        {
+            "date": pd.to_datetime(["2026-10-22"]),
+            "underlying_open": [64539.36],
+            "underlying_high": [64866.44],
+            "underlying_low": [63882.77],
+            "underlying_close": [63917.43],
+            "underlying_volume": [0.0],
+            "vol_close": [33.0],
+            "source": ["yahoo|yahoo"],
+        }
+    )
+    row = merge_bars_frames(existing, incoming).iloc[0]
+    assert row["underlying_close"] == 63917.43
+    assert row["underlying_low"] == 63882.77
+    assert row["vol_close"] == 33.0
+
+
+def test_merge_settled_incoming_overwrites_provisional():
+    existing = pd.DataFrame(
+        {
+            "date": pd.to_datetime(["2026-10-22"]),
+            "underlying_open": [64539.36],
+            "underlying_high": [64866.44],
+            "underlying_low": [63882.77],
+            "underlying_close": [63917.43],
+            "underlying_volume": [0.0],
+            "vol_close": [32.18],
+            "source": ["yahoo|yahoo"],
+        }
+    )
+    incoming = pd.DataFrame(
+        {
+            "date": pd.to_datetime(["2026-10-22"]),
+            "underlying_open": [64539.36],
+            "underlying_high": [64866.44],
+            "underlying_low": [62907.84],
+            "underlying_close": [62907.84],
+            "underlying_volume": [153_300_000.0],
+            "vol_close": [35.97],
+            "source": ["yahoo|yahoo"],
+        }
+    )
+    row = merge_bars_frames(existing, incoming).iloc[0]
+    assert row["underlying_close"] == 62907.84
+    assert row["underlying_volume"] == 153_300_000.0
+    assert row["vol_close"] == 35.97
 
 
 def test_upsert_close_only_does_not_wipe_ohlc(tmp_path):

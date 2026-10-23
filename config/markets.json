@@ -62,7 +62,7 @@
     "underlying": {"provider": "yahoo", "symbol": "^N225"},
     "vol": {
       "provider": "yahoo",
-      "symbol": "^JNIV",
+      "symbol": "^NKVI.OS",
       "fallbacks": [
         {"provider": "investing", "slug": "nikkei-volatility"},
         {"provider": "investing", "slug": "nikkei-volatility-index"}
