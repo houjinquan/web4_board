@@ -1,4 +1,4 @@
-/** US equity options tab: price K + Call/Put OI + VolPCR. */
+/** US equity options tab: price K + OAS History + strategy returns. */
 import {
   DEFAULT_OPTION_TICKER, appState, hub, saveSessionUi,
 } from "./state.js";
@@ -28,8 +28,11 @@ import {
   handoffReturnOverlay,
   isCompareCurrent,
 } from "./returnOverlay.js";
+import {
+  oasHistorySectionHtml, bindOasHistoryControls, loadAndPaintOasHistory,
+} from "./oasHistory.js";
 
-const OPT_CHART_IDS = ["opt-chart-price", "opt-chart-oi", "opt-chart-vol"];
+const OPT_CHART_IDS = ["opt-chart-price", "opt-chart-oas"];
 
 const FEATURE_KEYS = [
   "VolPCR",
@@ -456,7 +459,10 @@ export function renderOptionsBoard(ticker) {
     default: DEFAULT_OPTION_TICKER,
   };
   const missing = new Set(summary.missing || []);
-  const chips = (summary.tickers || []).map((id) => {
+  const chipTickers = (summary.tickers || []).filter(
+    (id) => String(id).toUpperCase() !== "OAS_DAILY",
+  );
+  const chips = chipTickers.map((id) => {
     const isMissing = missing.has(id);
     const active = id === focus;
     const cls = [
@@ -481,16 +487,7 @@ export function renderOptionsBoard(ticker) {
             <div id="opt-chart-price" class="chart kline detail-primary"></div>
           </div>
           <p class="footnote" id="fn-opt-price"></p>
-          <div class="chart-wrap">
-            ${optionsToolbarHtml(t("options.chartOi", { ticker: focus }))}
-            <div id="opt-chart-oi" class="chart detail-primary"></div>
-          </div>
-          <p class="footnote" id="fn-opt-oi"></p>
-          <div class="chart-wrap">
-            ${optionsToolbarHtml(t("options.chartVol", { ticker: focus }))}
-            <div id="opt-chart-vol" class="chart"></div>
-          </div>
-          <p class="footnote" id="fn-opt-vol"></p>
+          ${oasHistorySectionHtml()}
           ${strategyReturnSectionHtml({
             leading: rangePillsHtml(),
             trailing: optionStrategySelectHtml(),
@@ -503,6 +500,9 @@ export function renderOptionsBoard(ticker) {
   bindOptRangePills();
   bindOptionStrategySelect();
   bindOptionKlineToggle();
+  bindOasHistoryControls(() => {
+    loadAndPaintOasHistory(appState.optionsFocusTicker || focus);
+  });
   loadOptionsSeries();
 }
 
@@ -679,8 +679,6 @@ export async function loadOptionsSeries() {
     };
 
   const price = ensureChart("opt-chart-price");
-  const oiChart = ensureChart("opt-chart-oi");
-  const volChart = ensureChart("opt-chart-vol");
 
   appState.optionsSeriesFull = s.range === "ALL";
   if (appState.optionsSeriesFull) {
@@ -691,15 +689,12 @@ export async function loadOptionsSeries() {
 
   const optionMissing = s.option_missing || [];
   paintPriceChart(price, dates, ohlc, available, volume, markers, daily, extra, th, ticker, optionMissing);
-  paintOiChart(oiChart, dates, s.call_oi || [], s.put_oi || [], s.oi_pcr || [], daily, th);
-  paintVolPcrChart(volChart, dates, s.vol_pcr || [], daily, th);
 
   footnote("fn-opt-price", s.source, s.as_of, !available);
-  footnote("fn-opt-oi", s.source, s.as_of, false);
-  footnote("fn-opt-vol", s.source, s.as_of, false);
   refreshOptionCompare(s);
+  loadAndPaintOasHistory(ticker);
 
-  const trio = [price, oiChart, volChart].filter(Boolean);
+  const trio = [price].filter(Boolean);
   appState.detailChartTrio = trio;
   bindDetailZoomLink(trio);
   bindDetailCursorPin({ charts: trio, dates });
@@ -840,98 +835,6 @@ function paintPriceChart(chart, dates, ohlc, available, volume, markers, daily, 
       : { ...chartGrid(), top: plotTop },
     axisPointer: showVol ? { link: [{ xAxisIndex: [0, 1] }] } : undefined,
     series: [...donchian, mainSeries, ...volumeSeries],
-  }, { notMerge: true });
-}
-
-function paintOiChart(chart, dates, callOi, putOi, oiPcr, daily, th) {
-  if (!chart) return;
-  const callName = t("options.legendCallOi");
-  const putName = t("options.legendPutOi");
-  const pcrName = t("options.legendOiPcr");
-  const pcrColor = th.linePrimary || th.accent;
-  chart.setOption({
-    backgroundColor: th.chartBg,
-    legend: {
-      data: [callName, putName, pcrName],
-      top: 8,
-      textStyle: { color: th.text, fontSize: 11 },
-    },
-    tooltip: optionAxisTooltip(th, dates, daily),
-    dataZoom: detailInsideDataZoom(0, appState.detailRangeWindow),
-    xAxis: { type: "category", data: dates, ...axisCommon(), splitLine: { show: false } },
-    yAxis: [
-      {
-        type: "value",
-        scale: true,
-        ...axisCommon(),
-        axisLabel: { color: th.axis, fontSize: 11, formatter: (v) => fmtCompactNumber(v) },
-      },
-      {
-        type: "value",
-        scale: true,
-        ...axisCommon(),
-        splitLine: { show: false },
-        axisLabel: { color: th.axis, fontSize: 11, formatter: (v) => fmtChartValue(v) },
-      },
-    ],
-    grid: { ...chartGrid(), top: 36 },
-    series: [
-      {
-        name: callName,
-        type: "line",
-        yAxisIndex: 0,
-        data: callOi,
-        showSymbol: false,
-        lineStyle: { color: th.signalLong, width: th.lineWidthPrimary },
-        itemStyle: { color: th.signalLong },
-      },
-      {
-        name: putName,
-        type: "line",
-        yAxisIndex: 0,
-        data: putOi,
-        showSymbol: false,
-        lineStyle: { color: th.signalShort, width: th.lineWidthPrimary },
-        itemStyle: { color: th.signalShort },
-      },
-      {
-        name: pcrName,
-        type: "line",
-        yAxisIndex: 1,
-        data: oiPcr,
-        showSymbol: false,
-        lineStyle: { color: pcrColor, width: th.lineWidthSecondary, type: "dashed" },
-        itemStyle: { color: pcrColor },
-      },
-    ],
-  }, { notMerge: true });
-}
-
-function paintVolPcrChart(chart, dates, volPcr, daily, th) {
-  if (!chart) return;
-  const name = t("options.legendVolPcr");
-  chart.setOption({
-    backgroundColor: th.chartBg,
-    legend: {
-      data: [name],
-      top: 8,
-      textStyle: { color: th.text, fontSize: 11 },
-    },
-    tooltip: optionAxisTooltip(th, dates, daily),
-    dataZoom: detailInsideDataZoom(0, appState.detailRangeWindow),
-    xAxis: { type: "category", data: dates, ...axisCommon(), splitLine: { show: false } },
-    yAxis: { type: "value", scale: true, ...axisCommon(), axisLabel: { color: th.axis, formatter: (v) => fmtChartValue(v) } },
-    grid: { ...chartGrid(), top: 36 },
-    series: [
-      {
-        name,
-        type: "line",
-        data: volPcr,
-        showSymbol: false,
-        lineStyle: { color: th.linePrimary, width: th.lineWidthPrimary },
-        itemStyle: { color: th.linePrimary },
-      },
-    ],
   }, { notMerge: true });
 }
 

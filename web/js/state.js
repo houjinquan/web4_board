@@ -16,6 +16,13 @@ export const UI_SESSION_KEY = "web4_board_ui_session";
 export const MACRO_TABS = ["rates", "inflation", "labor", "growth"];
 export const RANGE_MONTHS = { "1M": 1, "3M": 3, "6M": 6, "1Y": 12, "3Y": 36, "5Y": 60, "10Y": 120, "20Y": 240 };
 export const DEFAULT_MARKET_ID = "us_spx_vix";
+export const HOME_MARKET_IDS = [
+  "us_spx_vix",
+  "us_ndx_vxn",
+  "jp_n225_jniv",
+  "hk_hscei_vhscei",
+];
+export const OAS_HISTORY_SERIES_KEY = "web4_board_oas_history_series";
 export const SENTIMENT_BOARDS = ["index", "term", "us_equity", "asset", "bond"];
 export const DEFAULT_MARKET_BY_BOARD = {
   index: "us_spx_vix",

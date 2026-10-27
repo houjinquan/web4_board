@@ -24,7 +24,12 @@
     "chartPct": "分位概観",
     "pct5Y": "5年",
     "pct10Y": "10年",
-    "percentileCol": "分位"
+    "percentileCol": "分位",
+    "tagline": "主要株価指数とボラティリティ、マクロ、米株オプションを一つのボードで。",
+    "marketsHeading": "指数サマリー",
+    "eyebrow": "Global data intelligence",
+    "headline": "世界の指数とボラティリティを、毎取引日ごとに。",
+    "viewAllMarkets": "すべての相場を見る →"
   },
   "detail": {
     "currentVol": "現在のボラティリティ",
@@ -77,9 +82,6 @@
     "legendVolumeMa10": "出来高 MA10",
     "legendVolumeMa20": "出来高 MA20",
     "legendDonchian": "Donchian ボックス",
-    "legendEntry": "Entry channel",
-    "legendExit": "Exit channel",
-    "legendStop": "Stop",
     "legendEntry": "Entry channel",
     "legendExit": "Exit channel",
     "legendStop": "Stop",
@@ -478,7 +480,8 @@
     "forgotNoMail": "登録済みの場合は管理者に再設定を依頼してください（メール送信は未設定です）。",
     "resetOk": "パスワードを更新しました。再度ログインしてください。",
     "resetTokenHint": "リセットトークンを返しました（ローカル検証用）。",
-    "error": "リクエストに失敗しました。"
+    "error": "リクエストに失敗しました。",
+    "insufficientPermission": "権限がありません"
   },
   "tabs": {
     "index": "指数センチメント",
@@ -704,7 +707,35 @@
       "CallOI_ChgMean3": "Call OI变动均值(3日)"
     },
     "legendOiPcr": "OI PCR",
-    "cacheGenerated": "オプションキャッシュ（北京時間）{time}"
+    "cacheGenerated": "オプションキャッシュ（北京時間）{time}",
+    "oasTitle": "Options History",
+    "oasMissing": "Options History データがありません",
+    "oasTable": "日次データ",
+    "oasSeries": {
+      "price": "Price",
+      "max_pain": "Max pain",
+      "atm_iv": "ATM IV",
+      "gex_assumed": "GEX (assumed)",
+      "dex_put_minus_call": "DEX (put-minus-call)",
+      "vega_exp_assumed": "Vega exp. (assumed)",
+      "vanna_assumed": "Vanna (assumed)",
+      "charm_flow_assumed": "Charm flow (assumed)",
+      "vomma_assumed": "Vomma (assumed)",
+      "put_call": "Put/call",
+      "expected_move": "Expected move",
+      "hv_20d": "HV 20d",
+      "iv_rank": "IV rank",
+      "vwiv": "VWIV",
+      "skew_25d": "Skew 25d",
+      "term_structure": "Term structure",
+      "dividend_yield": "Dividend yield",
+      "risk_free_rate": "Risk-free rate",
+      "spread": "Spread",
+      "call_volume": "Call volume",
+      "put_volume": "Put volume",
+      "call_oi": "Call OI",
+      "put_oi": "Put OI"
+    }
   },
   "returns": {
     "title": "戦略リターン",
@@ -753,5 +784,19 @@
       "short": "ショート",
       "flat": "ノーポジ"
     }
+  },
+  "hubs": {
+    "home": "ホーム",
+    "data": "データセンター",
+    "research": "リサーチ"
+  },
+  "search": {
+    "placeholder": "相場・マクロ・オプションを検索",
+    "empty": "一致なし",
+    "loading": "検索中…",
+    "error": "検索不可",
+    "groupMarkets": "相場",
+    "groupMacro": "マクロ",
+    "groupOptions": "オプション"
   }
 }

@@ -244,10 +244,6 @@ export function detailHeroHtml(d, narrativeHtml = "") {
     </div>`;
 }
 
-export function renderHome() {
-  location.replace(`#/m/${DEFAULT_MARKET_ID}`);
-}
-
 export function pctForOverview(m) {
   if (appState.overviewPctWindow === "5Y") {
     return m.vol_percentile_5y == null ? null : Number(m.vol_percentile_5y);

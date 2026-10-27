@@ -31,7 +31,8 @@ from api.schemas import (
 import pandas as pd
 
 from config import PROJECT_ROOT, load_donchian, load_settings, load_turtle
-from metrics.options_cache import option_chip_tickers, option_default_ticker
+from metrics.oas_history import empty_oas_history, read_oas_daily_history
+from metrics.options_cache import default_option_root, option_chip_tickers, option_default_ticker
 from metrics.series import _empty_donchian, _empty_turtle, chart_range_codes
 from metrics.window_return import (
     build_fill_windows,
@@ -360,6 +361,16 @@ def options_strategy_returns(
         range=range,
         rows=rows,
     )
+
+
+@router.get("/options/{ticker}/oas-history")
+def options_oas_history(ticker: str) -> dict[str, Any]:
+    """OAS Daily history for Options History chart/table (independent parquet lane)."""
+    symbol = ticker.upper().strip()
+    payload = read_oas_daily_history(symbol, option_root=default_option_root())
+    if payload is None:
+        return empty_oas_history(symbol)
+    return payload
 
 
 @router.get("/options/{ticker}", response_model=OptionsSeriesResponse)

@@ -49,6 +49,9 @@ GEOMETRY_DAILY_KEYS = [
 
 OPTION_TICKERS = ["QQQ", "SPY", "USAR", "MP", "RKLB"]
 DEFAULT_OPTION_TICKER = "QQQ"
+# Folder names under web4_option/data that must never become chip tickers.
+_NON_TICKER_DATA_DIRS = frozenset({"inbox", "parquet", "oas_daily"})
+_BLOCKED_OPTION_TICKERS = frozenset({"OAS_DAILY"})
 DONCHIAN_N = 20
 SIGNAL_KEYS = ["signal", "patterns", "score", "reason_cn"]
 OPTION_PROFILES = ("p_option_link_v1", "p_option_link_v2")
@@ -108,24 +111,37 @@ def list_stored_option_tickers(option_root: Path | None = None) -> list[str]:
         with web4_option_path(root):
             from config.tickers import discover_stored_tickers  # noqa: WPS433
 
-            return list(discover_stored_tickers(data_root))
+            return [
+                sym for sym in discover_stored_tickers(data_root)
+                if str(sym).upper() not in _BLOCKED_OPTION_TICKERS
+            ]
     except Exception:  # noqa: BLE001
         _log.warning("discover_stored_tickers failed; scanning %s locally", data_root, exc_info=True)
     tickers: set[str] = set()
     parquet_dir = data_root / "parquet"
     if parquet_dir.is_dir():
         for path in parquet_dir.glob("*.parquet"):
-            tickers.add(path.stem.upper())
-    skip = {"inbox", "parquet"}
+            sym = path.stem.upper()
+            if sym not in _BLOCKED_OPTION_TICKERS:
+                tickers.add(sym)
     for folder in data_root.iterdir():
-        if folder.is_dir() and folder.name not in skip and not folder.name.startswith("."):
-            tickers.add(folder.name.upper())
+        if (
+            folder.is_dir()
+            and folder.name not in _NON_TICKER_DATA_DIRS
+            and not folder.name.startswith(".")
+        ):
+            sym = folder.name.upper()
+            if sym not in _BLOCKED_OPTION_TICKERS:
+                tickers.add(sym)
     return sorted(tickers)
 
 
 def option_chip_tickers(option_root: Path | None = None) -> list[str]:
     """子标签名单。磁盘上没有标的时退回内置列表。"""
-    found = list_stored_option_tickers(option_root)
+    found = [
+        sym for sym in list_stored_option_tickers(option_root)
+        if sym.upper() not in _BLOCKED_OPTION_TICKERS
+    ]
     return found or list(OPTION_TICKERS)
 
 

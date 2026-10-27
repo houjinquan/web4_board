@@ -24,7 +24,12 @@
     "chartPct": "分位概览",
     "pct5Y": "5年",
     "pct10Y": "10年",
-    "percentileCol": "分位"
+    "percentileCol": "分位",
+    "tagline": "全球主要股指与波动率对照看板，把情绪、宏观与美股期权研究放在同一处。",
+    "marketsHeading": "指数摘要",
+    "eyebrow": "Global data intelligence",
+    "headline": "看清全球指数与波动，从每一个交易日开始。",
+    "viewAllMarkets": "查看全部行情 →"
   },
   "detail": {
     "currentVol": "当前波动率",
@@ -57,10 +62,6 @@
     "overlayDonchianLong": "唐奇安long",
     "overlayTurtleMid": "海龟mid",
     "overlayTurtleLong": "海龟long",
-    "overlayDonchianMid": "唐奇安mid",
-    "overlayDonchianLong": "唐奇安long",
-    "overlayTurtleMid": "海龟mid",
-    "overlayTurtleLong": "海龟long",
     "subplotLabel": "副图",
     "chartMain": "{underlying}和{vol}变化率",
     "chartMainHint": "左轴{vol}点位；右轴{underlying}相对区间起点涨跌幅。",
@@ -81,9 +82,6 @@
     "legendVolumeMa10": "量 MA10",
     "legendVolumeMa20": "量 MA20",
     "legendDonchian": "Donchian 盒",
-    "legendEntry": "进场通道",
-    "legendExit": "退出通道",
-    "legendStop": "止损",
     "legendEntry": "进场通道",
     "legendExit": "退出通道",
     "legendStop": "止损",
@@ -482,7 +480,8 @@
     "forgotNoMail": "若该邮箱已注册，请联系管理员重置（邮件通道未启用）。",
     "resetOk": "密码已更新，请重新登录。",
     "resetTokenHint": "已生成重置令牌（仅本地调试回传）。",
-    "error": "请求失败，请重试。"
+    "error": "请求失败，请重试。",
+    "insufficientPermission": "权限不足"
   },
   "tabs": {
     "index": "指数情绪",
@@ -708,6 +707,34 @@
       "BothOI_UpDays5": "双边OI同增天数",
       "CallOI_UpDays3": "Call OI连增天数",
       "CallOI_ChgMean3": "Call OI变动均值(3日)"
+    },
+    "oasTitle": "Options History",
+    "oasMissing": "暂无 Options History 数据",
+    "oasTable": "日度数据",
+    "oasSeries": {
+      "price": "Price",
+      "max_pain": "Max pain",
+      "atm_iv": "ATM IV",
+      "gex_assumed": "GEX (assumed)",
+      "dex_put_minus_call": "DEX (put-minus-call)",
+      "vega_exp_assumed": "Vega exp. (assumed)",
+      "vanna_assumed": "Vanna (assumed)",
+      "charm_flow_assumed": "Charm flow (assumed)",
+      "vomma_assumed": "Vomma (assumed)",
+      "put_call": "Put/call",
+      "expected_move": "Expected move",
+      "hv_20d": "HV 20d",
+      "iv_rank": "IV rank",
+      "vwiv": "VWIV",
+      "skew_25d": "Skew 25d",
+      "term_structure": "Term structure",
+      "dividend_yield": "Dividend yield",
+      "risk_free_rate": "Risk-free rate",
+      "spread": "Spread",
+      "call_volume": "Call volume",
+      "put_volume": "Put volume",
+      "call_oi": "Call OI",
+      "put_oi": "Put OI"
     }
   },
   "returns": {
@@ -757,5 +784,19 @@
       "short": "空头",
       "flat": "空仓"
     }
+  },
+  "hubs": {
+    "home": "首页",
+    "data": "数据中心",
+    "research": "研究中心"
+  },
+  "search": {
+    "placeholder": "搜索行情、宏观或期权",
+    "empty": "未找到匹配结果",
+    "loading": "正在搜索…",
+    "error": "搜索暂时不可用",
+    "groupMarkets": "行情",
+    "groupMacro": "宏观",
+    "groupOptions": "期权"
   }
 }

@@ -40,7 +40,9 @@ from api.schemas import (
     StrategyReturnTableResponse,
     SummaryResponse,
 )
+from api.search import search_board
 from config import PROJECT_ROOT, load_markets, load_settings
+from metrics.options_cache import option_chip_tickers
 from metrics.series import chart_range_codes
 from metrics.window_return import build_fill_windows, build_marker_windows, window_metrics
 from storage.file_lock import RefreshLock
@@ -67,6 +69,65 @@ def _read_json(path: Path) -> dict:
 def health() -> dict:
     """存活探测，部署脚本用 HTTP 200 确认服务起来。"""
     return {"status": "ok"}
+
+
+@router.get("/search")
+def search(request: Request, q: str = Query(default="")) -> dict:
+    """Global header search: markets, macro indicators/families, option tickers."""
+    markets = [
+        {"id": m.id, "display_name": m.display_name, "board": getattr(m, "board", None)}
+        for m in load_markets()
+    ]
+    macro: list[dict] = []
+    macro_path = _data_dir(request) / "cache" / "macro" / "summary.json"
+    if macro_path.is_file():
+        try:
+            payload = json.loads(macro_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            payload = {}
+        for group in payload.get("groups") or []:
+            if not isinstance(group, dict):
+                continue
+            tab = str(group.get("id") or "rates")
+            for ind in list(group.get("indicators") or []) + list(group.get("summary_rows") or []):
+                if not isinstance(ind, dict) or not ind.get("id"):
+                    continue
+                series_id = ind.get("series_id") or ind["id"]
+                macro.append(
+                    {
+                        "id": series_id,
+                        "label": ind.get("title") or ind.get("name") or series_id,
+                        "tab": tab,
+                        "family": ind.get("family") or ind.get("family_id"),
+                        "href": f"#/macro/i/{series_id}",
+                    }
+                )
+            for fam in group.get("families") or []:
+                if not isinstance(fam, dict) or not fam.get("id"):
+                    continue
+                primary = fam.get("primary_series_id") or fam["id"]
+                macro.append(
+                    {
+                        "id": fam["id"],
+                        "label": fam.get("title") or fam.get("name") or fam["id"],
+                        "tab": tab,
+                        "family": fam["id"],
+                        "href": f"#/macro/{tab}",
+                    }
+                )
+                # Also searchable via primary series id when family label is opaque.
+                if primary and primary != fam["id"]:
+                    macro.append(
+                        {
+                            "id": primary,
+                            "label": fam.get("title") or fam.get("name") or primary,
+                            "tab": tab,
+                            "family": fam["id"],
+                            "href": f"#/macro/i/{primary}",
+                        }
+                    )
+    options = [{"id": sym, "label": sym} for sym in option_chip_tickers()]
+    return search_board(q, markets=markets, macro=macro, options=options)
 
 
 @router.get("/summary", response_model=SummaryResponse)

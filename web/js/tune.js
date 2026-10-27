@@ -729,7 +729,13 @@ export async function renderTune() {
   const stamp = (appState.tuneRenderStamp = (appState.tuneRenderStamp || 0) + 1);
   const app = document.getElementById("app");
   if (!isAdmin()) {
-    app.innerHTML = `<section class="board-panel"><p>${esc(t("tune.needAdmin"))}</p></section>`;
+    const loginHint = appState.token
+      ? ""
+      : ` <button type="button" class="auth-link" id="perm-login">${esc(t("auth.login"))}</button>`;
+    app.innerHTML = `<section class="board-panel perm-denied"><p>${esc(t("auth.insufficientPermission"))}${loginHint}</p></section>`;
+    document.getElementById("perm-login")?.addEventListener("click", () => {
+      document.getElementById("auth-account")?.querySelector("button")?.click();
+    });
     return;
   }
   enterTunePage();

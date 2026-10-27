@@ -149,18 +149,53 @@ export function defaultMarketForBoard(board) {
   return DEFAULT_MARKET_BY_BOARD[board] || DEFAULT_MARKET_ID;
 }
 
+function isDataCenterRoute(route) {
+  return route.view === "market"
+    || route.view === "options"
+    || route.view === "macro"
+    || route.view === "macro-detail";
+}
+
+function dataHubHref(route) {
+  if (route.view === "market" && route.id) return `#/m/${route.id}`;
+  if (route.view === "options") return `#/options/${route.ticker || DEFAULT_OPTION_TICKER}`;
+  if (route.view === "macro" && route.tab) return `#/macro/${route.tab}`;
+  if (route.view === "macro-detail" && route.id) return `#/macro/i/${route.id}`;
+  return `#/m/${DEFAULT_MARKET_ID}`;
+}
+
 function sentimentTabHref(board, route) {
   /** 当前市场已在该板则留在原路由；否则去该板默认市场。 */
-  const onSentiment = route.view === "home" || route.view === "market";
+  const onSentiment = route.view === "market";
   const currentId = route.view === "market" && route.id ? route.id : DEFAULT_MARKET_ID;
   if (onSentiment && marketBoard(currentId) === board) return `#/m/${currentId}`;
   return `#/m/${defaultMarketForBoard(board)}`;
 }
 
+function renderHubNav(route) {
+  const nav = document.getElementById("hub-nav");
+  if (!nav) return;
+  // Brand (Data Board) is home; hubs are data + research only, centered like coffee.
+  const hubs = [
+    { id: "data", href: dataHubHref(route), active: isDataCenterRoute(route) },
+    { id: "research", href: "#/tune", active: route.view === "tune" },
+  ];
+  nav.innerHTML = hubs.map((item) => (
+    `<a class="hub-link${item.active ? " active" : ""}" data-hub="${item.id}" href="${item.href}">${t(`hubs.${item.id}`)}</a>`
+  )).join("");
+}
+
 export function renderTabs(route) {
+  renderHubNav(route);
   const nav = document.getElementById("board-tabs");
   if (!nav) return;
-  const onSentiment = route.view === "home" || route.view === "market";
+  if (!isDataCenterRoute(route)) {
+    nav.innerHTML = "";
+    nav.hidden = true;
+    return;
+  }
+  nav.hidden = false;
+  const onSentiment = route.view === "market";
   const activeBoard = onSentiment ? marketBoard(route.id || DEFAULT_MARKET_ID) : "";
   const items = [
     ...SENTIMENT_BOARDS.map((board) => ({
@@ -179,13 +214,6 @@ export function renderTabs(route) {
       active: route.view === "macro" && route.tab === tab,
     })),
   ];
-  if (isAdmin()) {
-    items.push({
-      id: "tune",
-      href: "#/tune",
-      active: route.view === "tune",
-    });
-  }
   nav.innerHTML = items.map((item) => (
     `<a class="board-tab${item.active ? " active" : ""}" href="${item.href}">${t(`tabs.${item.id}`)}</a>`
   )).join("");
@@ -615,8 +643,10 @@ export function refreshStatusText(status, { failed = false } = {}) {
 }
 
 export function renderHeader() {
-  /** 页头：标题、情绪/期权/宏观 tab、管理员刷新按钮；页脚放更新/缓存时间。 */
-  document.getElementById("site-title").textContent = t("meta.title");
+  /** 页头：Brand、搜索、枢纽、子 tab、管理员刷新；页脚放更新/缓存时间。 */
+  document.title = t("meta.title");
+  const searchInput = document.querySelector("[data-global-search-input]");
+  if (searchInput) searchInput.placeholder = t("search.placeholder");
   document.getElementById("disclaimer").textContent = t("detail.disclaimer");
   renderLangSelect();
   renderAccount();

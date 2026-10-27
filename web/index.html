@@ -23,7 +23,15 @@
   <div class="page-shell">
     <header class="header">
       <div class="topbar">
-        <h1 id="site-title">Web4 Board</h1>
+        <a class="brand" href="#/" id="site-brand">Data <span>Board</span></a>
+        <div class="header-search" data-header-search>
+          <button type="button" class="header-search-toggle" data-search-toggle aria-expanded="false" aria-label="Search">⌕</button>
+          <div class="header-search-box">
+            <input type="search" data-global-search-input placeholder="" title="Search (Ctrl+K)" autocomplete="off" />
+            <div class="search-results header-search-results" data-global-search-results hidden></div>
+          </div>
+        </div>
+        <nav id="hub-nav" class="hub-nav" aria-label="Hubs"></nav>
         <div class="header-actions">
           <div id="auth-account" class="auth-account"></div>
           <select id="lang-select" aria-label="Language"></select>

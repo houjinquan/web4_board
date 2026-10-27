@@ -24,7 +24,12 @@
     "chartPct": "분위 개요",
     "pct5Y": "5년",
     "pct10Y": "10년",
-    "percentileCol": "분위"
+    "percentileCol": "분위",
+    "tagline": "주요 지수·변동성, 매크로, 미국 옵션을 한곳에서.",
+    "marketsHeading": "지수 요약",
+    "eyebrow": "Global data intelligence",
+    "headline": "전 세계 지수와 변동성을, 매 거래일마다.",
+    "viewAllMarkets": "전체 시세 보기 →"
   },
   "detail": {
     "currentVol": "현재 변동성",
@@ -77,9 +82,6 @@
     "legendVolumeMa10": "거래량 MA10",
     "legendVolumeMa20": "거래량 MA20",
     "legendDonchian": "Donchian 박스",
-    "legendEntry": "Entry channel",
-    "legendExit": "Exit channel",
-    "legendStop": "Stop",
     "legendEntry": "Entry channel",
     "legendExit": "Exit channel",
     "legendStop": "Stop",
@@ -478,7 +480,8 @@
     "forgotNoMail": "가입된 이메일이면 관리자에게 재설정을 요청하세요(메일 발송은 꺼져 있습니다).",
     "resetOk": "비밀번호가 변경되었습니다. 다시 로그인해 주세요.",
     "resetTokenHint": "재설정 토큰이 반환되었습니다(로컬 디버그 전용).",
-    "error": "요청에 실패했습니다. 다시 시도해 주세요."
+    "error": "요청에 실패했습니다. 다시 시도해 주세요.",
+    "insufficientPermission": "권한 부족"
   },
   "tabs": {
     "index": "지수 심리",
@@ -704,7 +707,35 @@
       "CallOI_ChgMean3": "Call OI变动均值(3日)"
     },
     "legendOiPcr": "OI PCR",
-    "cacheGenerated": "옵션 캐시（베이징）{time}"
+    "cacheGenerated": "옵션 캐시（베이징）{time}",
+    "oasTitle": "Options History",
+    "oasMissing": "Options History 데이터 없음",
+    "oasTable": "일별 데이터",
+    "oasSeries": {
+      "price": "Price",
+      "max_pain": "Max pain",
+      "atm_iv": "ATM IV",
+      "gex_assumed": "GEX (assumed)",
+      "dex_put_minus_call": "DEX (put-minus-call)",
+      "vega_exp_assumed": "Vega exp. (assumed)",
+      "vanna_assumed": "Vanna (assumed)",
+      "charm_flow_assumed": "Charm flow (assumed)",
+      "vomma_assumed": "Vomma (assumed)",
+      "put_call": "Put/call",
+      "expected_move": "Expected move",
+      "hv_20d": "HV 20d",
+      "iv_rank": "IV rank",
+      "vwiv": "VWIV",
+      "skew_25d": "Skew 25d",
+      "term_structure": "Term structure",
+      "dividend_yield": "Dividend yield",
+      "risk_free_rate": "Risk-free rate",
+      "spread": "Spread",
+      "call_volume": "Call volume",
+      "put_volume": "Put volume",
+      "call_oi": "Call OI",
+      "put_oi": "Put OI"
+    }
   },
   "returns": {
     "title": "전략 수익률",
@@ -753,5 +784,19 @@
       "short": "숏",
       "flat": "무포지션"
     }
+  },
+  "hubs": {
+    "home": "홈",
+    "data": "데이터 센터",
+    "research": "리서치"
+  },
+  "search": {
+    "placeholder": "시세·매크로·옵션 검색",
+    "empty": "결과 없음",
+    "loading": "검색 중…",
+    "error": "검색 불가",
+    "groupMarkets": "시세",
+    "groupMacro": "매크로",
+    "groupOptions": "옵션"
   }
 }

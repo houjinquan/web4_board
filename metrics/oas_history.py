@@ -1,0 +1,105 @@
+"""Read OAS Daily parquet for the options History panel (independent of OptionCharts cache)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import math
+
+import pandas as pd
+
+from metrics.options_cache import default_option_root
+
+# Keep in sync with web4_option.ingest.oas_daily.parse.OAS_DAILY_COLUMNS (minus date).
+OAS_VALUE_COLUMNS: tuple[str, ...] = (
+    "price",
+    "max_pain",
+    "atm_iv",
+    "gex_assumed",
+    "dex_put_minus_call",
+    "vega_exp_assumed",
+    "vanna_assumed",
+    "charm_flow_assumed",
+    "vomma_assumed",
+    "put_call",
+    "expected_move",
+    "hv_20d",
+    "iv_rank",
+    "vwiv",
+    "skew_25d",
+    "term_structure",
+    "dividend_yield",
+    "risk_free_rate",
+    "spread",
+    "call_volume",
+    "put_volume",
+    "call_oi",
+    "put_oi",
+)
+
+
+def oas_daily_parquet_path(option_root: Path | None, ticker: str) -> Path:
+    root = (option_root or default_option_root()).resolve()
+    return root / "data" / "oas_daily" / "parquet" / f"{str(ticker).strip().upper()}.parquet"
+
+
+def _json_num(value: Any) -> float | None:
+    if value is None:
+        return None
+    try:
+        if pd.isna(value):
+            return None
+    except (TypeError, ValueError):
+        pass
+    try:
+        num = float(value)
+    except (TypeError, ValueError):
+        return None
+    if math.isnan(num) or math.isinf(num):
+        return None
+    return num
+
+
+def read_oas_daily_history(
+    ticker: str,
+    *,
+    option_root: Path | None = None,
+) -> dict[str, Any] | None:
+    """Return history payload or None when the parquet file is absent."""
+    symbol = str(ticker).strip().upper()
+    path = oas_daily_parquet_path(option_root, symbol)
+    if not path.is_file():
+        return None
+    frame = pd.read_parquet(path)
+    if frame.empty or "date" not in frame.columns:
+        return None
+    frame = frame.copy()
+    frame["date"] = pd.to_datetime(frame["date"], errors="coerce")
+    frame = frame.dropna(subset=["date"]).sort_values("date")
+    if frame.empty:
+        return None
+    dates = [ts.date().isoformat() for ts in frame["date"]]
+    columns: dict[str, list[float | None]] = {}
+    for col in OAS_VALUE_COLUMNS:
+        if col in frame.columns:
+            columns[col] = [_json_num(v) for v in frame[col].tolist()]
+        else:
+            columns[col] = [None] * len(dates)
+    return {
+        "ticker": symbol,
+        "missing": False,
+        "dates": dates,
+        "columns": columns,
+        "as_of": dates[-1] if dates else None,
+    }
+
+
+def empty_oas_history(ticker: str) -> dict[str, Any]:
+    return {
+        "ticker": str(ticker).strip().upper(),
+        "missing": True,
+        "dates": [],
+        "columns": {},
+        "as_of": None,
+    }

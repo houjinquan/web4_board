@@ -9,7 +9,9 @@ import {
   renderRefreshMenu, refreshStatusText, skipNames, marketBoard, clearRefreshContinueMode,
 } from "./core.js";
 import { disposeCharts, refitAllLegendCharts } from "./charts.js";
-import { renderHome, renderMarketDetail, loadSeries } from "./risk.js";
+import { renderMarketDetail, loadSeries } from "./risk.js";
+import { renderHome } from "./home.js";
+import { initGlobalSearch } from "./search.js";
 import { redirectMacroDetail, renderMacroTable } from "./macro.js";
 import { renderOptionsBoard, loadOptionsSeries } from "./options.js";
 import { renderTune, leaveTunePage, pollTuneKeep } from "./tune.js";
@@ -637,7 +639,8 @@ function render() {
 }
 
 function boardKey(route) {
-  if (route.view === "market" || route.view === "home") {
+  if (route.view === "home") return "home";
+  if (route.view === "market") {
     return `sentiment:${marketBoard(route.id || DEFAULT_MARKET_ID)}`;
   }
   if (route.view === "options") return `options:${route.ticker || ""}`;
@@ -662,6 +665,7 @@ async function init() {
   await restoreSession();
   bindRefreshMenu();
   renderRefreshMenu();
+  initGlobalSearch();
   renderHeader();
   window.addEventListener("pagehide", saveSessionUi);
   document.getElementById("app").innerHTML = `
@@ -776,8 +780,10 @@ async function routeTo() {
     return;
   } else if (route.view === "tune") {
     appState.detailCache = null;
+  } else if (route.view === "home") {
+    appState.detailCache = null;
   } else {
-    location.replace(`#/m/${DEFAULT_MARKET_ID}`);
+    location.replace("#/");
     return;
   }
   saveSessionUi();

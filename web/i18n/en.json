@@ -24,7 +24,12 @@
     "chartPct": "Percentile overview",
     "pct5Y": "5Y",
     "pct10Y": "10Y",
-    "percentileCol": "Percentile"
+    "percentileCol": "Percentile",
+    "tagline": "A global board for index–vol pairs, macro context, and US options research.",
+    "marketsHeading": "Index snapshots",
+    "eyebrow": "Global data intelligence",
+    "headline": "See the world's index–vol story, one session at a time.",
+    "viewAllMarkets": "View all markets →"
   },
   "detail": {
     "currentVol": "Current volatility",
@@ -77,9 +82,6 @@
     "legendVolumeMa10": "Vol MA10",
     "legendVolumeMa20": "Vol MA20",
     "legendDonchian": "Donchian box",
-    "legendEntry": "Entry channel",
-    "legendExit": "Exit channel",
-    "legendStop": "Stop",
     "legendEntry": "Entry channel",
     "legendExit": "Exit channel",
     "legendStop": "Stop",
@@ -478,7 +480,8 @@
     "forgotNoMail": "If this email is registered, ask an admin to reset it (email delivery is not enabled).",
     "resetOk": "Password updated. Please log in again.",
     "resetTokenHint": "A reset token was returned (local debug only).",
-    "error": "Request failed. Please try again."
+    "error": "Request failed. Please try again.",
+    "insufficientPermission": "Insufficient permission"
   },
   "tabs": {
     "index": "Index sentiment",
@@ -704,6 +707,34 @@
       "BothOI_UpDays5": "Both OI up days (5)",
       "CallOI_UpDays3": "Call OI up days (3)",
       "CallOI_ChgMean3": "Call OI chg mean (3d)"
+    },
+    "oasTitle": "Options History",
+    "oasMissing": "No Options History data yet",
+    "oasTable": "Daily data",
+    "oasSeries": {
+      "price": "Price",
+      "max_pain": "Max pain",
+      "atm_iv": "ATM IV",
+      "gex_assumed": "GEX (assumed)",
+      "dex_put_minus_call": "DEX (put-minus-call)",
+      "vega_exp_assumed": "Vega exp. (assumed)",
+      "vanna_assumed": "Vanna (assumed)",
+      "charm_flow_assumed": "Charm flow (assumed)",
+      "vomma_assumed": "Vomma (assumed)",
+      "put_call": "Put/call",
+      "expected_move": "Expected move",
+      "hv_20d": "HV 20d",
+      "iv_rank": "IV rank",
+      "vwiv": "VWIV",
+      "skew_25d": "Skew 25d",
+      "term_structure": "Term structure",
+      "dividend_yield": "Dividend yield",
+      "risk_free_rate": "Risk-free rate",
+      "spread": "Spread",
+      "call_volume": "Call volume",
+      "put_volume": "Put volume",
+      "call_oi": "Call OI",
+      "put_oi": "Put OI"
     }
   },
   "returns": {
@@ -753,5 +784,19 @@
       "short": "Short",
       "flat": "Flat"
     }
+  },
+  "hubs": {
+    "home": "Home",
+    "data": "Data Center",
+    "research": "Research Center"
+  },
+  "search": {
+    "placeholder": "Search markets, macro, or options",
+    "empty": "No matches",
+    "loading": "Searching…",
+    "error": "Search unavailable",
+    "groupMarkets": "Markets",
+    "groupMacro": "Macro",
+    "groupOptions": "Options"
   }
 }

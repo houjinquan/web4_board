@@ -412,10 +412,13 @@ def test_frontend_sentiment_board_tabs_contract():
     assert 'bond: "us_tlt_vxtlt"' in state
     assert 'us_equity: "us_aapl_vxapl"' in state
     assert 'asset: "us_gld_gvz"' in state
+    assert "HOME_MARKET_IDS" in state
     core = (JS_DIR / "core.js").read_text(encoding="utf-8")
     assert "function marketBoard" in core
     assert "function defaultMarketForBoard" in core
     assert 'parts[0] === "m"' in core
+    assert "hubs.home" in core or "renderHubNav" in core
+    assert "auth.insufficientPermission" in (JS_DIR / "tune.js").read_text(encoding="utf-8")
     app = (JS_DIR / "app.js").read_text(encoding="utf-8")
     assert 'startRefresh("all"' in app
     assert 'scope: "board"' in app or 'scope === "board"' in app
@@ -425,6 +428,13 @@ def test_frontend_sentiment_board_tabs_contract():
     assert "force: false, recordIntent: false" in app
     assert 'scope === "market" ? true : force' in app
     assert "t(`markets.${d.id}`)" in risk
+    assert 'from "./home.js"' in app
+    html = (WEB / "index.html").read_text(encoding="utf-8")
+    assert 'class="brand"' in html
+    assert "data-header-search" in html
+    zh = json.loads((WEB / "i18n" / "zh-CN.json").read_text(encoding="utf-8"))
+    assert zh["hubs"]["data"] == "数据中心"
+    assert zh["auth"]["insufficientPermission"] == "权限不足"
 
 
 def test_index_board_refresh_reloads_macro_cache():
@@ -928,15 +938,15 @@ def test_options_tab_contracts():
     assert "DEFAULT_OPTION_TICKER" in state
     assert "renderOptionsBoard" in app
     assert "opt-chart-price" in options
-    assert "opt-chart-oi" in options
-    assert "opt-chart-vol" in options
+    assert "oasHistorySectionHtml" in options
+    assert "loadAndPaintOasHistory" in options
+    assert 'id="opt-chart-oi"' not in options
+    assert 'id="opt-chart-vol"' not in options
     assert 'symbol: "diamond"' in options
     assert "optionMarkerPoints" in options
     assert "optionFeatureFooter" in options
     assert "bindDetailCursorPin" in options
     assert "donchianChannelSeries" in options
-    assert "legendOiPcr" in options
-    assert "oi_pcr" in options
     assert "options-tab-refresh" not in options
     assert "hero-narrative-row" not in options
     assert "startOptionsRefresh" in (JS_DIR / "app.js").read_text(encoding="utf-8")

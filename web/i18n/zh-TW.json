@@ -24,7 +24,12 @@
     "chartPct": "分位概覽",
     "pct5Y": "5年",
     "pct10Y": "10年",
-    "percentileCol": "分位"
+    "percentileCol": "分位",
+    "tagline": "全球主要股指與波動率對照看板，把情緒、宏觀與美股期權研究放在同一處。",
+    "marketsHeading": "指數摘要",
+    "eyebrow": "Global data intelligence",
+    "headline": "看清全球指數與波動，從每一個交易日開始。",
+    "viewAllMarkets": "查看全部行情 →"
   },
   "detail": {
     "currentVol": "當前波動率",
@@ -77,9 +82,6 @@
     "legendVolumeMa10": "量 MA10",
     "legendVolumeMa20": "量 MA20",
     "legendDonchian": "Donchian 盒",
-    "legendEntry": "進場通道",
-    "legendExit": "退出通道",
-    "legendStop": "止損",
     "legendEntry": "進場通道",
     "legendExit": "退出通道",
     "legendStop": "止損",
@@ -478,7 +480,8 @@
     "forgotNoMail": "若該信箱已註冊，請聯繫管理員重設（郵件通道未啟用）。",
     "resetOk": "密碼已更新，請重新登入。",
     "resetTokenHint": "已產生重設令牌（僅本機除錯回傳）。",
-    "error": "請求失敗，請重試。"
+    "error": "請求失敗，請重試。",
+    "insufficientPermission": "權限不足"
   },
   "tabs": {
     "index": "指數情緒",
@@ -704,7 +707,35 @@
       "CallOI_ChgMean3": "Call OI变动均值(3日)"
     },
     "legendOiPcr": "OI PCR",
-    "cacheGenerated": "期權快取（北京時間）{time}"
+    "cacheGenerated": "期權快取（北京時間）{time}",
+    "oasTitle": "Options History",
+    "oasMissing": "暫無 Options History 資料",
+    "oasTable": "日度資料",
+    "oasSeries": {
+      "price": "Price",
+      "max_pain": "Max pain",
+      "atm_iv": "ATM IV",
+      "gex_assumed": "GEX (assumed)",
+      "dex_put_minus_call": "DEX (put-minus-call)",
+      "vega_exp_assumed": "Vega exp. (assumed)",
+      "vanna_assumed": "Vanna (assumed)",
+      "charm_flow_assumed": "Charm flow (assumed)",
+      "vomma_assumed": "Vomma (assumed)",
+      "put_call": "Put/call",
+      "expected_move": "Expected move",
+      "hv_20d": "HV 20d",
+      "iv_rank": "IV rank",
+      "vwiv": "VWIV",
+      "skew_25d": "Skew 25d",
+      "term_structure": "Term structure",
+      "dividend_yield": "Dividend yield",
+      "risk_free_rate": "Risk-free rate",
+      "spread": "Spread",
+      "call_volume": "Call volume",
+      "put_volume": "Put volume",
+      "call_oi": "Call OI",
+      "put_oi": "Put OI"
+    }
   },
   "returns": {
     "title": "策略收益率",
@@ -753,5 +784,19 @@
       "short": "空頭",
       "flat": "空倉"
     }
+  },
+  "hubs": {
+    "home": "首頁",
+    "data": "數據中心",
+    "research": "研究中心"
+  },
+  "search": {
+    "placeholder": "搜尋行情、宏觀或期權",
+    "empty": "未找到符合結果",
+    "loading": "正在搜尋…",
+    "error": "搜尋暫時不可用",
+    "groupMarkets": "行情",
+    "groupMacro": "宏觀",
+    "groupOptions": "期權"
   }
 }

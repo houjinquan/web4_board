@@ -12,10 +12,40 @@ import pandas as pd
 
 from api.refresh_stamps import options_is_fresh, read_stamps, remember
 from ingest.yahoo import fetch_yahoo_ohlc  # imported here so tests can patch this name
-from metrics.options_cache import default_option_root, option_chip_tickers, write_options_cache
+from metrics.options_cache import (
+    default_option_root,
+    option_chip_tickers,
+    web4_option_path,
+    write_options_cache,
+)
 from storage.file_lock import write_json_atomic
 
 logger = logging.getLogger(__name__)
+
+
+def _run_oas_daily_update(ticker: str, *, root: Path):
+    """Import web4_option OAS pipeline while option packages are on the path."""
+    from ingest.oas_daily.pipeline import run_oas_daily_update  # noqa: WPS433
+
+    return run_oas_daily_update(ticker=ticker, root=root)
+
+
+def _best_effort_oas_daily_update(option_root: Path, ticker: str) -> None:
+    """Upsert OAS Daily for one ticker; never raises to the refresh caller."""
+    try:
+        with web4_option_path(option_root):
+            result = _run_oas_daily_update(
+                ticker,
+                root=option_root / "data" / "oas_daily",
+            )
+        if getattr(result, "status", None) != "ok":
+            logger.warning(
+                "OAS Daily update non-ok for %s: %s",
+                ticker,
+                getattr(result, "error", None),
+            )
+    except Exception:  # noqa: BLE001 — best-effort; must not fail options refresh
+        logger.exception("OAS Daily update failed for %s", ticker)
 
 
 class OptionsRefreshCancelled(Exception):
@@ -254,6 +284,10 @@ def run_options_rebuild(
                     failed_tickers.append(sym)
             elif sym in price_report["skipped"]:
                 logger.info("Skipped price refresh for: %s", sym)
+            try:
+                _best_effort_oas_daily_update(option_root, sym)
+            except Exception:  # noqa: BLE001 — never fail options refresh on OAS
+                logger.exception("OAS Daily update escaped for %s", sym)
 
         final_state = "failed" if failed_tickers else "done"
         write_options_refresh_status(

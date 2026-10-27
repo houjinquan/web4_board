@@ -319,7 +319,9 @@ def test_list_stored_option_tickers_reads_folders(tmp_path):
     (data / "spcx").mkdir()
     (data / "inbox").mkdir()
     (data / "parquet").mkdir()
+    (data / "oas_daily").mkdir()
     assert list_stored_option_tickers(tmp_path) == ["SPCX", "TSLA"]
+    assert "OAS_DAILY" not in list_stored_option_tickers(tmp_path)
 
 
 def test_options_summary_without_cache(tmp_path, monkeypatch):

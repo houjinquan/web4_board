@@ -46,7 +46,7 @@ export function chartTheme() {
     border: v("--border"),
     axis: v("--chart-axis") || v("--muted"),
     crosshair: v("--chart-crosshair"),
-    lineWidthPrimary: isLight ? 2.5 : 2,
+    lineWidthPrimary: isLight ? 1.5 : 1.2,
     lineWidthSecondary: isLight ? 2 : 1.6,
     lineWidthTertiary: isLight ? 2 : 1.6,
   };
