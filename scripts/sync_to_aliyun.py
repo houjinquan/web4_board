@@ -126,6 +126,50 @@ def _prune_remote_data_excludes(host: str, remote_data: str) -> None:
     _run(["ssh", host, script])
 
 
+def market_refresh_relpaths(market_id: str, *, include_margin: bool = False) -> list[str]:
+    """单市场刷成功后待上传的显式清单（相对 data_dir）。"""
+    rels = [
+        f"parquet/{market_id}.parquet",
+        f"cache/markets/{market_id}.json",
+        "cache/summary.json",
+        "cache/refresh_stamps.json",
+        "cache/refresh_last.json",
+    ]
+    if include_margin:
+        rels.append("parquet/cn_margin_buy_to_turnover.parquet")
+    return rels
+
+
+def sync_relpaths(
+    data_dir: Path,
+    relpaths: list[str],
+    host: str,
+    remote_root: str,
+) -> None:
+    """只上传列出的相对路径；跳过缺失文件。rsync 有则逐文件，否则 scp。"""
+    remote_data = f"{remote_root.rstrip('/')}/data"
+    existing = [
+        rel.replace("\\", "/")
+        for rel in relpaths
+        if (data_dir / rel).is_file()
+    ]
+    if not existing:
+        raise SystemExit("nothing to sync")
+
+    parents = sorted({f"{remote_data}/{Path(rel).parent.as_posix()}" for rel in existing})
+    mkdir = " && ".join(f"mkdir -p {p}" for p in parents)
+    _run(["ssh", host, mkdir])
+
+    rsync = shutil.which("rsync")
+    for rel in existing:
+        local = data_dir / rel
+        remote = f"{host}:{remote_data}/{rel}"
+        if rsync:
+            _run([rsync, "-av", str(local), remote])
+        else:
+            _run(["scp", str(local), remote])
+
+
 def sync_directories(
     data_dir: Path,
     host: str,
@@ -253,13 +297,32 @@ def maybe_auto_sync(
     host: str = DEFAULT_HOST,
     remote_root: str = DEFAULT_REMOTE_ROOT,
     project_root: Path | None = None,
+    relpaths: list[str] | None = None,
 ) -> dict[str, bool]:
-    """刷新成功后的钩子；开关关闭或失败只打日志，不抛给调用方。"""
+    """刷新成功后的钩子；开关关闭或失败只打日志，不抛给调用方。
+
+    relpaths 非空：只上传这些文件，且不做源码同步/重启（单市场窄 sync）。
+    """
     if not auto_sync_enabled():
         return {"skipped": True, "data_synced": False, "code_restarted": False}
     root = project_root or PROJECT_ROOT
     target = data_dir if data_dir is not None else root / "data"
     try:
+        if relpaths is not None:
+            data_synced = False
+            try:
+                sync_relpaths(target, relpaths, host, remote_root)
+                data_synced = True
+            except SystemExit:
+                logger.warning("no listed paths to sync")
+            result = {
+                "skipped": False,
+                "data_synced": data_synced,
+                "code_restarted": False,
+                "narrow": True,
+            }
+            logger.info("auto sync complete (narrow): %s", result)
+            return result
         result = sync_all(target, host=host, remote_root=remote_root, project_root=root)
         result["skipped"] = False
         logger.info("auto sync complete: %s", result)

@@ -8,9 +8,11 @@ from scripts.sync_to_aliyun import (
     code_signature,
     iter_code_relpaths,
     iter_sync_relpaths,
+    market_refresh_relpaths,
     maybe_auto_sync,
     sync_code_if_changed,
     sync_directories,
+    sync_relpaths,
     _run,
 )
 
@@ -51,6 +53,79 @@ def test_maybe_auto_sync_skips_without_calling_ssh(monkeypatch, tmp_path):
     result = maybe_auto_sync(tmp_path)
     assert result["skipped"] is True
     assert calls == []
+
+
+def test_market_refresh_relpaths_explicit_allowlist():
+    rels = market_refresh_relpaths("hk_hscei_vhscei")
+    assert "parquet/hk_hscei_vhscei.parquet" in rels
+    assert "cache/markets/hk_hscei_vhscei.json" in rels
+    assert "cache/summary.json" in rels
+    assert "cache/refresh_stamps.json" in rels
+    assert "cache/refresh_last.json" in rels
+    assert "parquet/cn_margin_buy_to_turnover.parquet" not in rels
+    with_margin = market_refresh_relpaths("cn_50etf_qvix", include_margin=True)
+    assert "parquet/cn_margin_buy_to_turnover.parquet" in with_margin
+
+
+def test_sync_relpaths_uploads_only_listed_files(monkeypatch, tmp_path: Path):
+    cache = tmp_path / "cache"
+    markets = cache / "markets"
+    parquet = tmp_path / "parquet"
+    markets.mkdir(parents=True)
+    parquet.mkdir()
+    (markets / "hk_hscei_vhscei.json").write_text("{}", encoding="utf-8")
+    (cache / "summary.json").write_text("{}", encoding="utf-8")
+    (cache / "refresh_stamps.json").write_text("{}", encoding="utf-8")
+    (cache / "refresh_last.json").write_text("{}", encoding="utf-8")
+    (parquet / "hk_hscei_vhscei.parquet").write_bytes(b"pq")
+    (parquet / "us_spx_vix.parquet").write_bytes(b"other")
+    (cache / "macro").mkdir()
+    (cache / "macro" / "cpi.json").write_text("{}", encoding="utf-8")
+
+    calls: list[list[str]] = []
+    monkeypatch.setattr("scripts.sync_to_aliyun.shutil.which", lambda _name: None)
+    monkeypatch.setattr("scripts.sync_to_aliyun._run", lambda cmd, **_kw: calls.append(list(cmd)))
+
+    sync_relpaths(
+        tmp_path,
+        market_refresh_relpaths("hk_hscei_vhscei"),
+        "aliyun",
+        "/opt/projects/web4_board",
+    )
+
+    scp = [c for c in calls if c and c[0] == "scp"]
+    joined = " ".join(" ".join(c) for c in scp)
+    assert "hk_hscei_vhscei.parquet" in joined
+    assert "hk_hscei_vhscei.json" in joined
+    assert "summary.json" in joined
+    assert "us_spx_vix.parquet" not in joined
+    assert "cpi.json" not in joined
+
+
+def test_maybe_auto_sync_narrow_skips_code_sync(monkeypatch, tmp_path: Path):
+    monkeypatch.setenv("WEB4_BOARD_AUTO_SYNC", "1")
+    monkeypatch.setenv("WEB4_BOARD_REFRESH_INGEST", "1")
+    (tmp_path / "cache").mkdir()
+    (tmp_path / "cache" / "summary.json").write_text("{}", encoding="utf-8")
+    seen: dict = {}
+
+    def fake_sync_relpaths(data_dir, relpaths, host, remote_root):
+        seen["relpaths"] = list(relpaths)
+
+    monkeypatch.setattr("scripts.sync_to_aliyun.sync_relpaths", fake_sync_relpaths)
+    monkeypatch.setattr(
+        "scripts.sync_to_aliyun.sync_code_if_changed",
+        lambda *a, **k: (_ for _ in ()).throw(AssertionError("code sync on narrow")),
+    )
+    monkeypatch.setattr(
+        "scripts.sync_to_aliyun.sync_directories",
+        lambda *a, **k: (_ for _ in ()).throw(AssertionError("full tree on narrow")),
+    )
+    result = maybe_auto_sync(tmp_path, relpaths=["cache/summary.json"])
+    assert result["skipped"] is False
+    assert result["data_synced"] is True
+    assert result.get("code_restarted") is False
+    assert seen["relpaths"] == ["cache/summary.json"]
 
 
 def test_code_signature_changes_with_file(tmp_path: Path):

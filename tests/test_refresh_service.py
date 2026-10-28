@@ -115,12 +115,51 @@ def test_run_refresh_market_updates_summary(tmp_path, monkeypatch):
         return True
 
     monkeypatch.setattr("api.refresh_service.refresh_market", fake_refresh)
+    monkeypatch.setattr("api.refresh_service.maybe_auto_sync", lambda *a, **k: None)
     run_refresh_market("us_spx_vix", tmp_path)
     assert calls == ["us_spx_vix"]
     status = read_refresh_status(tmp_path)
     assert status["state"] == "done"
     assert status["scope"] == "market"
     assert status["market_id"] == "us_spx_vix"
+
+
+def test_run_refresh_market_narrow_sync_passes_relpaths(tmp_path, monkeypatch):
+    from scripts.sync_to_aliyun import market_refresh_relpaths
+
+    _seed(tmp_path)
+    sync_calls: list[dict] = []
+    monkeypatch.setattr(
+        "api.refresh_service.refresh_market",
+        lambda *a, **k: True,
+    )
+    monkeypatch.setattr(
+        "api.refresh_service.maybe_auto_sync",
+        lambda *a, **k: sync_calls.append({"args": a, "kwargs": k}),
+    )
+    run_refresh_market("us_spx_vix", tmp_path)
+    assert len(sync_calls) == 1
+    assert sync_calls[0]["kwargs"].get("relpaths") == market_refresh_relpaths("us_spx_vix")
+
+
+def test_run_refresh_all_full_sync_omits_relpaths(tmp_path, monkeypatch):
+    _seed(tmp_path)
+    sync_calls: list[dict] = []
+    monkeypatch.setattr(
+        "api.refresh_service.refresh_market",
+        lambda *a, **k: True,
+    )
+    monkeypatch.setattr(
+        "api.refresh_service.refresh_all_macro",
+        lambda *a, **k: None,
+    )
+    monkeypatch.setattr(
+        "api.refresh_service.maybe_auto_sync",
+        lambda *a, **k: sync_calls.append({"args": a, "kwargs": k}),
+    )
+    run_refresh_all(tmp_path, force=True)
+    assert sync_calls
+    assert "relpaths" not in sync_calls[0]["kwargs"] or sync_calls[0]["kwargs"].get("relpaths") is None
 
 
 def test_run_rebuild_market_skips_ingest(tmp_path, monkeypatch):

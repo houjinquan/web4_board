@@ -24,7 +24,7 @@ from ingest.macro_orchestrator import (
 )
 from ingest.orchestrator import refresh_market, refresh_margin_overlay
 from metrics.build_cache import rebuild_market_cache, rebuild_summary, write_market_cache, write_summary_cache
-from scripts.sync_to_aliyun import maybe_auto_sync
+from scripts.sync_to_aliyun import market_refresh_relpaths, maybe_auto_sync
 from storage.file_lock import write_json_atomic
 from storage.ohlc_audit import audit_all, warn_if_unhealthy
 
@@ -705,7 +705,6 @@ def run_refresh_market(market_id: str, data_dir: Path, settings: Settings | None
         },
     )
     write_summary_cache(data_dir, rebuild_summary(data_dir, settings))
-    maybe_auto_sync(data_dir)
     remember(data_dir, markets=[market_id])
     write_refresh_status(
         data_dir,
@@ -726,6 +725,14 @@ def run_refresh_market(market_id: str, data_dir: Path, settings: Settings | None
         succeeded=[market_id],
         failed=[],
         skipped=[],
+    )
+    # 盖章与 refresh_last 写完后再窄 sync，避免远端拿到旧戳
+    maybe_auto_sync(
+        data_dir,
+        relpaths=market_refresh_relpaths(
+            market_id,
+            include_margin=market_id in CN_MARKET_IDS,
+        ),
     )
 
 

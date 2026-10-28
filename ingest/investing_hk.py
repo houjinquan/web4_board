@@ -393,15 +393,38 @@ def fetch_investing_playwright(slug: str, start: str) -> IngestResult:
         return IngestResult(pd.DataFrame(), None, source, False, str(exc))
 
 
+def api_bars_sufficient(
+    n_rows: int,
+    start: str,
+    end: str | None = None,
+) -> bool:
+    """按请求日历跨度判断 API 行数是否够用，避免增量短窗误踢 Playwright。
+
+    - 跨度 ≤14 日（含 overlap≈5）：非空即信
+    - 更长：要求 min(20, 约略期望交易日的一半)
+    """
+    if n_rows < 1:
+        return False
+    start_dt = pd.to_datetime(start)
+    end_dt = pd.to_datetime(end or date.today().isoformat())
+    span_days = max(int((end_dt - start_dt).days), 0)
+    if span_days <= 14:
+        return True
+    expected = max(int(span_days * 5 / 7), 1)
+    need = min(20, max(expected // 2, 1))
+    return n_rows >= need
+
+
 def fetch_investing_vol_series(slug: str, start: str) -> IngestResult:
-    """先 API；行数不足再 Playwright；两者都弱则返回行数更多的一方。"""
+    """先 API；按窗口自适应判断是否够用，不足再 Playwright；两者都弱取行数更多方。"""
     api = fetch_investing_api(slug, start)
-    if api.ok and len(api.bars) >= 20:
+    if api.ok and api_bars_sufficient(len(api.bars), start):
         return api
     logger.warning(
-        "investing api weak/fail for %s (%s); trying playwright",
+        "investing api weak/fail for %s (%s, rows=%s); trying playwright",
         slug,
         api.error,
+        len(api.bars) if api.bars is not None else 0,
     )
     pw = fetch_investing_playwright(slug, start)
     if pw.ok:
