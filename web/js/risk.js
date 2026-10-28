@@ -1198,11 +1198,11 @@ export function renderCandles(chart, dates, ohlc, available, name, extra, volume
         },
       ]
     : [];
+  // Keep overlay markers in legend; omit volume subplot series (副图).
   const legendData = [];
   if (extra?.chartKind === "turtle") {
     legendData.push(t("detail.legendEntry"), t("detail.legendExit"), t("detail.legendStop"));
   } else if (donchian.length) legendData.push(t("detail.legendDonchian"));
-  if (showVol) legendData.push(legendVol, legendMa10, legendMa20);
   const volAxisLabel = {
     color: th.axis,
     fontSize: 11,
@@ -1452,7 +1452,8 @@ export async function loadSeries() {
     subAxisName = "%";
   }
   const mainHint = tm("detail.chartMainHint");
-  const seriesNames = [legendVol, legendRet, legendSub];
+  // Legend shows main-grid series only; subplot ATR/RV stays off the legend.
+  const seriesNames = [legendVol, legendRet];
   const width = main?.getWidth?.() || main?.getDom()?.clientWidth || 320;
   const fitted = fitLegendRowWithHint(th, mainHint, seriesNames, width);
   const chartKind = String(appState.overlay || "").startsWith("turtle_")

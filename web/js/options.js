@@ -781,11 +781,11 @@ function paintPriceChart(chart, dates, ohlc, available, volume, markers, daily, 
         },
       ]
     : [];
+  // Overlay markers only; omit volume subplot series from legend.
   const legendData = [];
   if (extra?.chartKind === "turtle") {
     legendData.push(t("detail.legendEntry"), t("detail.legendExit"), t("detail.legendStop"));
   } else if (donchian.length) legendData.push(t("detail.legendDonchian"));
-  if (showVol) legendData.push(legendVol, legendMa10, legendMa20);
   const plotTop = legendData.length ? 36 : 22;
   chart.setOption({
     backgroundColor: th.chartBg,
