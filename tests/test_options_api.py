@@ -427,3 +427,66 @@ def test_option_chip_tickers_follow_config_order(tmp_path, monkeypatch):
     (data / "ZZZZ").mkdir(parents=True)
     monkeypatch.setenv("WEB4_OPTION_ROOT", str(option_root))
     assert option_chip_tickers(option_root) == ["TSLA", "SPY", "GOOGL"]
+
+
+def test_price_only_parquet_cache_is_not_missing(tmp_path, monkeypatch):
+    """Yahoo-seeded price rows (no Option Volume) still produce a usable cache."""
+    import pandas as pd
+
+    from metrics.options_cache import (
+        build_ticker_cache,
+        default_option_root,
+        web4_option_path,
+    )
+
+    pkg_root = default_option_root()
+    option_root = tmp_path / "option_repo"
+    cfg = option_root / "config"
+    cfg.mkdir(parents=True)
+    (cfg / "oas_daily_tickers.json").write_text(
+        json.dumps({"tickers": ["GOOGL", "QQQ"]}),
+        encoding="utf-8",
+    )
+    data_root = option_root / "data"
+    data_root.mkdir(parents=True)
+    monkeypatch.setenv("WEB4_OPTION_ROOT", str(option_root))
+
+    prices = pd.DataFrame(
+        {
+            "Date": pd.to_datetime(["2026-01-05", "2026-01-06", "2026-01-07"]),
+            "open": [100.0, 101.0, 102.0],
+            "high": [101.0, 102.0, 103.0],
+            "low": [99.0, 100.0, 101.0],
+            "close": [100.5, 101.5, 102.5],
+            "volume": [1_000.0, 1_100.0, 1_200.0],
+        }
+    )
+    # Import store from the real checkout; write parquet into the tmp data root.
+    with web4_option_path(pkg_root):
+        from storage.option_store import upsert_price_columns  # noqa: PLC0415
+
+        upsert_price_columns("GOOGL", prices, data_root)
+
+    payload = build_ticker_cache("GOOGL", option_root=option_root)
+    assert payload["missing"] is False
+    all_series = payload["series_by_range"]["ALL"]
+    assert len(all_series["dates"]) == 3
+    assert all_series["ohlc_available"] is True
+    assert all(all_series["option_missing"])
+    assert "donchian" in all_series
+    assert "turtle" in all_series
+
+    summary = write_options_cache(
+        tmp_path,
+        tickers=["GOOGL"],
+        option_root=option_root,
+        summary_tickers=["GOOGL", "QQQ"],
+    )
+    assert "GOOGL" not in (summary.get("missing") or [])
+
+    client = TestClient(create_app(data_dir=tmp_path))
+    body = client.get("/api/options").json()
+    assert "GOOGL" not in body["missing"]
+    series = client.get("/api/options/GOOGL?range=ALL").json()
+    assert series["missing"] is False
+    assert len(series["dates"]) == 3

@@ -677,6 +677,7 @@
     "pOptionLinkV2": "P_OPTION_LINK_V2",
     "chipMissing": "Cache missing — run options_cache_rebuild",
     "errorMissing": "Options cache unavailable",
+    "priceOnly": "Yahoo price only; option features not ready (OptionCharts retired)",
     "cacheGenerated": "Options cache (Beijing) {time}",
     "tip": {
       "signal": "Signal",

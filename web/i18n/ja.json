@@ -676,6 +676,7 @@
     "pOptionLinkV2": "P_OPTION_LINK_V2",
     "chipMissing": "キャッシュなし — options_cache_rebuild を実行",
     "errorMissing": "オプションキャッシュ不可",
+    "priceOnly": "Yahoo価格のみ。オプション特徴は未整備（OptionCharts停止）",
     "tip": {
       "signal": "シグナル",
       "patterns": "パターン",

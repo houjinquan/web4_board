@@ -125,6 +125,14 @@ def reconcile_options_refresh_status(data_dir: Path, *, lock_held: bool) -> dict
     return payload
 
 
+def _yahoo_seed_start(settings) -> str:
+    """Calendar floor for first-time Yahoo seed (matches parquet_store backfill)."""
+    years = int(getattr(settings, "backfill_years", 20) or 20)
+    return (pd.Timestamp.today().normalize() - pd.Timedelta(days=365 * years)).strftime(
+        "%Y-%m-%d"
+    )
+
+
 def refresh_option_prices(
     data_dir: Path,
     option_root: Path,
@@ -135,9 +143,13 @@ def refresh_option_prices(
 
     Returns ``{"ok": [...], "failed": [...], "skipped": [...]}``.
 
-    * skipped – parquet absent or has no dates; Yahoo is NOT called.
-    * failed  – Yahoo returned empty or raised; parquet bytes are unchanged.
-    * ok      – prices written successfully.
+    * ok      – prices written (overlap refresh or empty-store seed).
+    * failed  – Yahoo returned empty or raised; parquet bytes unchanged on raise;
+                empty Yahoo on seed leaves no close rows.
+    * skipped – only when ``read_stored_frame`` raises (unexpected IO/import).
+
+    Empty / absent parquet no longer skips: Yahoo is called from
+    ``settings.backfill_years`` and ``upsert_price_columns`` creates the file.
 
     ``option_root / "data"`` is the parquet data directory.
     Python packages (storage.option_store) are always loaded from
@@ -155,7 +167,7 @@ def refresh_option_prices(
 
     for sym in tickers:
         # ------------------------------------------------------------------ #
-        # 1. Read stored frame – skip if absent or empty                      #
+        # 1. Read stored frame – seed when absent/empty; skip only on error   #
         # ------------------------------------------------------------------ #
         try:
             with web4_option_path(pkg_root):
@@ -167,19 +179,15 @@ def refresh_option_prices(
             continue
 
         if frame.empty or "Date" not in frame.columns or frame["Date"].dropna().empty:
-            logger.info("No stored dates for %s – skipped", sym)
-            skipped.append(sym)
-            continue
+            start = _yahoo_seed_start(settings)
+            logger.info("No stored dates for %s – seeding Yahoo from %s", sym, start)
+        else:
+            start = (
+                pd.Timestamp(frame["Date"].min()) - pd.Timedelta(days=7)
+            ).strftime("%Y-%m-%d")
 
         # ------------------------------------------------------------------ #
-        # 2. Determine Yahoo start date                                        #
-        # ------------------------------------------------------------------ #
-        start = (
-            pd.Timestamp(frame["Date"].min()) - pd.Timedelta(days=7)
-        ).strftime("%Y-%m-%d")
-
-        # ------------------------------------------------------------------ #
-        # 3. Fetch Yahoo OHLC                                                  #
+        # 2. Fetch Yahoo OHLC                                                  #
         # ------------------------------------------------------------------ #
         try:
             yahoo = fetch_yahoo_ohlc(sym, start=start)
@@ -194,7 +202,7 @@ def refresh_option_prices(
             continue
 
         # ------------------------------------------------------------------ #
-        # 4. Upsert price columns                                              #
+        # 3. Upsert price columns                                              #
         # ------------------------------------------------------------------ #
         prices = yahoo.reset_index()
         # The index name from _normalize_yahoo_ohlc is "date" (lowercase)

@@ -126,6 +126,7 @@ def test_i18n_files_share_keys():
     assert "options.pOptionLinkV1" in base
     assert "options.pOptionLinkV2" in base
     assert "options.cacheGenerated" in base
+    assert "options.priceOnly" in base
     assert "refresh.options" in base
     assert "options.feat.VolPCR" in base
     assert "options.feat.CallOI_ChgMean3" in base
@@ -1180,4 +1181,21 @@ def test_overlay_menu_stays_open_and_compare_token_leads_fetch():
     caught = load_opt.split("catch (err)", 1)[1].split("if (s.missing)", 1)[0]
     assert "optionsSeriesCache = null" in caught
     assert "paintOptionStrategyReturn(null)" in caught
+
+
+def test_oas_history_still_loads_when_price_cache_missing():
+    """Price-series 404 must not skip the OAS Daily chart."""
+    options = (JS_DIR / "options.js").read_text(encoding="utf-8")
+    load_opt = options.split("export async function loadOptionsSeries()", 1)[1].split("function resizeOptCharts", 1)[0]
+    missing_branch = load_opt.split('t("options.errorMissing")', 1)[1].split("return;", 1)[0]
+    assert "loadAndPaintOasHistory(ticker)" in missing_branch
+
+
+def test_options_price_only_footnote_branch():
+    """Yahoo-only series should annotate the price footnote, not chipMissing."""
+    options = (JS_DIR / "options.js").read_text(encoding="utf-8")
+    load_opt = options.split("export async function loadOptionsSeries()", 1)[1].split("function resizeOptCharts", 1)[0]
+    assert 't("options.priceOnly")' in load_opt
+    assert load_opt.index('footnote("fn-opt-price"') < load_opt.index('t("options.priceOnly")')
+    assert 't("options.chipMissing")' not in load_opt.split('footnote("fn-opt-price"', 1)[1].split("refreshOptionCompare", 1)[0]
 

@@ -676,6 +676,7 @@
     "pOptionLinkV2": "P_OPTION_LINK_V2",
     "chipMissing": "캐시 없음 — options_cache_rebuild 실행",
     "errorMissing": "옵션 캐시 없음",
+    "priceOnly": "Yahoo 가격만 있음. 옵션 특성 미준비(OptionCharts 중단)",
     "tip": {
       "signal": "신호",
       "patterns": "패턴",

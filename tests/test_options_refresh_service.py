@@ -8,6 +8,7 @@ the board's sys.modules (both checkouts share package names like
 
 from __future__ import annotations
 
+from datetime import date, timedelta
 from pathlib import Path
 
 import pandas as pd
@@ -81,15 +82,16 @@ def _write_price(
 # ---------------------------------------------------------------------------
 
 
-def test_refresh_writes_prices_and_skips_missing_file(tmp_path, monkeypatch):
-    """USAR gets prices written; QQQ (no parquet) is skipped.
+def test_refresh_writes_prices_and_seeds_missing_file(tmp_path, monkeypatch):
+    """USAR overlap refresh + QQQ empty-store seed both land in ok.
 
-    Also verifies that the ``start`` date passed to Yahoo equals the
-    earliest stored Date minus 7 days.
+    Also verifies that the ``start`` date for USAR equals the earliest
+    stored Date minus 7 days.
     """
     option_root = tmp_path / "option"
     data_dir = tmp_path / "board"
     option_data_root = option_root / "data"
+    settings = load_settings()
 
     # Pre-write USAR: 2026-01-02 option row, no prices
     _upsert_option_columns("USAR", _make_option_row("2026-01-02"), option_data_root)
@@ -98,9 +100,10 @@ def test_refresh_writes_prices_and_skips_missing_file(tmp_path, monkeypatch):
 
     def fake_yahoo(symbol: str, start: str, end=None) -> pd.DataFrame:
         captured_start[symbol] = start
+        day = "2026-01-02" if symbol == "USAR" else "2026-01-05"
         df = pd.DataFrame(
             {"open": [1.0], "high": [2.0], "low": [0.5], "close": [1.5], "volume": [9.0]},
-            index=pd.to_datetime(["2026-01-02"]),
+            index=pd.to_datetime([day]),
         )
         df.index.name = "date"
         return df
@@ -108,22 +111,25 @@ def test_refresh_writes_prices_and_skips_missing_file(tmp_path, monkeypatch):
     monkeypatch.setattr("api.options_refresh_service.fetch_yahoo_ohlc", fake_yahoo)
 
     report = refresh_option_prices(
-        data_dir, option_root, ["USAR", "QQQ"], load_settings()
+        data_dir, option_root, ["USAR", "QQQ"], settings
     )
 
-    assert report["ok"] == ["USAR"]
-    assert report["skipped"] == ["QQQ"]
+    assert report["ok"] == ["USAR", "QQQ"]
+    assert report["skipped"] == []
     assert report["failed"] == []
 
     # Prices must be persisted
     row = _read_stored_frame("USAR", option_data_root).iloc[0]
     assert float(row["close"]) == 1.5
     assert float(row["Close Price"]) == 1.5
+    assert float(_read_stored_frame("QQQ", option_data_root)["close"].iloc[0]) == 1.5
 
     # start = earliest stored Date − 7 days
     earliest = pd.Timestamp("2026-01-02")
     expected_start = (earliest - pd.Timedelta(days=7)).strftime("%Y-%m-%d")
     assert captured_start["USAR"] == expected_start
+    seed_start = (date.today() - timedelta(days=365 * settings.backfill_years)).isoformat()
+    assert captured_start["QQQ"] == seed_start
 
 
 def test_yahoo_failure_leaves_parquet_unchanged(tmp_path, monkeypatch):
@@ -172,25 +178,55 @@ def test_empty_yahoo_marks_ticker_failed(tmp_path, monkeypatch):
     assert float(_read_stored_frame("USAR", option_data_root)["close"].iloc[0]) == 5.0
 
 
-def test_no_parquet_is_skipped_without_calling_yahoo(tmp_path, monkeypatch):
-    """Ticker with no parquet → skipped; Yahoo is never called."""
+def test_no_parquet_seeds_via_yahoo_backfill(tmp_path, monkeypatch):
+    """Ticker with no parquet → Yahoo seed at backfill_years floor → ok."""
     option_root = tmp_path / "option"
     data_dir = tmp_path / "board"
+    option_data_root = option_root / "data"
+    settings = load_settings()
 
-    yahoo_called: list[str] = []
+    captured: dict[str, str] = {}
 
     def fake_yahoo(symbol: str, start: str, end=None) -> pd.DataFrame:
-        yahoo_called.append(symbol)
-        return pd.DataFrame()
+        captured[symbol] = start
+        df = pd.DataFrame(
+            {"open": [10.0], "high": [11.0], "low": [9.0], "close": [10.5], "volume": [100.0]},
+            index=pd.to_datetime(["2026-01-06"]),
+        )
+        df.index.name = "date"
+        return df
 
     monkeypatch.setattr("api.options_refresh_service.fetch_yahoo_ohlc", fake_yahoo)
 
-    report = refresh_option_prices(data_dir, option_root, ["QQQ"], load_settings())
+    report = refresh_option_prices(data_dir, option_root, ["GOOGL"], settings)
 
-    assert report["skipped"] == ["QQQ"]
-    assert report["ok"] == []
+    assert report["ok"] == ["GOOGL"]
+    assert report["skipped"] == []
     assert report["failed"] == []
-    assert yahoo_called == []
+    expected_start = (date.today() - timedelta(days=365 * settings.backfill_years)).isoformat()
+    assert captured["GOOGL"] == expected_start
+    stored = _read_stored_frame("GOOGL", option_data_root)
+    assert float(stored["close"].iloc[0]) == 10.5
+
+
+def test_empty_yahoo_on_seed_marks_failed_without_parquet(tmp_path, monkeypatch):
+    """Seed path with empty Yahoo → failed; no close rows persisted."""
+    option_root = tmp_path / "option"
+    data_dir = tmp_path / "board"
+    option_data_root = option_root / "data"
+
+    monkeypatch.setattr(
+        "api.options_refresh_service.fetch_yahoo_ohlc",
+        lambda *a, **k: pd.DataFrame(),
+    )
+
+    report = refresh_option_prices(data_dir, option_root, ["GOOGL"], load_settings())
+
+    assert report["failed"] == ["GOOGL"]
+    assert report["ok"] == []
+    assert report["skipped"] == []
+    stored = _read_stored_frame("GOOGL", option_data_root)
+    assert stored.empty or "close" not in stored.columns or stored["close"].dropna().empty
 
 
 def test_run_options_rebuild_wiring(tmp_path, monkeypatch):

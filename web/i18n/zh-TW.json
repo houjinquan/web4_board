@@ -676,6 +676,7 @@
     "pOptionLinkV2": "P_OPTION_LINK_V2",
     "chipMissing": "快取缺失，請執行 options_cache_rebuild",
     "errorMissing": "期權快取不可用",
+    "priceOnly": "僅有 Yahoo 價格；期權特徵未就緒（OptionCharts 已停用）",
     "tip": {
       "signal": "信號",
       "patterns": "形態",

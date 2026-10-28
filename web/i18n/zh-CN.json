@@ -677,6 +677,7 @@
     "pOptionLinkV2": "P_OPTION_LINK_V2",
     "chipMissing": "缓存缺失，请运行 options_cache_rebuild",
     "errorMissing": "期权缓存不可用",
+    "priceOnly": "仅有 Yahoo 价格；期权特征未就绪（OptionCharts 已停用）",
     "cacheGenerated": "期权缓存（北京时间）{time}",
     "tip": {
       "signal": "信号",

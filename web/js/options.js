@@ -637,6 +637,7 @@ export async function loadOptionsSeries() {
     paintOptionStrategyReturn(null);
     const meta = document.getElementById("page-meta");
     if (meta) meta.textContent = t("options.errorMissing");
+    loadAndPaintOasHistory(ticker);
     return;
   }
   if (s.missing) {
@@ -691,6 +692,14 @@ export async function loadOptionsSeries() {
   paintPriceChart(price, dates, ohlc, available, volume, markers, daily, extra, th, ticker, optionMissing);
 
   footnote("fn-opt-price", s.source, s.as_of, !available);
+  const priceOnly = available
+    && Array.isArray(optionMissing)
+    && optionMissing.length > 0
+    && optionMissing.every(Boolean);
+  if (priceOnly) {
+    const el = document.getElementById("fn-opt-price");
+    if (el) el.textContent = `${el.textContent} · ${t("options.priceOnly")}`;
+  }
   refreshOptionCompare(s);
   loadAndPaintOasHistory(ticker);
 
