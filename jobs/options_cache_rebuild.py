@@ -19,8 +19,8 @@ import pandas as pd
 from config import PROJECT_ROOT, load_settings
 from ingest.yahoo import fetch_yahoo_ohlc  # imported here so tests can patch this name; never called
 from metrics.options_cache import (
-    OPTION_TICKERS,
     default_option_root,
+    option_chip_tickers,
     write_options_cache,
 )
 from metrics.options_signals import apply_signal_update
@@ -71,7 +71,11 @@ def main(argv: list[str] | None = None) -> int:
     settings = load_settings()
     data_dir = (args.data_dir or (PROJECT_ROOT / "data")).resolve()
     option_root = (args.option_root or default_option_root()).resolve()
-    tickers = [t.upper() for t in args.tickers] if args.tickers else list(OPTION_TICKERS)
+    tickers = (
+        [t.upper() for t in args.tickers]
+        if args.tickers
+        else option_chip_tickers(option_root)
+    )
 
     # Determine new_dates from mode
     if args.mode == "full":

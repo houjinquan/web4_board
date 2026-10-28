@@ -47,7 +47,6 @@ GEOMETRY_DAILY_KEYS = [
     "w_pct",
 ]
 
-OPTION_TICKERS = ["QQQ", "SPY", "USAR", "MP", "RKLB"]
 DEFAULT_OPTION_TICKER = "QQQ"
 # Folder names under web4_option/data that must never become chip tickers.
 _NON_TICKER_DATA_DIRS = frozenset({"inbox", "parquet", "oas_daily"})
@@ -101,6 +100,29 @@ def default_option_root() -> Path:
     return (PROJECT_ROOT.parent / "web4_option").resolve()
 
 
+def load_option_watchlist(option_root: Path | None = None) -> list[str]:
+    """Canonical chip/refresh list from web4_option config/oas_daily_tickers.json."""
+    root = (option_root or default_option_root()).resolve()
+    path = root / "config" / "oas_daily_tickers.json"
+    if not path.is_file():
+        raise ValueError(f"oas_daily_tickers config missing: {path}")
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    tickers = raw.get("tickers") if isinstance(raw, dict) else None
+    if not isinstance(tickers, list) or not tickers:
+        raise ValueError(f"oas_daily_tickers: expected non-empty tickers list in {path}")
+    out: list[str] = []
+    seen: set[str] = set()
+    for item in tickers:
+        sym = str(item).strip().upper()
+        if not sym or sym in seen or sym in _BLOCKED_OPTION_TICKERS:
+            continue
+        seen.add(sym)
+        out.append(sym)
+    if not out:
+        raise ValueError(f"oas_daily_tickers: no valid tickers in {path}")
+    return out
+
+
 def list_stored_option_tickers(option_root: Path | None = None) -> list[str]:
     """标的目录或 parquet 里实际存在的期权代码，按字母序。"""
     root = (option_root or default_option_root()).resolve()
@@ -137,12 +159,8 @@ def list_stored_option_tickers(option_root: Path | None = None) -> list[str]:
 
 
 def option_chip_tickers(option_root: Path | None = None) -> list[str]:
-    """子标签名单。磁盘上没有标的时退回内置列表。"""
-    found = [
-        sym for sym in list_stored_option_tickers(option_root)
-        if sym.upper() not in _BLOCKED_OPTION_TICKERS
-    ]
-    return found or list(OPTION_TICKERS)
+    """子标签名单：严格按 oas_daily_tickers.json 顺序（含尚无本地数据的标的）。"""
+    return load_option_watchlist(option_root)
 
 
 def option_default_ticker(tickers: list[str]) -> str:

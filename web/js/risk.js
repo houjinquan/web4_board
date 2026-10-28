@@ -403,7 +403,7 @@ export function paintRiskOverviewChart(markets) {
         interval: 0,
         fontSize: 12,
         fontWeight: 600,
-        fontFamily: '"IBM Plex Sans", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif',
+        fontFamily: 'Inter, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif',
       },
       axisTick: { show: false },
     },

@@ -729,7 +729,7 @@ export function legendMeasureContext() {
 export function estimateLegendWrap(chartWidth, entries, fontSize, itemGap = 14, itemWidth = 14) {
   const avail = Math.max((chartWidth || 320) * 0.92, 120);
   const ctx = legendMeasureContext();
-  ctx.font = `${fontSize}px "IBM Plex Sans", "PingFang SC", "Noto Sans SC", "Segoe UI", sans-serif`;
+  ctx.font = `${fontSize}px Inter, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif`;
   let rowWidth = 0;
   let lines = 1;
   const lineHeight = fontSize + 8;

@@ -44,7 +44,7 @@ export async function renderHome() {
   app.innerHTML = `
     <section class="hero home-hero">
       <div class="eyebrow">${esc(t("home.eyebrow"))}</div>
-      <h1>${esc(t("home.headline"))}</h1>
+      <h1>${esc(t("home.headlineLine1"))}<br>${esc(t("home.headlineLine2"))}</h1>
       <p class="hero-copy">${esc(t("home.tagline"))}</p>
       ${regime}
     </section>

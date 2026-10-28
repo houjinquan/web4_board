@@ -72,7 +72,6 @@ export const MARKET_BOARD = {
   us_lqd_vxlqd: "bond",
 };
 export const DEFAULT_OPTION_TICKER = "QQQ";
-export const OPTION_TICKERS = ["QQQ", "SPY", "USAR", "MP", "RKLB"];
 export const SUBPLOT_IDS = new Set(["atr", "rv"]);
 export const PV_LINK_OVERLAYS = new Set([
   "p_v_link_ls",

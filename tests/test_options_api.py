@@ -10,9 +10,10 @@ from api.main import create_app
 from metrics.options_cache import (
     DAILY_FEATURE_KEYS,
     DEFAULT_OPTION_TICKER,
-    OPTION_TICKERS,
     _signal_side,
     list_stored_option_tickers,
+    load_option_watchlist,
+    option_chip_tickers,
     write_options_cache,
 )
 
@@ -111,7 +112,7 @@ def _seed_options_cache(tmp_path) -> None:
     summary = {
         "generated_at_bj": "2026-09-22 12:00:00",
         "default": "QQQ",
-        "tickers": list(OPTION_TICKERS),
+        "tickers": load_option_watchlist(),
         "as_of": dates[-1],
         "missing": ["USAR"],
     }
@@ -379,7 +380,14 @@ def test_options_refresh_starts(tmp_path, monkeypatch):
 
 
 def test_write_options_cache_partial_keeps_full_summary(tmp_path, monkeypatch):
-    monkeypatch.setenv("WEB4_OPTION_ROOT", str(tmp_path / "no_option_repo"))
+    option_root = tmp_path / "option_repo"
+    cfg = option_root / "config"
+    cfg.mkdir(parents=True)
+    (cfg / "oas_daily_tickers.json").write_text(
+        json.dumps({"tickers": ["SPY", "QQQ", "USAR"]}),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("WEB4_OPTION_ROOT", str(option_root))
     # Seed SPY as present so partial QQQ rebuild does not drop it from summary list.
     out = tmp_path / "cache" / "options"
     out.mkdir(parents=True)
@@ -398,9 +406,24 @@ def test_write_options_cache_partial_keeps_full_summary(tmp_path, monkeypatch):
     summary = write_options_cache(
         tmp_path,
         tickers=["QQQ"],
-        option_root=tmp_path / "no_option_repo",
+        option_root=option_root,
     )
-    assert summary["tickers"] == list(OPTION_TICKERS)
+    assert summary["tickers"] == ["SPY", "QQQ", "USAR"]
     assert "QQQ" in summary["rebuilt"]
     assert "SPY" not in summary["rebuilt"]
     assert (tmp_path / "cache" / "options" / "QQQ.json").exists()
+
+
+def test_option_chip_tickers_follow_config_order(tmp_path, monkeypatch):
+    option_root = tmp_path / "option_repo"
+    cfg = option_root / "config"
+    cfg.mkdir(parents=True)
+    (cfg / "oas_daily_tickers.json").write_text(
+        json.dumps({"tickers": ["TSLA", "SPY", "GOOGL"]}),
+        encoding="utf-8",
+    )
+    # Disk orphans must not appear; config order wins.
+    data = option_root / "data"
+    (data / "ZZZZ").mkdir(parents=True)
+    monkeypatch.setenv("WEB4_OPTION_ROOT", str(option_root))
+    assert option_chip_tickers(option_root) == ["TSLA", "SPY", "GOOGL"]

@@ -1,39 +1,3 @@
-@font-face {
-  font-family: "IBM Plex Sans";
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-  src: url("https://cdn.jsdelivr.net/fontsource/fonts/ibm-plex-sans@5.2.5/latin-400-normal.woff2") format("woff2");
-}
-@font-face {
-  font-family: "IBM Plex Sans";
-  font-style: normal;
-  font-weight: 500;
-  font-display: swap;
-  src: url("https://cdn.jsdelivr.net/fontsource/fonts/ibm-plex-sans@5.2.5/latin-500-normal.woff2") format("woff2");
-}
-@font-face {
-  font-family: "IBM Plex Sans";
-  font-style: normal;
-  font-weight: 600;
-  font-display: swap;
-  src: url("https://cdn.jsdelivr.net/fontsource/fonts/ibm-plex-sans@5.2.5/latin-600-normal.woff2") format("woff2");
-}
-@font-face {
-  font-family: "IBM Plex Mono";
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-  src: url("https://cdn.jsdelivr.net/fontsource/fonts/ibm-plex-mono@5.2.5/latin-400-normal.woff2") format("woff2");
-}
-@font-face {
-  font-family: "IBM Plex Mono";
-  font-style: normal;
-  font-weight: 500;
-  font-display: swap;
-  src: url("https://cdn.jsdelivr.net/fontsource/fonts/ibm-plex-mono@5.2.5/latin-500-normal.woff2") format("woff2");
-}
-
 :root,
 [data-theme="light"] {
   color-scheme: light;
@@ -73,7 +37,7 @@
   --z-modal: 40;
   --z-grain: 50;
   --board-rail-inset: 0.85rem;
-  /* 宏观页摘要左右栏共用高度。 */
+  /* 宏观页摘要左右栏共用高度�?*/
   --summary-split-height: 16rem;
   --detail-primary-chart-h: 360px;
 }
@@ -118,10 +82,9 @@ html { scroll-behavior: smooth; }
 body {
   margin: 0;
   min-height: 100dvh;
-  font-family: "IBM Plex Sans", "PingFang SC", "Noto Sans SC", "Segoe UI", sans-serif;
+  font-family: Inter, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
   background: var(--bg);
   color: var(--text);
-  letter-spacing: 0.01em;
 }
 
 body::before {
@@ -182,9 +145,10 @@ body::before {
 }
 .brand {
   margin: 0;
-  font-size: 1.35rem;
+  font-size: 28px;
   font-weight: 800;
   letter-spacing: -0.04em;
+  line-height: 1;
   text-decoration: none;
   color: var(--text);
   flex: 0 0 auto;
@@ -196,17 +160,19 @@ body::before {
   left: 50%;
   transform: translateX(-50%);
   display: flex;
-  align-items: center;
-  gap: 1.75rem;
+  align-items: stretch;
+  gap: 28px;
   height: 2.75rem;
   z-index: 1;
 }
 .hub-link {
+  display: grid;
+  place-items: center;
   text-decoration: none;
   color: var(--muted);
-  font-size: 0.95rem;
-  font-weight: 600;
-  padding: 0.35rem 0;
+  font-size: 16px;
+  font-weight: 400;
+  padding: 0;
   border-bottom: 2px solid transparent;
   white-space: nowrap;
 }
@@ -302,7 +268,7 @@ body::before {
   line-height: 1.25;
   letter-spacing: -0.03em;
   color: var(--text);
-  font-weight: 800;
+  font-weight: 700;
 }
 .home-hero .hero-copy {
   font-size: 16px;
@@ -327,7 +293,7 @@ body::before {
 }
 .section-heading h2 {
   margin: 0;
-  font-size: 1.1rem;
+  font-size: 22px;
   font-weight: 700;
 }
 .section-link {
@@ -404,6 +370,7 @@ body::before {
     top: 0;
     width: min(220px, calc(100vw - 96px));
   }
+  .brand { font-size: 22px; }
   .hub-nav {
     position: static;
     transform: none;
@@ -412,7 +379,9 @@ body::before {
     width: 100%;
     height: auto;
     justify-content: center;
+    font-size: 14px;
   }
+  .hub-link { font-size: 14px; }
   .home-hero {
     padding: 44px 20px 32px;
     text-align: left;
@@ -423,33 +392,39 @@ body::before {
 
 .board-tabs {
   display: flex;
-  gap: 0.35rem;
+  gap: 0;
   margin-top: 0.45rem;
   overflow-x: auto;
-  padding-bottom: 0.1rem;
+  padding-bottom: 0;
+  border-bottom: 1px solid var(--border);
   -webkit-overflow-scrolling: touch;
 }
 .board-tab {
   flex: 0 0 auto;
-  padding: 0.45rem 0.85rem;
-  border-radius: var(--radius-sm);
-  border: 1px solid transparent;
+  padding: 10px 18px;
+  border-radius: 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  background: transparent;
   color: var(--muted);
   text-decoration: none;
-  font-size: 0.92rem;
+  font-size: 15px;
   font-weight: 600;
   white-space: nowrap;
-  transition: color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+  box-shadow: none;
+  transition: color 0.2s ease, border-color 0.2s ease;
 }
 .board-tab:hover {
   color: var(--text);
-  background: var(--accent-soft);
+  background: transparent;
 }
 .board-tab.active {
-  color: var(--control-active-text);
-  background: var(--control-active-bg);
-  border-color: var(--border);
-  box-shadow: var(--shadow);
+  color: var(--accent, #1769e0);
+  background: transparent;
+  border-bottom-color: var(--accent, #1769e0);
+  font-weight: 700;
+  box-shadow: none;
 }
 
 .board-panel { margin: 0 0 1.35rem; }
@@ -535,7 +510,8 @@ body::before {
   padding: 0.35rem 0.85rem;
 }
 .summary-strip.market-subtabs .summary-chip-name {
-  font-size: 0.74rem;
+  font-size: 14px;
+  font-weight: 700;
   line-height: 1.25;
   white-space: nowrap;
   text-wrap: unset;
@@ -569,9 +545,9 @@ body::before {
 .summary-chip.stale { opacity: 0.62; }
 .summary-chip.is-missing { opacity: 0.45; }
 .summary-chip-name {
-  font-size: 0.76rem;
+  font-size: 14px;
   color: var(--text);
-  font-weight: 500;
+  font-weight: 700;
   line-height: 1.3;
   letter-spacing: -0.01em;
   text-align: center;
@@ -582,7 +558,7 @@ body::before {
   margin-top: 0.2rem;
   font-size: 0.84rem;
   font-weight: 500;
-  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-family: ui-monospace, "Cascadia Mono", "Segoe UI Mono", monospace;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
   line-height: 1.35;
@@ -918,7 +894,7 @@ a.subtab { display: inline-block; }
   font-weight: 500;
   line-height: 1.15;
   letter-spacing: -0.03em;
-  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-family: ui-monospace, "Cascadia Mono", "Segoe UI Mono", monospace;
   font-variant-numeric: tabular-nums;
   margin: 0 0 0.55rem;
 }
@@ -971,7 +947,7 @@ button.hero-metric.active .value {
 .hero-metric .value {
   font-size: 1rem;
   font-weight: 500;
-  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-family: ui-monospace, "Cascadia Mono", "Segoe UI Mono", monospace;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1001,7 +977,7 @@ button.hero-metric.active .value {
   fill: var(--text);
   font-size: 13px;
   font-weight: 600;
-  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-family: ui-monospace, "Cascadia Mono", "Segoe UI Mono", monospace;
   font-variant-numeric: tabular-nums;
   paint-order: stroke fill;
   stroke: var(--surface);
@@ -1033,7 +1009,7 @@ button.hero-metric.active .value {
   fill: var(--text);
   font-size: 28px;
   font-weight: 700;
-  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-family: ui-monospace, "Cascadia Mono", "Segoe UI Mono", monospace;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.03em;
   paint-order: stroke fill;
@@ -1130,7 +1106,7 @@ button.hero-metric.active .value {
 }
 .macro-table .num,
 .stats .num {
-  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-family: ui-monospace, "Cascadia Mono", "Segoe UI Mono", monospace;
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
@@ -1159,7 +1135,7 @@ button.hero-metric.active .value {
 }
 .macro-detail .vol {
   font-size: 1.85rem;
-  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-family: ui-monospace, "Cascadia Mono", "Segoe UI Mono", monospace;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1188,7 +1164,7 @@ button.hero-metric.active .value {
 .page-meta { text-align: left; }
 .disclaimer { text-align: right; margin-left: auto; }
 @media (max-width: 768px) {
-  /* 手机：内容宽单行横滑，避免 1fr 等分把 chip 压成竖条。子 tab 仍吸在顶栏下。 */
+  /* 手机：内容宽单行横滑，避�?1fr 等分�?chip 压成竖条。子 tab 仍吸在顶栏下�?*/
   .subtab-equal-row {
     grid-auto-columns: max-content;
     min-width: max-content;
@@ -1202,11 +1178,12 @@ button.hero-metric.active .value {
     padding: 0.3rem 0.85rem;
   }
   .summary-strip.market-subtabs .summary-chip-name {
-    font-size: 0.72rem;
+    font-size: 13px;
     width: auto;
   }
 }
 @media (max-width: 640px) {
+  .brand { font-size: 20px; }
   .split-panel { grid-template-columns: 1fr; }
   .labor-overview-charts { grid-template-columns: 1fr; }
   .chart-focus-wide { height: 300px; }
@@ -1254,8 +1231,8 @@ button.hero-metric.active .value {
   color: var(--text);
   border-radius: var(--radius-sm);
   padding: 0.34rem 0.6rem;
-  font-size: 0.8rem;
-  font-weight: 500;
+  font-size: 14px;
+  font-weight: 400;
   font-family: inherit;
   box-shadow: 0 1px 2px rgba(17, 24, 39, 0.04);
   transition: background 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease, transform 0.16s ease;
@@ -1569,7 +1546,7 @@ button.hero-metric.active .value {
 .card .vol {
   font-size: 1.7rem;
   font-weight: 500;
-  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-family: ui-monospace, "Cascadia Mono", "Segoe UI Mono", monospace;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.04em;
   line-height: 1.1;
@@ -1627,7 +1604,7 @@ button.hero-metric.active .value {
   align-items: start;
 }
 
-/* 新版详情页（detailHeroHtml）不再依赖旧的双列布局：让 detail-hero-body 自己负责左右排布。 */
+/* 新版详情页（detailHeroHtml）不再依赖旧的双列布局：让 detail-hero-body 自己负责左右排布�?*/
 .detail-top.detail-top-rich {
   display: block;
 }
@@ -1636,7 +1613,7 @@ button.hero-metric.active .value {
   font-weight: 500;
   line-height: 1.05;
   letter-spacing: -0.05em;
-  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-family: ui-monospace, "Cascadia Mono", "Segoe UI Mono", monospace;
   font-variant-numeric: tabular-nums;
 }
 .hero-gauge {
@@ -1674,7 +1651,7 @@ button.hero-metric.active .value {
   place-items: center;
   font-weight: 500;
   font-size: 0.88rem;
-  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-family: ui-monospace, "Cascadia Mono", "Segoe UI Mono", monospace;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1687,7 +1664,7 @@ button.hero-metric.active .value {
   font-size: 1.35rem;
   font-weight: 500;
   margin-top: 0.2rem;
-  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-family: ui-monospace, "Cascadia Mono", "Segoe UI Mono", monospace;
   font-variant-numeric: tabular-nums;
 }
 .pos { color: var(--up); }
@@ -1705,7 +1682,7 @@ button.hero-metric.active .value {
   padding: 0.5rem 0.45rem;
   text-align: right;
   font-variant-numeric: tabular-nums;
-  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-family: ui-monospace, "Cascadia Mono", "Segoe UI Mono", monospace;
 }
 .stats td {
   font-size: 0.74rem;
@@ -1818,7 +1795,7 @@ button.hero-metric.active .value {
 .tune-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.55rem 0.8rem; }
 .tune-metric { display: flex; flex-direction: column; gap: 0.12rem; }
 .tune-metric .label { font-size: 0.72rem; color: var(--muted); }
-.tune-metric .value { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 0.82rem; font-variant-numeric: tabular-nums; }
+.tune-metric .value { font-family: ui-monospace, "Cascadia Mono", "Segoe UI Mono", monospace; font-size: 0.82rem; font-variant-numeric: tabular-nums; }
 .chart.tune-chart { height: 220px; }
 @media (max-width: 800px) {
   .tune-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1950,7 +1927,7 @@ button.hero-metric.active .value {
 .chart { width: 100%; height: 320px; padding: 0 0.25rem 0.35rem; }
 .chart.combined { height: 460px; }
 .chart.kline { height: 260px; }
-/* 详情主图 + 标的 K：同一高度（低于原先 460，避免主图过高） */
+/* 详情主图 + 标的 K：同一高度（低于原�?460，避免主图过高） */
 .chart.detail-primary {
   height: var(--detail-primary-chart-h, 360px);
 }

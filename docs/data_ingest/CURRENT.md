@@ -130,10 +130,10 @@ Yahoo 标的盘中可写入成交量为 0 的当日快照并显示；收盘后�
 
 ## 3. 期权
 
-期权持仓与信号落在 `web4_option` 的 parquet 里。芯片列表以磁盘上已有的标的为准，否则用 `metrics/options_cache.py` 的 `OPTION_TICKERS`。看板不在这里制造期权合约序列。
+期权持仓与信号落在 `web4_option` 的 parquet 里。芯片列表**严格**读 `web4_option/config/oas_daily_tickers.json`（顺序与集合），不再按磁盘扫描。OptionCharts inbox 刷入已停用。
 
-**OAS Daily（独立车道）。** `web4_option` 的 `python -m ingest.oas_daily update --ticker all` 读 `config/oas_daily_tickers.json`，写入 `data/oas_daily/parquet/{TICKER}.parquet`，**不**进入 OptionCharts 主库。看板 `GET /api/options/{ticker}/oas-history` 只读该 parquet；「刷新期权」会对每个 ticker **尽力**顺带跑 OAS upsert，失败不阻断 Yahoo/cache。
+**OAS Daily（独立车道）。** `web4_option` 的 `python -m ingest.oas_daily update --ticker all` 读同一 JSON，写入 `data/oas_daily/parquet/{TICKER}.parquet`，**不**进入 OptionCharts 主库。看板 `GET /api/options/{ticker}/oas-history` 只读该 parquet；「刷新期权」会对配置内每个 ticker **尽力**顺带跑 OAS upsert，失败不阻断 Yahoo/cache。
 
-**价格。** 页面「刷新期权」对每个已有日期的标的，用 Yahoo 拉 OHLC。起点是该标的已存最早日期再往前 7 天。本地没有日期就不打 Yahoo。Yahoo 空了或失败，原 parquet 不动。
+**价格。** 页面「刷新期权」对配置名单内标的，用 Yahoo 拉 OHLC。起点是该标的已存最早日期再往前 7 天。本地没有日期就不打 Yahoo。Yahoo 空了或失败，原 parquet 不动。
 
 **信号重建。** `python -m jobs.options_cache_rebuild` 不拉 Yahoo，只重算信号再写 cache。默认 `--mode full`，重写信号宇宙里的全部日期。`--mode incremental --new-date` 只写给出的日期；信号列缺失或整列为空时，这次增量会改成全量。

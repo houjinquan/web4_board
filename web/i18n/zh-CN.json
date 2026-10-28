@@ -28,7 +28,10 @@
     "tagline": "全球主要股指与波动率对照看板，把情绪、宏观与美股期权研究放在同一处。",
     "marketsHeading": "指数摘要",
     "eyebrow": "Global data intelligence",
-    "headline": "看清全球指数与波动，从每一个交易日开始。",
+    "headlineLine1": "看清全球指数与波动",
+    "headlineLine2": "从每一个交易日开始。",
+    "headline": "看清全球指数与波动从每一个交易日开始。",
+
     "viewAllMarkets": "查看全部行情 →"
   },
   "detail": {
