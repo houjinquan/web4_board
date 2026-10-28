@@ -4,7 +4,7 @@ import {
 } from "./state.js";
 import {
   t, tm, api, isAdmin, tooltipTitle, fmtNum, fmtPct, signedClass, parseHash,
-  isCnMarginMarket, subtabScrollHtml, syncStickyOffsets, scrollActiveSubtabIntoView,
+  isCnMarginMarket, syncStickyOffsets, scrollActiveSubtabIntoView,
   marketShortName, marketBoard, defaultMarketForBoard,
 } from "./core.js";
 import {
@@ -264,20 +264,11 @@ export function renderRiskBoard(selectedMarketId) {
     location.replace(`#/m/${fallbackId}`);
     return;
   }
-  const marketChips = markets.map((m) => {
-    const active = m.id === focusId ? " active" : "";
-    return `<a class="summary-chip market-chip${active}${m.stale ? " stale" : ""}" href="#/m/${m.id}">
-      <div class="summary-chip-name">${marketShortName(m.id)}</div>
-    </a>`;
-  }).join("");
   const narrativeRows = markets.length ? narrativeBoardHtml(markets, focusId) : "";
   const detailBlock = marketDetailChartsHtml(focusId, narrativeRows);
 
   app.innerHTML = `
     <section class="board-panel">
-      <div class="subtab-strip sticky-subtabs" role="tablist">
-        ${subtabScrollHtml(marketChips || `<p class="muted">${t("detail.loading")}</p>`)}
-      </div>
       <div class="wide-charts">${detailBlock}</div>
     </section>`;
 

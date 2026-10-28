@@ -1,5 +1,7 @@
 /** OAS Options History chart + daily table. */
-import { OAS_HISTORY_SERIES_KEY, appState } from "./state.js";
+import {
+  OAS_HISTORY_SERIES_KEY, OAS_EXPOSURE_VIEW_KEY, RANGES, appState,
+} from "./state.js";
 import { api, t, fmtNum } from "./core.js";
 import {
   chartTheme, ensureChart, detailInsideDataZoom, fmtChartValue,
@@ -25,13 +27,34 @@ const PCT_AXIS = new Set([
   "term_structure", "dividend_yield", "risk_free_rate", "spread",
 ]);
 const DEFAULT_SERIES = ["price", "max_pain"];
-const RANGE_PILLS = ["1M", "3M", "6M", "1Y", "All"];
-const RANGE_DAYS = { "1M": 22, "3M": 66, "6M": 132, "1Y": 252, All: null };
+/** Align with board settings.range_trading_days (+ YTD / ALL). */
+const RANGE_DAYS = {
+  "1M": 22, "3M": 66, "6M": 126, "1Y": 252, "3Y": 756, "5Y": 1260, "10Y": 2520,
+};
+
+function normalizeOasRange(code) {
+  if (code === "All" || code === "all") return "ALL";
+  if (RANGES.includes(code)) return code;
+  return "1Y";
+}
 
 const SERIES_COLORS = [
   "#1769e0", "#c84242", "#087a58", "#ca8a04", "#7c3aed", "#0891b2",
   "#db2777", "#65a30d", "#ea580c", "#4f46e5", "#0f766e", "#9333ea",
 ];
+
+/** Assumed dealer book ↔ Long OI pairs (DEX is shared). */
+const EXPOSURE_PAIRS = [
+  ["gex_assumed", "gex_long_oi"],
+  ["vega_exp_assumed", "vega_exp_long_oi"],
+  ["vanna_assumed", "vanna_long_oi"],
+  ["charm_flow_assumed", "charm_flow_long_oi"],
+  ["vomma_assumed", "vomma_long_oi"],
+];
+const ASSUMED_TO_LONG = Object.fromEntries(EXPOSURE_PAIRS);
+const LONG_TO_ASSUMED = Object.fromEntries(EXPOSURE_PAIRS.map(([a, l]) => [l, a]));
+const ASSUMED_KEYS = new Set(EXPOSURE_PAIRS.map(([a]) => a));
+const LONG_KEYS = new Set(EXPOSURE_PAIRS.map(([, l]) => l));
 
 function seriesLabel(key) {
   const path = `options.oasSeries.${key}`;
@@ -39,10 +62,40 @@ function seriesLabel(key) {
   return hit === path ? key : hit;
 }
 
-function loadSelected() {
+function loadExposureView() {
+  try {
+    return localStorage.getItem(OAS_EXPOSURE_VIEW_KEY) === "long_oi" ? "long_oi" : "assumed";
+  } catch {
+    return "assumed";
+  }
+}
+
+function saveExposureView(view) {
+  localStorage.setItem(OAS_EXPOSURE_VIEW_KEY, view === "long_oi" ? "long_oi" : "assumed");
+}
+
+function resolveForView(key, view) {
+  if (view === "long_oi" && ASSUMED_TO_LONG[key]) return ASSUMED_TO_LONG[key];
+  if (view === "assumed" && LONG_TO_ASSUMED[key]) return LONG_TO_ASSUMED[key];
+  return key;
+}
+
+function remapKeys(keys, view) {
+  const out = [];
+  const seen = new Set();
+  (keys || []).forEach((key) => {
+    const next = resolveForView(String(key), view);
+    if (seen.has(next)) return;
+    seen.add(next);
+    out.push(next);
+  });
+  return out;
+}
+
+function loadSelected(view = loadExposureView()) {
   try {
     const raw = JSON.parse(localStorage.getItem(OAS_HISTORY_SERIES_KEY) || "null");
-    if (Array.isArray(raw)) return raw.map(String);
+    if (Array.isArray(raw)) return remapKeys(raw.map(String), view);
   } catch {
     /* ignore */
   }
@@ -51,6 +104,17 @@ function loadSelected() {
 
 function saveSelected(keys) {
   localStorage.setItem(OAS_HISTORY_SERIES_KEY, JSON.stringify(keys));
+}
+
+function measureKeys(view) {
+  const pick = (assumed) => (view === "long_oi" ? ASSUMED_TO_LONG[assumed] : assumed);
+  return [
+    "price", "max_pain", "atm_iv", pick("gex_assumed"), "dex_put_minus_call",
+    pick("vega_exp_assumed"), pick("vanna_assumed"), pick("charm_flow_assumed"),
+    pick("vomma_assumed"), "put_call", "expected_move", "hv_20d", "iv_rank", "vwiv",
+    "skew_25d", "term_structure", "dividend_yield", "risk_free_rate", "spread",
+    "call_volume", "put_volume", "call_oi", "put_oi",
+  ];
 }
 
 function isPctCol(key) {
@@ -65,15 +129,35 @@ function formatCell(key, value) {
   return fmtChartValue(value);
 }
 
+function sliceStartIndex(dates, rangeCode) {
+  const code = normalizeOasRange(rangeCode);
+  if (!dates.length || code === "ALL") return 0;
+  if (code === "YTD") {
+    const year = String(dates[dates.length - 1]).slice(0, 4);
+    const idx = dates.findIndex((d) => String(d).startsWith(year));
+    return idx < 0 ? 0 : idx;
+  }
+  const days = RANGE_DAYS[code];
+  if (!days || dates.length <= days) return 0;
+  return dates.length - days;
+}
+
 function sliceByRange(dates, columns, rangeCode) {
-  const days = RANGE_DAYS[rangeCode];
-  if (!days || dates.length <= days) return { dates, columns };
-  const start = dates.length - days;
+  const start = sliceStartIndex(dates, rangeCode);
+  if (start <= 0) return { dates, columns };
   const slicedCols = {};
   Object.keys(columns).forEach((key) => {
     slicedCols[key] = (columns[key] || []).slice(start);
   });
   return { dates: dates.slice(start), columns: slicedCols };
+}
+
+function tableColumnKeys(columns, view) {
+  return Object.keys(columns || {}).filter((key) => {
+    if (ASSUMED_KEYS.has(key)) return view === "assumed";
+    if (LONG_KEYS.has(key)) return view === "long_oi";
+    return true;
+  });
 }
 
 function paintHistoryChart(payload, selected, rangeCode) {
@@ -174,13 +258,13 @@ function paintHistoryChart(payload, selected, rangeCode) {
   }, true);
 }
 
-function renderTable(root, payload) {
+function renderTable(root, payload, view) {
   if (!root) return;
   if (!payload || payload.missing || !(payload.dates || []).length) {
     root.innerHTML = `<p class="oas-empty">${t("options.oasMissing")}</p>`;
     return;
   }
-  const cols = Object.keys(payload.columns || {});
+  const cols = tableColumnKeys(payload.columns, view);
   const n = payload.dates.length;
   const rows = [];
   // Newest first; show at most 10 rows (full history stays on the chart).
@@ -198,50 +282,96 @@ function renderTable(root, payload) {
     </div>`;
 }
 
-export function oasHistorySectionHtml() {
-  const selected = new Set(loadSelected());
-  const keys = [
-    "price", "max_pain", "atm_iv", "gex_assumed", "dex_put_minus_call", "vega_exp_assumed",
-    "vanna_assumed", "charm_flow_assumed", "vomma_assumed", "put_call", "expected_move",
-    "hv_20d", "iv_rank", "vwiv", "skew_25d", "term_structure", "dividend_yield",
-    "risk_free_rate", "spread", "call_volume", "put_volume", "call_oi", "put_oi",
-  ];
-  const buttons = keys.map((key) => (
-    `<button type="button" class="oas-series-btn${selected.has(key) ? " is-on" : ""}" data-oas-series="${key}">${seriesLabel(key)}</button>`
+function exposureHint(view) {
+  const key = view === "long_oi" ? "options.oasExposure.longOiHint" : "options.oasExposure.assumedHint";
+  const hit = t(key);
+  return hit === key ? "" : hit;
+}
+
+function seriesToolbarHtml(view, selected) {
+  const selectedSet = new Set(selected);
+  return measureKeys(view).map((key) => (
+    `<button type="button" class="oas-series-btn${selectedSet.has(key) ? " is-on" : ""}" data-oas-series="${key}">${seriesLabel(key)}</button>`
   )).join("");
-  const pills = RANGE_PILLS.map((code) => (
-    `<button type="button" class="range-pill${(appState.oasHistoryRange || "1Y") === code ? " active" : ""}" data-oas-range="${code}">${code}</button>`
+}
+
+function exposureToggleHtml(view) {
+  const assumedTitle = exposureHint("assumed").replace(/"/g, "&quot;");
+  const longTitle = exposureHint("long_oi").replace(/"/g, "&quot;");
+  return `
+    <div class="oas-exposure" id="oas-exposure-view">
+      <span class="oas-exposure-label">Exposure view</span>
+      <div class="oas-exposure-toggle" role="group" aria-label="Exposure view">
+        <button type="button" class="oas-exposure-btn${view === "assumed" ? " is-on" : ""}" data-oas-exposure="assumed" title="${assumedTitle}">Assumed dealer book</button>
+        <button type="button" class="oas-exposure-btn${view === "long_oi" ? " is-on" : ""}" data-oas-exposure="long_oi" title="${longTitle}">Long OI</button>
+      </div>
+    </div>`;
+}
+
+export function oasHistorySectionHtml() {
+  const view = loadExposureView();
+  const selected = loadSelected(view);
+  const activeRange = normalizeOasRange(appState.oasHistoryRange || "1Y");
+  appState.oasHistoryRange = activeRange;
+  const pills = RANGES.map((code) => (
+    `<button type="button" class="${activeRange === code ? "active" : ""}" data-oas-range="${code}">${code}</button>`
   )).join("");
   return `
     <div class="chart-wrap oas-history-wrap">
       <div class="chart-toolbar">
-        <h3 class="chart-title">${t("options.oasTitle")}</h3>
-        <div class="range-pills" id="oas-range-pills">${pills}</div>
+        <div class="range-pills chart-range-pills" id="oas-range-pills">${pills}</div>
+        <div class="chart-toolbar-title">${t("options.oasTitle")}</div>
+        ${exposureToggleHtml(view)}
       </div>
-      <div class="oas-toolbar" id="oas-series-toolbar">${buttons}</div>
+      <div class="oas-toolbar" id="oas-series-toolbar">${seriesToolbarHtml(view, selected)}</div>
       <div id="opt-chart-oas" class="chart detail-primary"></div>
       <h3 class="chart-title" style="margin-top:0.75rem">${t("options.oasTable")}</h3>
       <div id="oas-history-table"></div>
     </div>`;
 }
 
-export function bindOasHistoryControls(reload) {
+function refreshExposureChrome(view) {
+  const root = document.getElementById("oas-exposure-view");
+  if (root) root.outerHTML = exposureToggleHtml(view);
   const toolbar = document.getElementById("oas-series-toolbar");
-  toolbar?.querySelectorAll("[data-oas-series]").forEach((btn) => {
-    btn.onclick = () => {
-      const key = btn.getAttribute("data-oas-series");
-      const selected = new Set(loadSelected());
-      if (selected.has(key)) selected.delete(key);
-      else selected.add(key);
-      saveSelected([...selected]);
-      btn.classList.toggle("is-on", selected.has(key));
-      reload();
-    };
-  });
+  if (toolbar) toolbar.innerHTML = seriesToolbarHtml(view, loadSelected(view));
+}
+
+export function bindOasHistoryControls(reload) {
+  const bindSeries = () => {
+    document.getElementById("oas-series-toolbar")?.querySelectorAll("[data-oas-series]").forEach((btn) => {
+      btn.onclick = () => {
+        const key = btn.getAttribute("data-oas-series");
+        const view = loadExposureView();
+        const selected = new Set(loadSelected(view));
+        if (selected.has(key)) selected.delete(key);
+        else selected.add(key);
+        saveSelected([...selected]);
+        btn.classList.toggle("is-on", selected.has(key));
+        reload();
+      };
+    });
+  };
+  bindSeries();
+  const bindExposure = () => {
+    document.querySelectorAll("[data-oas-exposure]").forEach((btn) => {
+      btn.onclick = () => {
+        const next = btn.getAttribute("data-oas-exposure") === "long_oi" ? "long_oi" : "assumed";
+        const selected = remapKeys(loadSelected(loadExposureView()), next);
+        saveExposureView(next);
+        saveSelected(selected);
+        refreshExposureChrome(next);
+        bindExposure();
+        bindSeries();
+        reload();
+      };
+    });
+  };
+  bindExposure();
   document.getElementById("oas-range-pills")?.querySelectorAll("[data-oas-range]").forEach((btn) => {
     btn.onclick = () => {
-      appState.oasHistoryRange = btn.getAttribute("data-oas-range") || "1Y";
-      document.querySelectorAll("#oas-range-pills .range-pill").forEach((el) => {
+      appState.oasHistoryRange = normalizeOasRange(btn.getAttribute("data-oas-range") || "1Y");
+      document.querySelectorAll("#oas-range-pills button").forEach((el) => {
         el.classList.toggle("active", el === btn);
       });
       reload();
@@ -258,15 +388,17 @@ export async function loadAndPaintOasHistory(ticker) {
     payload = { missing: true, dates: [], columns: {} };
   }
   appState.oasHistoryCache = payload;
-  const selected = loadSelected().filter((key) => !payload.missing || DEFAULT_SERIES.includes(key));
-  const rangeCode = appState.oasHistoryRange || "1Y";
+  const view = loadExposureView();
+  const selected = loadSelected(view).filter((key) => !payload.missing || DEFAULT_SERIES.includes(key));
+  const rangeCode = normalizeOasRange(appState.oasHistoryRange || "1Y");
+  appState.oasHistoryRange = rangeCode;
   if (payload.missing) {
     const chart = ensureChart("opt-chart-oas");
     chart?.clear();
-    renderTable(document.getElementById("oas-history-table"), payload);
+    renderTable(document.getElementById("oas-history-table"), payload, view);
     return payload;
   }
   paintHistoryChart(payload, selected.length ? selected : DEFAULT_SERIES, rangeCode);
-  renderTable(document.getElementById("oas-history-table"), payload);
+  renderTable(document.getElementById("oas-history-table"), payload, view);
   return payload;
 }

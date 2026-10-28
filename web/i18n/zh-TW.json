@@ -31,8 +31,14 @@
     "headlineLine1": "看清全球指數與波動",
     "headlineLine2": "從每一個交易日開始。",
     "headline": "看清全球指數與波動從每一個交易日開始。",
-
-    "viewAllMarkets": "查看全部行情 →"
+    "viewAllMarkets": "查看全部行情 →",
+    "optionsHeading": "期權摘要",
+    "macroHeading": "宏觀摘要",
+    "viewAllOptions": "查看全部期權 →",
+    "viewAllMacro": "查看全部宏觀 →",
+    "macroSpread": "利差 10Y-2Y",
+    "macroInflation": "通脹 CPI",
+    "macroLabor": "就業 非農"
   },
   "detail": {
     "currentVol": "當前波動率",
@@ -738,7 +744,16 @@
       "call_volume": "Call volume",
       "put_volume": "Put volume",
       "call_oi": "Call OI",
-      "put_oi": "Put OI"
+      "put_oi": "Put OI",
+      "gex_long_oi": "GEX (Long OI)",
+      "vega_exp_long_oi": "Vega exp. (Long OI)",
+      "vanna_long_oi": "Vanna (Long OI)",
+      "charm_flow_long_oi": "Charm flow (Long OI)",
+      "vomma_long_oi": "Vomma (Long OI)"
+    },
+    "oasExposure": {
+      "assumedHint": "假設做市商多 call、空 put（call − put）。",
+      "longOiHint": "Long OI：全部未平倉視為多頭（call + put）。"
     }
   },
   "returns": {
@@ -792,7 +807,12 @@
   "hubs": {
     "home": "首頁",
     "data": "數據中心",
-    "research": "研究中心"
+    "research": "研究中心",
+    "cats": {
+      "sentiment": "情緒",
+      "options": "期權",
+      "macro": "宏觀"
+    }
   },
   "search": {
     "placeholder": "搜尋行情、宏觀或期權",

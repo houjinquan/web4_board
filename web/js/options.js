@@ -3,7 +3,7 @@ import {
   DEFAULT_OPTION_TICKER, appState, hub, saveSessionUi,
 } from "./state.js";
 import {
-  t, api, parseHash, subtabScrollHtml, tooltipTitle, syncStickyOffsets, scrollActiveSubtabIntoView,
+  t, api, parseHash, syncStickyOffsets, scrollActiveSubtabIntoView,
   fmtNum, fmtPct,
 } from "./core.js";
 import {
@@ -453,33 +453,10 @@ function optionsToolbarHtml(title, { kline = false } = {}) {
 
 export function renderOptionsBoard(ticker) {
   const focus = (ticker || DEFAULT_OPTION_TICKER).toUpperCase();
-  const summary = appState.optionsSummaryCache || {
-    tickers: [],
-    missing: [],
-    default: DEFAULT_OPTION_TICKER,
-  };
-  const missing = new Set(summary.missing || []);
-  const chipTickers = (summary.tickers || []).filter(
-    (id) => String(id).toUpperCase() !== "OAS_DAILY",
-  );
-  const chips = chipTickers.map((id) => {
-    const isMissing = missing.has(id);
-    const active = id === focus;
-    const cls = [
-      "summary-chip",
-      active ? "active" : "",
-      isMissing ? "is-missing" : "",
-    ].filter(Boolean).join(" ");
-    return `<a class="${cls}" href="#/options/${id}" role="tab" aria-selected="${active}"${isMissing ? tooltipTitle(t("options.chipMissing")) : ""}><span class="summary-chip-name">${id}</span></a>`;
-  }).join("");
-
   const app = document.getElementById("app");
   if (!app) return;
   app.innerHTML = `
     <section class="board-panel options-panel">
-      <div class="subtab-strip sticky-subtabs" role="tablist">
-        ${subtabScrollHtml(chips || `<p class="muted">${t("detail.loading")}</p>`)}
-      </div>
       <div class="detail-inline">
         <section class="chart-section wide-charts">
           <div class="chart-wrap">

@@ -31,8 +31,14 @@
     "headlineLine1": "世界の指数とボラティリティを、",
     "headlineLine2": "毎取引日ごとに。",
     "headline": "世界の指数とボラティリティを、毎取引日ごとに。",
-
-    "viewAllMarkets": "すべての相場を見る →"
+    "viewAllMarkets": "すべての相場を見る →",
+    "optionsHeading": "オプション要約",
+    "macroHeading": "マクロ要約",
+    "viewAllOptions": "オプション一覧 →",
+    "viewAllMacro": "マクロ一覧 →",
+    "macroSpread": "利回り差 10Y-2Y",
+    "macroInflation": "CPI",
+    "macroLabor": "非農業部門雇用"
   },
   "detail": {
     "currentVol": "現在のボラティリティ",
@@ -738,7 +744,16 @@
       "call_volume": "Call volume",
       "put_volume": "Put volume",
       "call_oi": "Call OI",
-      "put_oi": "Put OI"
+      "put_oi": "Put OI",
+      "gex_long_oi": "GEX (Long OI)",
+      "vega_exp_long_oi": "Vega exp. (Long OI)",
+      "vanna_long_oi": "Vanna (Long OI)",
+      "charm_flow_long_oi": "Charm flow (Long OI)",
+      "vomma_long_oi": "Vomma (Long OI)"
+    },
+    "oasExposure": {
+      "assumedHint": "ディーラーがコールロング・プットショートと仮定（call − put）。",
+      "longOiHint": "Long OI：全建玉をロングとみなす（call + put）。"
     }
   },
   "returns": {
@@ -792,7 +807,12 @@
   "hubs": {
     "home": "ホーム",
     "data": "データセンター",
-    "research": "リサーチ"
+    "research": "リサーチ",
+    "cats": {
+      "sentiment": "センチメント",
+      "options": "オプション",
+      "macro": "マクロ"
+    }
   },
   "search": {
     "placeholder": "相場・マクロ・オプションを検索",

@@ -31,8 +31,14 @@
     "headlineLine1": "看清全球指数与波动",
     "headlineLine2": "从每一个交易日开始。",
     "headline": "看清全球指数与波动从每一个交易日开始。",
-
-    "viewAllMarkets": "查看全部行情 →"
+    "viewAllMarkets": "查看全部行情 →",
+    "optionsHeading": "期权摘要",
+    "macroHeading": "宏观摘要",
+    "viewAllOptions": "查看全部期权 →",
+    "viewAllMacro": "查看全部宏观 →",
+    "macroSpread": "利差 10Y-2Y",
+    "macroInflation": "通胀 CPI",
+    "macroLabor": "就业 非农"
   },
   "detail": {
     "currentVol": "当前波动率",
@@ -738,7 +744,16 @@
       "call_volume": "Call volume",
       "put_volume": "Put volume",
       "call_oi": "Call OI",
-      "put_oi": "Put OI"
+      "put_oi": "Put OI",
+      "gex_long_oi": "GEX (Long OI)",
+      "vega_exp_long_oi": "Vega exp. (Long OI)",
+      "vanna_long_oi": "Vanna (Long OI)",
+      "charm_flow_long_oi": "Charm flow (Long OI)",
+      "vomma_long_oi": "Vomma (Long OI)"
+    },
+    "oasExposure": {
+      "assumedHint": "假设做市商多 call、空 put（call − put）。",
+      "longOiHint": "Long OI：全部未平仓视为多头（call + put）。"
     }
   },
   "returns": {
@@ -792,7 +807,12 @@
   "hubs": {
     "home": "首页",
     "data": "数据中心",
-    "research": "研究中心"
+    "research": "研究中心",
+    "cats": {
+      "sentiment": "情绪",
+      "options": "期权",
+      "macro": "宏观"
+    }
   },
   "search": {
     "placeholder": "搜索行情、宏观或期权",

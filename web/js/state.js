@@ -7,7 +7,13 @@ export const LANGS = [
   { id: "ja", label: "日本語" },
   { id: "ko", label: "한국어" },
 ];
-export const RANGES = ["1M", "3M", "6M", "1Y", "YTD", "3Y", "5Y", "10Y"];
+export const RANGES = ["1M", "3M", "6M", "1Y", "YTD", "3Y", "5Y", "10Y", "ALL"];
+/** Index board markets kept off the top subtab row (still in Data Center mega). */
+export const BOARD_TAB_HIDDEN_MARKETS = new Set([
+  "cn_50etf_qvix",
+  "cn_300etf_qvix",
+  "us_vix_vvix",
+]);
 export const MACRO_RANGES = ["1M", "3M", "6M", "1Y", "3Y", "5Y", "10Y", "20Y"];
 export const REFRESH_STALE_MS = 60 * 60 * 1000;
 export const THEME_KEY = "web4_board_theme";
@@ -23,6 +29,8 @@ export const HOME_MARKET_IDS = [
   "hk_hscei_vhscei",
 ];
 export const OAS_HISTORY_SERIES_KEY = "web4_board_oas_history_series";
+export const OAS_EXPOSURE_VIEW_KEY = "web4_board_oas_exposure_view";
+export const HOME_OPTION_TICKERS = ["QQQ", "SPY"];
 export const SENTIMENT_BOARDS = ["index", "term", "us_equity", "asset", "bond"];
 export const DEFAULT_MARKET_BY_BOARD = {
   index: "us_spx_vix",

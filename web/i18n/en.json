@@ -31,8 +31,14 @@
     "headlineLine1": "See the world's index–vol story,",
     "headlineLine2": "one session at a time.",
     "headline": "See the world's index–vol story, one session at a time.",
-
-    "viewAllMarkets": "View all markets →"
+    "viewAllMarkets": "View all markets →",
+    "optionsHeading": "Options snapshots",
+    "macroHeading": "Macro snapshots",
+    "viewAllOptions": "View all options →",
+    "viewAllMacro": "View all macro →",
+    "macroSpread": "10Y–2Y spread",
+    "macroInflation": "CPI",
+    "macroLabor": "NFP"
   },
   "detail": {
     "currentVol": "Current volatility",
@@ -738,7 +744,16 @@
       "call_volume": "Call volume",
       "put_volume": "Put volume",
       "call_oi": "Call OI",
-      "put_oi": "Put OI"
+      "put_oi": "Put OI",
+      "gex_long_oi": "GEX (Long OI)",
+      "vega_exp_long_oi": "Vega exp. (Long OI)",
+      "vanna_long_oi": "Vanna (Long OI)",
+      "charm_flow_long_oi": "Charm flow (Long OI)",
+      "vomma_long_oi": "Vomma (Long OI)"
+    },
+    "oasExposure": {
+      "assumedHint": "Assumes dealers are long the calls and short the puts (call − put).",
+      "longOiHint": "Long OI: treats all open interest as long (call + put)."
     }
   },
   "returns": {
@@ -792,7 +807,12 @@
   "hubs": {
     "home": "Home",
     "data": "Data Center",
-    "research": "Research Center"
+    "research": "Research Center",
+    "cats": {
+      "sentiment": "Sentiment",
+      "options": "Options",
+      "macro": "Macro"
+    }
   },
   "search": {
     "placeholder": "Search markets, macro, or options",

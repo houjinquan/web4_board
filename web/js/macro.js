@@ -3,7 +3,7 @@ import {
   MACRO_RANGES, RANGE_MONTHS, FAMILY_TAB, LEGACY_TO_FAMILY, appState, saveSessionUi,
 } from "./state.js";
 import {
-  t, api, signedClass, canSeeTooltips, subtabEqualHtml, syncStickyOffsets,
+  t, api, signedClass, canSeeTooltips, syncStickyOffsets,
   scrollMacroChartIntoView, scrollActiveSubtabIntoView,
   currentTheme, parseHash,
 } from "./core.js";
@@ -547,11 +547,6 @@ export function renderMacroTable(tab) {
     appState.macroScrollSeries = null;
     appState.macroPendingScroll = false;
   }
-  const chips = families.map((row) => {
-    return `<div class="summary-chip${row.id === appState.macroFocusId ? " active" : ""}${row.missing ? " stale" : ""}" data-id="${row.id}">
-      <div class="summary-chip-name">${familyLabel(row.id)}</div>
-    </div>`;
-  }).join("");
   const body = tableRows.map((row) => {
     const seriesId = row.series_id || row.id;
     const latest = row.missing ? "—" : fmtMacroNum(row.latest, row.unit);
@@ -599,31 +594,18 @@ export function renderMacroTable(tab) {
         <button type="button" class="chart-toggle" id="macro-chart-toggle">${collapseLabel}</button>
       </div>
       ${overviewBlock}
-      <div class="subtab-strip sticky-subtabs" role="tablist">
-        ${subtabEqualHtml(chips)}
-      </div>
       <div class="wide-charts">
         <div class="wide-chart-panel">
           <div id="family-chart-list" class="family-chart-list">${t("macro.loading")}</div>
         </div>
       </div>
     </section>`;
-  const selectFamily = (familyId) => {
-    appState.macroFocusId = familyId;
-    const fam = families.find((f) => f.id === familyId);
-    appState.macroScrollSeries = fam?.primary_series_id || null;
-    appState.macroPendingScroll = false;
-    renderMacroTable(tab);
-  };
   const selectSeries = (familyId, seriesId) => {
     appState.macroFocusId = familyId;
     appState.macroScrollSeries = seriesId;
     appState.macroPendingScroll = true;
     renderMacroTable(tab);
   };
-  app.querySelectorAll(".summary-chip[data-id]").forEach((el) => {
-    el.onclick = () => selectFamily(el.dataset.id);
-  });
   app.querySelectorAll(".macro-row[data-family]").forEach((el) => {
     el.onclick = () => selectSeries(el.dataset.family, el.dataset.series);
   });

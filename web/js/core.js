@@ -1,7 +1,8 @@
 /** i18n, API, auth, theme, header chrome. */
 import {
   LANGS, MACRO_TABS, DEFAULT_MARKET_ID, DEFAULT_OPTION_TICKER, THEME_KEY, TOKEN_KEY,
-  SENTIMENT_BOARDS, DEFAULT_MARKET_BY_BOARD, MARKET_BOARD, appState, hub,
+  SENTIMENT_BOARDS, DEFAULT_MARKET_BY_BOARD, MARKET_BOARD, BOARD_TAB_HIDDEN_MARKETS,
+  appState, hub,
 } from "./state.js";
 
 let authMenuOutsideBound = false;
@@ -172,17 +173,162 @@ function sentimentTabHref(board, route) {
   return `#/m/${defaultMarketForBoard(board)}`;
 }
 
+function boardMarketsHtml(board) {
+  const markets = (appState.summaryCache?.markets || []).filter((m) => m.board === board);
+  const ids = markets.length
+    ? markets.map((m) => m.id)
+    : Object.keys(MARKET_BOARD).filter((id) => MARKET_BOARD[id] === board);
+  if (!ids.length) return "";
+  return `
+    <div class="hub-mega-markets" role="menu">
+      ${ids.map((id) => (
+        `<a href="#/m/${id}">${marketShortName(id)}</a>`
+      )).join("")}
+    </div>`;
+}
+
+function megaSentimentLinksHtml(route) {
+  return SENTIMENT_BOARDS.map((board) => {
+    const href = sentimentTabHref(board, route);
+    const label = t(`tabs.${board}`);
+    return `
+      <div class="hub-mega-board" data-mega-board="${board}">
+        <a href="${href}">${label}</a>
+        ${boardMarketsHtml(board)}
+      </div>`;
+  }).join("");
+}
+
+function megaRow(catKey, linksHtml) {
+  return `
+    <div class="hub-mega-row">
+      <span class="hub-mega-cat">${t(`hubs.cats.${catKey}`)}</span>
+      <span class="hub-mega-sep" aria-hidden="true">|</span>
+      <div class="hub-mega-links">${linksHtml}</div>
+    </div>`;
+}
+
+function dataCenterMegaHtml(route) {
+  const optionsLinks = `<a href="#/options/${DEFAULT_OPTION_TICKER}">${t("tabs.options")}</a>`;
+  const macroLinks = MACRO_TABS.map((tab) => (
+    `<a href="#/macro/${tab}">${t(`tabs.${tab}`)}</a>`
+  )).join("");
+  return `
+    <div class="hub-mega" role="menu">
+      ${megaRow("sentiment", megaSentimentLinksHtml(route))}
+      ${megaRow("options", optionsLinks)}
+      ${megaRow("macro", macroLinks)}
+    </div>`;
+}
+
+let dataHubMegaBound = false;
+function bindDataHubMega() {
+  if (dataHubMegaBound) return;
+  dataHubMegaBound = true;
+  document.addEventListener("click", (event) => {
+    const wrap = document.querySelector("[data-hub-mega]");
+    if (!wrap) return;
+    const dataLink = event.target.closest?.('[data-hub="data"]');
+    const coarse = window.matchMedia("(hover: none), (max-width: 768px)").matches;
+    if (dataLink && wrap.contains(dataLink) && coarse) {
+      event.preventDefault();
+      wrap.classList.toggle("is-open");
+      return;
+    }
+    if (!wrap.contains(event.target)) wrap.classList.remove("is-open");
+  });
+}
+
 function renderHubNav(route) {
   const nav = document.getElementById("hub-nav");
   if (!nav) return;
   // Brand (Data Board) is home; hubs are data + research only, centered like coffee.
-  const hubs = [
-    { id: "data", href: dataHubHref(route), active: isDataCenterRoute(route) },
-    { id: "research", href: "#/tune", active: route.view === "tune" },
-  ];
-  nav.innerHTML = hubs.map((item) => (
-    `<a class="hub-link${item.active ? " active" : ""}" data-hub="${item.id}" href="${item.href}">${t(`hubs.${item.id}`)}</a>`
+  const dataActive = isDataCenterRoute(route);
+  nav.innerHTML = `
+    <div class="hub-item-mega" data-hub-mega>
+      <a class="hub-link${dataActive ? " active" : ""}" data-hub="data" href="${dataHubHref(route)}">${t("hubs.data")}</a>
+      ${dataCenterMegaHtml(route)}
+    </div>
+    <a class="hub-link${route.view === "tune" ? " active" : ""}" data-hub="research" href="#/tune">${t("hubs.research")}</a>`;
+  bindDataHubMega();
+}
+
+function boardTabLink(href, label, active) {
+  return `<a class="board-tab${active ? " active" : ""}" href="${href}">${label}</a>`;
+}
+
+function renderSentimentSubtabs(nav, route) {
+  const focusId = route.id || DEFAULT_MARKET_ID;
+  const currentBoard = marketBoard(focusId);
+  const markets = (appState.summaryCache?.markets || []).filter((m) => (
+    m.board === currentBoard
+    && (!BOARD_TAB_HIDDEN_MARKETS.has(m.id) || m.id === focusId)
+  ));
+  if (!markets.length) {
+    nav.innerHTML = boardTabLink(
+      `#/m/${defaultMarketForBoard(currentBoard)}`,
+      t("detail.loading"),
+      true,
+    );
+    return;
+  }
+  nav.innerHTML = markets.map((m) => boardTabLink(
+    `#/m/${m.id}`,
+    marketShortName(m.id),
+    m.id === focusId,
   )).join("");
+}
+
+function renderOptionsSubtabs(nav, route) {
+  const focus = (route.ticker || DEFAULT_OPTION_TICKER).toUpperCase();
+  const summary = appState.optionsSummaryCache || { tickers: [], missing: [] };
+  const missing = new Set(summary.missing || []);
+  const tickers = (summary.tickers || []).filter((id) => String(id).toUpperCase() !== "OAS_DAILY");
+  if (!tickers.length) {
+    nav.innerHTML = boardTabLink(`#/options/${focus}`, focus, true);
+    return;
+  }
+  nav.innerHTML = tickers.map((id) => {
+    const active = id === focus;
+    const stale = missing.has(id) ? " stale" : "";
+    return `<a class="board-tab${active ? " active" : ""}${stale}" href="#/options/${id}">${id}</a>`;
+  }).join("");
+}
+
+function renderMacroSubtabs(nav, route) {
+  const tab = route.tab;
+  if (tab === "labor" || tab === "growth") {
+    nav.innerHTML = "";
+    nav.hidden = true;
+    return;
+  }
+  const group = (appState.macroSummaryCache?.groups || []).find((g) => g.id === tab);
+  const families = ((group && group.families) || []).filter((f) => !f.ui_hidden);
+  if (!families.length) {
+    nav.innerHTML = "";
+    nav.hidden = true;
+    return;
+  }
+  if (!appState.macroFocusId || !families.some((f) => f.id === appState.macroFocusId)) {
+    appState.macroFocusId = (families.find((f) => !f.missing) || families[0]).id;
+  }
+  nav.hidden = false;
+  nav.innerHTML = families.map((row) => {
+    const active = row.id === appState.macroFocusId;
+    const labelPath = `macro.families.${row.id}`;
+    const label = t(labelPath) === labelPath ? row.id : t(labelPath);
+    return `<button type="button" class="board-tab${active ? " active" : ""}" data-macro-family="${row.id}">${label}</button>`;
+  }).join("");
+  nav.querySelectorAll("[data-macro-family]").forEach((btn) => {
+    btn.onclick = () => {
+      const familyId = btn.getAttribute("data-macro-family");
+      appState.macroFocusId = familyId;
+      const fam = families.find((f) => f.id === familyId);
+      appState.macroScrollSeries = fam?.primary_series_id || null;
+      appState.macroPendingScroll = false;
+      hub.render();
+    };
+  });
 }
 
 export function renderTabs(route) {
@@ -194,29 +340,28 @@ export function renderTabs(route) {
     nav.hidden = true;
     return;
   }
+  if (route.view === "macro" && (route.tab === "labor" || route.tab === "growth")) {
+    nav.innerHTML = "";
+    nav.hidden = true;
+    return;
+  }
   nav.hidden = false;
-  const onSentiment = route.view === "market";
-  const activeBoard = onSentiment ? marketBoard(route.id || DEFAULT_MARKET_ID) : "";
-  const items = [
-    ...SENTIMENT_BOARDS.map((board) => ({
-      id: board,
-      href: sentimentTabHref(board, route),
-      active: activeBoard === board,
-    })),
-    {
-      id: "options",
-      href: `#/options/${DEFAULT_OPTION_TICKER}`,
-      active: route.view === "options",
-    },
-    ...MACRO_TABS.map((tab) => ({
-      id: tab,
-      href: `#/macro/${tab}`,
-      active: route.view === "macro" && route.tab === tab,
-    })),
-  ];
-  nav.innerHTML = items.map((item) => (
-    `<a class="board-tab${item.active ? " active" : ""}" href="${item.href}">${t(`tabs.${item.id}`)}</a>`
-  )).join("");
+  if (route.view === "market" || route.view === "macro-detail") {
+    if (route.view === "macro-detail") {
+      nav.innerHTML = "";
+      nav.hidden = true;
+      return;
+    }
+    renderSentimentSubtabs(nav, route);
+    return;
+  }
+  if (route.view === "options") {
+    renderOptionsSubtabs(nav, route);
+    return;
+  }
+  if (route.view === "macro") {
+    renderMacroSubtabs(nav, route);
+  }
 }
 
 export function marketShortName(id) {
@@ -284,7 +429,8 @@ export function scrollMacroChartIntoView(el) {
 }
 
 export function scrollActiveSubtabIntoView() {
-  const active = document.querySelector(".summary-strip.market-subtabs .summary-chip.active");
+  const active = document.querySelector("#board-tabs .board-tab.active")
+    || document.querySelector(".summary-strip.market-subtabs .summary-chip.active");
   if (!active) return;
   active.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
 }

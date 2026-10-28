@@ -23,11 +23,16 @@ def _plant_oas_parquet(option_root: Path, ticker: str = "MP") -> Path:
             "max_pain": [11.0, 12.0],
             "atm_iv": [0.5, 0.55],
             "gex_assumed": [-1.0, -2.0],
+            "gex_long_oi": [10.0, 20.0],
             "dex_put_minus_call": [1.0, 2.0],
             "vega_exp_assumed": [1.0, 1.0],
+            "vega_exp_long_oi": [3.0, 4.0],
             "vanna_assumed": [1.0, 1.0],
+            "vanna_long_oi": [5.0, 6.0],
             "charm_flow_assumed": [1.0, 1.0],
+            "charm_flow_long_oi": [7.0, 8.0],
             "vomma_assumed": [1.0, 1.0],
+            "vomma_long_oi": [9.0, 10.0],
             "put_call": [0.6, 0.7],
             "expected_move": [0.04, 0.05],
             "hv_20d": [0.3, 0.31],
@@ -74,6 +79,8 @@ def test_oas_history_reads_parquet(tmp_path, monkeypatch):
     assert "price" in body["columns"]
     assert len(body["columns"]["price"]) == 2
     assert body["columns"]["price"][-1] == pytest.approx(10.5)
+    assert body["columns"]["gex_long_oi"][-1] == pytest.approx(20.0)
+    assert body["columns"]["vega_exp_long_oi"][-1] == pytest.approx(4.0)
     assert body["as_of"] == "2026-10-23"
 
 

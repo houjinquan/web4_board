@@ -31,8 +31,14 @@
     "headlineLine1": "전 세계 지수와 변동성을,",
     "headlineLine2": "매 거래일마다.",
     "headline": "전 세계 지수와 변동성을, 매 거래일마다.",
-
-    "viewAllMarkets": "전체 시세 보기 →"
+    "viewAllMarkets": "전체 시세 보기 →",
+    "optionsHeading": "옵션 요약",
+    "macroHeading": "매크로 요약",
+    "viewAllOptions": "옵션 전체 →",
+    "viewAllMacro": "매크로 전체 →",
+    "macroSpread": "스프레드 10Y-2Y",
+    "macroInflation": "CPI",
+    "macroLabor": "비농업 고용"
   },
   "detail": {
     "currentVol": "현재 변동성",
@@ -738,7 +744,16 @@
       "call_volume": "Call volume",
       "put_volume": "Put volume",
       "call_oi": "Call OI",
-      "put_oi": "Put OI"
+      "put_oi": "Put OI",
+      "gex_long_oi": "GEX (Long OI)",
+      "vega_exp_long_oi": "Vega exp. (Long OI)",
+      "vanna_long_oi": "Vanna (Long OI)",
+      "charm_flow_long_oi": "Charm flow (Long OI)",
+      "vomma_long_oi": "Vomma (Long OI)"
+    },
+    "oasExposure": {
+      "assumedHint": "딜러가 콜 롱·풋 숏이라고 가정（call − put）。",
+      "longOiHint": "Long OI: 전체 미결제약을 롱으로 간주（call + put）。"
     }
   },
   "returns": {
@@ -792,7 +807,12 @@
   "hubs": {
     "home": "홈",
     "data": "데이터 센터",
-    "research": "리서치"
+    "research": "리서치",
+    "cats": {
+      "sentiment": "심리",
+      "options": "옵션",
+      "macro": "매크로"
+    }
   },
   "search": {
     "placeholder": "시세·매크로·옵션 검색",
