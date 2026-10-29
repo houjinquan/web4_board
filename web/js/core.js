@@ -119,22 +119,39 @@ export function latestMarketAsOf(markets) {
 }
 
 export function parseHash() {
-  /** #/ 波动率首页；#/m/{id} 市场详情；#/options/{ticker}；#/macro/{tab}；#/macro/i/{id}。 */
+  /** #/ 首页；#/m 指数情绪综合；#/m/b/{board} 情绪板综合；#/m/{id} 详情；
+   *  #/options 期权综合；#/options/{ticker}；#/macro 宏观总览；#/macro/{tab} 类综合；
+   *  #/macro/{tab}/{family} 宏观详情；#/macro/i/{id}。 */
   const raw = (location.hash || "#/").replace(/^#/, "");
   const parts = raw.split("/").filter(Boolean);
-  if (parts[0] === "m" && parts[1]) return { view: "market", id: parts[1] };
+  if (parts[0] === "m") {
+    if (!parts[1]) return { view: "board-overview", board: "index" };
+    if (parts[1] === "b" && parts[2]) {
+      const board = SENTIMENT_BOARDS.includes(parts[2]) ? parts[2] : "index";
+      return { view: "board-overview", board };
+    }
+    return { view: "market", id: parts[1] };
+  }
   if (parts[0] === "options") {
-    const ticker = (parts[1] || DEFAULT_OPTION_TICKER).toUpperCase();
-    return { view: "options", ticker };
+    if (!parts[1]) return { view: "options-overview" };
+    return { view: "options", ticker: parts[1].toUpperCase() };
   }
   if (parts[0] === "tune") return { view: "tune" };
-  if (parts[0] === "macro" && parts[1] === "i" && parts[2]) {
-    return { view: "macro-detail", id: parts[2] };
-  }
-  if (parts[0] === "macro" && parts[1] && MACRO_TABS.includes(parts[1])) {
-    return { view: "macro", tab: parts[1] };
+  if (parts[0] === "macro") {
+    if (!parts[1]) return { view: "macro-hub" };
+    if (parts[1] === "i" && parts[2]) {
+      return { view: "macro-detail", id: parts[2] };
+    }
+    if (MACRO_TABS.includes(parts[1])) {
+      if (parts[2]) return { view: "macro", tab: parts[1], family: parts[2] };
+      return { view: "macro-overview", tab: parts[1] };
+    }
   }
   return { view: "home" };
+}
+
+export function boardOverviewHref(board) {
+  return board === "index" ? "#/m" : `#/m/b/${board}`;
 }
 
 export function marketBoard(id) {
@@ -152,25 +169,22 @@ export function defaultMarketForBoard(board) {
 
 function isDataCenterRoute(route) {
   return route.view === "market"
+    || route.view === "board-overview"
     || route.view === "options"
+    || route.view === "options-overview"
     || route.view === "macro"
+    || route.view === "macro-overview"
+    || route.view === "macro-hub"
     || route.view === "macro-detail";
 }
 
-function dataHubHref(route) {
-  if (route.view === "market" && route.id) return `#/m/${route.id}`;
-  if (route.view === "options") return `#/options/${route.ticker || DEFAULT_OPTION_TICKER}`;
-  if (route.view === "macro" && route.tab) return `#/macro/${route.tab}`;
-  if (route.view === "macro-detail" && route.id) return `#/macro/i/${route.id}`;
-  return `#/m/${DEFAULT_MARKET_ID}`;
+function dataHubHref(_route) {
+  return "#/m";
 }
 
-function sentimentTabHref(board, route) {
-  /** 当前市场已在该板则留在原路由；否则去该板默认市场。 */
-  const onSentiment = route.view === "market";
-  const currentId = route.view === "market" && route.id ? route.id : DEFAULT_MARKET_ID;
-  if (onSentiment && marketBoard(currentId) === board) return `#/m/${currentId}`;
-  return `#/m/${defaultMarketForBoard(board)}`;
+function sentimentTabHref(board, _route) {
+  /** Mega 板名一律进该板综合页；具体品种仍走悬停下拉。 */
+  return boardOverviewHref(board);
 }
 
 function boardMarketsHtml(board) {
@@ -199,25 +213,25 @@ function megaSentimentLinksHtml(route) {
   }).join("");
 }
 
-function megaRow(catKey, linksHtml) {
+function megaRow(catKey, catHref, linksHtml) {
   return `
     <div class="hub-mega-row">
-      <span class="hub-mega-cat">${t(`hubs.cats.${catKey}`)}</span>
+      <a class="hub-mega-cat" href="${catHref}">${t(`hubs.cats.${catKey}`)}</a>
       <span class="hub-mega-sep" aria-hidden="true">|</span>
       <div class="hub-mega-links">${linksHtml}</div>
     </div>`;
 }
 
 function dataCenterMegaHtml(route) {
-  const optionsLinks = `<a href="#/options/${DEFAULT_OPTION_TICKER}">${t("tabs.options")}</a>`;
+  const optionsLinks = `<a href="#/options">${t("tabs.options")}</a>`;
   const macroLinks = MACRO_TABS.map((tab) => (
     `<a href="#/macro/${tab}">${t(`tabs.${tab}`)}</a>`
   )).join("");
   return `
     <div class="hub-mega" role="menu">
-      ${megaRow("sentiment", megaSentimentLinksHtml(route))}
-      ${megaRow("options", optionsLinks)}
-      ${megaRow("macro", macroLinks)}
+      ${megaRow("sentiment", "#/m", megaSentimentLinksHtml(route))}
+      ${megaRow("options", "#/options", optionsLinks)}
+      ${megaRow("macro", "#/macro", macroLinks)}
     </div>`;
 }
 
@@ -258,77 +272,84 @@ function boardTabLink(href, label, active) {
 }
 
 function renderSentimentSubtabs(nav, route) {
-  const focusId = route.id || DEFAULT_MARKET_ID;
-  const currentBoard = marketBoard(focusId);
+  const overview = route.view === "board-overview";
+  const focusId = overview ? null : (route.id || DEFAULT_MARKET_ID);
+  const currentBoard = overview ? (route.board || "index") : marketBoard(focusId);
   const markets = (appState.summaryCache?.markets || []).filter((m) => (
     m.board === currentBoard
     && (!BOARD_TAB_HIDDEN_MARKETS.has(m.id) || m.id === focusId)
   ));
+  const overviewLink = boardTabLink(boardOverviewHref(currentBoard), t("tabs.overview"), overview);
   if (!markets.length) {
-    nav.innerHTML = boardTabLink(
+    nav.innerHTML = overviewLink + boardTabLink(
       `#/m/${defaultMarketForBoard(currentBoard)}`,
       t("detail.loading"),
-      true,
+      !overview,
     );
     return;
   }
-  nav.innerHTML = markets.map((m) => boardTabLink(
+  nav.innerHTML = overviewLink + markets.map((m) => boardTabLink(
     `#/m/${m.id}`,
     marketShortName(m.id),
-    m.id === focusId,
+    !overview && m.id === focusId,
   )).join("");
 }
 
 function renderOptionsSubtabs(nav, route) {
-  const focus = (route.ticker || DEFAULT_OPTION_TICKER).toUpperCase();
+  const overview = route.view === "options-overview";
+  const focus = overview ? null : (route.ticker || DEFAULT_OPTION_TICKER).toUpperCase();
   const summary = appState.optionsSummaryCache || { tickers: [], missing: [] };
   const missing = new Set(summary.missing || []);
   const tickers = (summary.tickers || []).filter((id) => String(id).toUpperCase() !== "OAS_DAILY");
+  const overviewLink = boardTabLink("#/options", t("tabs.overview"), overview);
   if (!tickers.length) {
-    nav.innerHTML = boardTabLink(`#/options/${focus}`, focus, true);
+    nav.innerHTML = overviewLink + (focus
+      ? boardTabLink(`#/options/${focus}`, focus, !overview)
+      : "");
     return;
   }
-  nav.innerHTML = tickers.map((id) => {
-    const active = id === focus;
+  nav.innerHTML = overviewLink + tickers.map((id) => {
+    const active = !overview && id === focus;
     const stale = missing.has(id) ? " stale" : "";
     return `<a class="board-tab${active ? " active" : ""}${stale}" href="#/options/${id}">${id}</a>`;
   }).join("");
 }
 
+function renderMacroHubSubtabs(nav) {
+  nav.hidden = false;
+  nav.innerHTML = boardTabLink("#/macro", t("tabs.overview"), true)
+    + MACRO_TABS.map((tab) => boardTabLink(`#/macro/${tab}`, t(`tabs.${tab}`), false)).join("");
+}
+
 function renderMacroSubtabs(nav, route) {
   const tab = route.tab;
-  if (tab === "labor" || tab === "growth") {
-    nav.innerHTML = "";
-    nav.hidden = true;
-    return;
-  }
+  const overview = route.view === "macro-overview";
   const group = (appState.macroSummaryCache?.groups || []).find((g) => g.id === tab);
   const families = ((group && group.families) || []).filter((f) => !f.ui_hidden);
-  if (!families.length) {
-    nav.innerHTML = "";
-    nav.hidden = true;
+  const overviewLink = boardTabLink(`#/macro/${tab}`, t("tabs.overview"), overview);
+  nav.hidden = false;
+  if (tab === "labor" || tab === "growth" || !families.length) {
+    const fam = families[0];
+    const detailHref = fam ? `#/macro/${tab}/${fam.id}` : `#/macro/${tab}`;
+    nav.innerHTML = overviewLink + (fam
+      ? boardTabLink(detailHref, t(`tabs.${tab}`), !overview)
+      : "");
     return;
   }
-  if (!appState.macroFocusId || !families.some((f) => f.id === appState.macroFocusId)) {
-    appState.macroFocusId = (families.find((f) => !f.missing) || families[0]).id;
+  if (!overview) {
+    const focus = route.family || appState.macroFocusId;
+    if (!focus || !families.some((f) => f.id === focus)) {
+      appState.macroFocusId = (families.find((f) => !f.missing) || families[0]).id;
+    } else {
+      appState.macroFocusId = focus;
+    }
   }
-  nav.hidden = false;
-  nav.innerHTML = families.map((row) => {
-    const active = row.id === appState.macroFocusId;
+  nav.innerHTML = overviewLink + families.map((row) => {
+    const active = !overview && row.id === (route.family || appState.macroFocusId);
     const labelPath = `macro.families.${row.id}`;
     const label = t(labelPath) === labelPath ? row.id : t(labelPath);
-    return `<button type="button" class="board-tab${active ? " active" : ""}" data-macro-family="${row.id}">${label}</button>`;
+    return boardTabLink(`#/macro/${tab}/${row.id}`, label, active);
   }).join("");
-  nav.querySelectorAll("[data-macro-family]").forEach((btn) => {
-    btn.onclick = () => {
-      const familyId = btn.getAttribute("data-macro-family");
-      appState.macroFocusId = familyId;
-      const fam = families.find((f) => f.id === familyId);
-      appState.macroScrollSeries = fam?.primary_series_id || null;
-      appState.macroPendingScroll = false;
-      hub.render();
-    };
-  });
 }
 
 export function renderTabs(route) {
@@ -340,26 +361,25 @@ export function renderTabs(route) {
     nav.hidden = true;
     return;
   }
-  if (route.view === "macro" && (route.tab === "labor" || route.tab === "growth")) {
+  if (route.view === "macro-detail") {
     nav.innerHTML = "";
     nav.hidden = true;
     return;
   }
   nav.hidden = false;
-  if (route.view === "market" || route.view === "macro-detail") {
-    if (route.view === "macro-detail") {
-      nav.innerHTML = "";
-      nav.hidden = true;
-      return;
-    }
+  if (route.view === "macro-hub") {
+    renderMacroHubSubtabs(nav);
+    return;
+  }
+  if (route.view === "market" || route.view === "board-overview") {
     renderSentimentSubtabs(nav, route);
     return;
   }
-  if (route.view === "options") {
+  if (route.view === "options" || route.view === "options-overview") {
     renderOptionsSubtabs(nav, route);
     return;
   }
-  if (route.view === "macro") {
+  if (route.view === "macro" || route.view === "macro-overview") {
     renderMacroSubtabs(nav, route);
   }
 }
@@ -815,11 +835,13 @@ export function renderPageMeta(route) {
     t("home.dataUpdated", { time: latestMarketAsOf(appState.summaryCache.markets) }),
     t("home.cacheGenerated", { time: appState.summaryCache.generated_at_bj || "—" }),
   ];
-  const onMacro = route.view === "macro";
+  const onMacro = route.view === "macro"
+    || route.view === "macro-overview"
+    || route.view === "macro-hub";
   if (onMacro && appState.macroSummaryCache?.generated_at_bj) {
     parts.push(t("macro.cacheGenerated", { time: appState.macroSummaryCache.generated_at_bj }));
   }
-  if (route.view === "options" && appState.optionsSummaryCache) {
+  if ((route.view === "options" || route.view === "options-overview") && appState.optionsSummaryCache) {
     const opt = appState.optionsSummaryCache;
     parts.push(t("options.cacheGenerated", {
       time: opt.generated_at_bj || opt.as_of || "—",

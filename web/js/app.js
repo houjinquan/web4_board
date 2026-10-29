@@ -14,6 +14,9 @@ import { renderHome } from "./home.js";
 import { initGlobalSearch } from "./search.js";
 import { redirectMacroDetail, renderMacroTable } from "./macro.js";
 import { renderOptionsBoard, loadOptionsSeries } from "./options.js";
+import {
+  renderBoardOverview, renderOptionsOverview, renderMacroHub, renderMacroTabOverview,
+} from "./overview.js";
 import { renderTune, leaveTunePage, pollTuneKeep } from "./tune.js";
 
 let carrySkips = [];
@@ -375,8 +378,18 @@ function startCurrentTabRefresh() {
   carrySkips = [];
   appState.refreshIntent = { kind: "tab" };
   const route = parseHash();
-  if (route.view === "options") return startOptionsRefresh(null, { force: false, recordIntent: false });
-  if (route.view === "macro") return startMacroRefresh(route.tab, { force: false, recordIntent: false });
+  if (route.view === "options" || route.view === "options-overview") {
+    return startOptionsRefresh(null, { force: false, recordIntent: false });
+  }
+  if (route.view === "macro" || route.view === "macro-overview") {
+    return startMacroRefresh(route.tab, { force: false, recordIntent: false });
+  }
+  if (route.view === "macro-hub") {
+    return startMacroRefresh(null, { force: false, recordIntent: false });
+  }
+  if (route.view === "board-overview") {
+    return startRefresh("board", null, { board: route.board || "index", force: false, recordIntent: false });
+  }
   const board = marketBoard(route.id || DEFAULT_MARKET_ID);
   return startRefresh("board", null, { board, force: false, recordIntent: false });
 }
@@ -499,6 +512,12 @@ async function reloadAfterRefresh(scope, marketId, board) {
   const route = parseHash();
   if (route.view === "home") {
     renderHome();
+  } else if (route.view === "board-overview") {
+    renderBoardOverview(route.board || "index");
+  } else if (route.view === "options-overview") {
+    renderOptionsOverview();
+  } else if (route.view === "macro-hub" || route.view === "macro-overview") {
+    await routeTo();
   } else if (route.view === "market" && route.id) {
     if (scope === "all" || scope === "board" || route.id === marketId) {
       appState.detailCache = await api(`/api/markets/${route.id}`);
@@ -625,14 +644,18 @@ function bindRefreshMenu() {
 }
 
 function render() {
-  /** 按 hash 画首页、宏观、期权或市场详情（不重新请求）。 */
+  /** 按 hash 画首页、综合页、宏观、期权或市场详情（不重新请求）。 */
   disposeCharts();
   renderHeader();
   const route = parseHash();
   if (route.view !== "tune") leaveTunePage();
-  if (route.view === "market") renderMarketDetail();
+  if (route.view === "board-overview") renderBoardOverview(route.board || "index");
+  else if (route.view === "market") renderMarketDetail();
+  else if (route.view === "options-overview") renderOptionsOverview();
   else if (route.view === "options") renderOptionsBoard(route.ticker);
-  else if (route.view === "macro") renderMacroTable(route.tab);
+  else if (route.view === "macro-hub") renderMacroHub();
+  else if (route.view === "macro-overview") renderMacroTabOverview(route.tab);
+  else if (route.view === "macro") renderMacroTable(route.tab, route.family);
   else if (route.view === "macro-detail") redirectMacroDetail(route.id);
   else if (route.view === "tune") renderTune();
   else renderHome();
@@ -640,12 +663,16 @@ function render() {
 
 function boardKey(route) {
   if (route.view === "home") return "home";
+  if (route.view === "board-overview") return `sentiment:${route.board || "index"}`;
   if (route.view === "market") {
     return `sentiment:${marketBoard(route.id || DEFAULT_MARKET_ID)}`;
   }
+  if (route.view === "options-overview") return "options:overview";
   if (route.view === "options") return `options:${route.ticker || ""}`;
   if (route.view === "tune") return "tune";
-  if (route.view === "macro") return `macro:${route.tab || ""}`;
+  if (route.view === "macro-hub") return "macro:hub";
+  if (route.view === "macro-overview") return `macro:${route.tab || ""}:overview`;
+  if (route.view === "macro") return `macro:${route.tab || ""}:${route.family || ""}`;
   return "";
 }
 
@@ -735,7 +762,9 @@ async function routeTo() {
     }
     appState.lastBoardKey = key;
   }
-  if (route.view === "market") {
+  if (route.view === "board-overview") {
+    appState.detailCache = null;
+  } else if (route.view === "market") {
     try {
       if (!appState.detailCache || appState.detailCache.id !== route.id) {
         appState.detailCache = await api(`/api/markets/${route.id}`);
@@ -743,6 +772,13 @@ async function routeTo() {
     } catch (err) {
       console.error(err);
       appState.detailCache = null;
+    }
+  } else if (route.view === "options-overview") {
+    appState.detailCache = null;
+    try {
+      appState.optionsSummaryCache = await api("/api/options");
+    } catch (err) {
+      console.error(err);
     }
   } else if (route.view === "options") {
     appState.detailCache = null;
@@ -752,19 +788,19 @@ async function routeTo() {
     } catch (err) {
       console.error(err);
     }
-    if (!route.ticker) {
-      const summary = appState.optionsSummaryCache;
-      location.replace(`#/options/${summary?.default || DEFAULT_OPTION_TICKER}`);
-      return;
-    }
-  } else if (route.view === "macro") {
+  } else if (route.view === "macro-hub" || route.view === "macro-overview" || route.view === "macro") {
     appState.detailCache = null;
     appState.macroDetailCache = null;
+    if (route.view === "macro" && route.family) {
+      appState.macroFocusId = route.family;
+    }
     const prevTab = appState.macroFocusId && FAMILY_TAB[appState.macroFocusId];
-    if (prevTab && prevTab !== route.tab) {
-      appState.macroFocusId = null;
-      appState.macroScrollSeries = null;
-      appState.macroPendingScroll = false;
+    if (route.tab && prevTab && prevTab !== route.tab) {
+      if (route.view !== "macro" || !route.family) {
+        appState.macroFocusId = null;
+        appState.macroScrollSeries = null;
+        appState.macroPendingScroll = false;
+      }
     }
     if (!appState.macroSummaryCache) {
       try {

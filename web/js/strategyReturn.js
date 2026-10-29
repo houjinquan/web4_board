@@ -303,89 +303,20 @@ function tradeCellHtml(col, row, text) {
   return `<td${cls}>${esc(text)}</td>`;
 }
 
-function bindTradeFilters(table, rows, columns, formatCell) {
-  const allowed = {};
-  const tbody = table.querySelector("tbody");
-  const shown = rows.map((row) => ({
-    row,
-    text: Object.fromEntries(columns.map((col) => [col.key, formatCell(col.key, row)])),
-  }));
-
-  function apply() {
-    const visible = shown.filter(({ text }) => columns.every((col) => {
-      const picked = allowed[col.key];
-      if (!picked) return true;
-      return picked.has(text[col.key]);
-    }));
-    if (!visible.length) {
-      tbody.innerHTML = `<tr><td colspan="${columns.length}" class="muted">${esc(t("returns.empty"))}</td></tr>`;
-      return;
-    }
-    tbody.innerHTML = visible.map(({ row, text }) => (
-      `<tr>${columns.map((col) => tradeCellHtml(col, row, text[col.key])).join("")}</tr>`
-    )).join("");
-  }
-
-  table.querySelectorAll(".col-filter-btn").forEach((btn) => {
-    btn.onclick = (event) => {
-      event.stopPropagation();
-      const col = btn.dataset.col;
-      table.querySelectorAll(".col-filter-pop").forEach((pop) => {
-        if (pop.dataset.col !== col) pop.hidden = true;
-      });
-      const pop = table.querySelector(`.col-filter-pop[data-col="${CSS.escape(col)}"]`);
-      if (!pop) return;
-      const opening = pop.hidden;
-      pop.hidden = !pop.hidden;
-      if (opening) {
-        const rect = btn.getBoundingClientRect();
-        pop.style.position = "fixed";
-        pop.style.top = `${rect.bottom + 4}px`;
-        pop.style.left = `${rect.left}px`;
-      }
-    };
-  });
-  const scroller = table.closest(".return-trades-scroll");
-  if (scroller) {
-    scroller.onscroll = () => {
-      table.querySelectorAll(".col-filter-pop").forEach((pop) => { pop.hidden = true; });
-    };
-  }
-  table.querySelectorAll(".col-filter-pop input").forEach((input) => {
-    input.onchange = () => {
-      const col = input.dataset.col;
-      const boxes = [...table.querySelectorAll(`.col-filter-pop[data-col="${CSS.escape(col)}"] input`)];
-      const picked = boxes.filter((box) => box.checked).map((box) => box.value);
-      allowed[col] = picked.length === boxes.length ? null : new Set(picked);
-      apply();
-    };
-  });
-  const closePops = (event) => {
-    if (!table.isConnected) {
-      document.removeEventListener("click", closePops);
-      return;
-    }
-    if (event.target.closest(".col-filter-pop, .col-filter-btn")) return;
-    table.querySelectorAll(".col-filter-pop").forEach((pop) => { pop.hidden = true; });
-  };
-  if (table._closePops) document.removeEventListener("click", table._closePops);
-  table._closePops = closePops;
-  document.addEventListener("click", closePops);
-  apply();
-}
-
 function renderTradeTable(rows, columns, formatCell) {
   const table = document.getElementById("strategy-return-table");
   if (!table) return;
-  const head = columns.map((col) => {
-    const values = [...new Set(rows.map((row) => formatCell(col.key, row)))];
-    const options = values.map((value) => (
-      `<label class="col-filter-opt"><input type="checkbox" data-col="${esc(col.key)}" value="${esc(value)}" checked><span>${esc(value)}</span></label>`
-    )).join("");
-    return `<th><div class="col-filter-head"><span>${esc(col.label)}</span><button type="button" class="col-filter-btn" data-col="${esc(col.key)}" aria-label="${esc(col.label)}" aria-expanded="false">▾</button></div><div class="col-filter-pop" data-col="${esc(col.key)}" hidden>${options}</div></th>`;
-  }).join("");
+  const head = columns.map((col) => `<th>${esc(col.label)}</th>`).join("");
   table.querySelector("thead").innerHTML = `<tr>${head}</tr>`;
-  bindTradeFilters(table, rows, columns, formatCell);
+  const tbody = table.querySelector("tbody");
+  if (!rows.length) {
+    tbody.innerHTML = `<tr><td colspan="${columns.length}" class="muted">${esc(t("returns.empty"))}</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = rows.map((row) => {
+    const text = Object.fromEntries(columns.map((col) => [col.key, formatCell(col.key, row)]));
+    return `<tr>${columns.map((col) => tradeCellHtml(col, row, text[col.key])).join("")}</tr>`;
+  }).join("");
 }
 
 const COMPARE_COLOR_KEYS = new Set([

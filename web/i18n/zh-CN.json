@@ -495,6 +495,7 @@
     "insufficientPermission": "权限不足"
   },
   "tabs": {
+    "overview": "综合",
     "index": "指数情绪",
     "us_equity": "美国个股情绪",
     "asset": "大类资产情绪",

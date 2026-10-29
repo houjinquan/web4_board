@@ -495,6 +495,7 @@
     "insufficientPermission": "권한 부족"
   },
   "tabs": {
+    "overview": "종합",
     "index": "지수 심리",
     "us_equity": "미국 개별주 심리",
     "asset": "자산군 심리",

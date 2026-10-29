@@ -201,7 +201,7 @@ export function narrativeBoardHtml(markets, focusId) {
   </aside>`;
 }
 
-export function detailHeroHtml(d, narrativeHtml = "") {
+export function detailHeroHtml(d) {
   const chg5 = d.vol_change_5d;
   const ret1m = d.underlying_return_1m;
   const pctCell = (key) => {
@@ -219,8 +219,7 @@ export function detailHeroHtml(d, narrativeHtml = "") {
         <h2>${t(`markets.${d.id}`)}</h2>
         <span class="hero-asof">${t("detail.heroAsOf", { time: d.as_of || "—" })}</span>
       </div>
-      <div class="detail-hero-body${narrativeHtml ? " has-narratives" : ""}">
-        ${percentileGaugeHtml(d)}
+      <div class="detail-hero-body hero-metrics-only">
         <div class="hero-metrics-panel">
           <div class="hero-metrics-grid">
             ${pctCell("1M")}
@@ -239,7 +238,6 @@ export function detailHeroHtml(d, narrativeHtml = "") {
             ${heroMetricHtml(t("detail.return1m"), fmtPct(ret1m), signedClass(ret1m))}
           </div>
         </div>
-        ${narrativeHtml}
       </div>
     </div>`;
 }
@@ -264,8 +262,7 @@ export function renderRiskBoard(selectedMarketId) {
     location.replace(`#/m/${fallbackId}`);
     return;
   }
-  const narrativeRows = markets.length ? narrativeBoardHtml(markets, focusId) : "";
-  const detailBlock = marketDetailChartsHtml(focusId, narrativeRows);
+  const detailBlock = marketDetailChartsHtml(focusId);
 
   app.innerHTML = `
     <section class="board-panel">
@@ -277,7 +274,7 @@ export function renderRiskBoard(selectedMarketId) {
   scrollActiveSubtabIntoView();
 }
 
-export function marketDetailChartsHtml(marketId, narrativeHtml = "") {
+export function marketDetailChartsHtml(marketId) {
   const d = appState.detailCache && appState.detailCache.id === marketId ? appState.detailCache : null;
   if (!d) {
     return `<p class="muted">${t("detail.loading")}</p>`;
@@ -289,7 +286,7 @@ export function marketDetailChartsHtml(marketId, narrativeHtml = "") {
     <p class="footnote" id="fn-margin"></p>` : "";
   return `
     <div class="detail-inline">
-      ${detailHeroHtml(d, narrativeHtml)}
+      ${detailHeroHtml(d)}
       <section class="chart-section">
         <div class="chart-wrap">
           ${chartToolbarHtml({
@@ -341,7 +338,6 @@ export function bindMarketDetailCharts(marketId) {
   bindSubplotSelects();
   bindRangePills();
   bindKlineModeToggle();
-  bindHeroPctControls(appState.detailCache);
   loadSeries();
 }
 
@@ -929,8 +925,8 @@ export function markerPoints(dates, yForIndex, markers, th) {
       kind: m.kind || "open",
       coord: [m.date, y],
       symbol: "path://M4 0 L8 6 L5.2 6 L5.2 20 L2.8 20 L2.8 6 L0 6 Z",
-      symbolSize: [8 * 1.8, 20],
-      symbolOffset: isLong ? [0, 14] : [0, -14],
+      symbolSize: [10, 14],
+      symbolOffset: isLong ? [0, 10] : [0, -10],
       symbolRotate: isLong ? 0 : 180,
       itemStyle: { color: isLong ? th.signalLong : th.signalShort },
       label: { show: false },
@@ -944,7 +940,7 @@ export function strategyMarkExtras(dates, yForIndex, extra, th) {
     markArea: {
       silent: true,
       z: 6,
-      itemStyle: { color: "rgba(128,128,128,0.16)" },
+      itemStyle: { color: "rgba(128,128,128,0.09)" },
       data: holdMarkArea(extra.holds),
     },
     markPoint: {
@@ -1543,8 +1539,25 @@ export async function loadSeries() {
       },
     ],
     yAxis: [
-      { type: "value", name: "Vol", nameLocation: "middle", nameGap: 36, gridIndex: 0, ...axisCommon() },
-      { type: "value", name: "%", nameLocation: "middle", nameGap: 36, gridIndex: 0, ...axisCommon() },
+      {
+        type: "value",
+        name: "Vol",
+        nameLocation: "middle",
+        nameGap: 36,
+        gridIndex: 0,
+        ...axisCommon(),
+        splitNumber: 3,
+        splitLine: { show: true, lineStyle: { color: th.grid, width: 1, type: "solid" } },
+      },
+      {
+        type: "value",
+        name: "%",
+        nameLocation: "middle",
+        nameGap: 36,
+        gridIndex: 0,
+        ...axisCommon(),
+        splitLine: { show: false },
+      },
       { type: "value", name: subAxisName, gridIndex: 1, ...axisCommon(), ...paddedExtent(subSeries) },
     ],
     series: [

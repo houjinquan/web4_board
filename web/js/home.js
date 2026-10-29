@@ -1,9 +1,7 @@
 /** Data Board home: index left, options top-right, macro bottom-right. */
 import { api, t, fmtNum, signedClass, parseHash } from "./core.js";
 import { fmtChartValue } from "./charts.js";
-import {
-  DEFAULT_MARKET_ID, DEFAULT_OPTION_TICKER, HOME_MARKET_IDS, HOME_OPTION_TICKERS, appState,
-} from "./state.js";
+import { HOME_MARKET_IDS, HOME_OPTION_TICKERS, appState } from "./state.js";
 
 function esc(value) {
   const el = document.createElement("span");
@@ -11,7 +9,7 @@ function esc(value) {
   return el.innerHTML;
 }
 
-function indexCardHtml(market) {
+export function indexCardHtml(market) {
   const id = market.id;
   const translated = t(`markets.${id}`);
   const name = translated === `markets.${id}` ? (market.display_name || id) : translated;
@@ -31,7 +29,7 @@ function indexCardHtml(market) {
     </a>`;
 }
 
-function optionCardHtml(snap) {
+export function optionCardHtml(snap) {
   const ticker = snap?.ticker || "—";
   const price = snap?.price;
   const atmIv = snap?.atm_iv;
@@ -50,7 +48,7 @@ function optionCardHtml(snap) {
     </a>`;
 }
 
-function macroCardHtml({ title, href, latest, previous, asOf }) {
+export function macroCardHtml({ title, href, latest, previous, asOf }) {
   const delta = latest == null || previous == null ? null : Number(latest) - Number(previous);
   const latestText = latest == null || Number.isNaN(Number(latest)) ? "—" : fmtNum(latest);
   const chgText = delta == null || Number.isNaN(delta)
@@ -65,7 +63,7 @@ function macroCardHtml({ title, href, latest, previous, asOf }) {
     </a>`;
 }
 
-async function loadOasSnap(ticker) {
+export async function loadOasSnap(ticker) {
   try {
     const payload = await api(`/api/options/${encodeURIComponent(ticker)}/oas-history`);
     if (!payload || payload.missing || !(payload.dates || []).length) {
@@ -85,7 +83,7 @@ async function loadOasSnap(ticker) {
   }
 }
 
-function findMacroPoint(summary, { seriesId, familyId, tab }) {
+export function findMacroPoint(summary, { seriesId, familyId, tab }) {
   const groups = summary?.groups || [];
   for (const group of groups) {
     if (tab && group.id !== tab) continue;
@@ -160,7 +158,7 @@ export async function renderHome() {
       <div class="home-grid-left">
         <div class="section-heading">
           <h2>${esc(t("home.marketsHeading"))}</h2>
-          <a class="section-link" href="#/m/${DEFAULT_MARKET_ID}">${esc(t("home.viewAllMarkets"))}</a>
+          <a class="section-link" href="#/m">${esc(t("home.viewAllMarkets"))}</a>
         </div>
         <div class="trend-pills home-cards home-cards-index">${indexCards}</div>
       </div>
@@ -168,7 +166,7 @@ export async function renderHome() {
         <div>
           <div class="section-heading">
             <h2>${esc(t("home.optionsHeading"))}</h2>
-            <a class="section-link" href="#/options/${DEFAULT_OPTION_TICKER}">${esc(t("home.viewAllOptions"))}</a>
+            <a class="section-link" href="#/options">${esc(t("home.viewAllOptions"))}</a>
           </div>
           <div class="trend-pills home-cards home-cards-options" id="home-options-cards">
             ${HOME_OPTION_TICKERS.map((ticker) => optionCardHtml({ ticker })).join("")}
@@ -177,7 +175,7 @@ export async function renderHome() {
         <div>
           <div class="section-heading">
             <h2>${esc(t("home.macroHeading"))}</h2>
-            <a class="section-link" href="#/macro/rates">${esc(t("home.viewAllMacro"))}</a>
+            <a class="section-link" href="#/macro">${esc(t("home.viewAllMacro"))}</a>
           </div>
           <div class="trend-pills home-cards home-cards-macro" id="home-macro-cards">
             ${macroCardsHtml(appState.macroSummaryCache)}

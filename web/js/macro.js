@@ -64,7 +64,7 @@ export function resolveLegacyMacro(id) {
 export function redirectMacroDetail(legacyId) {
   const resolved = resolveLegacyMacro(legacyId);
   if (!resolved) {
-    location.replace("#/macro/rates");
+    location.replace("#/macro");
     return;
   }
   appState.macroFocusId = resolved.familyId;
@@ -72,7 +72,7 @@ export function redirectMacroDetail(legacyId) {
     appState.macroScrollSeries = resolved.seriesId;
     appState.macroPendingScroll = true;
   }
-  location.replace(`#/macro/${resolved.tab}`);
+  location.replace(`#/macro/${resolved.tab}/${resolved.familyId}`);
 }
 
 export function fmtMacroNum(v, unit) {
@@ -513,7 +513,7 @@ export function familyChartsHtml(chartRows, opts = {}) {
   }).join("");
 }
 
-export function renderMacroTable(tab) {
+export function renderMacroTable(tab, familyId = null) {
   disposeCharts();
   const app = document.getElementById("app");
   if (!appState.macroSummaryCache) {
@@ -525,8 +525,12 @@ export function renderMacroTable(tab) {
     app.innerHTML = `<p class="muted">${t("macro.empty")}</p>`;
     return;
   }
+  if (familyId && families.some((f) => f.id === familyId)) {
+    appState.macroFocusId = familyId;
+  }
   if (tab === "labor" || tab === "growth") {
-    renderMacroStackTab(tab, families[0]);
+    const fam = families.find((f) => f.id === appState.macroFocusId) || families[0];
+    renderMacroStackTab(tab, fam);
     return;
   }
   if (!appState.macroFocusId || !families.some((f) => f.id === appState.macroFocusId)) {
@@ -600,11 +604,15 @@ export function renderMacroTable(tab) {
         </div>
       </div>
     </section>`;
-  const selectSeries = (familyId, seriesId) => {
-    appState.macroFocusId = familyId;
+  const selectSeries = (nextFamilyId, seriesId) => {
+    appState.macroFocusId = nextFamilyId;
     appState.macroScrollSeries = seriesId;
     appState.macroPendingScroll = true;
-    renderMacroTable(tab);
+    if (location.hash !== `#/macro/${tab}/${nextFamilyId}`) {
+      location.hash = `#/macro/${tab}/${nextFamilyId}`;
+      return;
+    }
+    renderMacroTable(tab, nextFamilyId);
   };
   app.querySelectorAll(".macro-row[data-family]").forEach((el) => {
     el.onclick = () => selectSeries(el.dataset.family, el.dataset.series);
@@ -614,7 +622,7 @@ export function renderMacroTable(tab) {
     toggle.onclick = () => {
       appState.macroChartCollapsed = !appState.macroChartCollapsed;
       saveSessionUi();
-      renderMacroTable(tab);
+      renderMacroTable(tab, appState.macroFocusId);
     };
   }
   if (!appState.macroChartCollapsed) {
@@ -745,7 +753,7 @@ export async function renderMacroStackTab(tab, familyRow) {
     toggle.onclick = () => {
       appState.macroChartCollapsed = !appState.macroChartCollapsed;
       saveSessionUi();
-      renderMacroTable(tab);
+      renderMacroTable(tab, appState.macroFocusId);
     };
   }
   bindMacroRangePills(tab);
@@ -798,7 +806,7 @@ export function bindMacroRangePills(tab) {
         charts.forEach((c) => zoomMacroChart(c, appState.macroSelectedRange));
         return;
       }
-      renderMacroTable(tab);
+      renderMacroTable(tab, appState.macroFocusId);
     };
   });
 }

@@ -39,7 +39,7 @@
   --board-rail-inset: 0.85rem;
   /* 宏观页摘要左右栏共用高度�?*/
   --summary-split-height: 16rem;
-  --detail-primary-chart-h: 360px;
+  --detail-primary-chart-h: 396px;
 }
 
 [data-theme="dark"] {
@@ -221,7 +221,9 @@ body::before {
   font-weight: 700;
   white-space: nowrap;
   color: var(--text);
+  text-decoration: none;
 }
+.hub-mega-cat:hover { color: var(--accent); }
 .hub-mega-sep {
   color: var(--muted);
   user-select: none;
@@ -283,7 +285,7 @@ body::before {
   width: min(260px, 34vw);
   flex: 0 0 auto;
   z-index: 5;
-  margin-left: 1.25rem;
+  margin-left: 2.5rem;
 }
 .header-search-toggle {
   display: none;
@@ -861,8 +863,8 @@ a.subtab { display: inline-block; }
 .overview-tools.summary-only {
   margin-bottom: 0.35rem;
 }
-.chart-focus { height: 260px; padding: 0; }
-.chart-focus-wide { height: 380px; padding: 0; }
+.chart-focus { height: 286px; padding: 0; }
+.chart-focus-wide { height: 418px; padding: 0; }
 
 .wide-charts { margin: 0.25rem 0 1.25rem; }
 .wide-chart-panel {
@@ -959,10 +961,47 @@ a.subtab { display: inline-block; }
   align-items: start;
   justify-content: start;
 }
+.detail-hero-body.hero-metrics-only {
+  grid-template-columns: 1fr;
+  width: 100%;
+}
+.detail-hero-body.hero-metrics-only .hero-metrics-panel {
+  width: 100%;
+  max-width: none;
+}
+.detail-hero-body.hero-metrics-only .hero-metrics-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: 100%;
+  justify-content: stretch;
+}
+@media (min-width: 900px) {
+  .detail-hero-body.hero-metrics-only .hero-metrics-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
 .detail-hero-body.has-narratives {
   grid-template-columns: max-content max-content minmax(12rem, 1.25fr);
   width: 100%;
   align-items: start;
+}
+.hub-overview {
+  padding: 0.5rem 0 1.25rem;
+}
+.hub-overview .section-heading {
+  margin-bottom: 0.75rem;
+}
+.hub-overview-cards {
+  margin-bottom: 1.25rem;
+}
+.overview-narratives {
+  margin-top: 0.5rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+.overview-narratives .hero-narratives {
+  max-height: none;
 }
 .hero-narratives {
   min-width: 0;
@@ -1345,7 +1384,7 @@ button.hero-metric.active .value {
   .brand { font-size: 20px; }
   .split-panel { grid-template-columns: 1fr; }
   .labor-overview-charts { grid-template-columns: 1fr; }
-  .chart-focus-wide { height: 300px; }
+  .chart-focus-wide { height: 330px; }
   .detail-hero-body,
   .detail-hero-body.has-narratives { grid-template-columns: 1fr; }
   .hero-narratives {
@@ -1935,7 +1974,7 @@ button.hero-metric.active .value {
   flex-shrink: 0;
 }
 .chart-toolbar .chart-toggle { margin-left: 0; }
-.chart.chart-return { height: 420px; }
+.chart.chart-return { height: 462px; }
 .tune-panel { display: flex; flex-direction: column; gap: 0.8rem; }
 .tune-params { display: flex; flex-wrap: wrap; gap: 0.55rem 0.7rem; }
 .tune-range-error { color: #c4473a; }
@@ -1955,7 +1994,7 @@ button.hero-metric.active .value {
 .tune-metric { display: flex; flex-direction: column; gap: 0.12rem; }
 .tune-metric .label { font-size: 0.72rem; color: var(--muted); }
 .tune-metric .value { font-family: ui-monospace, "Cascadia Mono", "Segoe UI Mono", monospace; font-size: 0.82rem; font-variant-numeric: tabular-nums; }
-.chart.tune-chart { height: 220px; }
+.chart.tune-chart { height: 242px; }
 @media (max-width: 800px) {
   .tune-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -2028,15 +2067,18 @@ button.hero-metric.active .value {
 }
 .macro-table.return-trades th,
 .macro-table.return-compare th {
-  padding: 0.35rem 0.55rem;
+  padding: 0.28rem 0.45rem;
   font-size: 0.8rem;
   font-weight: 400;
 }
 .macro-table.return-trades td,
 .macro-table.return-compare td {
-  padding: 0.35rem 0.55rem;
+  padding: 0.28rem 0.45rem;
   font-size: 0.72rem;
   font-weight: 400;
+}
+.macro-table.return-trades th {
+  vertical-align: middle;
 }
 .macro-table.return-trades .num,
 .macro-table.return-compare .num {
@@ -2110,9 +2152,9 @@ button.hero-metric.active .value {
   padding: 0.15rem 0;
   white-space: nowrap;
 }
-.chart { width: 100%; height: 320px; padding: 0 0.25rem 0.35rem; }
-.chart.combined { height: 460px; }
-.chart.kline { height: 260px; }
+.chart { width: 100%; height: 352px; padding: 0 0.25rem 0.35rem; }
+.chart.combined { height: 506px; }
+.chart.kline { height: 286px; }
 /* 详情主图 + 标的 K：同一高度（低于原�?460，避免主图过高） */
 .chart.detail-primary {
   height: var(--detail-primary-chart-h, 360px);

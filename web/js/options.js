@@ -77,7 +77,7 @@ function candleYForIndex(ohlc, available) {
 
 export function optionMarkerPoints(dates, yForIndex, markers, th) {
   const waitColor = th.muted || "#9ca3af";
-  const arrowOffset = 14;
+    const arrowOffset = 10;
   return (markers || []).map((m) => {
     const idx = dates.indexOf(m.date);
     if (idx < 0) return null;
@@ -90,8 +90,7 @@ export function optionMarkerPoints(dates, yForIndex, markers, th) {
         date: m.date,
         coord: [m.date, y],
         symbol: "diamond",
-        symbolSize: 10,
-        // Same pixel gap below the bar as LONG arrows (offset +14 from low).
+        symbolSize: 8,
         symbolOffset: [0, arrowOffset],
         itemStyle: { color: waitColor, borderColor: waitColor },
         label: { show: false },
@@ -103,7 +102,7 @@ export function optionMarkerPoints(dates, yForIndex, markers, th) {
       date: m.date,
       coord: [m.date, y],
       symbol: "path://M4 0 L8 6 L5.2 6 L5.2 20 L2.8 20 L2.8 6 L0 6 Z",
-      symbolSize: [8 * 1.8, 20],
+      symbolSize: [10, 14],
       symbolOffset: isLong ? [0, arrowOffset] : [0, -arrowOffset],
       symbolRotate: isLong ? 0 : 180,
       itemStyle: { color: isLong ? th.signalLong : th.signalShort },
