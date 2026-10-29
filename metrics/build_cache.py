@@ -41,6 +41,22 @@ def _vol_change(bars: pd.DataFrame, days: int) -> float:
     return float(bars["vol_close"].iloc[-1] - bars["vol_close"].iloc[-1 - days])
 
 
+def _last_change_pct(
+    series: pd.Series,
+    last_override: float | None = None,
+) -> tuple[float | None, float | None, float | None]:
+    """Return (last, 1d absolute change, 1d pct change)."""
+    if series.empty:
+        return None, None, None
+    last = float(last_override) if last_override is not None else float(series.iloc[-1])
+    if len(series) < 2:
+        return last, None, None
+    prev = float(series.iloc[-2])
+    chg = last - prev
+    pct = None if prev == 0 else (last / prev - 1.0) * 100.0
+    return last, chg, pct
+
+
 def rebuild_market_cache(
     market_id: str,
     data_dir: Path,
@@ -63,10 +79,15 @@ def rebuild_market_cache(
             "source": source,
             "as_of": None,
             "vol_last": None,
+            "vol_change_1d": None,
+            "vol_change_1d_pct": None,
             "vol_change_5d": None,
             "vol_percentile": None,
             "vol_percentile_5y": None,
             "percentile_window_years": 0.0,
+            "underlying_last": None,
+            "underlying_change_1d": None,
+            "underlying_change_1d_pct": None,
             "underlying_return_window": None,
             "underlying_return_1m": None,
             "market_regime": {"vol_zone": "mid", "vol_5d": "flat"},
@@ -78,7 +99,15 @@ def rebuild_market_cache(
     bars = bars.copy()
     bars["date"] = pd.to_datetime(bars["date"])
     vol_series = bars.set_index("date")["vol_close"]
-    vol_last = float(latest["vol_close"]) if latest and latest.get("vol_close") is not None else float(vol_series.iloc[-1])
+    und_series = bars.set_index("date")["underlying_close"]
+    vol_override = float(latest["vol_close"]) if latest and latest.get("vol_close") is not None else None
+    und_override = (
+        float(latest["underlying_close"])
+        if latest and latest.get("underlying_close") is not None
+        else None
+    )
+    vol_last, vol_chg_1d, vol_chg_1d_pct = _last_change_pct(vol_series, vol_override)
+    underlying_last, und_chg_1d, und_chg_1d_pct = _last_change_pct(und_series, und_override)
     vol_pct, actual_years = expanding_percentile(
         vol_series, vol_last, years=settings.percentile_years
     )
@@ -117,10 +146,15 @@ def rebuild_market_cache(
         "source": source or str(bars["source"].iloc[-1]),
         "as_of": as_of,
         "vol_last": vol_last,
+        "vol_change_1d": vol_chg_1d,
+        "vol_change_1d_pct": vol_chg_1d_pct,
         "vol_change_5d": vol_chg_5d,
         "vol_percentile": vol_pct,
         "vol_percentile_5y": vol_pct_5y,
         "percentile_window_years": actual_years,
+        "underlying_last": underlying_last,
+        "underlying_change_1d": und_chg_1d,
+        "underlying_change_1d_pct": und_chg_1d_pct,
         "underlying_return_window": window_ret,
         "underlying_return_1m": one_m.get("underlying_return"),
         "market_regime": market_regime,
@@ -170,9 +204,14 @@ def rebuild_summary(data_dir: Path, settings: Settings | None = None) -> dict:
                     "id": card["id"],
                     "display_name": card.get("display_name", market.display_name),
                     "vol_last": card.get("vol_last"),
+                    "vol_change_1d": card.get("vol_change_1d"),
+                    "vol_change_1d_pct": card.get("vol_change_1d_pct"),
                     "vol_change_5d": card.get("vol_change_5d"),
                     "vol_percentile": card.get("vol_percentile"),
                     "vol_percentile_5y": card.get("vol_percentile_5y"),
+                    "underlying_last": card.get("underlying_last"),
+                    "underlying_change_1d": card.get("underlying_change_1d"),
+                    "underlying_change_1d_pct": card.get("underlying_change_1d_pct"),
                     "as_of": card.get("as_of"),
                     "timezone": card.get("timezone"),
                     "job_group": card.get("job_group", market.job_group),

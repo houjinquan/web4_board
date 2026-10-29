@@ -405,7 +405,7 @@ body::before {
 .section-link:hover { text-decoration: underline; }
 .home-grid {
   display: grid;
-  grid-template-columns: minmax(0, 55fr) minmax(0, 45fr);
+  grid-template-columns: minmax(0, 45fr) minmax(0, 55fr);
   gap: 1.25rem;
   align-items: start;
 }
@@ -438,6 +438,47 @@ body::before {
 .trend-pill .pill-price { font-variant-numeric: tabular-nums; font-weight: 600; }
 .trend-pill .pill-change { font-variant-numeric: tabular-nums; }
 .trend-pill .pill-pct { color: var(--muted); font-size: 0.85rem; grid-column: 1 / -1; }
+.trend-pill.home-card.pill-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+  padding: 0.75rem 0.9rem;
+}
+.trend-pill.pill-stack .pill-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.trend-pill.pill-stack .pill-name {
+  grid-column: auto;
+  font-size: 0.95rem;
+  line-height: 1.2;
+}
+.trend-pill.pill-stack .pill-date {
+  flex-shrink: 0;
+  font-size: 0.75rem;
+}
+.trend-pill.pill-stack .pill-narrative {
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.trend-pill.pill-stack .pill-narrative-neutral { color: var(--muted); }
+.trend-pill.pill-stack .pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 0.55rem;
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+}
+.trend-pill.pill-stack .pill-vol-label {
+  color: var(--muted);
+  font-weight: 600;
+}
+.trend-pill.pill-stack .pill-price { font-size: 0.88rem; }
+.trend-pill.pill-stack .pill-change { font-size: 0.78rem; }
 @media (max-width: 960px) {
   .home-grid { grid-template-columns: 1fr; }
   .home-cards-macro { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
@@ -503,15 +544,24 @@ body::before {
   width: max-content;
   min-width: 100%;
   border-collapse: collapse;
-  font-size: 0.8rem;
+  font-size: 0.78rem;
 }
 .oas-table th, .oas-table td {
-  padding: 0.35rem 0.55rem;
+  padding: 0.22rem 0.4rem;
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
   text-align: right;
 }
+.oas-table th {
+  white-space: normal;
+  line-height: 1.15;
+  max-width: 5.5rem;
+  vertical-align: bottom;
+  font-weight: 600;
+  hyphens: auto;
+}
 .oas-table th:first-child, .oas-table td:first-child { text-align: left; }
+.oas-table th:first-child { max-width: none; white-space: nowrap; }
 .oas-empty { color: var(--muted); padding: 1rem 0; }
 @media (max-width: 768px) {
   .header-search { width: auto; }

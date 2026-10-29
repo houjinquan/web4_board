@@ -121,12 +121,23 @@ function isPctCol(key) {
   return PCT_AXIS.has(key) && key !== "put_call" && key !== "spread";
 }
 
+/** Table compact: 99619.05 → 99.62K; 1.5e6 → 1.50M; always 2dp. */
+function fmtTableCompact(value) {
+  if (value == null || Number.isNaN(Number(value))) return "—";
+  const n = Number(value);
+  const abs = Math.abs(n);
+  const sign = n < 0 ? "-" : "";
+  if (abs >= 1e6) return `${sign}${(abs / 1e6).toFixed(2)}M`;
+  if (abs >= 1e3) return `${sign}${(abs / 1e3).toFixed(2)}K`;
+  return `${sign}${abs.toFixed(2)}`;
+}
+
 function formatCell(key, value) {
   if (value == null || Number.isNaN(Number(value))) return "—";
   if (isPctCol(key)) return `${(Number(value) * 100).toFixed(2)}%`;
   if (key === "put_call" || key === "spread") return Number(value).toFixed(3);
   if (PRICE_AXIS.has(key)) return fmtNum(value);
-  return fmtChartValue(value);
+  return fmtTableCompact(value);
 }
 
 function sliceStartIndex(dates, rangeCode) {

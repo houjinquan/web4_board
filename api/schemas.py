@@ -44,9 +44,14 @@ class MarketSummaryItem(BaseModel):
     id: str
     display_name: str | None = None
     vol_last: float | None = None
+    vol_change_1d: float | None = None
+    vol_change_1d_pct: float | None = None
     vol_change_5d: float | None = None
     vol_percentile: float | None = None
     vol_percentile_5y: float | None = None
+    underlying_last: float | None = None
+    underlying_change_1d: float | None = None
+    underlying_change_1d_pct: float | None = None
     as_of: str | None = None
     timezone: str | None = None
     job_group: str | None = None

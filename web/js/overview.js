@@ -6,7 +6,6 @@ import {
 import {
   indexCardHtml, optionCardHtml, macroCardHtml, loadOasSnap,
 } from "./home.js";
-import { narrativeBoardHtml } from "./risk.js";
 import { disposeCharts } from "./charts.js";
 import { familyLabel, macroFamilies } from "./macro.js";
 
@@ -32,14 +31,10 @@ export function renderBoardOverview(board) {
   const cards = markets.length
     ? markets.map((m) => indexCardHtml(m)).join("")
     : `<p class="muted">${esc(t("detail.loading"))}</p>`;
-  const narrative = markets.length
-    ? `<div class="overview-narratives">${narrativeBoardHtml(markets, null)}</div>`
-    : "";
   app.innerHTML = `
     <section class="board-panel hub-overview">
       ${sectionHeading(t(`tabs.${boardId}`))}
       <div class="trend-pills home-cards hub-overview-cards">${cards}</div>
-      ${narrative}
     </section>`;
   syncStickyOffsets();
   scrollActiveSubtabIntoView();

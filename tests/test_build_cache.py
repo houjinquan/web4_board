@@ -56,9 +56,14 @@ def test_market_cache_has_required_keys(tmp_path):
     card = rebuild_market_cache("us_spx_vix", tmp_path, load_settings())
     for k in [
         "vol_last",
+        "vol_change_1d",
+        "vol_change_1d_pct",
         "vol_change_5d",
         "vol_percentile",
         "vol_percentile_5y",
+        "underlying_last",
+        "underlying_change_1d",
+        "underlying_change_1d_pct",
         "divergence",
         "as_of",
         "stale",
@@ -68,6 +73,9 @@ def test_market_cache_has_required_keys(tmp_path):
     ]:
         assert k in card
     assert card["vol_percentile_5y"] is not None
+    assert card["underlying_last"] == 129.0
+    assert abs(card["underlying_change_1d"] - 1.0) < 1e-9
+    assert abs(card["underlying_change_1d_pct"] - (1.0 / 128.0) * 100.0) < 1e-6
     assert card["divergence"]["code"] in {"down_no_panic", "flat_but_panic", "none"}
     assert set(card["stats_by_window"]) == {"10Y", "5Y", "3Y", "1Y", "6M", "3M", "1M", "YTD"}
     assert set(card["series_by_range"]) >= {"1M", "3M", "6M", "1Y", "3Y", "5Y", "10Y", "YTD", "ALL"}
