@@ -100,27 +100,33 @@ def default_option_root() -> Path:
     return (PROJECT_ROOT.parent / "web4_option").resolve()
 
 
+def _option_package_root(config_root: Path) -> Path:
+    """Locate web4_option Python modules when config data lives in a test root."""
+    if (config_root / "config" / "universe.py").is_file():
+        return config_root
+    return (PROJECT_ROOT.parent / "web4_option").resolve()
+
+
 def load_option_watchlist(option_root: Path | None = None) -> list[str]:
-    """Canonical chip/refresh list from web4_option config/oas_daily_tickers.json."""
+    """Canonical option chips, validated against the configured market universe."""
     root = (option_root or default_option_root()).resolve()
-    path = root / "config" / "oas_daily_tickers.json"
-    if not path.is_file():
-        raise ValueError(f"oas_daily_tickers config missing: {path}")
-    raw = json.loads(path.read_text(encoding="utf-8"))
-    tickers = raw.get("tickers") if isinstance(raw, dict) else None
-    if not isinstance(tickers, list) or not tickers:
-        raise ValueError(f"oas_daily_tickers: expected non-empty tickers list in {path}")
-    out: list[str] = []
-    seen: set[str] = set()
-    for item in tickers:
-        sym = str(item).strip().upper()
-        if not sym or sym in seen or sym in _BLOCKED_OPTION_TICKERS:
-            continue
-        seen.add(sym)
-        out.append(sym)
-    if not out:
-        raise ValueError(f"oas_daily_tickers: no valid tickers in {path}")
-    return out
+    with web4_option_path(_option_package_root(root)):
+        from config.universe import (  # noqa: WPS433
+            assert_chips_subset,
+            load_option_chips,
+        )
+
+        assert_chips_subset(root=root)
+        return load_option_chips(root=root)
+
+
+def option_price_universe_tickers(option_root: Path | None = None) -> list[str]:
+    """Deduplicated market-union ticker list used for option price coverage."""
+    root = (option_root or default_option_root()).resolve()
+    with web4_option_path(_option_package_root(root)):
+        from config.universe import resolve_markets  # noqa: WPS433
+
+        return resolve_markets("all", root=root)
 
 
 def list_stored_option_tickers(option_root: Path | None = None) -> list[str]:
@@ -159,7 +165,7 @@ def list_stored_option_tickers(option_root: Path | None = None) -> list[str]:
 
 
 def option_chip_tickers(option_root: Path | None = None) -> list[str]:
-    """子标签名单：严格按 oas_daily_tickers.json 顺序（含尚无本地数据的标的）。"""
+    """子标签名单：严格按 option_chips.json 顺序（含尚无本地数据的标的）。"""
     return load_option_watchlist(option_root)
 
 

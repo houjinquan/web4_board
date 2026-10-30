@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 
+import pytest
 from fastapi.testclient import TestClient
 
 from api.main import create_app
@@ -14,8 +15,31 @@ from metrics.options_cache import (
     list_stored_option_tickers,
     load_option_watchlist,
     option_chip_tickers,
+    option_price_universe_tickers,
     write_options_cache,
 )
+
+
+def _seed_option_universe(
+    option_root,
+    *,
+    chips: list[str],
+    sp500: list[str] | None = None,
+) -> None:
+    cfg = option_root / "config"
+    cfg.mkdir(parents=True, exist_ok=True)
+    files = {
+        "option_chips.json": chips,
+        "universe_sp500.json": sp500 or [],
+        "universe_ndx100.json": [],
+        "universe_custom_stocks.json": chips,
+        "universe_custom_etfs.json": [],
+    }
+    for filename, tickers in files.items():
+        (cfg / filename).write_text(
+            json.dumps({"tickers": tickers}),
+            encoding="utf-8",
+        )
 
 
 def _seed_options_cache(tmp_path) -> None:
@@ -381,12 +405,7 @@ def test_options_refresh_starts(tmp_path, monkeypatch):
 
 def test_write_options_cache_partial_keeps_full_summary(tmp_path, monkeypatch):
     option_root = tmp_path / "option_repo"
-    cfg = option_root / "config"
-    cfg.mkdir(parents=True)
-    (cfg / "oas_daily_tickers.json").write_text(
-        json.dumps({"tickers": ["SPY", "QQQ", "USAR"]}),
-        encoding="utf-8",
-    )
+    _seed_option_universe(option_root, chips=["SPY", "QQQ", "USAR"])
     monkeypatch.setenv("WEB4_OPTION_ROOT", str(option_root))
     # Seed SPY as present so partial QQQ rebuild does not drop it from summary list.
     out = tmp_path / "cache" / "options"
@@ -416,17 +435,41 @@ def test_write_options_cache_partial_keeps_full_summary(tmp_path, monkeypatch):
 
 def test_option_chip_tickers_follow_config_order(tmp_path, monkeypatch):
     option_root = tmp_path / "option_repo"
-    cfg = option_root / "config"
-    cfg.mkdir(parents=True)
-    (cfg / "oas_daily_tickers.json").write_text(
-        json.dumps({"tickers": ["TSLA", "SPY", "GOOGL"]}),
-        encoding="utf-8",
-    )
+    _seed_option_universe(option_root, chips=["TSLA", "SPY", "GOOGL"])
     # Disk orphans must not appear; config order wins.
     data = option_root / "data"
     (data / "ZZZZ").mkdir(parents=True)
     monkeypatch.setenv("WEB4_OPTION_ROOT", str(option_root))
     assert option_chip_tickers(option_root) == ["TSLA", "SPY", "GOOGL"]
+
+
+def test_option_chip_tickers_reject_orphan_chip(tmp_path):
+    option_root = tmp_path / "option_repo"
+    _seed_option_universe(
+        option_root,
+        chips=["SPY", "ORPHAN"],
+        sp500=["SPY"],
+    )
+    # Keep ORPHAN out of every market universe.
+    (option_root / "config" / "universe_custom_stocks.json").write_text(
+        json.dumps({"tickers": ["SPY"]}),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ValueError, match="ORPHAN"):
+        option_chip_tickers(option_root)
+
+
+def test_option_price_universe_is_market_union_not_chips(tmp_path):
+    option_root = tmp_path / "option_repo"
+    _seed_option_universe(
+        option_root,
+        chips=["QQQ"],
+        sp500=["SPY", "AAPL"],
+    )
+
+    assert option_chip_tickers(option_root) == ["QQQ"]
+    assert option_price_universe_tickers(option_root) == ["SPY", "AAPL", "QQQ"]
 
 
 def test_price_only_parquet_cache_is_not_missing(tmp_path, monkeypatch):
@@ -441,12 +484,7 @@ def test_price_only_parquet_cache_is_not_missing(tmp_path, monkeypatch):
 
     pkg_root = default_option_root()
     option_root = tmp_path / "option_repo"
-    cfg = option_root / "config"
-    cfg.mkdir(parents=True)
-    (cfg / "oas_daily_tickers.json").write_text(
-        json.dumps({"tickers": ["GOOGL", "QQQ"]}),
-        encoding="utf-8",
-    )
+    _seed_option_universe(option_root, chips=["GOOGL", "QQQ"])
     data_root = option_root / "data"
     data_root.mkdir(parents=True)
     monkeypatch.setenv("WEB4_OPTION_ROOT", str(option_root))
