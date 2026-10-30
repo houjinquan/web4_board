@@ -13,17 +13,18 @@ from pydantic import BaseModel, Field
 
 from api.auth import verify_admin
 from api.options_refresh_service import (
-    idle_options_refresh_status,
-    read_options_refresh_status,
-    reconcile_options_refresh_status,
-    request_options_refresh_cancel,
-    run_options_rebuild,
-    write_options_refresh_status,
+    idle_options_prices_refresh_status,
+    read_options_prices_refresh_last,
+    read_options_prices_refresh_status,
+    reconcile_options_prices_refresh_status,
+    request_options_prices_refresh_cancel,
+    run_options_prices_rebuild,
+    write_options_prices_refresh_status,
 )
-from api.refresh_stamps import options_is_fresh, read_stamps
 from api.schemas import (
     OptionsSeriesResponse,
     OptionsSummaryResponse,
+    RefreshLastResponse,
     RefreshStatusResponse,
     StrategyReturnRow,
     StrategyReturnTableResponse,
@@ -32,7 +33,12 @@ import pandas as pd
 
 from config import PROJECT_ROOT, load_donchian, load_settings, load_turtle
 from metrics.oas_history import empty_oas_history, read_oas_daily_history
-from metrics.options_cache import default_option_root, option_chip_tickers, option_default_ticker
+from metrics.options_cache import (
+    default_option_root,
+    option_chip_tickers,
+    option_default_ticker,
+    option_price_universe_tickers,
+)
 from metrics.series import _empty_donchian, _empty_turtle, chart_range_codes
 from metrics.window_return import (
     build_fill_windows,
@@ -50,8 +56,8 @@ _SIGNAL_KEYS = ("signal", "patterns", "score", "reason_cn")
 
 
 class OptionsRefreshRequest(BaseModel):
-    """POST /api/options/refresh：全量或单个 ticker。"""
-    ticker: str | None = Field(default=None, description="Omit to rebuild all watchlist tickers")
+    """POST /api/options/refresh/prices：全量或单个 ticker。"""
+    ticker: str | None = Field(default=None, description="Omit to rebuild the full price universe")
     force: bool = False
 
 
@@ -199,22 +205,22 @@ def _options_strategy_windows(series: dict, range_code: str) -> dict[str, Any]:
     return out
 
 
-def _options_lock(request: Request) -> RefreshLock:
-    return RefreshLock(_data_dir(request) / ".options_refresh.lock")
+def _options_prices_lock(request: Request) -> RefreshLock:
+    return RefreshLock(_data_dir(request) / ".options_prices_refresh.lock")
 
 
-def _run_options_job(
+def _run_options_prices_job(
     lock: RefreshLock,
     data_dir: Path,
     ticker: str | None,
     force: bool = False,
 ) -> None:
     try:
-        run_options_rebuild(data_dir, ticker=ticker, force=force)
+        run_options_prices_rebuild(data_dir, ticker=ticker, force=force)
     except Exception as exc:  # noqa: BLE001
-        current = read_options_refresh_status(data_dir)
+        current = read_options_prices_refresh_status(data_dir)
         if current.get("state") == "running":
-            write_options_refresh_status(
+            write_options_prices_refresh_status(
                 data_dir,
                 {
                     **current,
@@ -258,59 +264,59 @@ def options_summary(request: Request) -> OptionsSummaryResponse:
     return OptionsSummaryResponse(**_summary_from_disk(data_dir, cached))
 
 
-@router.get("/options/refresh/status", response_model=RefreshStatusResponse)
-def options_refresh_status(request: Request) -> RefreshStatusResponse:
+@router.get("/options/refresh/prices/status", response_model=RefreshStatusResponse)
+def options_prices_refresh_status(request: Request) -> RefreshStatusResponse:
     data_dir = _data_dir(request)
-    lock = _options_lock(request)
-    payload = reconcile_options_refresh_status(data_dir, lock_held=lock.is_held())
+    lock = _options_prices_lock(request)
+    payload = reconcile_options_prices_refresh_status(data_dir, lock_held=lock.is_held())
     return RefreshStatusResponse(**payload)
 
 
-@router.post("/options/refresh/cancel", response_model=RefreshStatusResponse)
-def options_refresh_cancel(
+@router.post("/options/refresh/prices/cancel", response_model=RefreshStatusResponse)
+def options_prices_refresh_cancel(
     request: Request,
     _admin: dict = Depends(verify_admin),
 ) -> RefreshStatusResponse:
     data_dir = _data_dir(request)
-    return RefreshStatusResponse(**request_options_refresh_cancel(data_dir))
+    return RefreshStatusResponse(**request_options_prices_refresh_cancel(data_dir))
 
 
-@router.post("/options/refresh", response_model=RefreshStatusResponse, status_code=202)
-def options_refresh_start(
+@router.get("/options/refresh/prices/last", response_model=RefreshLastResponse)
+def options_prices_refresh_last(request: Request) -> RefreshLastResponse:
+    return RefreshLastResponse(**read_options_prices_refresh_last(_data_dir(request)))
+
+
+@router.post("/options/refresh/prices", response_model=RefreshStatusResponse, status_code=202)
+def options_prices_refresh_start(
     request: Request,
     background_tasks: BackgroundTasks,
     body: OptionsRefreshRequest | None = None,
     _admin: dict = Depends(verify_admin),
 ) -> RefreshStatusResponse:
-    tickers = option_chip_tickers()
+    tickers = option_price_universe_tickers()
     ticker = (body.ticker.upper().strip() if body and body.ticker else None)
     force = bool(body.force) if body else False
     if ticker and ticker not in tickers:
         raise HTTPException(status_code=400, detail="Unknown options ticker")
 
     data_dir = _data_dir(request)
-    lock = _options_lock(request)
+    lock = _options_prices_lock(request)
     if not lock.acquire(timeout=0):
-        current = read_options_refresh_status(data_dir)
+        current = read_options_prices_refresh_status(data_dir)
         raise HTTPException(status_code=409, detail=current)
 
     started = {
-        **idle_options_refresh_status(),
+        **idle_options_prices_refresh_status(),
         "state": "running",
-        "scope": "options_ticker" if ticker else "options",
-        "page": "options",
+        "scope": "options_prices_ticker" if ticker else "options_prices",
+        "page": "options_prices",
         "item_id": ticker or (tickers[0] if tickers else None),
         "market_id": ticker,
-        "skipped": (
-            ["options"]
-            if ticker is None and not force and options_is_fresh(read_stamps(data_dir))
-            else []
-        ),
         "progress": {"done": 0, "total": 1 if ticker else len(tickers)},
         "started_at_bj": datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d %H:%M:%S"),
     }
-    write_options_refresh_status(data_dir, started)
-    background_tasks.add_task(_run_options_job, lock, data_dir, ticker, force)
+    write_options_prices_refresh_status(data_dir, started)
+    background_tasks.add_task(_run_options_prices_job, lock, data_dir, ticker, force)
     return RefreshStatusResponse(**started)
 
 

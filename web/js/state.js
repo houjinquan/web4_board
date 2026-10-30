@@ -322,6 +322,6 @@ export const hub = {
   setLang() {},
   startRefresh() {},
   startMacroRefresh() {},
-  startOptionsRefresh() {},
+  startOptionsPricesRefresh() {},
   startCombinedRefresh() {},
 };

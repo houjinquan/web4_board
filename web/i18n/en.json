@@ -430,7 +430,8 @@
     "combined": "Refresh all",
     "menu": "Refresh",
     "tab": "Refresh this tab",
-    "options": "Refresh options OHLC",
+    "optionsPrices": "Refresh option prices",
+    "priceButton": "↻ Price",
     "market": "Refresh",
     "abort": "Stop",
     "continue": "Resume",
@@ -441,6 +442,8 @@
     "doneSkipped": "Refresh complete; skipped ({names})",
     "donePartial": "Refresh partial: {ok} ok, {fail} failed, {skip} skipped",
     "lastSummary": "Last refresh ({state}): {ok} ok / {fail} failed / {skip} skipped",
+    "volLastSummary": "Last volatility refresh ({state}): {ok} ok / {fail} failed / {skip} skipped",
+    "optionsPricesLastSummary": "Last option-price refresh ({state}): {ok} ok / {fail} failed / {skip} skipped",
     "lastMeta": "{started} → {finished} · scope={scope}",
     "lastSucceeded": "Succeeded & stamped: {names}",
     "lastFailed": "Failed: {detail}",
@@ -451,7 +454,6 @@
     "timeout": "Refresh timed out. Please try again later.",
     "busy": "Another refresh is in progress",
     "macro": "Refresh macro",
-    "optionsMenu": "Refresh options",
     "page": {
       "vol": "Volatility",
       "index": "Index volatility",
@@ -464,7 +466,7 @@
       "labor": "Labor",
       "growth": "Growth",
       "macro": "Macro",
-      "options": "Options"
+      "options_prices": "Option prices"
     }
   },
   "ui": {

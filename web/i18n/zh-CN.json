@@ -430,7 +430,8 @@
     "combined": "一键刷新",
     "menu": "刷新",
     "tab": "刷新本 tab",
-    "options": "刷新期权K线",
+    "optionsPrices": "刷新期权价格",
+    "priceButton": "↻ 价格",
     "market": "刷新",
     "abort": "中止",
     "continue": "继续",
@@ -441,6 +442,8 @@
     "doneSkipped": "刷新完成；跳过（{names}）",
     "donePartial": "刷新部分完成：成功 {ok}，失败 {fail}，跳过 {skip}",
     "lastSummary": "最近一次刷新（{state}）：成功 {ok} / 失败 {fail} / 跳过 {skip}",
+    "volLastSummary": "最近一次波动率刷新（{state}）：成功 {ok} / 失败 {fail} / 跳过 {skip}",
+    "optionsPricesLastSummary": "最近一次期权价格刷新（{state}）：成功 {ok} / 失败 {fail} / 跳过 {skip}",
     "lastMeta": "时间 {started} → {finished} · scope={scope}",
     "lastSucceeded": "成功并盖章：{names}",
     "lastFailed": "失败：{detail}",
@@ -451,7 +454,6 @@
     "timeout": "刷新超时，请稍后重试",
     "busy": "其他刷新任务进行中，请稍候",
     "macro": "刷新宏观",
-    "optionsMenu": "刷新期权",
     "page": {
       "vol": "波动率",
       "index": "指数波动率",
@@ -464,7 +466,7 @@
       "labor": "就业",
       "growth": "增长",
       "macro": "宏观",
-      "options": "期权"
+      "options_prices": "期权价格"
     }
   },
   "ui": {

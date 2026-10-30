@@ -364,14 +364,17 @@ def test_options_summary_without_cache(tmp_path, monkeypatch):
 def test_options_refresh_requires_admin(tmp_path):
     _seed_options_cache(tmp_path)
     client = TestClient(create_app(data_dir=tmp_path))
-    anon = client.post("/api/options/refresh", json={})
+    anon = client.post("/api/options/refresh/prices", json={})
     assert anon.status_code in (401, 403)
+    assert client.post("/api/options/refresh", json={}).status_code in (404, 405)
+    assert client.post("/api/options/refresh/history", json={}).status_code in (404, 405)
 
 
 def test_options_refresh_status_idle(tmp_path):
     client = TestClient(create_app(data_dir=tmp_path))
-    body = client.get("/api/options/refresh/status").json()
+    body = client.get("/api/options/refresh/prices/status").json()
     assert body["state"] == "idle"
+    assert client.get("/api/options/refresh/history/status").status_code == 404
 
 
 def test_options_refresh_starts(tmp_path, monkeypatch):
@@ -384,23 +387,58 @@ def test_options_refresh_starts(tmp_path, monkeypatch):
     ).json()["token"]
     headers = {"Authorization": f"Bearer {token}"}
 
-    def fake_rebuild(data_dir, *, ticker=None):
-        from api.options_refresh_service import idle_options_refresh_status, write_options_refresh_status
+    def fake_rebuild(data_dir, *, ticker=None, force=False):
+        from api.options_refresh_service import (
+            idle_options_prices_refresh_status,
+            write_options_prices_refresh_status,
+        )
 
-        write_options_refresh_status(
+        write_options_prices_refresh_status(
             data_dir,
             {
-                **idle_options_refresh_status(),
+                **idle_options_prices_refresh_status(),
                 "state": "done",
-                "scope": "options",
+                "scope": "options_prices",
                 "progress": {"done": 5, "total": 5},
             },
         )
 
-    monkeypatch.setattr("api.options_routes.run_options_rebuild", fake_rebuild)
-    r = client.post("/api/options/refresh", json={}, headers=headers)
+    monkeypatch.setattr("api.options_routes.run_options_prices_rebuild", fake_rebuild)
+    r = client.post("/api/options/refresh/prices", json={}, headers=headers)
     assert r.status_code == 202
     assert r.json()["state"] == "running"
+
+    assert client.get("/api/options/refresh/prices/last").status_code == 200
+    assert client.post("/api/options/refresh/prices/cancel", headers=headers).status_code == 200
+
+
+def test_options_prices_refresh_accepts_union_ticker_not_just_chip(tmp_path, monkeypatch):
+    option_root = tmp_path / "option_repo"
+    _seed_option_universe(option_root, chips=["QQQ"], sp500=["SPY", "AAPL"])
+    monkeypatch.setenv("WEB4_OPTION_ROOT", str(option_root))
+    monkeypatch.setenv("WEB4_BOARD_ADMIN_EMAIL", "boss@example.com")
+    client = TestClient(create_app(data_dir=tmp_path / "board"))
+    token = client.post(
+        "/api/auth/register",
+        json={"email": "boss@example.com", "password": "password1"},
+    ).json()["token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    monkeypatch.setattr(
+        "api.options_routes.run_options_prices_rebuild",
+        lambda *a, **k: None,
+        raising=False,
+    )
+
+    assert client.post(
+        "/api/options/refresh/prices",
+        json={"ticker": "AAPL"},
+        headers=headers,
+    ).status_code == 202
+    assert client.post(
+        "/api/options/refresh/prices",
+        json={"ticker": "NOPE"},
+        headers=headers,
+    ).status_code == 400
 
 
 def test_write_options_cache_partial_keeps_full_summary(tmp_path, monkeypatch):

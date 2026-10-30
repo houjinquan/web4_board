@@ -127,7 +127,9 @@ def test_i18n_files_share_keys():
     assert "options.pOptionLinkV2" in base
     assert "options.cacheGenerated" in base
     assert "options.priceOnly" in base
-    assert "refresh.options" in base
+    assert "refresh.optionsPrices" in base
+    assert "refresh.page.options_prices" in base
+    assert packs["zh-CN"]["refresh"]["optionsPrices"] == "刷新期权价格"
     assert "options.feat.VolPCR" in base
     assert "options.feat.CallOI_ChgMean3" in base
     assert "options.tip.narrative" in base
@@ -951,7 +953,10 @@ def test_options_tab_contracts():
     assert "donchianChannelSeries" in options
     assert "options-tab-refresh" not in options
     assert "hero-narrative-row" not in options
-    assert "startOptionsRefresh" in (JS_DIR / "app.js").read_text(encoding="utf-8")
+    assert "startOptionsPricesRefresh" in (JS_DIR / "app.js").read_text(encoding="utf-8")
+    assert '"/api/options/refresh/prices"' in (JS_DIR / "app.js").read_text(encoding="utf-8")
+    assert '"/api/options/refresh/history"' not in (JS_DIR / "app.js").read_text(encoding="utf-8")
+    assert "options_prices" in (JS_DIR / "app.js").read_text(encoding="utf-8")
     assert "CallOI_ChgMean3" in options
     assert 'optionStrategyProfile: "p_option_link_v1"' in state
     assert "option-strategy-select" in options
@@ -960,6 +965,9 @@ def test_options_tab_contracts():
     assert "options.tip.narrative" in options
     assert "options.tip.pcrPair" in options
     assert "options.tip.ret20Line" in options
+    assert 'id="option-price-refresh"' in options
+    assert "startOptionsPricesRefresh" in options
+    assert "option-history-refresh" not in options
     assert "coloredPctPoints" in options
     assert "shortPatternLabel" in options
     assert "shortReason" in options

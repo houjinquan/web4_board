@@ -79,11 +79,11 @@ async function getMacroRefreshStatus() {
   return api("/api/macro/refresh/status");
 }
 
-async function postOptionsRefresh(ticker, force) {
+async function postOptionsPricesRefresh(ticker, force) {
   const body = {};
   if (ticker) body.ticker = ticker;
   if (force) body.force = true;
-  return fetch("/api/options/refresh", {
+  return fetch("/api/options/refresh/prices", {
     method: "POST",
     credentials: "include",
     cache: "no-store",
@@ -92,8 +92,8 @@ async function postOptionsRefresh(ticker, force) {
   });
 }
 
-async function getOptionsRefreshStatus() {
-  return api("/api/options/refresh/status");
+async function getOptionsPricesRefreshStatus() {
+  return api("/api/options/refresh/prices/status");
 }
 
 function terminalRefreshState(state) {
@@ -116,7 +116,7 @@ async function postRefreshCancel(path) {
 async function abortActiveRefresh() {
   const family = appState.refreshFamily;
   if (family === "vol") await postRefreshCancel("/api/refresh/cancel");
-  else if (family === "options") await postRefreshCancel("/api/options/refresh/cancel");
+  else if (family === "options_prices") await postRefreshCancel("/api/options/refresh/prices/cancel");
   else if (family === "macro") await postRefreshCancel("/api/macro/refresh/cancel");
 }
 
@@ -147,17 +147,17 @@ async function resumeLastRefresh() {
   if (intent.kind === "vol") {
     return startRefresh(intent.scope, intent.marketId, intent.opts || {});
   }
-  if (intent.kind === "options") {
-    return startOptionsRefresh(intent.ticker, intent.opts || {});
+  if (intent.kind === "options_prices") {
+    return startOptionsPricesRefresh(intent.ticker, intent.opts || {});
   }
   if (intent.kind === "macro") {
     return startMacroRefresh(intent.tab, intent.opts || {});
   }
 }
 
-async function pollOptionsRefreshUntilDone({ showBanner = true } = {}) {
+async function pollOptionsPricesRefreshUntilDone({ showBanner = true } = {}) {
   try {
-    const status = await getOptionsRefreshStatus();
+    const status = await getOptionsPricesRefreshStatus();
     const start = parseBjMs(status && status.started_at_bj) ?? appState.optionsRefreshPollStartedAt;
     if (status.state === "running" && start != null && Date.now() - start >= REFRESH_STALE_MS) {
       return { ...status, state: "failed", error: "timeout" };
@@ -170,7 +170,7 @@ async function pollOptionsRefreshUntilDone({ showBanner = true } = {}) {
     }
     return new Promise((resolve) => {
       appState.optionsRefreshPollTimer = setTimeout(async () => {
-        resolve(await pollOptionsRefreshUntilDone({ showBanner }));
+        resolve(await pollOptionsPricesRefreshUntilDone({ showBanner }));
       }, 2000);
     });
   } catch (err) {
@@ -178,21 +178,21 @@ async function pollOptionsRefreshUntilDone({ showBanner = true } = {}) {
   }
 }
 
-async function startOptionsRefresh(ticker, { quietBanner = false, quiet = false, force = false, recordIntent = true } = {}) {
+async function startOptionsPricesRefresh(ticker, { quietBanner = false, quiet = false, force = false, recordIntent = true } = {}) {
   if (appState.optionsRefreshPollTimer) clearTimeout(appState.optionsRefreshPollTimer);
   appState.optionsRefreshPollStartedAt = Date.now();
-  appState.refreshFamily = "options";
-  rememberRefreshIntent({ kind: "options", ticker, opts: { quietBanner, quiet, force } }, { recordIntent });
+  appState.refreshFamily = "options_prices";
+  rememberRefreshIntent({ kind: "options_prices", ticker, opts: { quietBanner, quiet, force } }, { recordIntent });
   setRefreshUiBusy(
     true,
     quietBanner ? "" : refreshStatusText({
-      page: "options",
+      page: "options_prices",
       item_id: ticker || "",
       progress: { done: 0, total: ticker ? 1 : 0 },
     }),
     { showBanner: !quietBanner, mode: "running" },
   );
-  const res = await postOptionsRefresh(ticker, force);
+  const res = await postOptionsPricesRefresh(ticker, force);
   if (res.status === 401 || res.status === 403) {
     setRefreshUiBusy(false, "");
     appState.optionsRefreshPollStartedAt = null;
@@ -215,10 +215,10 @@ async function startOptionsRefresh(ticker, { quietBanner = false, quiet = false,
     return { state: "failed", error: String(res.status) };
   }
   if (!quietBanner) await applyRefreshBanner(res);
-  const final = await pollOptionsRefreshUntilDone({ showBanner: !quietBanner });
+  const final = await pollOptionsPricesRefreshUntilDone({ showBanner: !quietBanner });
   appState.optionsRefreshPollStartedAt = null;
   appState.refreshFamily = null;
-  if (final.state === "done") {
+  if (volRefreshOk(final.state)) {
     if (quiet) setRefreshUiBusy(false, "");
     else settleRefreshBanner(final);
     try {
@@ -227,7 +227,17 @@ async function startOptionsRefresh(ticker, { quietBanner = false, quiet = false,
       console.error(err);
     }
     await routeTo();
-    if (!quiet) showToast(t("refresh.done"));
+    if (!quiet) {
+      if (final.state === "done_with_errors") {
+        const last = await api("/api/options/refresh/prices/last").catch(() => final);
+        showToast(t("refresh.donePartial", {
+          ok: String((last.succeeded || []).length),
+          fail: String((last.failed || []).length),
+          skip: String((last.skipped || []).length),
+        }));
+      } else showToast(t("refresh.done"));
+      await renderRefreshLast();
+    }
   } else if (final.state === "cancelled") {
     try {
       appState.optionsSummaryCache = await api("/api/options");
@@ -350,8 +360,8 @@ async function startCombinedRefresh() {
     return volFinal;
   }
   carrySkips = [...(volFinal.skipped || [])];
-  const optFinal = await startOptionsRefresh(null, { quiet: true, force: false, recordIntent: false });
-  if (optFinal.state !== "done") {
+  const optFinal = await startOptionsPricesRefresh(null, { quiet: true, force: false, recordIntent: false });
+  if (!volRefreshOk(optFinal.state)) {
     carrySkips = [];
     appState.combinedRefreshActive = false;
     if (optFinal.state === "cancelled") {
@@ -379,7 +389,7 @@ function startCurrentTabRefresh() {
   appState.refreshIntent = { kind: "tab" };
   const route = parseHash();
   if (route.view === "options" || route.view === "options-overview") {
-    return startOptionsRefresh(null, { force: false, recordIntent: false });
+    return startOptionsPricesRefresh(null, { force: false, recordIntent: false });
   }
   if (route.view === "macro" || route.view === "macro-overview") {
     return startMacroRefresh(route.tab, { force: false, recordIntent: false });
@@ -439,33 +449,39 @@ async function renderRefreshLast() {
   const body = document.getElementById("refresh-last-body");
   if (!box || !summary || !body) return;
   try {
-    const last = await api("/api/refresh/last");
-    if (!last || !last.state) {
+    const [volLast, pricesLast] = await Promise.all([
+      api("/api/refresh/last"),
+      api("/api/options/refresh/prices/last"),
+    ]);
+    const lasts = [
+      ["refresh.volLastSummary", volLast],
+      ["refresh.optionsPricesLastSummary", pricesLast],
+    ].filter(([, last]) => last && last.state);
+    if (!lasts.length) {
       box.hidden = true;
       return;
     }
-    const ok = (last.succeeded || []).length;
-    const fail = (last.failed || []).length;
-    const skip = (last.skipped || []).length;
-    summary.textContent = t("refresh.lastSummary", {
+    const renderSummary = ([key, last]) => t(key, {
       state: last.state,
-      ok: String(ok),
-      fail: String(fail),
-      skip: String(skip),
+      ok: String((last.succeeded || []).length),
+      fail: String((last.failed || []).length),
+      skip: String((last.skipped || []).length),
     });
-    const failLines = (last.failed || []).map((f) => `${f.id}: ${f.error || ""}`).join("\n");
-    const okLines = (last.succeeded || []).join(", ");
-    const skipLines = (last.skipped || []).join(", ");
-    body.textContent = [
-      t("refresh.lastMeta", {
-        started: last.started_at_bj || "—",
-        finished: last.finished_at_bj || "—",
-        scope: last.scope || "—",
-      }),
-      t("refresh.lastSucceeded", { names: okLines || "—" }),
-      t("refresh.lastFailed", { detail: failLines || "—" }),
-      t("refresh.lastSkipped", { names: skipLines || "—" }),
-    ].join("\n");
+    summary.textContent = lasts.map(renderSummary).join(" · ");
+    body.textContent = lasts.map(([key, last]) => {
+      const failLines = (last.failed || []).map((f) => `${f.id}: ${f.error || ""}`).join("\n");
+      return [
+        renderSummary([key, last]),
+        t("refresh.lastMeta", {
+          started: last.started_at_bj || "—",
+          finished: last.finished_at_bj || "—",
+          scope: last.scope || "—",
+        }),
+        t("refresh.lastSucceeded", { names: (last.succeeded || []).join(", ") || "—" }),
+        t("refresh.lastFailed", { detail: failLines || "—" }),
+        t("refresh.lastSkipped", { names: (last.skipped || []).join(", ") || "—" }),
+      ].join("\n");
+    }).join("\n\n");
     box.hidden = false;
   } catch (err) {
     console.error(err);
@@ -625,7 +641,7 @@ function bindRefreshMenu() {
       if (action === "tab") startCurrentTabRefresh();
       else if (action === "combined") startCombinedRefresh();
       else if (action === "vol") startRefresh("all", null, { force: false });
-      else if (action === "options") startOptionsRefresh();
+      else if (action === "options-prices") startOptionsPricesRefresh();
       else if (action === "macro") startMacroRefresh();
     };
   });
@@ -733,6 +749,7 @@ async function init() {
   appState.watchTuneKeep = watchTuneKeep;
   await watchTuneKeep();
   await routeTo();
+  await renderRefreshLast();
 }
 
 async function watchTuneKeep() {
@@ -825,7 +842,7 @@ hub.loadOptionsSeries = loadOptionsSeries;
 hub.setLang = setLang;
 hub.startRefresh = startRefresh;
 hub.startMacroRefresh = startMacroRefresh;
-hub.startOptionsRefresh = startOptionsRefresh;
+hub.startOptionsPricesRefresh = startOptionsPricesRefresh;
 hub.startCombinedRefresh = startCombinedRefresh;
 
 window.addEventListener("hashchange", () => { routeTo(); });

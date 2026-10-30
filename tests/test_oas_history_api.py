@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from contextlib import contextmanager
 from pathlib import Path
 
 import pandas as pd
@@ -82,63 +81,3 @@ def test_oas_history_reads_parquet(tmp_path, monkeypatch):
     assert body["columns"]["gex_long_oi"][-1] == pytest.approx(20.0)
     assert body["columns"]["vega_exp_long_oi"][-1] == pytest.approx(4.0)
     assert body["as_of"] == "2026-10-23"
-
-
-def test_options_refresh_oas_failure_does_not_fail_job(tmp_path, monkeypatch):
-    from api.options_refresh_service import read_options_refresh_status, run_options_rebuild
-
-    monkeypatch.setenv("WEB4_OPTION_ROOT", str(tmp_path / "web4_option"))
-    monkeypatch.setattr(
-        "api.options_refresh_service.refresh_option_prices",
-        lambda *a, **k: {"ok": ["USAR"], "failed": [], "skipped": []},
-    )
-    monkeypatch.setattr(
-        "api.options_refresh_service.write_options_cache",
-        lambda *a, **k: None,
-    )
-    monkeypatch.setattr(
-        "api.options_refresh_service.option_chip_tickers",
-        lambda: ["USAR"],
-    )
-
-    def boom(*a, **k):
-        raise RuntimeError("oas down")
-
-    monkeypatch.setattr(
-        "api.options_refresh_service._best_effort_oas_daily_update",
-        boom,
-    )
-
-    run_options_rebuild(tmp_path, ticker="USAR", force=True)
-    status = read_options_refresh_status(tmp_path)
-    assert status["state"] == "done"
-    assert not status.get("error")
-
-
-def test_best_effort_oas_uses_web4_option_path(tmp_path, monkeypatch):
-    from api import options_refresh_service as svc
-
-    entered: list[Path] = []
-    runs: list[tuple] = []
-
-    @contextmanager
-    def fake_path(root):
-        entered.append(Path(root).resolve())
-        yield
-
-    class Ok:
-        status = "ok"
-        error = None
-
-    def fake_run(ticker, *, root=None, **kwargs):
-        runs.append((str(ticker).upper(), Path(root) if root else None))
-        return Ok()
-
-    monkeypatch.setattr(svc, "web4_option_path", fake_path)
-    monkeypatch.setattr(svc, "_run_oas_daily_update", fake_run)
-
-    option_root = (tmp_path / "web4_option").resolve()
-    option_root.mkdir()
-    svc._best_effort_oas_daily_update(option_root, "mp")
-    assert entered == [option_root]
-    assert runs == [("MP", option_root / "data" / "oas_daily")]

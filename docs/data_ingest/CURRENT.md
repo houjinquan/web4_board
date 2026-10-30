@@ -130,10 +130,10 @@ Yahoo 标的盘中可写入成交量为 0 的当日快照并显示；收盘后�
 
 ## 3. 期权
 
-期权持仓与信号落在 `web4_option` 的 parquet 里。芯片列表**严格**读 `web4_option/config/oas_daily_tickers.json`（顺序与集合），不再按磁盘扫描。OptionCharts inbox 刷入已停用。
+期权标的配置在 `web4_option/config/` 的五个 JSON：四个市场池 `universe_sp500.json`、`universe_ndx100.json`、`universe_custom_stocks.json`、`universe_custom_etfs.json`，以及只控制页面标签顺序的 `option_chips.json`。chips 必须属于四池去重并集。`python -m ingest.oas_daily refresh-universe` 从 Wikipedia 更新 S&P 500 / Nasdaq-100；任一来源失败时保留对应旧文件，自定义池不改。
 
-**OAS Daily（独立车道）。** `web4_option` 的 `python -m ingest.oas_daily update --ticker all` 读同一 JSON，写入 `data/oas_daily/parquet/{TICKER}.parquet`，**不**进入 OptionCharts 主库。看板 `GET /api/options/{ticker}/oas-history` 只读该 parquet；「刷新期权」会对配置内每个 ticker **尽力**顺带跑 OAS upsert，失败不阻断 Yahoo/cache。
+**OAS Daily（CLI 独立车道）。** 看板只读 `data/oas_daily/parquet/{TICKER}.parquet`，Web 刷新绝不请求 OAS。批量增量用 `python -m ingest.oas_daily update --mode incr --market all --yes`；首次铺数据用 `--mode seed`，默认标的间隔 1.5 秒。429/challenge 后按 `data/oas_daily/resume_failed.txt` 续跑：`python -m ingest.oas_daily update --resume --yes`。
 
-**价格。** 页面「刷新期权」对配置名单内标的，用 Yahoo 拉 OHLC。起点是该标的已存最早日期再往前 7 天。本地没有日期就不打 Yahoo。Yahoo 空了或失败，原 parquet 不动。
+**价格。** 页面「刷新期权价格」遍历四个市场池的去重并集（不是 chips），用 Yahoo 拉 OHLC，写主 parquet 后重建 board cache。已有数据从最早日期前 7 天重叠；没有 parquet 时按 `backfill_years` 回填。Yahoo 空或失败时原 parquet 不动。
 
 **信号重建。** `python -m jobs.options_cache_rebuild` 不拉 Yahoo，只重算信号再写 cache。默认 `--mode full`，重写信号宇宙里的全部日期。`--mode incremental --new-date` 只写给出的日期；信号列缺失或整列为空时，这次增量会改成全量。

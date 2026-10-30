@@ -229,15 +229,15 @@ def test_empty_yahoo_on_seed_marks_failed_without_parquet(tmp_path, monkeypatch)
     assert stored.empty or "close" not in stored.columns or stored["close"].dropna().empty
 
 
-def test_run_options_rebuild_wiring(tmp_path, monkeypatch):
-    """run_options_rebuild wiring contract:
+def test_run_options_prices_rebuild_wiring(tmp_path, monkeypatch):
+    """run_options_prices_rebuild wiring contract:
 
     - write_options_cache called only for ok tickers (not skipped/price-failed)
     - a single write_options_cache failure doesn't stop other ok tickers
     - final state is 'failed' and error list contains price-failed + cache-failed tickers
     - skipped tickers are absent from the error list
     """
-    from api.options_refresh_service import run_options_rebuild
+    from api.options_refresh_service import run_options_prices_rebuild
 
     # Tickers: USAR ok, MP price-failed, QQQ skipped, RKLB ok but cache write fails, SPY ok
     fake_price_report = {
@@ -260,8 +260,12 @@ def test_run_options_rebuild_wiring(tmp_path, monkeypatch):
 
     monkeypatch.setattr("api.options_refresh_service.refresh_option_prices", fake_refresh)
     monkeypatch.setattr("api.options_refresh_service.write_options_cache", fake_write_cache)
+    monkeypatch.setattr(
+        "api.options_refresh_service.option_price_universe_tickers",
+        lambda: ["USAR", "MP", "QQQ", "RKLB", "SPY"],
+    )
 
-    run_options_rebuild(tmp_path)
+    run_options_prices_rebuild(tmp_path, force=True)
 
     # write_options_cache must only be called for ok tickers
     assert set(cache_written) == {"USAR", "RKLB", "SPY"}
@@ -270,9 +274,9 @@ def test_run_options_rebuild_wiring(tmp_path, monkeypatch):
     assert "MP" not in cache_written
 
     # Final status reflects both price failure and cache-write failure
-    from api.options_refresh_service import read_options_refresh_status
-    status = read_options_refresh_status(tmp_path)
-    assert status["state"] == "failed"
+    from api.options_refresh_service import read_options_prices_refresh_status
+    status = read_options_prices_refresh_status(tmp_path)
+    assert status["state"] == "done_with_errors"
     error = status["error"]
     assert "MP" in error       # price-failed
     assert "RKLB" in error     # cache-write failed
@@ -284,8 +288,8 @@ def test_run_options_rebuild_wiring(tmp_path, monkeypatch):
 def test_refresh_status_error_is_string_after_ticker_failures(tmp_path, monkeypatch):
     """failed_tickers must be stored as a str so RefreshStatusResponse can parse it."""
     from api.options_refresh_service import (
-        read_options_refresh_status,
-        run_options_rebuild,
+        read_options_prices_refresh_status,
+        run_options_prices_rebuild,
     )
     from api.schemas import RefreshStatusResponse
 
@@ -297,11 +301,69 @@ def test_refresh_status_error_is_string_after_ticker_failures(tmp_path, monkeypa
         "api.options_refresh_service.write_options_cache",
         lambda *a, **k: None,
     )
+    monkeypatch.setattr(
+        "api.options_refresh_service.option_price_universe_tickers",
+        lambda: ["MP", "RKLB"],
+    )
 
-    run_options_rebuild(tmp_path)
-    payload = read_options_refresh_status(tmp_path)
+    run_options_prices_rebuild(tmp_path, force=True)
+    payload = read_options_prices_refresh_status(tmp_path)
     model = RefreshStatusResponse(**payload)
     assert model.state == "failed"
     assert isinstance(model.error, str)
     assert "MP" in model.error
     assert "RKLB" in model.error
+
+
+def test_prices_rebuild_uses_full_universe_and_has_no_oas_path(tmp_path, monkeypatch):
+    from api import options_refresh_service as svc
+
+    refreshed: list[str] = []
+    cached: list[str] = []
+    monkeypatch.setattr(
+        svc,
+        "option_price_universe_tickers",
+        lambda: ["SPY", "AAPL", "QQQ"],
+        raising=False,
+    )
+    monkeypatch.setattr(svc, "option_chip_tickers", lambda: ["QQQ"])
+
+    def fake_refresh(data_dir, option_root, tickers, settings):
+        refreshed.extend(tickers)
+        return {"ok": list(tickers), "failed": [], "skipped": []}
+
+    def fake_cache(data_dir, tickers, **kwargs):
+        cached.extend(tickers)
+
+    monkeypatch.setattr(svc, "refresh_option_prices", fake_refresh)
+    monkeypatch.setattr(svc, "write_options_cache", fake_cache)
+
+    svc.run_options_prices_rebuild(tmp_path, force=True)
+
+    assert refreshed == ["SPY", "AAPL", "QQQ"]
+    assert cached == ["SPY", "AAPL", "QQQ"]
+    assert not hasattr(svc, "_best_effort_oas_daily_update")
+    assert not hasattr(svc, "_run_oas_daily_update")
+
+
+def test_full_prices_success_stamps_but_single_ticker_does_not(tmp_path, monkeypatch):
+    from api import options_refresh_service as svc
+    from api.refresh_stamps import options_prices_is_fresh, read_stamps
+
+    monkeypatch.setattr(svc, "option_price_universe_tickers", lambda: ["SPY"])
+    monkeypatch.setattr(svc, "option_chip_tickers", lambda: ["SPY"])
+    monkeypatch.setattr(
+        svc,
+        "refresh_option_prices",
+        lambda *a, **k: {"ok": ["SPY"], "failed": [], "skipped": []},
+    )
+    monkeypatch.setattr(svc, "write_options_cache", lambda *a, **k: None)
+
+    svc.run_options_prices_rebuild(tmp_path, ticker="SPY", force=True)
+    assert not options_prices_is_fresh(read_stamps(tmp_path))
+
+    svc.run_options_prices_rebuild(tmp_path, force=True)
+    assert options_prices_is_fresh(read_stamps(tmp_path))
+    last = svc.read_options_prices_refresh_last(tmp_path)
+    assert last["state"] == "done"
+    assert last["succeeded"] == ["SPY"]

@@ -725,7 +725,7 @@ export function renderRefreshMenu() {
   }
   menu.querySelector('[data-action="combined"]').textContent = t("refresh.combined");
   menu.querySelector('[data-action="vol"]').textContent = t("refresh.vol");
-  menu.querySelector('[data-action="options"]').textContent = t("refresh.optionsMenu");
+  menu.querySelector('[data-action="options-prices"]').textContent = t("refresh.optionsPrices");
   menu.querySelector('[data-action="macro"]').textContent = t("refresh.macro");
   const tabItem = menu.querySelector('[data-action="tab"]');
   if (tabItem) {
@@ -777,7 +777,7 @@ export function skipNames(skipped) {
   keys.forEach((key) => {
     if (key.startsWith("board:")) add(t(`refresh.page.${key.slice(6)}`));
     else if (key.startsWith("macro:")) add(t(`refresh.page.${key.slice(6)}`));
-    else if (key === "rates" || key === "options") add(t(`refresh.page.${key}`));
+    else if (key === "rates" || key === "options_prices") add(t(`refresh.page.${key}`));
     else if (key.startsWith("market:")) {
       const id = key.slice(7);
       const board = marketBoard(id);

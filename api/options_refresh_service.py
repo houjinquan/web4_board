@@ -10,12 +10,12 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 
-from api.refresh_stamps import options_is_fresh, read_stamps, remember
+from api.refresh_stamps import options_prices_is_fresh, read_stamps, remember
 from ingest.yahoo import fetch_yahoo_ohlc  # imported here so tests can patch this name
 from metrics.options_cache import (
     default_option_root,
     option_chip_tickers,
-    web4_option_path,
+    option_price_universe_tickers,
     write_options_cache,
 )
 from storage.file_lock import write_json_atomic
@@ -23,32 +23,7 @@ from storage.file_lock import write_json_atomic
 logger = logging.getLogger(__name__)
 
 
-def _run_oas_daily_update(ticker: str, *, root: Path):
-    """Import web4_option OAS pipeline while option packages are on the path."""
-    from ingest.oas_daily.pipeline import run_oas_daily_update  # noqa: WPS433
-
-    return run_oas_daily_update(ticker=ticker, root=root)
-
-
-def _best_effort_oas_daily_update(option_root: Path, ticker: str) -> None:
-    """Upsert OAS Daily for one ticker; never raises to the refresh caller."""
-    try:
-        with web4_option_path(option_root):
-            result = _run_oas_daily_update(
-                ticker,
-                root=option_root / "data" / "oas_daily",
-            )
-        if getattr(result, "status", None) != "ok":
-            logger.warning(
-                "OAS Daily update non-ok for %s: %s",
-                ticker,
-                getattr(result, "error", None),
-            )
-    except Exception:  # noqa: BLE001 — best-effort; must not fail options refresh
-        logger.exception("OAS Daily update failed for %s", ticker)
-
-
-class OptionsRefreshCancelled(Exception):
+class OptionsPricesRefreshCancelled(Exception):
     """期权刷新在 ticker 边界响应取消。"""
 
 
@@ -57,10 +32,14 @@ def _now_bj() -> str:
 
 
 def _status_path(data_dir: Path) -> Path:
-    return data_dir / "cache" / "options_refresh_status.json"
+    return data_dir / "cache" / "options_prices_refresh_status.json"
 
 
-def idle_options_refresh_status() -> dict:
+def _last_path(data_dir: Path) -> Path:
+    return data_dir / "cache" / "options_prices_refresh_last.json"
+
+
+def idle_options_prices_refresh_status() -> dict:
     return {
         "state": "idle",
         "scope": None,
@@ -78,18 +57,18 @@ def idle_options_refresh_status() -> dict:
     }
 
 
-def request_options_refresh_cancel(data_dir: Path) -> dict:
-    current = read_options_refresh_status(data_dir)
+def request_options_prices_refresh_cancel(data_dir: Path) -> dict:
+    current = read_options_prices_refresh_status(data_dir)
     if current.get("state") != "running":
         return current
     current["cancel_requested"] = True
-    write_options_refresh_status(data_dir, current)
+    write_options_prices_refresh_status(data_dir, current)
     return current
 
 
-def mark_options_refresh_cancelled(data_dir: Path) -> None:
-    current = read_options_refresh_status(data_dir)
-    write_options_refresh_status(
+def mark_options_prices_refresh_cancelled(data_dir: Path) -> None:
+    current = read_options_prices_refresh_status(data_dir)
+    write_options_prices_refresh_status(
         data_dir,
         {
             **current,
@@ -100,29 +79,59 @@ def mark_options_refresh_cancelled(data_dir: Path) -> None:
     )
 
 
-def raise_if_options_cancelled(data_dir: Path) -> None:
-    if read_options_refresh_status(data_dir).get("cancel_requested"):
-        raise OptionsRefreshCancelled()
+def raise_if_options_prices_cancelled(data_dir: Path) -> None:
+    if read_options_prices_refresh_status(data_dir).get("cancel_requested"):
+        raise OptionsPricesRefreshCancelled()
 
 
-def read_options_refresh_status(data_dir: Path) -> dict:
+def read_options_prices_refresh_status(data_dir: Path) -> dict:
     path = _status_path(data_dir)
     if not path.exists():
-        return idle_options_refresh_status()
+        return idle_options_prices_refresh_status()
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def write_options_refresh_status(data_dir: Path, payload: dict) -> None:
+def write_options_prices_refresh_status(data_dir: Path, payload: dict) -> None:
     write_json_atomic(_status_path(data_dir), payload)
 
 
-def reconcile_options_refresh_status(data_dir: Path, *, lock_held: bool) -> dict:
-    payload = read_options_refresh_status(data_dir)
+def reconcile_options_prices_refresh_status(data_dir: Path, *, lock_held: bool) -> dict:
+    payload = read_options_prices_refresh_status(data_dir)
     if payload.get("state") == "running" and not lock_held:
-        idle = idle_options_refresh_status()
-        write_options_refresh_status(data_dir, idle)
+        idle = idle_options_prices_refresh_status()
+        write_options_prices_refresh_status(data_dir, idle)
         return idle
     return payload
+
+
+def empty_options_prices_refresh_last() -> dict:
+    return {
+        "started_at_bj": None,
+        "finished_at_bj": None,
+        "scope": None,
+        "market_id": None,
+        "force": False,
+        "state": None,
+        "succeeded": [],
+        "failed": [],
+        "skipped": [],
+    }
+
+
+def read_options_prices_refresh_last(data_dir: Path) -> dict:
+    path = _last_path(data_dir)
+    base = empty_options_prices_refresh_last()
+    if not path.exists():
+        return base
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return base
+    return {**base, **{key: raw[key] for key in base if key in raw}} if isinstance(raw, dict) else base
+
+
+def write_options_prices_refresh_last(data_dir: Path, payload: dict) -> None:
+    write_json_atomic(_last_path(data_dir), payload)
 
 
 def _yahoo_seed_start(settings) -> str:
@@ -221,43 +230,55 @@ def refresh_option_prices(
     return {"ok": ok, "failed": failed, "skipped": skipped}
 
 
-def run_options_rebuild(
+def run_options_prices_rebuild(
     data_dir: Path,
     *,
     ticker: str | None = None,
     force: bool = False,
 ) -> None:
-    """Rebuild options cache (Yahoo OHLC + web4_option bars/signals)."""
+    """Refresh Yahoo prices and rebuild board cache over the full universe."""
     from config import load_settings  # local to avoid import-time side-effects
 
     chip_tickers = option_chip_tickers()
-    tickers = [ticker.upper()] if ticker else chip_tickers
-    if ticker is None and not force and options_is_fresh(read_stamps(data_dir)):
-        write_options_refresh_status(
+    universe_tickers = option_price_universe_tickers()
+    tickers = [ticker.upper()] if ticker else universe_tickers
+    if ticker is None and not force and options_prices_is_fresh(read_stamps(data_dir)):
+        now = _now_bj()
+        status = {
+            **idle_options_prices_refresh_status(),
+            "state": "done",
+            "scope": "options_prices",
+            "page": "options_prices",
+            "skipped": ["options_prices"],
+            "skipped_only": True,
+            "progress": {"done": len(tickers), "total": len(tickers)},
+            "started_at_bj": now,
+            "finished_at_bj": now,
+        }
+        write_options_prices_refresh_status(data_dir, status)
+        write_options_prices_refresh_last(
             data_dir,
             {
-                **idle_options_refresh_status(),
+                **empty_options_prices_refresh_last(),
                 "state": "done",
-                "scope": "options",
-                "page": "options",
-                "skipped": ["options"],
-                "skipped_only": True,
-                "progress": {"done": len(tickers), "total": len(tickers)},
-                "started_at_bj": _now_bj(),
-                "finished_at_bj": _now_bj(),
+                "scope": "options_prices",
+                "force": force,
+                "skipped": ["options_prices"],
+                "started_at_bj": now,
+                "finished_at_bj": now,
             },
         )
         return
     started_at = _now_bj()
-    prior = read_options_refresh_status(data_dir)
-    write_options_refresh_status(
+    prior = read_options_prices_refresh_status(data_dir)
+    write_options_prices_refresh_status(
         data_dir,
         {
-            **idle_options_refresh_status(),
+            **idle_options_prices_refresh_status(),
             "state": "running",
-            "scope": "options_ticker" if ticker else "options",
+            "scope": "options_prices_ticker" if ticker else "options_prices",
             "market_id": ticker.upper() if ticker else None,
-            "page": "options",
+            "page": "options_prices",
             "item_id": tickers[0] if tickers else None,
             "progress": {"done": 0, "total": len(tickers)},
             "started_at_bj": started_at,
@@ -267,17 +288,19 @@ def run_options_rebuild(
     try:
         option_root = default_option_root()
         settings = load_settings()
-        failed_tickers: list[str] = []
+        succeeded: list[str] = []
+        failed: list[dict[str, str]] = []
+        skipped: list[str] = []
         for i, sym in enumerate(tickers):
-            raise_if_options_cancelled(data_dir)
-            current = read_options_refresh_status(data_dir)
-            current["page"] = "options"
+            raise_if_options_prices_cancelled(data_dir)
+            current = read_options_prices_refresh_status(data_dir)
+            current["page"] = "options_prices"
             current["item_id"] = sym
             current["progress"] = {"done": i, "total": len(tickers)}
-            write_options_refresh_status(data_dir, current)
+            write_options_prices_refresh_status(data_dir, current)
             price_report = refresh_option_prices(data_dir, option_root, [sym], settings)
             if sym in price_report["failed"]:
-                failed_tickers.append(sym)
+                failed.append({"id": sym, "error": "price refresh failed"})
             elif sym in price_report["ok"]:
                 try:
                     write_options_cache(
@@ -287,53 +310,101 @@ def run_options_rebuild(
                         settings=settings,
                         summary_tickers=chip_tickers,
                     )
+                    succeeded.append(sym)
                 except Exception:  # noqa: BLE001
                     logger.exception("write_options_cache failed for %s", sym)
-                    failed_tickers.append(sym)
+                    failed.append({"id": sym, "error": "cache rebuild failed"})
             elif sym in price_report["skipped"]:
                 logger.info("Skipped price refresh for: %s", sym)
-            try:
-                _best_effort_oas_daily_update(option_root, sym)
-            except Exception:  # noqa: BLE001 — never fail options refresh on OAS
-                logger.exception("OAS Daily update escaped for %s", sym)
+                skipped.append(sym)
 
-        final_state = "failed" if failed_tickers else "done"
-        write_options_refresh_status(
+        final_state = (
+            "done_with_errors"
+            if failed and succeeded
+            else "failed"
+            if failed
+            else "done"
+        )
+        finished_at = _now_bj()
+        write_options_prices_refresh_status(
             data_dir,
             {
-                **idle_options_refresh_status(),
+                **idle_options_prices_refresh_status(),
                 "state": final_state,
-                "scope": "options_ticker" if ticker else "options",
+                "scope": "options_prices_ticker" if ticker else "options_prices",
                 "market_id": ticker.upper() if ticker else None,
-                "page": "options",
+                "page": "options_prices",
                 "item_id": (
-                    failed_tickers[0]
-                    if failed_tickers
+                    failed[0]["id"]
+                    if failed
                     else (tickers[-1] if tickers else None)
                 ),
                 "progress": {"done": len(tickers), "total": len(tickers)},
                 "started_at_bj": started_at,
-                "finished_at_bj": _now_bj(),
-                "error": ",".join(failed_tickers) if failed_tickers else None,
+                "finished_at_bj": finished_at,
+                "error": ",".join(item["id"] for item in failed) if failed else None,
+                "skipped": skipped,
             },
         )
-        if final_state == "done" and ticker is None:
-            remember(data_dir, options=True)
-    except OptionsRefreshCancelled:
-        mark_options_refresh_cancelled(data_dir)
+        write_options_prices_refresh_last(
+            data_dir,
+            {
+                **empty_options_prices_refresh_last(),
+                "started_at_bj": started_at,
+                "finished_at_bj": finished_at,
+                "scope": "options_prices_ticker" if ticker else "options_prices",
+                "market_id": ticker.upper() if ticker else None,
+                "force": force,
+                "state": final_state,
+                "succeeded": succeeded,
+                "failed": failed,
+                "skipped": skipped,
+            },
+        )
+        if final_state == "done" and ticker is None and not skipped:
+            remember(data_dir, options_prices=True)
+    except OptionsPricesRefreshCancelled:
+        mark_options_prices_refresh_cancelled(data_dir)
+        current = read_options_prices_refresh_status(data_dir)
+        write_options_prices_refresh_last(
+            data_dir,
+            {
+                **empty_options_prices_refresh_last(),
+                "started_at_bj": started_at,
+                "finished_at_bj": current.get("finished_at_bj"),
+                "scope": "options_prices_ticker" if ticker else "options_prices",
+                "market_id": ticker.upper() if ticker else None,
+                "force": force,
+                "state": "cancelled",
+            },
+        )
     except Exception as exc:  # noqa: BLE001
-        logger.exception("options rebuild failed")
-        current = read_options_refresh_status(data_dir)
+        logger.exception("options prices rebuild failed")
+        current = read_options_prices_refresh_status(data_dir)
         if current.get("state") == "cancelled":
             return
-        write_options_refresh_status(
+        finished_at = _now_bj()
+        write_options_prices_refresh_status(
             data_dir,
             {
                 **current,
                 "state": "failed",
                 "error": str(exc),
                 "started_at_bj": current.get("started_at_bj") or started_at,
-                "finished_at_bj": _now_bj(),
+                "finished_at_bj": finished_at,
+            },
+        )
+        write_options_prices_refresh_last(
+            data_dir,
+            {
+                **empty_options_prices_refresh_last(),
+                "started_at_bj": started_at,
+                "finished_at_bj": finished_at,
+                "scope": "options_prices_ticker" if ticker else "options_prices",
+                "market_id": ticker.upper() if ticker else None,
+                "force": force,
+                "state": "failed",
+                "failed": [{"id": ticker.upper() if ticker else "options_prices", "error": str(exc)}],
             },
         )
         raise

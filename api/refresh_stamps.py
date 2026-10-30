@@ -20,7 +20,7 @@ def _empty() -> dict:
         "boards": {},
         "markets": {},
         "macro_tabs": {},
-        "options": None,
+        "options_prices": None,
         "rates": None,
     }
 
@@ -45,10 +45,13 @@ def read_stamps(data_dir: Path) -> dict:
         val = raw.get(key)
         if isinstance(val, dict):
             base[key] = {str(k): str(v) for k, v in val.items() if isinstance(v, str) and v}
-    for key in ("options", "rates"):
+    for key in ("options_prices", "rates"):
         val = raw.get(key)
         if isinstance(val, str) and val:
             base[key] = val
+    legacy_options = raw.get("options")
+    if not base["options_prices"] and isinstance(legacy_options, str) and legacy_options:
+        base["options_prices"] = legacy_options
     return base
 
 
@@ -76,8 +79,8 @@ def macro_tab_is_fresh(stamps: dict, tab: str, day: str | None = None) -> bool:
     return _is_today((stamps.get("macro_tabs") or {}).get(tab), day)
 
 
-def options_is_fresh(stamps: dict, day: str | None = None) -> bool:
-    return _is_today(stamps.get("options"), day)
+def options_prices_is_fresh(stamps: dict, day: str | None = None) -> bool:
+    return _is_today(stamps.get("options_prices"), day)
 
 
 def remember(
@@ -87,7 +90,7 @@ def remember(
     markets: list[str] | None = None,
     macro_tabs: list[str] | None = None,
     rates: bool = False,
-    options: bool = False,
+    options_prices: bool = False,
 ) -> None:
     """把本次真正跑完的范围盖成今天。失败的任务不要调用。"""
     stamps = read_stamps(data_dir)
@@ -100,8 +103,8 @@ def remember(
         stamps["macro_tabs"][tab] = day
     if rates:
         stamps["rates"] = day
-    if options:
-        stamps["options"] = day
+    if options_prices:
+        stamps["options_prices"] = day
     write_stamps(data_dir, stamps)
 
 
