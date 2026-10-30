@@ -496,7 +496,7 @@ async function pollRefreshUntilDone({ showBanner = true } = {}) {
 }
 
 async function reloadAfterRefresh(scope, marketId, board) {
-  /** 全量或指数板会改日度利率，需要重拉宏观缓存；个股和资产板不动。 */
+  /** 刷新成功后强制重拉 summary/详情并重绘当前路由，避免还要硬刷新。 */
   appState.summaryCache = await api("/api/summary");
   const reloadMacro = scope === "all" || (scope === "board" && board === "index");
   if (reloadMacro) {
@@ -508,24 +508,16 @@ async function reloadAfterRefresh(scope, marketId, board) {
       console.error(err);
     }
   }
-  renderHeader();
   const route = parseHash();
-  if (route.view === "home") {
-    renderHome();
-  } else if (route.view === "board-overview") {
-    renderBoardOverview(route.board || "index");
-  } else if (route.view === "options-overview") {
-    renderOptionsOverview();
-  } else if (route.view === "macro-hub" || route.view === "macro-overview") {
-    await routeTo();
-  } else if (route.view === "market" && route.id) {
-    if (scope === "all" || scope === "board" || route.id === marketId) {
-      appState.detailCache = await api(`/api/markets/${route.id}`);
-      renderMarketDetail();
-      await loadSeries();
-    }
-  } else if (reloadMacro && (route.view === "macro" || route.view === "macro-detail")) {
-    await routeTo();
+  const refreshCurrentMarket = route.view === "market" && route.id && (
+    scope === "all" || scope === "board" || route.id === marketId
+  );
+  if (refreshCurrentMarket || route.view === "board-overview" || route.view === "home") {
+    appState.detailCache = null;
+  }
+  await routeTo();
+  if (refreshCurrentMarket) {
+    await loadSeries();
   }
 }
 

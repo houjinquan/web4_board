@@ -113,7 +113,7 @@ web4_board/
 │   └── __init__.py      加载为 dataclass
 ├── ingest/              外网拉取（仅本机）
 │   ├── orchestrator.py  按市场选数据源、upsert parquet、重建 cache
-│   ├── ifund.py         同花顺 iFinD：SPX/VIX、沪深融资比
+│   ├── ifund.py         同花顺 iFinD：沪深融资比（行情 SPX/VIX 已改 Yahoo）
 │   ├── yahoo.py         yfinance OHLC
 │   ├── akshare_cn.py    A 股 ETF + QVIX（东财→新浪→Yahoo）
 │   ├── vol_indices.py   亚洲波动率：Yahoo 失败则 Investing
@@ -414,14 +414,14 @@ conda run -n web4_vi python -m scripts.sync_to_aliyun
 | id | 标的 | Vol | 主数据源 |
 |---|---|---|---|
 | us_dji_vxd | DJI | VXD | Yahoo |
-| us_spx_vix | SPX | VIX | **iFinD 优先**，失败 Yahoo |
+| us_spx_vix | SPX | VIX | Yahoo `^VIX`（Cboe 兜底） |
 | us_spx_vixeq | SPX | VIXEQ | Yahoo 标的 + Cboe |
 | us_ndx_vxn | NDX | VXN | Yahoo |
 | us_rut_rvx | RUT | RVX | Yahoo 标的 + Cboe |
 | us_efa_vxefa | EFA | VXEFA | Yahoo 标的 + Cboe |
 | jp_n225_jniv | 日经225 | JNIV | Yahoo `^N225` + Yahoo `^NKVI.OS`（Investing 兜底） |
-| hk_hsi_vhsi | HSI | VHSI | Yahoo 标的 + Investing HK API |
-| hk_hscei_vhscei | HSCEI | VHSCEI | Yahoo 标的 + Investing HK API |
+| hk_hsi_vhsi | HSI | VHSI | Yahoo `^HSI` + Yahoo `^HSIL`（Investing 兜底；旧 `^VHSI` 已 404） |
+| hk_hscei_vhscei | HSCEI | VHSCEI | Yahoo `^HSCE` + Investing `hscei-volatility` |
 | us_fxi_vxfxi | FXI | VXFXI | Yahoo 标的 + Cboe |
 | cn_50etf_qvix | 510050 | 50ETF QVIX | AKShare（ETF：东财→新浪→Yahoo）；详情页附加沪深融资买入/成交额（iFinD 优先，失败 AKShare） |
 | cn_300etf_qvix | 510300 | 300ETF QVIX | 同上 |
@@ -471,7 +471,7 @@ conda run -n web4_vi python -m scripts.sync_to_aliyun
 | us_hyg_vxhyg | HYG | VXHYG | Yahoo 标的 + Cboe |
 | us_lqd_vxlqd | LQD | VXLQD | Yahoo 标的 + Cboe |
 
-亚洲波动率指数（JNIV/VHSI/VHSCEI）优先走 Investing historical API；失败时 Playwright 渲染页/下载 CSV 兜底。`us_spx_vix` 的 iFinD 只在本机登录。
+亚洲：JNIV 仍 Yahoo `^NKVI.OS`（Investing 兜底）；VHSI 用 Yahoo `^HSIL`（Investing 兜底）；VHSCEI 用 Investing 主源。美股 Yahoo 波动率（VIX/VXD/VXN/VVIX/期限结构/GVZ/OVX）空了再走 Cboe。融资 overlay 的 iFinD 仍只在本机登录。
 
 `requirements.txt` 有新增依赖时，自动 scp 之后仍需在服务器：
 

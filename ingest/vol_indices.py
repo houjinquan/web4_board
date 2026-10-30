@@ -1,13 +1,12 @@
-"""亚洲波动率指数：Yahoo 优先，失败走 Investing 兜底链。"""
+"""波动率指数：按 SourceSpec 链拉取（Yahoo / Cboe / Investing）。"""
 
 from __future__ import annotations
 
-import re
-
-import httpx
 import pandas as pd
 
+from config import SourceSpec
 from ingest.base import IngestResult
+from ingest.cboe import cboe_symbol, fetch_cboe_ohlc
 from ingest.investing_hk import fetch_investing_vol_series, parse_investing_rendered_table
 from ingest.yahoo import fetch_yahoo_ohlc, fetch_yahoo_series
 
@@ -43,42 +42,73 @@ def rename_ohlc_prefix(df: pd.DataFrame, prefix: str) -> pd.DataFrame:
     return out[keep]
 
 
-def fetch_vol_for_market(
-    vol_symbol: str,
-    fallbacks: list,
+def _ok_vol(df: pd.DataFrame, source: str) -> IngestResult:
+    return IngestResult(
+        df,
+        {"vol_close": float(df["vol_close"].iloc[-1])},
+        source,
+        True,
+    )
+
+
+def fetch_one_vol(spec: SourceSpec, start: str) -> IngestResult:
+    """拉一条波动率 SourceSpec；失败返回 ok=False。"""
+    try:
+        if spec.provider == "yahoo" and spec.symbol:
+            ohlc = fetch_yahoo_ohlc(spec.symbol, start)
+            if not ohlc.empty:
+                return _ok_vol(rename_ohlc_prefix(ohlc, "vol"), "yahoo")
+            series = fetch_yahoo_series(spec.symbol, start)
+            if not series.empty:
+                df = pd.DataFrame({"date": series.index, "vol_close": series.values})
+                return _ok_vol(df, "yahoo")
+            return IngestResult(
+                pd.DataFrame(), None, "yahoo", False, f"yahoo {spec.symbol}: empty"
+            )
+        if spec.provider == "cboe" and spec.symbol:
+            ohlc = fetch_cboe_ohlc(spec.symbol, start)
+            if ohlc.empty:
+                return IngestResult(
+                    pd.DataFrame(),
+                    None,
+                    "cboe",
+                    False,
+                    f"cboe {spec.symbol}: empty",
+                )
+            src = f"cboe:{cboe_symbol(spec.symbol)}"
+            return _ok_vol(rename_ohlc_prefix(ohlc, "vol"), src)
+        if spec.provider == "investing" and spec.slug:
+            return fetch_investing_vol(spec.slug, start)
+    except Exception as exc:  # noqa: BLE001
+        label = spec.slug or spec.symbol or spec.provider
+        return IngestResult(
+            pd.DataFrame(),
+            None,
+            spec.provider,
+            False,
+            f"{spec.provider} {label}: {exc}",
+        )
+    return IngestResult(
+        pd.DataFrame(),
+        None,
+        spec.provider or "none",
+        False,
+        f"unsupported vol spec: provider={spec.provider!r}",
+    )
+
+
+def fetch_vol_chain(
+    primary: SourceSpec,
+    fallbacks: list[SourceSpec] | tuple[SourceSpec, ...],
     start: str,
 ) -> IngestResult:
-    """Yahoo 波动率失败时按 markets.json 的 fallbacks 逐个试 Investing。"""
+    """按主源 + fallbacks 顺序拉波动率，首个非空成功即返回。"""
     notes: list[str] = []
-    try:
-        ohlc = fetch_yahoo_ohlc(vol_symbol, start)
-        if not ohlc.empty:
-            df = rename_ohlc_prefix(ohlc, "vol")
-            return IngestResult(
-                df,
-                {"vol_close": float(df["vol_close"].iloc[-1])},
-                "yahoo",
-                True,
-            )
-        s = fetch_yahoo_series(vol_symbol, start)
-        if not s.empty:
-            df = pd.DataFrame({"date": s.index, "vol_close": s.values})
-            return IngestResult(
-                df,
-                {"vol_close": float(s.iloc[-1])},
-                "yahoo",
-                True,
-            )
-        notes.append(f"yahoo {vol_symbol}: empty")
-    except Exception as exc:  # noqa: BLE001
-        notes.append(f"yahoo {vol_symbol}: {exc}")
-
-    for fb in fallbacks:
-        if fb.provider == "investing" and fb.slug:
-            result = fetch_investing_vol(fb.slug, start)
-            if result.ok:
-                return result
-            notes.append(f"investing {fb.slug}: {result.error or 'failed'}")
+    for spec in (primary, *fallbacks):
+        result = fetch_one_vol(spec, start)
+        if result.ok:
+            return result
+        notes.append(result.error or f"{spec.provider} failed")
     detail = "; ".join(notes) if notes else "no sources tried"
     return IngestResult(
         pd.DataFrame(),
@@ -87,6 +117,16 @@ def fetch_vol_for_market(
         False,
         f"all vol sources failed ({detail})",
     )
+
+
+def fetch_vol_for_market(
+    vol_symbol: str,
+    fallbacks: list,
+    start: str,
+) -> IngestResult:
+    """兼容旧调用：Yahoo 符号优先，再走 fallbacks（Investing / Cboe）。"""
+    primary = SourceSpec(provider="yahoo", symbol=vol_symbol)
+    return fetch_vol_chain(primary, list(fallbacks), start)
 
 
 def merge_underlying_vol(

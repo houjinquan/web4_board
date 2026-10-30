@@ -6,7 +6,11 @@
     "timezone": "America/New_York",
     "job_group": "us",
     "underlying": {"provider": "yahoo", "symbol": "^DJI"},
-    "vol": {"provider": "yahoo", "symbol": "^VXD", "fallbacks": []}
+    "vol": {
+      "provider": "yahoo",
+      "symbol": "^VXD",
+      "fallbacks": [{"provider": "cboe", "symbol": "VXD"}]
+    }
   },
   {
     "id": "us_spx_vix",
@@ -15,7 +19,11 @@
     "timezone": "America/New_York",
     "job_group": "us",
     "underlying": {"provider": "yahoo", "symbol": "^GSPC"},
-    "vol": {"provider": "yahoo", "symbol": "^VIX", "fallbacks": []}
+    "vol": {
+      "provider": "yahoo",
+      "symbol": "^VIX",
+      "fallbacks": [{"provider": "cboe", "symbol": "VIX"}]
+    }
   },
   {
     "id": "us_spx_vixeq",
@@ -33,7 +41,11 @@
     "timezone": "America/New_York",
     "job_group": "us",
     "underlying": {"provider": "yahoo", "symbol": "^NDX"},
-    "vol": {"provider": "yahoo", "symbol": "^VXN", "fallbacks": []}
+    "vol": {
+      "provider": "yahoo",
+      "symbol": "^VXN",
+      "fallbacks": [{"provider": "cboe", "symbol": "VXN"}]
+    }
   },
   {
     "id": "us_rut_rvx",
@@ -78,7 +90,7 @@
     "underlying": {"provider": "yahoo", "symbol": "^HSI"},
     "vol": {
       "provider": "yahoo",
-      "symbol": "^VHSI",
+      "symbol": "^HSIL",
       "fallbacks": [{"provider": "investing", "slug": "hsi-volatility"}]
     }
   },
@@ -90,9 +102,9 @@
     "job_group": "asia",
     "underlying": {"provider": "yahoo", "symbol": "^HSCE"},
     "vol": {
-      "provider": "yahoo",
-      "symbol": "^VHSCEI",
-      "fallbacks": [{"provider": "investing", "slug": "hscei-volatility"}]
+      "provider": "investing",
+      "slug": "hscei-volatility",
+      "fallbacks": []
     }
   },
   {
@@ -165,7 +177,11 @@
     "timezone": "America/New_York",
     "job_group": "us",
     "underlying": {"provider": "yahoo", "symbol": "^VIX"},
-    "vol": {"provider": "yahoo", "symbol": "^VVIX", "fallbacks": []}
+    "vol": {
+      "provider": "yahoo",
+      "symbol": "^VVIX",
+      "fallbacks": [{"provider": "cboe", "symbol": "VVIX"}]
+    }
   },
   {
     "id": "us_spx_vix1d",
@@ -174,7 +190,11 @@
     "timezone": "America/New_York",
     "job_group": "us",
     "underlying": {"provider": "yahoo", "symbol": "^GSPC"},
-    "vol": {"provider": "yahoo", "symbol": "^VIX1D", "fallbacks": []}
+    "vol": {
+      "provider": "yahoo",
+      "symbol": "^VIX1D",
+      "fallbacks": [{"provider": "cboe", "symbol": "VIX1D"}]
+    }
   },
   {
     "id": "us_spx_vix9d",
@@ -183,7 +203,11 @@
     "timezone": "America/New_York",
     "job_group": "us",
     "underlying": {"provider": "yahoo", "symbol": "^GSPC"},
-    "vol": {"provider": "yahoo", "symbol": "^VIX9D", "fallbacks": []}
+    "vol": {
+      "provider": "yahoo",
+      "symbol": "^VIX9D",
+      "fallbacks": [{"provider": "cboe", "symbol": "VIX9D"}]
+    }
   },
   {
     "id": "us_spx_vix3m",
@@ -192,7 +216,11 @@
     "timezone": "America/New_York",
     "job_group": "us",
     "underlying": {"provider": "yahoo", "symbol": "^GSPC"},
-    "vol": {"provider": "yahoo", "symbol": "^VIX3M", "fallbacks": []}
+    "vol": {
+      "provider": "yahoo",
+      "symbol": "^VIX3M",
+      "fallbacks": [{"provider": "cboe", "symbol": "VIX3M"}]
+    }
   },
   {
     "id": "us_spx_vix6m",
@@ -201,7 +229,11 @@
     "timezone": "America/New_York",
     "job_group": "us",
     "underlying": {"provider": "yahoo", "symbol": "^GSPC"},
-    "vol": {"provider": "yahoo", "symbol": "^VIX6M", "fallbacks": []}
+    "vol": {
+      "provider": "yahoo",
+      "symbol": "^VIX6M",
+      "fallbacks": [{"provider": "cboe", "symbol": "VIX6M"}]
+    }
   },
   {
     "id": "us_spx_vix1y",
@@ -273,7 +305,11 @@
     "timezone": "America/New_York",
     "job_group": "us",
     "underlying": {"provider": "yahoo", "symbol": "GLD"},
-    "vol": {"provider": "yahoo", "symbol": "^GVZ", "fallbacks": []}
+    "vol": {
+      "provider": "yahoo",
+      "symbol": "^GVZ",
+      "fallbacks": [{"provider": "cboe", "symbol": "GVZ"}]
+    }
   },
   {
     "id": "us_slv_vxslv",
@@ -291,7 +327,11 @@
     "timezone": "America/New_York",
     "job_group": "us",
     "underlying": {"provider": "yahoo", "symbol": "USO"},
-    "vol": {"provider": "yahoo", "symbol": "^OVX", "fallbacks": []}
+    "vol": {
+      "provider": "yahoo",
+      "symbol": "^OVX",
+      "fallbacks": [{"provider": "cboe", "symbol": "OVX"}]
+    }
   },
   {
     "id": "us_ung_vxung",

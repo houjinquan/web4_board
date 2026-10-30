@@ -26,34 +26,8 @@ def _bars(source: str) -> pd.DataFrame:
     )
 
 
-def test_us_spx_vix_prefers_ifund(monkeypatch):
-    monkeypatch.setattr(
-        "ingest.orchestrator.fetch_ifund_spx_vix_pair",
-        lambda start, end=None: IngestResult(
-            _bars("ifund"),
-            {"underlying_close": 100.5, "vol_close": 15.2},
-            "ifund",
-            True,
-        ),
-    )
-
-    def boom(*a, **k):
-        raise AssertionError("yahoo should not run when ifund succeeds")
-
-    monkeypatch.setattr("ingest.orchestrator.fetch_yahoo_pair", boom)
-    market = get_market("us_spx_vix")
-    result = fetch_market_bars(market, load_settings(), mode="intraday")
-    assert result.ok
-    assert result.source == "ifund"
-
-
-def test_us_spx_vix_falls_back_to_yahoo(monkeypatch):
-    monkeypatch.setattr(
-        "ingest.orchestrator.fetch_ifund_spx_vix_pair",
-        lambda start, end=None: IngestResult(
-            pd.DataFrame(), None, "ifund", False, "empty series from ifund"
-        ),
-    )
+def test_us_spx_vix_uses_yahoo_directly(monkeypatch):
+    """us_spx_vix 直接 Yahoo，不再优先 iFinD。"""
     monkeypatch.setattr(
         "ingest.orchestrator.fetch_yahoo_pair",
         lambda *a, **k: IngestResult(
@@ -67,9 +41,10 @@ def test_us_spx_vix_falls_back_to_yahoo(monkeypatch):
     result = fetch_market_bars(market, load_settings(), mode="intraday")
     assert result.ok
     assert result.source == "yahoo"
+    assert "ifund" not in str(result.source).lower()
 
 
-def test_intraday_ifund_uses_overlap_start_when_parquet_exists(tmp_path, monkeypatch):
+def test_intraday_yahoo_uses_overlap_start_when_parquet_exists(tmp_path, monkeypatch):
     last = date.today() - timedelta(days=8)
     upsert_bars(
         "us_spx_vix",
@@ -78,23 +53,23 @@ def test_intraday_ifund_uses_overlap_start_when_parquet_exists(tmp_path, monkeyp
                 "date": pd.to_datetime([last.isoformat()]),
                 "underlying_close": [100.0],
                 "vol_close": [15.0],
-                "source": ["ifund"],
+                "source": ["yahoo"],
             }
         ),
         tmp_path,
     )
     seen: dict[str, str] = {}
 
-    def fake_ifund(start, end=None):
+    def fake_pair(u, v, start, end=None):
         seen["start"] = start
         return IngestResult(
-            _bars("ifund"),
+            _bars("yahoo"),
             {"underlying_close": 100.5, "vol_close": 15.2},
-            "ifund",
+            "yahoo",
             True,
         )
 
-    monkeypatch.setattr("ingest.orchestrator.fetch_ifund_spx_vix_pair", fake_ifund)
+    monkeypatch.setattr("ingest.orchestrator.fetch_yahoo_pair", fake_pair)
     market = get_market("us_spx_vix")
     result = fetch_market_bars(market, load_settings(), mode="intraday", data_dir=tmp_path)
     assert result.ok
@@ -102,19 +77,19 @@ def test_intraday_ifund_uses_overlap_start_when_parquet_exists(tmp_path, monkeyp
     assert seen["start"] == expected
 
 
-def test_intraday_ifund_empty_parquet_uses_backfill_start(tmp_path, monkeypatch):
+def test_intraday_yahoo_empty_parquet_uses_backfill_start(tmp_path, monkeypatch):
     seen: dict[str, str] = {}
 
-    def fake_ifund(start, end=None):
+    def fake_pair(u, v, start, end=None):
         seen["start"] = start
         return IngestResult(
-            _bars("ifund"),
+            _bars("yahoo"),
             {"underlying_close": 100.5, "vol_close": 15.2},
-            "ifund",
+            "yahoo",
             True,
         )
 
-    monkeypatch.setattr("ingest.orchestrator.fetch_ifund_spx_vix_pair", fake_ifund)
+    monkeypatch.setattr("ingest.orchestrator.fetch_yahoo_pair", fake_pair)
     market = get_market("us_spx_vix")
     result = fetch_market_bars(market, load_settings(), mode="intraday", data_dir=tmp_path)
     assert result.ok
@@ -131,7 +106,7 @@ def test_refresh_market_upserts_overlap_day(tmp_path, monkeypatch):
                 "date": pd.to_datetime([last.isoformat()]),
                 "underlying_close": [90.0],
                 "vol_close": [10.0],
-                "source": ["ifund"],
+                "source": ["yahoo"],
             }
         ),
         tmp_path,
@@ -147,15 +122,15 @@ def test_refresh_market_upserts_overlap_day(tmp_path, monkeypatch):
             "vol_high": [12.0],
             "vol_low": [10.0],
             "vol_close": [11.2],
-            "source": ["ifund"],
+            "source": ["yahoo"],
         }
     )
     monkeypatch.setattr(
-        "ingest.orchestrator.fetch_ifund_spx_vix_pair",
-        lambda start, end=None: IngestResult(
+        "ingest.orchestrator.fetch_yahoo_pair",
+        lambda *a, **k: IngestResult(
             incoming,
             {"underlying_close": 91.5, "vol_close": 11.2},
-            "ifund",
+            "yahoo",
             True,
         ),
     )

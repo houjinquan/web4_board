@@ -70,6 +70,15 @@ def test_load_markets_boards_and_ids():
     assert by_id["us_vix_vvix"].vol.symbol == "^VVIX"
     assert by_id["jp_n225_jniv"].underlying.symbol == "^N225"
     assert by_id["jp_n225_jniv"].vol.symbol == "^NKVI.OS"
+    assert by_id["hk_hsi_vhsi"].vol.provider == "yahoo"
+    assert by_id["hk_hsi_vhsi"].vol.symbol == "^HSIL"
+    assert by_id["hk_hsi_vhsi"].vol_fallbacks[0].provider == "investing"
+    assert by_id["hk_hscei_vhscei"].vol.provider == "investing"
+    assert by_id["hk_hscei_vhscei"].vol.slug == "hscei-volatility"
+    assert by_id["us_spx_vix"].vol.provider == "yahoo"
+    assert by_id["us_spx_vix"].vol_fallbacks[0].provider == "cboe"
+    assert by_id["us_spx_vix"].vol_fallbacks[0].symbol == "VIX"
+    assert by_id["us_dji_vxd"].vol_fallbacks[0].symbol == "VXD"
     assert all(by_id[i].job_group == "us" for i in (
         "us_ewz_vxewz", "us_eem_vxeem", "us_aapl_vxapl", "us_amzn_vxazn",
         "us_googl_vxgog", "us_gs_vxgs", "us_ibm_vxibm",

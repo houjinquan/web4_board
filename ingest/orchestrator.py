@@ -11,10 +11,13 @@ from config import MarketConfig, Settings, load_settings
 from ingest.akshare_cn import fetch_cn_qvix_pair
 from ingest.base import IngestResult, RefreshOutcome
 from ingest.cboe import fetch_cboe_ohlc
-from ingest.ifund import fetch_ifund_spx_vix_pair
 from ingest.margin_ratio import fetch_margin_ratio
 from ingest.market_labels import market_zh_underlying
-from ingest.vol_indices import fetch_vol_for_market, merge_underlying_vol, rename_ohlc_prefix
+from ingest.vol_indices import (
+    fetch_vol_chain,
+    merge_underlying_vol,
+    rename_ohlc_prefix,
+)
 from ingest.yahoo import fetch_yahoo_ohlc, fetch_yahoo_pair, fetch_yahoo_series
 from metrics.build_cache import rebuild_market_cache, write_market_cache
 from storage.margin_store import last_margin_date, upsert_margin_ratio
@@ -183,13 +186,55 @@ def _fetch_start(
     )
 
 
+def _fetch_yahoo_underlying(
+    market: MarketConfig,
+    start: str,
+    data_dir: Path | None,
+    *,
+    refuse_label: str,
+) -> IngestResult | pd.DataFrame:
+    """拉 Yahoo 标的 OHLC；失败时返回 IngestResult，成功返回 underlying DataFrame。"""
+    u_ohlc = fetch_yahoo_ohlc(market.underlying.symbol, start)
+    if not u_ohlc.empty:
+        underlying_df = rename_ohlc_prefix(u_ohlc, "underlying")
+        underlying_df["underlying_source"] = "yahoo"
+        return underlying_df
+    existing = (
+        read_bars(market.id, data_dir) if data_dir is not None else pd.DataFrame()
+    )
+    if not existing.empty and not needs_ohlc_backfill(existing):
+        return IngestResult(
+            pd.DataFrame(),
+            None,
+            refuse_label,
+            False,
+            "yahoo OHLC empty; refusing close-only overwrite",
+        )
+    u_series = fetch_yahoo_series(market.underlying.symbol, start)
+    if u_series.empty:
+        return IngestResult(
+            pd.DataFrame(),
+            None,
+            refuse_label,
+            False,
+            "empty underlying from yahoo",
+        )
+    return pd.DataFrame(
+        {
+            "date": u_series.index,
+            "underlying_close": u_series.values,
+            "underlying_source": "yahoo",
+        }
+    )
+
+
 def fetch_market_bars(
     market: MarketConfig,
     settings: Settings,
     mode: str = "intraday",
     data_dir: Path | None = None,
 ) -> IngestResult:
-    """按 provider 拉取一对序列。个股波动率走 Cboe；us_spx_vix 优先 iFinD，失败再 Yahoo。"""
+    """按 provider 拉取一对序列。Yahoo 波动率可走 Cboe/Investing 兜底。"""
     start = _fetch_start(settings, mode, data_dir, market.id)
     u = market.underlying
     v = market.vol
@@ -200,59 +245,50 @@ def fetch_market_bars(
     if u.provider == "yahoo" and v.provider == "cboe":
         return _fetch_yahoo_cboe_pair(market, settings, start, data_dir)
 
+    if u.provider == "yahoo" and v.provider == "investing":
+        return _fetch_yahoo_vol_chain_pair(market, settings, start, data_dir)
+
     if u.provider == "yahoo" and v.provider == "yahoo":
-        if market.id == "us_spx_vix":
-            ifund = fetch_ifund_spx_vix_pair(start)
-            if ifund.ok:
-                return ifund
         pair = fetch_yahoo_pair(u.symbol, v.symbol, start)
         if pair.ok:
             return pair
-        # vol fallback chain
-        u_ohlc = fetch_yahoo_ohlc(u.symbol, start)
-        if u_ohlc.empty:
-            existing = (
-                read_bars(market.id, data_dir)
-                if data_dir is not None
-                else pd.DataFrame()
-            )
-            if not existing.empty and not needs_ohlc_backfill(existing):
-                return IngestResult(
-                    pd.DataFrame(),
-                    None,
-                    "yahoo",
-                    False,
-                    "yahoo OHLC empty; refusing close-only overwrite",
-                )
-            u_df = fetch_yahoo_series(u.symbol, start)
-            if u_df.empty:
-                return pair
-            underlying_df = pd.DataFrame(
-                {
-                    "date": u_df.index,
-                    "underlying_close": u_df.values,
-                    "underlying_source": "yahoo",
-                }
-            )
-        else:
-            underlying_df = rename_ohlc_prefix(u_ohlc, "underlying")
-        if "underlying_source" not in underlying_df.columns:
-            underlying_df["underlying_source"] = "yahoo"
-        vol_result = fetch_vol_for_market(
-            v.symbol, list(market.vol_fallbacks), start
-        )
-        return _finalize_underlying_vol(
-            market,
-            underlying_df,
-            vol_result.bars if vol_result.ok else None,
-            vol_result.source,
-            settings,
-            data_dir,
-            vol_error=vol_result.error,
+        # Yahoo 配对失败（常见：波动率空）→ 标的仍 Yahoo，波动率走主源+兜底链
+        return _fetch_yahoo_vol_chain_pair(
+            market, settings, start, data_dir, pair_error=pair.error
         )
 
     return IngestResult(
         pd.DataFrame(), None, "unknown", False, "unsupported provider combo"
+    )
+
+
+def _fetch_yahoo_vol_chain_pair(
+    market: MarketConfig,
+    settings: Settings,
+    start: str,
+    data_dir: Path | None,
+    *,
+    pair_error: str | None = None,
+) -> IngestResult:
+    """标的 Yahoo；波动率按 vol 主源 + fallbacks（Yahoo/Cboe/Investing）。"""
+    underlying = _fetch_yahoo_underlying(
+        market, start, data_dir, refuse_label="yahoo"
+    )
+    if isinstance(underlying, IngestResult):
+        if not underlying.ok and pair_error:
+            return IngestResult(
+                pd.DataFrame(), None, "yahoo", False, pair_error
+            )
+        return underlying
+    vol_result = fetch_vol_chain(market.vol, market.vol_fallbacks, start)
+    return _finalize_underlying_vol(
+        market,
+        underlying,
+        vol_result.bars if vol_result.ok else None,
+        vol_result.source,
+        settings,
+        data_dir,
+        vol_error=vol_result.error or pair_error,
     )
 
 
@@ -263,40 +299,17 @@ def _fetch_yahoo_cboe_pair(
     data_dir: Path | None,
 ) -> IngestResult:
     """标的走 Yahoo，波动率走 Cboe。start 已区分全量、增量和 heal。"""
-    u_ohlc = fetch_yahoo_ohlc(market.underlying.symbol, start)
-    if u_ohlc.empty:
-        existing = (
-            read_bars(market.id, data_dir) if data_dir is not None else pd.DataFrame()
-        )
-        if not existing.empty and not needs_ohlc_backfill(existing):
-            return IngestResult(
-                pd.DataFrame(),
-                None,
-                "yahoo|cboe",
-                False,
-                "yahoo OHLC empty; refusing close-only overwrite",
-            )
-        u_series = fetch_yahoo_series(market.underlying.symbol, start)
-        if u_series.empty:
-            return IngestResult(
-                pd.DataFrame(), None, "yahoo|cboe", False, "empty underlying from yahoo"
-            )
-        underlying_df = pd.DataFrame(
-            {
-                "date": u_series.index,
-                "underlying_close": u_series.values,
-                "underlying_source": "yahoo",
-            }
-        )
-    else:
-        underlying_df = rename_ohlc_prefix(u_ohlc, "underlying")
-        underlying_df["underlying_source"] = "yahoo"
+    underlying = _fetch_yahoo_underlying(
+        market, start, data_dir, refuse_label="yahoo|cboe"
+    )
+    if isinstance(underlying, IngestResult):
+        return underlying
 
     vol_ohlc = fetch_cboe_ohlc(market.vol.symbol, start)
     if vol_ohlc.empty:
         return _finalize_underlying_vol(
             market,
-            underlying_df,
+            underlying,
             None,
             "yahoo|cboe",
             settings,
@@ -305,7 +318,7 @@ def _fetch_yahoo_cboe_pair(
         )
     return _finalize_underlying_vol(
         market,
-        underlying_df,
+        underlying,
         rename_ohlc_prefix(vol_ohlc, "vol"),
         "cboe",
         settings,

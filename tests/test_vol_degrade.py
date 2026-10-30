@@ -57,7 +57,7 @@ def test_yahoo_vol_fail_uses_existing_vol(tmp_path, monkeypatch):
         lambda symbol, start, end=None: _u_ohlc(today, 62907.84),
     )
     monkeypatch.setattr(
-        "ingest.orchestrator.fetch_vol_for_market",
+        "ingest.orchestrator.fetch_vol_chain",
         lambda *a, **k: IngestResult(
             pd.DataFrame(), None, "none", False, "all vol sources failed (yahoo empty)"
         ),

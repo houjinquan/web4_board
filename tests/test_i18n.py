@@ -454,7 +454,8 @@ def test_index_board_refresh_reloads_macro_cache():
     assert "if (reloadMacro)" in body
     assert "/api/macro/summary" in body
     assert "macroFamilyCache = {}" in body
-    assert 'reloadMacro && (route.view === "macro"' in body
+    assert "await routeTo()" in body
+    assert "detailCache = null" in body
     assert "us_equity" not in body
     assert "asset" not in body
     assert "reloadAfterRefresh(scope, marketId, boardId)" in app

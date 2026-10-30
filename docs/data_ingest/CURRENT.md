@@ -1,6 +1,6 @@
 # Web4 Board — 数据来源与刷新快照（派生）
 
-**最后同步:** 2026-10-23  
+**最后同步:** 2026-10-30  
 **状态:** 派生快照（个人翻阅）；**不是**真源  
 **仓库路径:** `web4_project/web4_board`
 
@@ -28,26 +28,26 @@
 
 | id | 板 | 标的 | 波动率 | 波动率兜底 |
 | --- | --- | --- | --- | --- |
-| `us_dji_vxd` | index | Yahoo `^DJI` | Yahoo `^VXD` | 无 |
-| `us_spx_vix` | index | Yahoo `^GSPC` | 先 iFinD，失败再 Yahoo `^VIX` | 无 |
+| `us_dji_vxd` | index | Yahoo `^DJI` | Yahoo `^VXD` | Cboe `VXD` |
+| `us_spx_vix` | index | Yahoo `^GSPC` | Yahoo `^VIX` | Cboe `VIX` |
 | `us_spx_vixeq` | index | Yahoo `^GSPC` | Cboe `VIXEQ` | 无 |
-| `us_ndx_vxn` | index | Yahoo `^NDX` | Yahoo `^VXN` | 无 |
+| `us_ndx_vxn` | index | Yahoo `^NDX` | Yahoo `^VXN` | Cboe `VXN` |
 | `us_rut_rvx` | index | Yahoo `^RUT` | Cboe `RVX` | 无 |
 | `us_efa_vxefa` | index | Yahoo `EFA` | Cboe `VXEFA` | 无 |
 | `jp_n225_jniv` | index | Yahoo `^N225` | Yahoo `^NKVI.OS`（`^JNIV` 已 404） | Investing `nikkei-volatility`，再 `nikkei-volatility-index` |
-| `hk_hsi_vhsi` | index | Yahoo `^HSI` | Yahoo `^VHSI` | Investing `hsi-volatility` |
-| `hk_hscei_vhscei` | index | Yahoo `^HSCE` | Yahoo `^VHSCEI` | Investing `hscei-volatility` |
+| `hk_hsi_vhsi` | index | Yahoo `^HSI` | Yahoo `^HSIL`（旧 `^VHSI` 已 404） | Investing `hsi-volatility` |
+| `hk_hscei_vhscei` | index | Yahoo `^HSCE` | Investing `hscei-volatility`（Yahoo `^VHSCEI` 已无；Cboe 无此指数） | 无 |
 | `us_fxi_vxfxi` | index | Yahoo `FXI` | Cboe `VXFXI` | 无 |
 | `cn_50etf_qvix` | index | AKShare `510050` | AKShare `index_option_50etf_qvix` | 无 |
 | `cn_300etf_qvix` | index | AKShare `510300` | AKShare `index_option_300etf_qvix` | 无 |
 | `us_ewz_vxewz` | index | Yahoo `EWZ` | Cboe `VXEWZ` | 无 |
 | `us_eem_vxeem` | index | Yahoo `EEM` | Cboe `VXEEM` | 无 |
 | `us_smh_vxsmh` | index | Yahoo `SMH` | Cboe `VXSMH` | 无 |
-| `us_vix_vvix` | index | Yahoo `^VIX` | Yahoo `^VVIX` | 无 |
-| `us_spx_vix1d` | term | Yahoo `^GSPC` | Yahoo `^VIX1D` | 无 |
-| `us_spx_vix9d` | term | Yahoo `^GSPC` | Yahoo `^VIX9D` | 无 |
-| `us_spx_vix3m` | term | Yahoo `^GSPC` | Yahoo `^VIX3M` | 无 |
-| `us_spx_vix6m` | term | Yahoo `^GSPC` | Yahoo `^VIX6M` | 无 |
+| `us_vix_vvix` | index | Yahoo `^VIX` | Yahoo `^VVIX` | Cboe `VVIX` |
+| `us_spx_vix1d` | term | Yahoo `^GSPC` | Yahoo `^VIX1D` | Cboe `VIX1D` |
+| `us_spx_vix9d` | term | Yahoo `^GSPC` | Yahoo `^VIX9D` | Cboe `VIX9D` |
+| `us_spx_vix3m` | term | Yahoo `^GSPC` | Yahoo `^VIX3M` | Cboe `VIX3M` |
+| `us_spx_vix6m` | term | Yahoo `^GSPC` | Yahoo `^VIX6M` | Cboe `VIX6M` |
 | `us_spx_vix1y` | term | Yahoo `^GSPC` | Cboe `VIX1Y` | 无 |
 | `us_spx_vixmo` | term | Yahoo `^GSPC` | Cboe `VIXMO` | 无 |
 | `us_aapl_vxapl` | us_equity | Yahoo `AAPL` | Cboe `VXAPL` | 无 |
@@ -56,9 +56,9 @@
 | `us_gs_vxgs` | us_equity | Yahoo `GS` | Cboe `VXGS` | 无 |
 | `us_ibm_vxibm` | us_equity | Yahoo `IBM` | Cboe `VXIBM` | 无 |
 | `us_gdx_vxgdx` | asset | Yahoo `GDX` | Cboe `VXGDX` | 无 |
-| `us_gld_gvz` | asset | Yahoo `GLD` | Yahoo `^GVZ` | 无 |
+| `us_gld_gvz` | asset | Yahoo `GLD` | Yahoo `^GVZ` | Cboe `GVZ` |
 | `us_slv_vxslv` | asset | Yahoo `SLV` | Cboe `VXSLV` | 无 |
-| `us_uso_ovx` | asset | Yahoo `USO` | Yahoo `^OVX` | 无 |
+| `us_uso_ovx` | asset | Yahoo `USO` | Yahoo `^OVX` | Cboe `OVX` |
 | `us_ung_vxung` | asset | Yahoo `UNG` | Cboe `VXUNG` | 无 |
 | `us_ibit_bitvx` | asset | Yahoo `IBIT` | Cboe `BITVX` | 无 |
 | `us_tlt_vxtlt` | bond | Yahoo `TLT` | Cboe `VXTLT` | 无 |
@@ -66,7 +66,7 @@
 | `us_hyg_vxhyg` | bond | Yahoo `HYG` | Cboe `VXHYG` | 无 |
 | `us_lqd_vxlqd` | bond | Yahoo `LQD` | Cboe `VXLQD` | 无 |
 
-iFinD 只在本机已登录时可用。亚洲波动率是 Yahoo 空了才按兜底顺序走 Investing（历史 API，失败再 Playwright）。Yahoo 只要返回非空，就不会再试兜底。个股、巴西、新兴市场，以及 VIXEQ、RVX、VXEFA、VXFXI、VXSMH、VIX1Y、VIXMO、VXGDX、VXSLV、VXUNG、BITVX、VXTLT、VXIEF、VXHYG、VXLQD 把 Cboe 写成主源：Yahoo 上这些波动率没有连续日线。`^VIX1D`、`^VIX9D`、`^VIX3M`、`^VIX6M`、`^VXD`、`^VVIX` 仍走 Yahoo。Cboe 文件是 `https://cdn.cboe.com/api/global/us_indices/daily_prices/{SYMBOL}_History.csv`。多数含开高低收；VIXEQ、VIXMO、VXTLT、VXIEF、VXHYG、VXLQD 只有日期和一列收盘价。全量和增量都先下整份，再按起点截取。股价仍走 Yahoo。
+行情 `us_spx_vix` 不再走 iFinD，直接 Yahoo `^VIX`（Cboe 兜底）。iFinD 仍可用于融资买入/成交额 overlay（本机已登录时）。亚洲：恒生波动率 Yahoo 主源为 `^HSIL`（旧 `^VHSI` 404）；国企波动率 Investing 主源（Yahoo/Cboe 均无可用代码）。Yahoo 波动率空了才按 fallbacks 走 Cboe 或 Investing（Investing：历史 API，失败再 Playwright）。Yahoo 只要返回非空，就不会再试兜底。个股、巴西、新兴市场，以及 VIXEQ、RVX、VXEFA、VXFXI、VXSMH、VIX1Y、VIXMO、VXGDX、VXSLV、VXUNG、BITVX、VXTLT、VXIEF、VXHYG、VXLQD 把 Cboe 写成主源：Yahoo 上这些波动率没有连续日线。`^VIX`、`^VIX1D`、`^VIX9D`、`^VIX3M`、`^VIX6M`、`^VXD`、`^VVIX`、`^GVZ`、`^OVX` 仍 Yahoo 主源并配 Cboe 兜底。Cboe 文件是 `https://cdn.cboe.com/api/global/us_indices/daily_prices/{SYMBOL}_History.csv`。多数含开高低收；VIXEQ、VIXMO、VXTLT、VXIEF、VXHYG、VXLQD 只有日期和一列收盘价。全量和增量都先下整份，再按起点截取。股价仍走 Yahoo。
 
 标的与波动率按交易日对齐。Cboe、Investing 这条合并允许波动率向前填充，上限 `vol_forward_fill_limit`（默认 3 个交易日）。
 
