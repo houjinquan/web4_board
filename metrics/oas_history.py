@@ -10,6 +10,7 @@ import math
 import pandas as pd
 
 from metrics.options_cache import default_option_root
+from metrics.oas_strategy import align_oas_gates, load_oas_gates
 
 # Keep in sync with web4_option.ingest.oas_daily.parse.OAS_DAILY_COLUMNS (minus date).
 OAS_VALUE_COLUMNS: tuple[str, ...] = (
@@ -105,6 +106,7 @@ def read_oas_daily_history(
         "missing": False,
         "dates": dates,
         "columns": columns,
+        "gates": align_oas_gates(load_oas_gates(symbol, option_root), dates),
         "as_of": dates[-1] if dates else None,
     }
 
@@ -115,5 +117,6 @@ def empty_oas_history(ticker: str) -> dict[str, Any]:
         "missing": True,
         "dates": [],
         "columns": {},
+        "gates": {},
         "as_of": None,
     }

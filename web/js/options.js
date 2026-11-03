@@ -19,7 +19,8 @@ import {
 } from "./risk.js";
 import {
   klineModeLabel, strategyReturnSectionHtml, windowSliceDates, paintStrategyReturn,
-  optionReturnColumns, channelReturnColumns, formatOptionTrade, formatMarketTrade,
+  optionReturnColumns, channelReturnColumns, marketReturnColumns,
+  formatOptionTrade, formatMarketTrade,
 } from "./strategyReturn.js";
 import {
   BUY_HOLD_ID,
@@ -29,7 +30,7 @@ import {
   isCompareCurrent,
 } from "./returnOverlay.js";
 import {
-  oasHistorySectionHtml, bindOasHistoryControls, loadAndPaintOasHistory,
+  oasHistorySectionHtml, bindOasHistoryControls, loadAndPaintOasHistory, oasGateLines,
 } from "./oasHistory.js";
 
 const OPT_CHART_IDS = ["opt-chart-price", "opt-chart-oas"];
@@ -241,12 +242,25 @@ function optionPriceGeometryRows(daily, i) {
   ];
 }
 
+function oasProfile(profile) {
+  return profile === "p_option_oas_ol" || profile === "p_option_oas_ls";
+}
+
+function formatOasTrade(key, row) {
+  if (key === "narrative") return t(`options.oasNarrativeName.${row.narrative || "none"}`);
+  return formatMarketTrade(key, row);
+}
+
 function optionFeatureFooter(date, daily, dates, th) {
   if (!daily || !dates?.length) return "";
   const i = dates.indexOf(date);
   if (i < 0) return "";
   const rows = [];
   const profile = appState.optionStrategyProfile || "p_option_link_v1";
+  if (oasProfile(profile)) {
+    const targetKey = profile === "p_option_oas_ls" ? "target_ls" : "target_ol";
+    return oasGateLines(daily.oas_gates, i, th, { targetKey }).join("<br/>");
+  }
   const strat = daily[profile] || (daily.signal ? daily : {});
   const signal = strat.signal?.[i];
   const patterns = strat.patterns?.[i];
@@ -435,6 +449,8 @@ function optionStrategySelectHtml() {
     <select class="option-strategy-select">
       <option value="p_option_link_v1">${t("options.pOptionLinkV1")}</option>
       <option value="p_option_link_v2">${t("options.pOptionLinkV2")}</option>
+      <option value="p_option_oas_ol">${t("options.pOptionOasOl")}</option>
+      <option value="p_option_oas_ls">${t("options.pOptionOasLs")}</option>
       <option value="donchian_mid">${t("detail.overlayDonchianMid")}</option>
       <option value="donchian_long">${t("detail.overlayDonchianLong")}</option>
       <option value="turtle_mid">${t("detail.overlayTurtleMid")}</option>
@@ -511,6 +527,8 @@ function optionOverlayLabels() {
   return {
     p_option_link_v1: t("options.pOptionLinkV1"),
     p_option_link_v2: t("options.pOptionLinkV2"),
+    p_option_oas_ol: t("options.pOptionOasOl"),
+    p_option_oas_ls: t("options.pOptionOasLs"),
     donchian_mid: t("detail.overlayDonchianMid"),
     donchian_long: t("detail.overlayDonchianLong"),
     turtle_mid: t("detail.overlayTurtleMid"),
@@ -536,6 +554,7 @@ function paintOptionStrategyReturn(series) {
   for (const id of OPTION_STRATEGY_IDS) {
     packsById[id] = s?.strategy_windows?.[id]?.[appState.selectedRange] || null;
   }
+  const oas = oasProfile(profile);
   const channel = profile.startsWith("donchian_") || profile.startsWith("turtle_");
   const channelBook = channel
     ? ((profile.endsWith("_long") ? s?.[profile.startsWith("turtle_") ? "turtle" : "donchian"]?.long : s?.[profile.startsWith("turtle_") ? "turtle" : "donchian"]?.mid) || s?.strategy_chart || {})
@@ -551,8 +570,8 @@ function paintOptionStrategyReturn(series) {
     title: t("returns.title"),
     pack: packsById[profile],
     dates: s ? windowSliceDates(s.dates, s.range_windows, appState.selectedRange) : [],
-    columns: channel ? channelReturnColumns() : optionReturnColumns(),
-    formatCell: channel ? formatMarketTrade : formatOptionTrade,
+    columns: channel ? channelReturnColumns() : oas ? marketReturnColumns() : optionReturnColumns(),
+    formatCell: channel ? formatMarketTrade : oas ? formatOasTrade : formatOptionTrade,
     markers,
     primaryId: profile,
     primaryLabel: labels[profile] || profile,

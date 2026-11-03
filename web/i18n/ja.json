@@ -700,7 +700,17 @@
       "oiPcr": "OI PCR",
       "volMedWindow": "Vol中央値 L1 {l1} / L3 {l3}",
       "pcrAbsWindow": "PCR差 L1 {l1} / L3 {l3}",
-      "ret20Line": "20日収益率:{ret}（20日高値から：{dist}）"
+      "ret20Line": "20日収益率:{ret}（20日高値から：{dist}）",
+      "oasPass": "合格",
+      "oasFail": "不合格",
+      "oasUnavailable": "ゲート未準備",
+      "oasHead": "ナラティブ：{narrative}　目標：{position}",
+      "oasHeadBoth": "ナラティブ：{narrative}　OL目標：{ol}　LS目標：{ls}",
+      "oasLevels": "Price {price}　Max pain {maxPain}",
+      "oasGap": "gap_iv {gap}（L1 {l1} / L3 {l3}）底{bottom} 天井{top}",
+      "oasPcr": "put_call {pcr}（L1 {l1} / L3 {l3}）底{bottom} 天井{top}",
+      "oasSlope": "max pain 22日 {slope}（L1 {l1} / L3 {l3}）底{bottom} 天井{top}",
+      "oasSkew": "skew_25d {skew}　{diag}"
     },
     "feat": {
       "VolPCR": "成交量 PCR",
@@ -768,6 +778,18 @@
     "oasExposure": {
       "assumedHint": "ディーラーがコールロング・プットショートと仮定（call − put）。",
       "longOiHint": "Long OI：全建玉をロングとみなす（call + put）。"
+    },
+    "pOptionOasOl": "P_OPTION_OAS_OL",
+    "pOptionOasLs": "P_OPTION_OAS_LS",
+    "oasNarrativeName": {
+      "bottom": "底",
+      "top": "天井",
+      "none": "その他"
+    },
+    "oasDiag": {
+      "veto_bottom": "診断：底を取り消す",
+      "veto_top": "診断：天井を取り消す",
+      "abstain": "診断：棄権"
     }
   },
   "returns": {

@@ -702,7 +702,17 @@
       "oiPcr": "OI PCR",
       "volMedWindow": "Vol中位 L1 {l1} / L3 {l3}",
       "pcrAbsWindow": "PCR差 L1 {l1} / L3 {l3}",
-      "ret20Line": "20日收益率:{ret}（距20日高点：{dist}）"
+      "ret20Line": "20日收益率:{ret}（距20日高点：{dist}）",
+      "oasPass": "过",
+      "oasFail": "未过",
+      "oasUnavailable": "门控未就绪",
+      "oasHead": "叙事：{narrative}　目标：{position}",
+      "oasHeadBoth": "叙事：{narrative}　OL目标：{ol}　LS目标：{ls}",
+      "oasLevels": "Price {price}　Max pain {maxPain}",
+      "oasGap": "gap_iv {gap}（L1 {l1} / L3 {l3}）底{bottom} 顶{top}",
+      "oasPcr": "put_call {pcr}（L1 {l1} / L3 {l3}）底{bottom} 顶{top}",
+      "oasSlope": "max pain 22日 {slope}（L1 {l1} / L3 {l3}）底{bottom} 顶{top}",
+      "oasSkew": "skew_25d {skew}　{diag}"
     },
     "feat": {
       "VolPCR": "成交量 PCR",
@@ -768,6 +778,18 @@
     "oasExposure": {
       "assumedHint": "假设做市商多 call、空 put（call − put）。",
       "longOiHint": "Long OI：全部未平仓视为多头（call + put）。"
+    },
+    "pOptionOasOl": "P_OPTION_OAS_OL",
+    "pOptionOasLs": "P_OPTION_OAS_LS",
+    "oasNarrativeName": {
+      "bottom": "底部",
+      "top": "顶部",
+      "none": "其他"
+    },
+    "oasDiag": {
+      "veto_bottom": "诊断：会取消底部",
+      "veto_top": "诊断：会取消顶部",
+      "abstain": "诊断：弃权"
     }
   },
   "returns": {

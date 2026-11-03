@@ -63,6 +63,92 @@ const LONG_TO_ASSUMED = Object.fromEntries(EXPOSURE_PAIRS.map(([a, l]) => [l, a]
 const ASSUMED_KEYS = new Set(EXPOSURE_PAIRS.map(([a]) => a));
 const LONG_KEYS = new Set(EXPOSURE_PAIRS.map(([, l]) => l));
 
+function pctileText(value) {
+  if (value == null || Number.isNaN(Number(value))) return "—";
+  return Number(value).toFixed(1);
+}
+
+function gateMark(flag, th) {
+  if (flag == null) return "—";
+  const word = flag ? t("options.tip.oasPass") : t("options.tip.oasFail");
+  const color = flag ? th?.up : th?.down;
+  if (!color) return word;
+  return `<span style="color:${color}">${word}</span>`;
+}
+
+function positionName(code) {
+  if (Number(code) === 1) return t("returns.position.long");
+  if (Number(code) === -1) return t("returns.position.short");
+  return t("returns.position.flat");
+}
+
+/** Gate readout for one bar. targetKey limits the position line to one book. */
+export function oasGateLines(gates, i, th, { targetKey } = {}) {
+  if (!gates || i == null || i < 0 || !gates.narrative) return [t("options.tip.oasUnavailable")];
+  const narrative = gates.narrative[i] || "none";
+  const narrativeLabel = t(`options.oasNarrativeName.${narrative}`);
+  const rows = [];
+  if (targetKey) {
+    rows.push(t("options.tip.oasHead", {
+      narrative: narrativeLabel,
+      position: positionName(gates[targetKey]?.[i]),
+    }));
+  } else {
+    rows.push(t("options.tip.oasHeadBoth", {
+      narrative: narrativeLabel,
+      ol: positionName(gates.target_ol?.[i]),
+      ls: positionName(gates.target_ls?.[i]),
+    }));
+  }
+  const price = gates.price?.[i];
+  const maxPain = gates.max_pain?.[i];
+  rows.push(t("options.tip.oasLevels", {
+    price: price == null ? "—" : fmtNum(price),
+    maxPain: maxPain == null ? "—" : fmtNum(maxPain),
+  }));
+  const gap = gates.gap_iv?.[i];
+  rows.push(t("options.tip.oasGap", {
+    gap: gap == null ? "—" : Number(gap).toFixed(3),
+    l1: pctileText(gates.gap_iv_l1?.[i]),
+    l3: pctileText(gates.gap_iv_l3?.[i]),
+    bottom: gateMark(gates.gap_bottom?.[i], th),
+    top: gateMark(gates.gap_top?.[i], th),
+  }));
+  const pcr = gates.put_call?.[i];
+  rows.push(t("options.tip.oasPcr", {
+    pcr: pcr == null ? "—" : Number(pcr).toFixed(3),
+    l1: pctileText(gates.put_call_l1?.[i]),
+    l3: pctileText(gates.put_call_l3?.[i]),
+    bottom: gateMark(gates.pcr_bottom?.[i], th),
+    top: gateMark(gates.pcr_top?.[i], th),
+  }));
+  const slope = gates.slope_22?.[i];
+  rows.push(t("options.tip.oasSlope", {
+    slope: slope == null ? "—" : `${(Number(slope) * 100).toFixed(1)}%`,
+    l1: pctileText(gates.slope_22_l1?.[i]),
+    l3: pctileText(gates.slope_22_l3?.[i]),
+    bottom: gateMark(gates.slope_bottom?.[i], th),
+    top: gateMark(gates.slope_top?.[i], th),
+  }));
+  const skew = gates.skew_25d?.[i];
+  const diag = gates.skew_diag?.[i] || "abstain";
+  rows.push(t("options.tip.oasSkew", {
+    skew: skew == null ? "—" : `${(Number(skew) * 100).toFixed(2)}%`,
+    diag: t(`options.oasDiag.${diag}`),
+  }));
+  return rows;
+}
+
+function sliceGates(gates, start) {
+  if (!gates || start <= 0) return gates || null;
+  const out = {};
+  Object.keys(gates).forEach((key) => {
+    const column = gates[key];
+    out[key] = Array.isArray(column) ? column.slice(start) : column;
+  });
+  return out;
+}
+
 function seriesLabel(key) {
   const path = `options.oasSeries.${key}`;
   const hit = t(path);
@@ -192,6 +278,7 @@ function paintHistoryChart(payload, selected, rangeCode) {
   const sliced = sliceByRange(payload.dates, payload.columns || {}, rangeCode);
   const dates = sliced.dates;
   const columns = sliced.columns;
+  const gates = sliceGates(payload.gates, sliceStartIndex(payload.dates, rangeCode));
   const active = selected.filter((key) => Array.isArray(columns[key]));
   const usePrice = active.some((k) => PRICE_AXIS.has(k));
   const usePct = active.some((k) => PCT_AXIS.has(k));
@@ -264,7 +351,8 @@ function paintHistoryChart(payload, selected, rangeCode) {
           const key = active[p.seriesIndex];
           return `${p.marker}${p.seriesName}: <b>${formatCell(key, p.value)}</b>`;
         });
-        return `${params?.[0]?.axisValue || ""}<br/>${rows.join("<br/>")}`;
+        const gateRows = oasGateLines(gates, params?.[0]?.dataIndex, th);
+        return `${params?.[0]?.axisValue || ""}<br/>${rows.join("<br/>")}<br/>${gateRows.join("<br/>")}`;
       },
     },
     xAxis: {

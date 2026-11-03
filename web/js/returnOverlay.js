@@ -3,7 +3,13 @@
 export const BUY_HOLD_ID = "buy_hold";
 export const CHANNEL_STRATEGY_IDS = ["donchian_mid", "donchian_long", "turtle_mid", "turtle_long"];
 export const MARKET_STRATEGY_IDS = ["p_v_link_ls", "p_v_link_ol", "p_v_link_os", ...CHANNEL_STRATEGY_IDS];
-export const OPTION_STRATEGY_IDS = ["p_option_link_v1", "p_option_link_v2", ...CHANNEL_STRATEGY_IDS];
+export const OPTION_STRATEGY_IDS = [
+  "p_option_link_v1",
+  "p_option_link_v2",
+  "p_option_oas_ol",
+  "p_option_oas_ls",
+  ...CHANNEL_STRATEGY_IDS,
+];
 
 const STRATEGY_IDS = new Set([...MARKET_STRATEGY_IDS, ...OPTION_STRATEGY_IDS]);
 const ALLOWED = new Set([BUY_HOLD_ID, ...STRATEGY_IDS]);

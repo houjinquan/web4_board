@@ -279,6 +279,8 @@ export function restoreSessionUi() {
   if (
     saved.optionStrategyProfile === "p_option_link_v1" ||
     saved.optionStrategyProfile === "p_option_link_v2" ||
+    saved.optionStrategyProfile === "p_option_oas_ol" ||
+    saved.optionStrategyProfile === "p_option_oas_ls" ||
     saved.optionStrategyProfile === "donchian_mid" ||
     saved.optionStrategyProfile === "donchian_long" ||
     saved.optionStrategyProfile === "turtle_mid" ||

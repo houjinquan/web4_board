@@ -702,7 +702,17 @@
       "oiPcr": "OI PCR",
       "volMedWindow": "Vol median L1 {l1} / L3 {l3}",
       "pcrAbsWindow": "PCR gap L1 {l1} / L3 {l3}",
-      "ret20Line": "20d return:{ret}（Dist from 20d high：{dist}）"
+      "ret20Line": "20d return:{ret}（Dist from 20d high：{dist}）",
+      "oasPass": "pass",
+      "oasFail": "fail",
+      "oasUnavailable": "Gates unavailable",
+      "oasHead": "Narrative: {narrative}  Target: {position}",
+      "oasHeadBoth": "Narrative: {narrative}  OL target: {ol}  LS target: {ls}",
+      "oasLevels": "Price {price}  Max pain {maxPain}",
+      "oasGap": "gap_iv {gap} (L1 {l1} / L3 {l3}) bottom {bottom} top {top}",
+      "oasPcr": "put_call {pcr} (L1 {l1} / L3 {l3}) bottom {bottom} top {top}",
+      "oasSlope": "max pain 22d {slope} (L1 {l1} / L3 {l3}) bottom {bottom} top {top}",
+      "oasSkew": "skew_25d {skew}  {diag}"
     },
     "feat": {
       "VolPCR": "Volume PCR",
@@ -768,6 +778,18 @@
     "oasExposure": {
       "assumedHint": "Assumes dealers are long the calls and short the puts (call − put).",
       "longOiHint": "Long OI: treats all open interest as long (call + put)."
+    },
+    "pOptionOasOl": "P_OPTION_OAS_OL",
+    "pOptionOasLs": "P_OPTION_OAS_LS",
+    "oasNarrativeName": {
+      "bottom": "Bottom",
+      "top": "Top",
+      "none": "Other"
+    },
+    "oasDiag": {
+      "veto_bottom": "Diagnostic: would cancel a bottom",
+      "veto_top": "Diagnostic: would cancel a top",
+      "abstain": "Diagnostic: abstain"
     }
   },
   "returns": {

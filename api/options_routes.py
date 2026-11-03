@@ -33,6 +33,7 @@ import pandas as pd
 
 from config import PROJECT_ROOT, load_donchian, load_settings, load_turtle
 from metrics.oas_history import empty_oas_history, read_oas_daily_history
+from metrics.oas_strategy import OAS_PROFILES, build_oas_overlay
 from metrics.options_cache import (
     default_option_root,
     option_chip_tickers,
@@ -323,12 +324,13 @@ def options_prices_refresh_start(
 _OPTION_PROFILES = (
     "p_option_link_v1",
     "p_option_link_v2",
+    *OAS_PROFILES,
     "donchian_mid",
     "donchian_long",
     "turtle_mid",
     "turtle_long",
 )
-_CHANNEL_PROFILES = _OPTION_PROFILES[2:]
+_CHANNEL_PROFILES = _OPTION_PROFILES[4:]
 
 
 @router.get("/options/strategy-returns", response_model=StrategyReturnTableResponse)
@@ -359,6 +361,8 @@ def options_strategy_returns(
                     metrics = None
                 else:
                     packed = _options_strategy_windows(series, range)
+                    if profile in OAS_PROFILES:
+                        packed.update(build_oas_overlay(ticker, series, range_code=range)["windows"])
                     metrics = window_metrics(packed.get(profile) or {}, range)
         rows.append(StrategyReturnRow(id=ticker, metrics=metrics))
     return StrategyReturnTableResponse(
@@ -399,6 +403,13 @@ def options_series(
         raise HTTPException(status_code=404, detail="Series not found")
     donchian, turtle = _channel_books(series)
     chart = _chart_for(donchian, turtle, profile) if profile in _CHANNEL_PROFILES else {}
+    oas = build_oas_overlay(symbol, series, range_code=range)
+    markers = normalize_options_markers(series.get("markers"))
+    markers.update(oas["markers"])
+    daily = normalize_options_daily(series.get("daily"))
+    daily["oas_gates"] = oas["gates"]
+    windows = _options_strategy_windows(series, range)
+    windows.update(oas["windows"])
     return OptionsSeriesResponse(
         ticker=payload.get("ticker") or symbol,
         range=range,
@@ -412,14 +423,14 @@ def options_series(
         vol_pcr=series.get("vol_pcr") or [],
         donchian_upper=series.get("donchian_upper") or [],
         donchian_lower=series.get("donchian_lower") or [],
-        markers=normalize_options_markers(series.get("markers")),
-        daily=normalize_options_daily(series.get("daily")),
+        markers=markers,
+        daily=daily,
         option_missing=list(series.get("option_missing") or []),
         source=payload.get("source") or "",
         as_of=payload.get("as_of"),
         missing=bool(payload.get("missing")),
         range_windows=series.get("range_windows") or {},
-        strategy_windows=_options_strategy_windows(series, range),
+        strategy_windows=windows,
         donchian=donchian,
         turtle=turtle,
         strategy_chart=chart,
