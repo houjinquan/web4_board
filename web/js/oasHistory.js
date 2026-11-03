@@ -23,10 +23,17 @@ function oasChartGrid({ left = 52, right = 52, top = 28, bottom = 32 } = {}) {
 
 const PRICE_AXIS = new Set(["price", "max_pain"]);
 const PCT_AXIS = new Set([
-  "atm_iv", "put_call", "expected_move", "hv_20d", "iv_rank", "vwiv", "skew_25d",
-  "term_structure", "dividend_yield", "risk_free_rate", "spread",
+  "atm_iv", "atm_iv_7d", "atm_iv_30d", "atm_iv_90d",
+  "put_call", "expected_move", "hv_20d", "hv_60d", "iv_rank", "iv_percentile",
+  "vwiv", "skew_25d", "skew_10d", "call_iv_25d", "put_iv_25d",
+  "term_structure", "gamma_concentration", "dividend_yield", "risk_free_rate", "spread",
 ]);
-const DEFAULT_SERIES = ["price", "max_pain"];
+/** First visit (no localStorage): price/max pain + newly added OAS series. */
+const DEFAULT_SERIES = [
+  "price", "max_pain",
+  "atm_iv_7d", "atm_iv_30d", "atm_iv_90d",
+  "hv_60d", "iv_percentile", "skew_10d", "call_iv_25d", "put_iv_25d", "gamma_concentration",
+];
 /** Align with board settings.range_trading_days (+ YTD / ALL). */
 const RANGE_DAYS = {
   "1M": 22, "3M": 66, "6M": 126, "1Y": 252, "3Y": 756, "5Y": 1260, "10Y": 2520,
@@ -109,10 +116,13 @@ function saveSelected(keys) {
 function measureKeys(view) {
   const pick = (assumed) => (view === "long_oi" ? ASSUMED_TO_LONG[assumed] : assumed);
   return [
-    "price", "max_pain", "atm_iv", pick("gex_assumed"), "dex_put_minus_call",
+    "price", "max_pain", "atm_iv", "atm_iv_7d", "atm_iv_30d", "atm_iv_90d",
+    pick("gex_assumed"), "dex_put_minus_call",
     pick("vega_exp_assumed"), pick("vanna_assumed"), pick("charm_flow_assumed"),
-    pick("vomma_assumed"), "put_call", "expected_move", "hv_20d", "iv_rank", "vwiv",
-    "skew_25d", "term_structure", "dividend_yield", "risk_free_rate", "spread",
+    pick("vomma_assumed"), "put_call", "expected_move", "hv_20d", "hv_60d",
+    "iv_rank", "iv_percentile", "vwiv", "skew_25d", "skew_10d",
+    "call_iv_25d", "put_iv_25d", "term_structure", "gamma_concentration",
+    "dividend_yield", "risk_free_rate", "spread",
     "call_volume", "put_volume", "call_oi", "put_oi",
   ];
 }
