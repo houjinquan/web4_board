@@ -167,6 +167,50 @@ function sliceGates(gates, start) {
   return out;
 }
 
+function dateKey(value) {
+  return String(value || "").slice(0, 10);
+}
+
+/** Map OAS columns onto the price chart calendar (null where OAS has no bar). */
+function alignColumnsToAxis(srcDates, columns, axisDates) {
+  const idx = new Map();
+  (srcDates || []).forEach((d, i) => {
+    const key = dateKey(d);
+    if (key && !idx.has(key)) idx.set(key, i);
+  });
+  const out = {};
+  Object.keys(columns || {}).forEach((key) => {
+    const col = columns[key] || [];
+    out[key] = (axisDates || []).map((d) => {
+      const i = idx.get(dateKey(d));
+      return i == null ? null : (col[i] ?? null);
+    });
+  });
+  return out;
+}
+
+function alignGatesToAxis(srcDates, gates, axisDates) {
+  if (!gates) return null;
+  const idx = new Map();
+  (srcDates || []).forEach((d, i) => {
+    const key = dateKey(d);
+    if (key && !idx.has(key)) idx.set(key, i);
+  });
+  const out = {};
+  Object.keys(gates).forEach((key) => {
+    const col = gates[key];
+    if (!Array.isArray(col)) {
+      out[key] = col;
+      return;
+    }
+    out[key] = (axisDates || []).map((d) => {
+      const i = idx.get(dateKey(d));
+      return i == null ? null : (col[i] ?? null);
+    });
+  });
+  return out;
+}
+
 function seriesLabel(key) {
   const path = `options.oasSeries.${key}`;
   const hit = t(path);
@@ -285,7 +329,7 @@ function tableColumnKeys(columns, view) {
   });
 }
 
-function paintHistoryChart(payload, selected, rangeCode) {
+function paintHistoryChart(payload, selected, rangeCode, axisDates = null) {
   const chart = ensureChart("opt-chart-oas");
   if (!chart) return;
   const th = chartTheme();
@@ -293,11 +337,26 @@ function paintHistoryChart(payload, selected, rangeCode) {
     chart.clear();
     return;
   }
-  const sliced = sliceByRange(payload.dates, payload.columns || {}, rangeCode);
-  const dates = sliced.dates;
-  const columns = sliced.columns;
-  const gates = sliceGates(payload.gates, sliceStartIndex(payload.dates, rangeCode));
-  const active = selected.filter((key) => Array.isArray(columns[key]));
+  let dates;
+  let columns;
+  let gates;
+  const selectedKeys = (selected || []).filter((key) => Array.isArray(payload.columns?.[key]));
+  if (Array.isArray(axisDates) && axisDates.length) {
+    // Same category axis as price so dataZoom % / cursor index stay aligned.
+    dates = axisDates;
+    const srcCols = {};
+    selectedKeys.forEach((key) => {
+      srcCols[key] = payload.columns[key];
+    });
+    columns = alignColumnsToAxis(payload.dates, srcCols, axisDates);
+    gates = alignGatesToAxis(payload.dates, payload.gates, axisDates);
+  } else {
+    const sliced = sliceByRange(payload.dates, payload.columns || {}, rangeCode);
+    dates = sliced.dates;
+    columns = sliced.columns;
+    gates = sliceGates(payload.gates, sliceStartIndex(payload.dates, rangeCode));
+  }
+  const active = selectedKeys.filter((key) => Array.isArray(columns[key]));
   const usePrice = active.some((k) => PRICE_AXIS.has(k));
   const usePct = active.some((k) => PCT_AXIS.has(k));
   const useQty = active.some((k) => !PRICE_AXIS.has(k) && !PCT_AXIS.has(k));
@@ -344,16 +403,20 @@ function paintHistoryChart(payload, selected, rangeCode) {
     if (PRICE_AXIS.has(key)) yAxisIndex = axisIndex.price ?? 0;
     else if (PCT_AXIS.has(key)) yAxisIndex = axisIndex.pct ?? 0;
     else yAxisIndex = axisIndex.qty ?? 0;
+    const heavy = dates.length > 1500;
     return {
       name: seriesLabel(key),
       type: "line",
       showSymbol: false,
       yAxisIndex,
       data: columns[key],
+      // Full price calendar can be 5k+ points; keep hover sync without melting the tab.
+      ...(heavy ? { sampling: "lttb", large: true, largeThreshold: 800 } : {}),
       lineStyle: { width: th.lineWidthPrimary, color: SERIES_COLORS[i % SERIES_COLORS.length] },
       itemStyle: { color: SERIES_COLORS[i % SERIES_COLORS.length] },
     };
   });
+  const zoom = appState.detailRangeWindow || appState.detailZoom || { start: 0, end: 100 };
   chart.setOption({
     backgroundColor: th.chartBg,
     animation: false,
@@ -386,7 +449,7 @@ function paintHistoryChart(payload, selected, rangeCode) {
       boundaryGap: false,
     },
     yAxis,
-    dataZoom: detailInsideDataZoom(),
+    dataZoom: detailInsideDataZoom(0, zoom),
     series,
   }, true);
 }
@@ -444,10 +507,10 @@ function exposureToggleHtml(view) {
 export function oasHistorySectionHtml() {
   const view = loadExposureView();
   const selected = loadSelected(view);
-  const activeRange = normalizeOasRange(appState.oasHistoryRange || "1Y");
-  appState.oasHistoryRange = activeRange;
+  const activeRange = normalizeOasRange(appState.selectedRange || "1Y");
+  // Use data-range so options bindOptRangePills keeps OAS in the shared window.
   const pills = RANGES.map((code) => (
-    `<button type="button" class="${activeRange === code ? "active" : ""}" data-oas-range="${code}">${code}</button>`
+    `<button type="button" class="${activeRange === code ? "active" : ""}" data-range="${code}">${code}</button>`
   )).join("");
   return `
     <div class="chart-wrap oas-history-wrap">
@@ -501,15 +564,6 @@ export function bindOasHistoryControls(reload) {
     });
   };
   bindExposure();
-  document.getElementById("oas-range-pills")?.querySelectorAll("[data-oas-range]").forEach((btn) => {
-    btn.onclick = () => {
-      appState.oasHistoryRange = normalizeOasRange(btn.getAttribute("data-oas-range") || "1Y");
-      document.querySelectorAll("#oas-range-pills button").forEach((el) => {
-        el.classList.toggle("active", el === btn);
-      });
-      reload();
-    };
-  });
 }
 
 export async function loadAndPaintOasHistory(ticker) {
@@ -523,15 +577,16 @@ export async function loadAndPaintOasHistory(ticker) {
   appState.oasHistoryCache = payload;
   const view = loadExposureView();
   const selected = loadSelected(view).filter((key) => !payload.missing || DEFAULT_SERIES.includes(key));
-  const rangeCode = normalizeOasRange(appState.oasHistoryRange || "1Y");
-  appState.oasHistoryRange = rangeCode;
+  const rangeCode = normalizeOasRange(appState.selectedRange || "1Y");
+  const axisDates = appState.optionsSeriesCache?.dates || null;
   if (payload.missing) {
     const chart = ensureChart("opt-chart-oas");
     chart?.clear();
     renderTable(document.getElementById("oas-history-table"), payload, view);
     return payload;
   }
-  paintHistoryChart(payload, selected.length ? selected : DEFAULT_SERIES, rangeCode);
+  paintHistoryChart(payload, selected.length ? selected : DEFAULT_SERIES, rangeCode, axisDates);
+  // Table stays newest-10 of full OAS payload (not range-filtered).
   renderTable(document.getElementById("oas-history-table"), payload, view);
   return payload;
 }

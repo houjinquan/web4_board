@@ -142,6 +142,36 @@ def _yahoo_seed_start(settings) -> str:
     )
 
 
+def _min_price_bars_for_overlap(settings) -> int:
+    """Trading-day floor before overlap-only Yahoo refresh is allowed."""
+    days = getattr(settings, "range_trading_days", None) or {}
+    try:
+        return int(days.get("10Y", 2520))
+    except (TypeError, ValueError):
+        return 2520
+
+
+def _yahoo_price_start(frame: pd.DataFrame, settings) -> str:
+    """Choose Yahoo ``start`` for an existing or empty stored frame.
+
+    * Empty / no dates → ``backfill_years`` seed.
+    * Fewer than ~10Y trading days stored → same seed (deepen short history).
+    * Otherwise → ``min(Date) − 7`` calendar days (incremental overlap).
+    """
+    seed = _yahoo_seed_start(settings)
+    if frame.empty or "Date" not in frame.columns or frame["Date"].dropna().empty:
+        return seed
+    dates = frame["Date"].dropna()
+    if len(dates) < _min_price_bars_for_overlap(settings):
+        logger.info(
+            "Stored history has %s bars (<10Y floor) – Yahoo seed from %s",
+            len(dates),
+            seed,
+        )
+        return seed
+    return (pd.Timestamp(dates.min()) - pd.Timedelta(days=7)).strftime("%Y-%m-%d")
+
+
 def refresh_option_prices(
     data_dir: Path,
     option_root: Path,
@@ -159,6 +189,8 @@ def refresh_option_prices(
 
     Empty / absent parquet no longer skips: Yahoo is called from
     ``settings.backfill_years`` and ``upsert_price_columns`` creates the file.
+    Short existing histories (< ``range_trading_days['10Y']`` bars) also reseed
+    from that floor so chips that began as option-only rows can deepen OHLC.
 
     ``option_root / "data"`` is the parquet data directory.
     Python packages (storage.option_store) are always loaded from
@@ -187,13 +219,9 @@ def refresh_option_prices(
             skipped.append(sym)
             continue
 
+        start = _yahoo_price_start(frame, settings)
         if frame.empty or "Date" not in frame.columns or frame["Date"].dropna().empty:
-            start = _yahoo_seed_start(settings)
             logger.info("No stored dates for %s – seeding Yahoo from %s", sym, start)
-        else:
-            start = (
-                pd.Timestamp(frame["Date"].min()) - pd.Timedelta(days=7)
-            ).strftime("%Y-%m-%d")
 
         # ------------------------------------------------------------------ #
         # 2. Fetch Yahoo OHLC                                                  #

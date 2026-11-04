@@ -484,9 +484,28 @@ export function renderOptionsBoard(ticker) {
   bindOptionKlineToggle();
   bindOptionPriceRefresh();
   bindOasHistoryControls(() => {
-    loadAndPaintOasHistory(appState.optionsFocusTicker || focus);
+    loadAndPaintOasHistory(appState.optionsFocusTicker || focus).then(() => {
+      linkOptionsDetailCharts(appState.optionsSeriesCache?.dates || []);
+    });
   });
   loadOptionsSeries();
+}
+
+function existingChart(domId) {
+  const el = document.getElementById(domId);
+  if (!el || !window.echarts?.getInstanceByDom) return null;
+  return window.echarts.getInstanceByDom(el) || null;
+}
+
+/** Wire zoom/cursor only — never ensureChart here (that disposes painted series). */
+function linkOptionsDetailCharts(dates) {
+  const price = existingChart("opt-chart-price");
+  const oas = existingChart("opt-chart-oas");
+  const trio = [price, oas].filter(Boolean);
+  appState.detailChartTrio = trio;
+  if (!trio.length) return;
+  bindDetailZoomLink(trio);
+  bindDetailCursorPin({ charts: trio, dates: dates || [] });
 }
 
 function bindOptionPriceRefresh() {
@@ -696,12 +715,8 @@ export async function loadOptionsSeries() {
     if (el) el.textContent = `${el.textContent} · ${t("options.priceOnly")}`;
   }
   refreshOptionCompare(s);
-  loadAndPaintOasHistory(ticker);
-
-  const trio = [price].filter(Boolean);
-  appState.detailChartTrio = trio;
-  bindDetailZoomLink(trio);
-  bindDetailCursorPin({ charts: trio, dates });
+  await loadAndPaintOasHistory(ticker);
+  linkOptionsDetailCharts(dates);
   requestAnimationFrame(() => {
     resizeOptCharts();
   });

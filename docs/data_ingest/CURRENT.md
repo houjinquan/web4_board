@@ -134,6 +134,6 @@ Yahoo 标的盘中可写入成交量为 0 的当日快照并显示；收盘后�
 
 **OAS Daily（CLI 独立车道）。** 看板只读 `data/oas_daily/parquet/{TICKER}.parquet`，Web 刷新绝不请求 OAS。批量增量用 `python -m ingest.oas_daily update --mode incr --market all --yes`；首次铺数据用 `--mode seed`，默认标的间隔 1.5 秒。429/challenge 后按 `data/oas_daily/resume_failed.txt` 续跑：`python -m ingest.oas_daily update --resume --yes`。
 
-**价格。** 页面「刷新期权价格」遍历四个市场池的去重并集（不是 chips），用 Yahoo 拉 OHLC，写主 parquet 后重建 board cache。已有数据从最早日期前 7 天重叠；没有 parquet 时按 `backfill_years` 回填。Yahoo 空或失败时原 parquet 不动。
+**价格。** 页面「刷新期权价格」遍历四个市场池的去重并集（不是 chips），用 Yahoo 拉 OHLC，写主 parquet 后重建 board cache。没有 parquet，或已有交易日数少于 `range_trading_days['10Y']`（2520）时，按 `backfill_years` 种子日起拉，避免早期只有期权行的标的（如 SPY/QQQ）永远困在短窗；历史已够长时从最早日期前 7 天重叠增量。Yahoo 空或失败时原 parquet 不动。
 
 **信号重建。** `python -m jobs.options_cache_rebuild` 不拉 Yahoo，只重算信号再写 cache。默认 `--mode full`，重写信号宇宙里的全部日期。`--mode incremental --new-date` 只写给出的日期；信号列缺失或整列为空时，这次增量会改成全量。

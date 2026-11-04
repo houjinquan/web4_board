@@ -358,8 +358,15 @@ function indexFromAxisValue(val, dates) {
     const idx = Math.round(val);
     return idx >= 0 && idx < dates.length ? idx : -1;
   }
-  const i = dates.indexOf(val);
-  return i;
+  const raw = String(val);
+  let i = dates.indexOf(raw);
+  if (i >= 0) return i;
+  const key = raw.slice(0, 10);
+  if (key && key !== raw) {
+    i = dates.findIndex((d) => String(d).slice(0, 10) === key);
+    if (i >= 0) return i;
+  }
+  return -1;
 }
 
 function indexFromPixel(chart, dates, offsetX, offsetY) {
