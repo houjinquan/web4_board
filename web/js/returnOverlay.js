@@ -59,7 +59,18 @@ export function sortCompareRows(rows) {
     .map((item) => item.row);
 }
 
+const NARRATIVE_BULL = new Set(["bottom", "short_slaughter", "up_stable"]);
+const NARRATIVE_BEAR = new Set(["top", "coil_build", "dull_knife"]);
+
+export function narrativeTone(code) {
+  if (!code || code === "none") return "";
+  if (NARRATIVE_BULL.has(code)) return "pos";
+  if (NARRATIVE_BEAR.has(code)) return "neg";
+  return "";
+}
+
 export function tradeCellTone(key, raw) {
+  if (key === "narrative") return narrativeTone(raw);
   if (key === "side") {
     if (raw === "buy") return "pos";
     if (raw === "sell") return "neg";

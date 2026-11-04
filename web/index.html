@@ -35,7 +35,11 @@
         <div class="header-actions">
           <div id="auth-account" class="auth-account"></div>
           <select id="lang-select" aria-label="Language"></select>
-          <div id="theme-toggle" class="theme-toggle" role="group"></div>
+          <div id="theme-toggle" class="theme-toggle"></div>
+          <details id="refresh-last" class="refresh-last" hidden>
+            <summary id="refresh-last-summary"></summary>
+            <div id="refresh-last-body" class="refresh-last-body"></div>
+          </details>
           <div id="refresh-menu" class="refresh-menu" hidden>
             <button type="button" id="refresh-menu-btn" class="btn-refresh refresh-menu-btn" aria-haspopup="true" aria-expanded="false"></button>
             <div id="refresh-dropdown" class="refresh-dropdown" hidden role="menu">
@@ -51,10 +55,6 @@
       </div>
       <nav id="board-tabs" class="board-tabs" aria-label="Sections"></nav>
       <p id="refresh-banner" class="refresh-banner" hidden></p>
-      <details id="refresh-last" class="refresh-last" hidden>
-        <summary id="refresh-last-summary"></summary>
-        <div id="refresh-last-body" class="refresh-last-body"></div>
-      </details>
     </header>
     <main id="app"></main>
     <footer class="page-footer">

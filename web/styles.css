@@ -142,6 +142,8 @@ body::before {
   gap: 0.85rem;
   min-height: 2.75rem;
   flex-wrap: wrap;
+  max-width: calc(100% - 1.5rem);
+  margin-inline: auto;
 }
 .brand {
   margin: 0;
@@ -1485,6 +1487,10 @@ button.hero-metric.active .value {
   box-shadow: 0 1px 2px rgba(17, 24, 39, 0.04);
   transition: background 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease, transform 0.16s ease;
 }
+#lang-select {
+  padding: 0.22rem 0.2rem 0.22rem 0.35rem;
+  font-size: 0.78rem;
+}
 #lang-select:hover,
 .btn-refresh:hover,
 .auth-btn:hover,
@@ -1497,7 +1503,7 @@ button.hero-metric.active .value {
 .auth-btn,
 .auth-menu-btn,
 .auth-avatar-btn,
-.theme-toggle button,
+.theme-toggle-btn,
 .range-pills button,
 .back,
 .auth-submit,
@@ -1510,7 +1516,7 @@ button.hero-metric.active .value {
 .auth-btn:active,
 .auth-menu-btn:active,
 .auth-avatar-btn:active,
-.theme-toggle button:active,
+.theme-toggle-btn:active,
 .range-pills button:active,
 .auth-submit:active {
   transform: scale(0.98);
@@ -1536,35 +1542,30 @@ button.hero-metric.active .value {
 
 .theme-toggle {
   display: inline-flex;
-  gap: 0.15rem;
-  padding: 0.18rem;
+  align-items: center;
+}
+.theme-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  background: var(--control-track);
-}
-.theme-toggle button {
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-  padding: 0.26rem 0.5rem;
-  font-size: 0.8rem;
-  font-family: inherit;
-  font-weight: 500;
-  border-radius: calc(var(--radius-sm) - 2px);
-  transition: background 0.22s ease, color 0.22s ease, box-shadow 0.22s ease;
-}
-.theme-toggle button:hover:not(.active) {
+  background: var(--surface);
   color: var(--text);
+  box-shadow: 0 1px 2px rgba(17, 24, 39, 0.04);
+  transition: background 0.22s ease, border-color 0.22s ease, color 0.22s ease, box-shadow 0.22s ease;
 }
-.theme-toggle button.active {
-  background: var(--control-active-bg);
-  color: var(--control-active-text);
-  box-shadow: 0 1px 3px rgba(17, 24, 39, 0.1);
+.theme-toggle-btn:hover {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--surface) 88%, var(--accent) 12%);
 }
-[data-theme="dark"] .theme-toggle button.active {
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+.theme-toggle-btn .theme-icon {
+  display: block;
 }
-.theme-toggle button:focus-visible,
+.theme-toggle-btn:focus-visible,
 #lang-select:focus-visible,
 .btn-refresh:focus-visible,
 .auth-btn:focus-visible,
@@ -1727,20 +1728,44 @@ button.hero-metric.active .value {
 }
 
 .refresh-last {
-  margin: 0.35rem 0 0;
-  font-size: 0.8rem;
+  position: relative;
+  margin: 0;
+  font-size: 0.75rem;
   color: var(--muted);
+  max-width: 14rem;
 }
 
 .refresh-last summary {
   cursor: pointer;
   color: var(--accent);
+  list-style: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0.28rem 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  line-height: 1.2;
 }
+.refresh-last summary::-webkit-details-marker { display: none; }
 
 .refresh-last-body {
-  margin: 0.35rem 0 0;
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.25rem);
+  z-index: var(--z-dropdown);
+  min-width: 16rem;
+  max-width: min(28rem, 80vw);
+  margin: 0;
+  padding: 0.55rem 0.65rem;
   white-space: pre-wrap;
   line-height: 1.45;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: 0 8px 24px rgba(17, 24, 39, 0.12);
 }
 
 .toast {
@@ -1917,6 +1942,17 @@ button.hero-metric.active .value {
 }
 .pos { color: var(--up); }
 .neg { color: var(--down); }
+.narrative-tag {
+  display: inline-block;
+  padding: 0.08rem 0.35rem;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1.25;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+.narrative-tag.pos { color: var(--up); }
+.narrative-tag.neg { color: var(--down); }
 
 .stats-wrap { margin: 0.5rem 0 1.75rem; }
 .stats-wrap h2 {

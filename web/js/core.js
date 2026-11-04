@@ -467,21 +467,25 @@ export function applyTheme(theme) {
   localStorage.setItem(THEME_KEY, next);
 }
 
+const THEME_ICON_SUN = `<svg class="theme-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.75"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg>`;
+const THEME_ICON_MOON = `<svg class="theme-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M21 14.5A8.5 8.5 0 0 1 9.5 3 7 7 0 1 0 21 14.5z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/></svg>`;
+
 export function renderThemeToggle() {
   const el = document.getElementById("theme-toggle");
   if (!el) return;
   const theme = currentTheme();
-  el.setAttribute("aria-label", t("theme.label"));
-  el.innerHTML = `
-    <button type="button" data-theme-opt="light" class="${theme === "light" ? "active" : ""}">${t("theme.light")}</button>
-    <button type="button" data-theme-opt="dark" class="${theme === "dark" ? "active" : ""}">${t("theme.dark")}</button>`;
-  el.querySelectorAll("button").forEach((btn) => {
-    btn.onclick = () => {
-      applyTheme(btn.dataset.themeOpt);
-      renderThemeToggle();
-      if (parseHash().view === "market" && appState.detailCache) hub.loadSeries();
-    };
-  });
+  const next = theme === "light" ? "dark" : "light";
+  const label = `${t("theme.label")}: ${next === "dark" ? t("theme.dark") : t("theme.light")}`;
+  const safeLabel = label.replace(/"/g, "&quot;");
+  const icon = theme === "light" ? THEME_ICON_MOON : THEME_ICON_SUN;
+  el.innerHTML = `<button type="button" class="theme-toggle-btn" aria-label="${safeLabel}" title="${safeLabel}">${icon}</button>`;
+  const btn = el.querySelector("button");
+  if (!btn) return;
+  btn.onclick = () => {
+    applyTheme(next);
+    renderThemeToggle();
+    if (parseHash().view === "market" && appState.detailCache) hub.loadSeries();
+  };
 }
 
 export function renderLangSelect() {

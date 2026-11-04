@@ -13,6 +13,7 @@ import {
   activeOverlayIds,
   sortCompareRows,
   tradeCellTone,
+  narrativeTone,
   beginCompareRequest,
   isCompareCurrent,
   MARKET_STRATEGY_IDS,
@@ -78,6 +79,10 @@ assertEqual(
 if (tradeCellTone("action", "stop") !== "neg") throw new Error("stop");
 if (tradeCellTone("action", "reverse") !== "") throw new Error("reverse");
 if (tradeCellTone("position", "flat") !== "") throw new Error("flat");
+if (narrativeTone("bottom") !== "pos") throw new Error("narrative bull");
+if (narrativeTone("top") !== "neg") throw new Error("narrative bear");
+if (narrativeTone("none") !== "") throw new Error("narrative none");
+if (tradeCellTone("narrative", "coil_build") !== "neg") throw new Error("narrative cell");
 const first = beginCompareRequest();
 beginCompareRequest();
 if (isCompareCurrent(first)) throw new Error("stale token still current");

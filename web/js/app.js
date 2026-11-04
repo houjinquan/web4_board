@@ -443,35 +443,61 @@ function toastVolFinal(final) {
   if (final.state === "done") showToast(t("refresh.done"));
 }
 
+function refreshLastClock(last) {
+  const raw = String(last?.finished_at_bj || last?.started_at_bj || "").trim();
+  if (!raw) return "—";
+  const m = raw.match(/(\d{1,2}:\d{2})(?::\d{2})?/);
+  return m ? m[1] : raw;
+}
+
+function bindRefreshLastHover(box) {
+  if (!box || box.dataset.hoverBound === "1") return;
+  box.dataset.hoverBound = "1";
+  box.addEventListener("mouseenter", () => {
+    box.open = true;
+  });
+  box.addEventListener("mouseleave", () => {
+    if (box.contains(document.activeElement)) return;
+    box.open = false;
+  });
+}
+
 async function renderRefreshLast() {
   const box = document.getElementById("refresh-last");
   const summary = document.getElementById("refresh-last-summary");
   const body = document.getElementById("refresh-last-body");
   if (!box || !summary || !body) return;
+  bindRefreshLastHover(box);
   try {
     const [volLast, pricesLast] = await Promise.all([
       api("/api/refresh/last"),
       api("/api/options/refresh/prices/last"),
     ]);
     const lasts = [
-      ["refresh.volLastSummary", volLast],
-      ["refresh.optionsPricesLastSummary", pricesLast],
-    ].filter(([, last]) => last && last.state);
+      ["refresh.volLastSummary", "refresh.volLastDetail", volLast],
+      ["refresh.optionsPricesLastSummary", "refresh.optionsPricesLastDetail", pricesLast],
+    ].filter(([, , last]) => last && last.state);
     if (!lasts.length) {
       box.hidden = true;
       return;
     }
-    const renderSummary = ([key, last]) => t(key, {
+    const renderSummary = ([key, , last]) => t(key, {
+      time: refreshLastClock(last),
+      state: last.state,
+    });
+    const renderDetailHead = ([, detailKey, last]) => t(detailKey, {
+      time: refreshLastClock(last),
       state: last.state,
       ok: String((last.succeeded || []).length),
       fail: String((last.failed || []).length),
       skip: String((last.skipped || []).length),
     });
     summary.textContent = lasts.map(renderSummary).join(" · ");
-    body.textContent = lasts.map(([key, last]) => {
+    body.textContent = lasts.map((item) => {
+      const last = item[2];
       const failLines = (last.failed || []).map((f) => `${f.id}: ${f.error || ""}`).join("\n");
       return [
-        renderSummary([key, last]),
+        renderDetailHead(item),
         t("refresh.lastMeta", {
           started: last.started_at_bj || "—",
           finished: last.finished_at_bj || "—",

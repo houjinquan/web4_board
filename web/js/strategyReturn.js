@@ -7,8 +7,12 @@ import {
   activeOverlayIds,
   overlayMenuIds,
   sortCompareRows,
+  narrativeTone,
   tradeCellTone,
 } from "./returnOverlay.js";
+
+const RETURN_TRADES_HEIGHT_FLOOR = 320;
+let returnTradesHeightBound = false;
 
 const echarts = window.echarts;
 
@@ -298,9 +302,47 @@ function paintCurve(dates, primaryLabel, curve, position, extras, markers) {
 }
 
 function tradeCellHtml(col, row, text) {
+  if (col.key === "narrative") {
+    const tone = narrativeTone(row.narrative);
+    if (tone) {
+      return `<td><span class="narrative-tag ${tone}">${esc(text)}</span></td>`;
+    }
+    return `<td>${esc(text)}</td>`;
+  }
   const tone = tradeCellTone(col.key, row[col.key]);
   const cls = tone ? ` class="${tone}"` : "";
   return `<td${cls}>${esc(text)}</td>`;
+}
+
+function clearReturnTradesHeight() {
+  const leftCol = document.querySelector("#strategy-return .return-trades-col");
+  const leftScroll = document.querySelector("#strategy-return .return-trades-scroll");
+  if (leftCol) leftCol.style.maxHeight = "";
+  if (leftScroll) leftScroll.style.maxHeight = "";
+}
+
+export function syncReturnTradesHeight() {
+  const tables = document.querySelector("#strategy-return .return-tables");
+  const leftCol = document.querySelector("#strategy-return .return-trades-col");
+  const leftScroll = document.querySelector("#strategy-return .return-trades-scroll");
+  const rightScroll = document.querySelector("#strategy-return .return-compare-scroll");
+  if (!tables || !leftCol || !leftScroll || !rightScroll) return;
+  if (tables.classList.contains("trades-collapsed") || window.matchMedia("(max-width: 800px)").matches) {
+    clearReturnTradesHeight();
+    return;
+  }
+  const rightHeight = rightScroll.getBoundingClientRect().height;
+  const next = Math.max(RETURN_TRADES_HEIGHT_FLOOR, Math.round(rightHeight));
+  leftCol.style.maxHeight = `${next}px`;
+  leftScroll.style.maxHeight = `${next}px`;
+}
+
+function bindReturnTradesHeightSync() {
+  if (returnTradesHeightBound) return;
+  returnTradesHeightBound = true;
+  window.addEventListener("resize", () => {
+    requestAnimationFrame(syncReturnTradesHeight);
+  });
 }
 
 function renderTradeTable(rows, columns, formatCell) {
@@ -422,6 +464,8 @@ function applyReturnTradesCollapse() {
   btn.setAttribute("aria-expanded", collapsed ? "false" : "true");
   btn.setAttribute("aria-label", collapsed ? t("returns.expandTrades") : t("returns.collapseTrades"));
   btn.textContent = collapsed ? "›" : "‹";
+  if (collapsed) clearReturnTradesHeight();
+  else requestAnimationFrame(syncReturnTradesHeight);
 }
 
 function bindReturnTradesToggle() {
@@ -475,6 +519,8 @@ export function paintStrategyReturn({
   );
   renderTradeTable(pack.trades || [], columns, formatCell);
   renderCompareTable(compareRows, primaryLabel);
+  bindReturnTradesHeightSync();
+  requestAnimationFrame(syncReturnTradesHeight);
 }
 
 export function marketReturnColumns() {
