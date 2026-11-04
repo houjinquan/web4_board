@@ -44,5 +44,9 @@ def test_overlay_marks_bottom_and_buys_next_open(tmp_path, monkeypatch):
     assert overlay["gates"]["skew_diag"][-1] == "veto_bottom"
     assert overlay["markers"]["p_option_oas_ol"] == []
     book = overlay["windows"]["p_option_oas_ol"]["ALL"]
-    assert book["trades"] == []
+    # Last-bar bottom cannot fill next open; still show a narrative-only row.
+    assert [row["date"] for row in book["trades"]] == [dates[-1]]
+    assert book["trades"][0]["narrative"] == "bottom"
+    assert book["trades"][0]["side"] == ""
+    assert book["metrics"]["n_trades"] == 0
     assert book["position"][-1] == 0.0

@@ -182,10 +182,16 @@ def _strategy_windows_for_series(series: dict, range_code: str) -> dict:
     bounds = series.get("range_windows") or {}
     windows: dict = {}
     blob = series.get("p_v_link") or {}
+    narratives = (blob.get("daily") or {}).get("narrative") or []
     for overlay, book_key in _PV_BOOKS.items():
         book = blob.get(book_key) or {}
         windows[overlay] = build_marker_windows(
-            dates, closes, book.get("markers") or [], bounds, range_code
+            dates,
+            closes,
+            book.get("markers") or [],
+            bounds,
+            range_code,
+            narratives=narratives,
         )
     donchian = series.get("donchian") or {}
     for name in ("mid", "long"):

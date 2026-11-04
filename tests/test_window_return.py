@@ -205,3 +205,70 @@ def test_build_marker_windows_restarts_inside_the_selected_bounds():
     assert list(windows) == ["1Y"]
     assert windows["1Y"]["curve"] == [0.0, 0.0]
     assert windows["1Y"]["trades"] == []
+
+
+def test_marker_window_adds_narrative_rows_without_position_change():
+    from metrics.window_return import merge_narrative_display_rows
+
+    trades = [
+        {
+            "date": "2020-01-01",
+            "narrative": "bottom",
+            "side": "buy",
+            "action": "open",
+            "position": "long",
+        }
+    ]
+    dates = ["2020-01-01", "2020-01-02", "2020-01-03"]
+    narratives = ["bottom", "coil_build", "none"]
+    out = merge_narrative_display_rows(trades, dates, narratives, occupied_by="date")
+    assert [row["date"] for row in out] == ["2020-01-01", "2020-01-02"]
+    assert out[0]["side"] == "buy"
+    assert out[1] == {
+        "date": "2020-01-02",
+        "narrative": "coil_build",
+        "side": "",
+        "action": "",
+        "position": "",
+    }
+
+
+def test_build_marker_windows_merges_daily_narratives():
+    dates = ["2020-01-01", "2020-01-02", "2020-01-03"]
+    closes = [100.0, 100.0, 100.0]
+    markers = [
+        {"date": "2020-01-01", "side": "buy", "kind": "open", "narrative": "bottom"},
+    ]
+    narratives = ["bottom", "up_stable", "none"]
+    windows = build_marker_windows(
+        dates, closes, markers, None, "ALL", narratives=narratives
+    )
+    trades = windows["ALL"]["trades"]
+    assert [row["date"] for row in trades] == ["2020-01-01", "2020-01-02"]
+    assert trades[1]["narrative"] == "up_stable"
+    assert trades[1]["side"] == ""
+    assert windows["ALL"]["metrics"]["n_trades"] == 1
+
+
+def test_oas_style_merge_skips_filled_signal_keeps_orphan():
+    from metrics.window_return import merge_narrative_display_rows
+
+    trades = [
+        {
+            "date": "2024-01-03",
+            "narrative": "bottom",
+            "side": "buy",
+            "action": "open",
+            "position": "long",
+            "signal_date": "2024-01-02",
+        }
+    ]
+    dates = ["2024-01-02", "2024-01-03", "2024-01-04", "2024-01-05"]
+    narratives = ["bottom", "none", "bottom", "none"]
+    out = merge_narrative_display_rows(
+        trades, dates, narratives, occupied_by="signal_date"
+    )
+    assert [row["date"] for row in out] == ["2024-01-03", "2024-01-04"]
+    assert out[0]["action"] == "open"
+    assert out[1]["narrative"] == "bottom"
+    assert out[1]["side"] == ""

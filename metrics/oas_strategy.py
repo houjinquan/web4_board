@@ -15,6 +15,7 @@ from metrics.window_return import (
     _metrics,
     _window_bounds,
     _with_trade_stats,
+    merge_narrative_display_rows,
 )
 
 OAS_PROFILES = ("p_option_oas_ol", "p_option_oas_ls")
@@ -174,6 +175,12 @@ def _pack_book(
         list(book.get("closed_returns") or []),
     )
     book.pop("closed_returns", None)
+    book["trades"] = merge_narrative_display_rows(
+        book.get("trades") or [],
+        dates,
+        narratives,
+        occupied_by="signal_date",
+    )
     return book
 
 

@@ -35,6 +35,55 @@ def _align(values: Sequence[Any] | None, n: int) -> list[Any]:
     return out[:n]
 
 
+def _narrative_has_substance(narrative: Any) -> bool:
+    if narrative is None:
+        return False
+    text = str(narrative).strip()
+    return text not in {"", "none"}
+
+
+def merge_narrative_display_rows(
+    trades: Sequence[dict[str, Any]],
+    dates: Sequence[str],
+    narratives: Sequence[Any],
+    *,
+    occupied_by: str = "date",
+) -> list[dict[str, Any]]:
+    """Union fill rows with substantive-narrative days for the left trades table.
+
+    Does not change equity simulation. ``occupied_by`` is ``date`` (same-day
+    books like P_V_LINK) or ``signal_date`` (next-open books like OAS).
+    """
+    occupied: set[str] = set()
+    for row in trades:
+        if occupied_by == "signal_date":
+            key = row.get("signal_date") or ""
+        else:
+            key = row.get("date") or ""
+        if key:
+            occupied.add(str(key))
+
+    out: list[dict[str, Any]] = [dict(row) for row in trades]
+    day_list = [str(d) for d in dates]
+    narr_list = _align(narratives, len(day_list))
+    for day, raw in zip(day_list, narr_list):
+        if not _narrative_has_substance(raw):
+            continue
+        if day in occupied:
+            continue
+        out.append(
+            {
+                "date": day,
+                "narrative": str(raw),
+                "side": "",
+                "action": "",
+                "position": "",
+            }
+        )
+    out.sort(key=lambda row: str(row.get("date") or ""))
+    return out
+
+
 def _metrics(equity_points: list[float], dates: list[str]) -> dict[str, float | None]:
     """权益从窗口起点的 1 起算，首日手续费计入总收益和回撤。"""
     if not equity_points:
@@ -555,10 +604,12 @@ def build_marker_windows(
     range_code: str,
     *,
     fee_bps: float = FEE_BPS,
+    narratives: Sequence[Any] | None = None,
 ) -> dict[str, dict[str, Any]]:
     """每个区间按钮各算一条曲线。没有 range_windows 时，整段序列当作 range_code。"""
     day_list = [str(d) for d in dates]
     close_list = _align(closes, len(day_list))
+    narr_list = _align(narratives, len(day_list)) if narratives is not None else None
     packed: dict[str, dict[str, Any]] = {}
     for key, (start, end) in _window_bounds(len(day_list), range_windows, range_code).items():
         sl = slice(start, end + 1)
@@ -571,6 +622,13 @@ def build_marker_windows(
             window_markers,
             fee_bps=fee_bps,
         )
+        if narr_list is not None:
+            packed[key]["trades"] = merge_narrative_display_rows(
+                packed[key].get("trades") or [],
+                window_dates,
+                narr_list[sl],
+                occupied_by="date",
+            )
     return packed
 
 

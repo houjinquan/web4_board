@@ -508,9 +508,10 @@ export function optionReturnColumns() {
 
 export function formatMarketTrade(key, row) {
   if (key === "narrative") return t(`p_v_link.narrative.${row.narrative || "none"}`);
-  if (key === "side") return t(`returns.side.${row.side}`);
-  if (key === "action") return t(`returns.action.${row.action}`);
+  if (key === "side") return row.side ? t(`returns.side.${row.side}`) : "-";
+  if (key === "action") return row.action ? t(`returns.action.${row.action}`) : "-";
   if (key === "position") {
+    if (!row.position) return "-";
     const units = Number(row.units);
     if (Number.isFinite(units) && units > 0) {
       const label = row.position === "short" ? "returns.unitShort" : "returns.unitLong";
