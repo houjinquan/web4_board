@@ -29,10 +29,14 @@ def _oas_impl() -> Any:
     global _IMPL
     if _IMPL is not None:
         return _IMPL
+    import sys
+
     spec = importlib.util.spec_from_file_location("web4_p_option_oas", _IMPL_PATH)
     if spec is None or spec.loader is None:
         raise ImportError(f"missing {_IMPL_PATH}")
     module = importlib.util.module_from_spec(spec)
+    # dataclasses need the module registered before exec_module.
+    sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     _IMPL = module
     return module
@@ -141,7 +145,11 @@ def align_oas_gates(built: pd.DataFrame | None, dates: Sequence[str]) -> dict[st
         if row is None:
             narratives.append("none")
             continue
-        narratives.append(str(row["narrative"]) if row["narrative"] in {"bottom", "top", "none"} else "none")
+        narratives.append(
+            str(row["narrative"])
+            if row["narrative"] in {"bottom", "top", "none", "conflict"}
+            else "none"
+        )
         for key in _NUM_KEYS:
             gates[key][i] = _json_num(row[key])
         for key in _BOOL_KEYS:
