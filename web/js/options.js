@@ -13,7 +13,7 @@ import {
   resizeDetailCharts,
 } from "./charts.js";
 import {
-  donchianChannelSeries, volumeSma, hasEffectiveVolume, closeChangePct, rangePillsHtml,
+  donchianChannelSeries, volumeSubplotSeries, hasEffectiveVolume, closeChangePct, rangePillsHtml,
   formatCloseWithChange, boldTipLabel, tipChild,   formatPStateLine, formatMove5dLine,
   formatPPulseLine, formatWLine,
 } from "./risk.js";
@@ -49,17 +49,6 @@ const FEATURE_KEYS = [
   "CallOI_UpDays3",
   "CallOI_ChgMean3",
 ];
-
-function volumeBarColor(th, ohlc, available, i) {
-  if (available && ohlc?.close && ohlc?.open
-      && ohlc.close[i] != null && ohlc.open[i] != null) {
-    return Number(ohlc.close[i]) >= Number(ohlc.open[i]) ? th.up : th.down;
-  }
-  const closes = ohlc?.close || [];
-  const pct = closeChangePct(closes, i);
-  if (pct == null) return th.muted;
-  return pct >= 0 ? th.up : th.down;
-}
 
 function candleYForIndex(ohlc, available) {
   return (idx, side) => {
@@ -772,43 +761,10 @@ function paintPriceChart(chart, dates, ohlc, available, volume, markers, daily, 
         z: 4,
         ...marks,
       };
-  const legendVol = t("detail.legendVolume");
-  const legendMa10 = t("detail.legendVolumeMa10");
-  const legendMa20 = t("detail.legendVolumeMa20");
   const volumeSeries = showVol
-    ? [
-        {
-          name: legendVol,
-          type: "bar",
-          xAxisIndex: 1,
-          yAxisIndex: 1,
-          data: dates.map((_, i) => {
-            const v = volume[i];
-            if (v == null || !(Number(v) > 0)) return null;
-            return { value: v, itemStyle: { color: volumeBarColor(th, ohlc, available, i) } };
-          }),
-        },
-        {
-          name: legendMa10,
-          type: "line",
-          xAxisIndex: 1,
-          yAxisIndex: 1,
-          data: volumeSma(volume, 10),
-          showSymbol: false,
-          lineStyle: { color: th.lineSecondary, width: th.lineWidthSecondary },
-          itemStyle: { color: th.lineSecondary },
-        },
-        {
-          name: legendMa20,
-          type: "line",
-          xAxisIndex: 1,
-          yAxisIndex: 1,
-          data: volumeSma(volume, 20),
-          showSymbol: false,
-          lineStyle: { color: th.lineTertiary, width: th.lineWidthTertiary },
-          itemStyle: { color: th.lineTertiary },
-        },
-      ]
+    ? volumeSubplotSeries(dates, volume, ohlc, available, th, {
+      asLine: appState.optionKlineMode === "line",
+    })
     : [];
   // Overlay markers only; omit volume subplot series from legend.
   const legendData = [];

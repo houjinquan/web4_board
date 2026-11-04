@@ -1018,6 +1018,61 @@ function volumeBarColor(th, ohlc, available, i) {
   return pct >= 0 ? th.up : th.down;
 }
 
+export function volumeSubplotSeries(dates, volume, ohlc, available, th, { asLine = false } = {}) {
+  const legendVol = t("detail.legendVolume");
+  const legendMa10 = t("detail.legendVolumeMa10");
+  const legendMa20 = t("detail.legendVolumeMa20");
+  const volumeMain = asLine
+    ? {
+        name: legendVol,
+        type: "line",
+        xAxisIndex: 1,
+        yAxisIndex: 1,
+        data: dates.map((_, i) => {
+          const v = volume[i];
+          if (v == null || !(Number(v) > 0)) return null;
+          return Number(v);
+        }),
+        showSymbol: false,
+        lineStyle: { color: th.mutedLine || th.muted, width: th.lineWidthPrimary },
+        itemStyle: { color: th.mutedLine || th.muted },
+      }
+    : {
+        name: legendVol,
+        type: "bar",
+        xAxisIndex: 1,
+        yAxisIndex: 1,
+        data: dates.map((_, i) => {
+          const v = volume[i];
+          if (v == null || !(Number(v) > 0)) return null;
+          return { value: v, itemStyle: { color: volumeBarColor(th, ohlc, available, i) } };
+        }),
+      };
+  return [
+    volumeMain,
+    {
+      name: legendMa10,
+      type: "line",
+      xAxisIndex: 1,
+      yAxisIndex: 1,
+      data: volumeSma(volume, 10),
+      showSymbol: false,
+      lineStyle: { color: th.lineSecondary, width: th.lineWidthSecondary },
+      itemStyle: { color: th.lineSecondary },
+    },
+    {
+      name: legendMa20,
+      type: "line",
+      xAxisIndex: 1,
+      yAxisIndex: 1,
+      data: volumeSma(volume, 20),
+      showSymbol: false,
+      lineStyle: { color: th.lineTertiary, width: th.lineWidthTertiary },
+      itemStyle: { color: th.lineTertiary },
+    },
+  ];
+}
+
 function channelBand(dates, upperArr, lowerArr, name, stack, lineColor, fillColor) {
   if (!upperArr || !lowerArr) return [];
   const lower = dates.map((_, i) => {
@@ -1156,43 +1211,8 @@ export function renderCandles(chart, dates, ohlc, available, name, extra, volume
         z: 4,
         ...marks,
       };
-  const legendVol = t("detail.legendVolume");
-  const legendMa10 = t("detail.legendVolumeMa10");
-  const legendMa20 = t("detail.legendVolumeMa20");
   const volumeSeries = showVol
-    ? [
-        {
-          name: legendVol,
-          type: "bar",
-          xAxisIndex: 1,
-          yAxisIndex: 1,
-          data: dates.map((_, i) => {
-            const v = volume[i];
-            if (v == null || !(Number(v) > 0)) return null;
-            return { value: v, itemStyle: { color: volumeBarColor(th, ohlc, available, i) } };
-          }),
-        },
-        {
-          name: legendMa10,
-          type: "line",
-          xAxisIndex: 1,
-          yAxisIndex: 1,
-          data: volumeSma(volume, 10),
-          showSymbol: false,
-          lineStyle: { color: th.lineSecondary, width: th.lineWidthSecondary },
-          itemStyle: { color: th.lineSecondary },
-        },
-        {
-          name: legendMa20,
-          type: "line",
-          xAxisIndex: 1,
-          yAxisIndex: 1,
-          data: volumeSma(volume, 20),
-          showSymbol: false,
-          lineStyle: { color: th.lineTertiary, width: th.lineWidthTertiary },
-          itemStyle: { color: th.lineTertiary },
-        },
-      ]
+    ? volumeSubplotSeries(dates, volume, ohlc, available, th, { asLine: chartType === "line" })
     : [];
   // Keep overlay markers in legend; omit volume subplot series (副图).
   const legendData = [];
