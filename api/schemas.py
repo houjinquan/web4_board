@@ -375,6 +375,24 @@ class OptionsSummaryResponse(BaseModel):
     option_root: str | None = None
 
 
+class OptionsOasSnap(BaseModel):
+    """GET /api/options/oas-snaps：综合页/首页卡片用的轻量快照。"""
+    ticker: str
+    missing: bool = True
+    as_of: str | None = None
+    price: float | None = None
+    price_change_1d: float | None = None
+    price_change_1d_pct: float | None = None
+    atm_iv: float | None = None
+    iv_change_1d_pp: float | None = None
+    iv_change_1d_pct: float | None = None
+    max_pain: float | None = None
+
+
+class OptionsOasSnapsResponse(BaseModel):
+    snaps: list[OptionsOasSnap] = Field(default_factory=list)
+
+
 class OptionsSeriesResponse(BaseModel):
     """GET /api/options/{ticker}：三图序列 + 日特征 + 信号标记。"""
     ticker: str

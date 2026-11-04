@@ -22,6 +22,8 @@ from api.options_refresh_service import (
     write_options_prices_refresh_status,
 )
 from api.schemas import (
+    OptionsOasSnap,
+    OptionsOasSnapsResponse,
     OptionsSeriesResponse,
     OptionsSummaryResponse,
     RefreshLastResponse,
@@ -32,7 +34,7 @@ from api.schemas import (
 import pandas as pd
 
 from config import PROJECT_ROOT, load_donchian, load_settings, load_turtle
-from metrics.oas_history import empty_oas_history, read_oas_daily_history
+from metrics.oas_history import empty_oas_history, read_oas_daily_history, read_oas_daily_snaps
 from metrics.oas_strategy import OAS_PROFILES, build_oas_overlay
 from metrics.options_cache import (
     default_option_root,
@@ -331,6 +333,30 @@ _OPTION_PROFILES = (
     "turtle_long",
 )
 _CHANNEL_PROFILES = _OPTION_PROFILES[4:]
+
+
+@router.get("/options/oas-snaps", response_model=OptionsOasSnapsResponse)
+def options_oas_snaps(
+    tickers: str | None = Query(
+        default=None,
+        description="Comma-separated tickers; omit to use option chip watchlist",
+    ),
+) -> OptionsOasSnapsResponse:
+    """Lightweight card snaps for options overview / home (not full OAS history)."""
+    if tickers and tickers.strip():
+        symbols = [part.strip().upper() for part in tickers.split(",") if part.strip()]
+    else:
+        symbols = [str(t).upper() for t in option_chip_tickers()]
+    # Preserve order while dropping blanks / dupes.
+    seen: set[str] = set()
+    ordered: list[str] = []
+    for symbol in symbols:
+        if not symbol or symbol in seen:
+            continue
+        seen.add(symbol)
+        ordered.append(symbol)
+    snaps = read_oas_daily_snaps(ordered, option_root=default_option_root())
+    return OptionsOasSnapsResponse(snaps=[OptionsOasSnap(**row) for row in snaps])
 
 
 @router.get("/options/strategy-returns", response_model=StrategyReturnTableResponse)

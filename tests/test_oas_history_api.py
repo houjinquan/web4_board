@@ -95,3 +95,63 @@ def test_oas_history_reads_parquet(tmp_path, monkeypatch):
     assert body["columns"]["skew_10d"][-1] == pytest.approx(-0.04)
     assert body["columns"]["gamma_concentration"][-1] == pytest.approx(0.12)
     assert body["as_of"] == "2026-10-23"
+
+
+def test_oas_snaps_returns_card_fields_without_full_history(tmp_path, monkeypatch):
+    """Overview/home cards only need last-day price/IV/max_pain (+1d deltas)."""
+    option_root = tmp_path / "web4_option"
+    _plant_oas_parquet(option_root, "MP")
+    _plant_oas_parquet(option_root, "QQQ")
+    monkeypatch.setenv("WEB4_OPTION_ROOT", str(option_root))
+    client = TestClient(create_app(data_dir=tmp_path / "board_data"))
+
+    body = client.get("/api/options/oas-snaps?tickers=MP,QQQ,MISSING").json()
+    assert body["snaps"]
+    by_id = {row["ticker"]: row for row in body["snaps"]}
+
+    mp = by_id["MP"]
+    assert mp["missing"] is False
+    assert mp["as_of"] == "2026-10-23"
+    assert mp["price"] == pytest.approx(10.5)
+    assert mp["price_change_1d"] == pytest.approx(0.5)
+    assert mp["price_change_1d_pct"] == pytest.approx(5.0)
+    assert mp["atm_iv"] == pytest.approx(0.55)
+    assert mp["iv_change_1d_pp"] == pytest.approx(5.0)
+    assert mp["iv_change_1d_pct"] == pytest.approx(10.0)
+    assert mp["max_pain"] == pytest.approx(12.0)
+    assert "dates" not in mp
+    assert "columns" not in mp
+    assert "gates" not in mp
+
+    assert by_id["QQQ"]["missing"] is False
+    assert by_id["MISSING"]["missing"] is True
+    assert by_id["MISSING"]["price"] is None
+
+
+def test_oas_snaps_defaults_to_chip_tickers(tmp_path, monkeypatch):
+    option_root = tmp_path / "web4_option"
+    _plant_oas_parquet(option_root, "SPY")
+    monkeypatch.setenv("WEB4_OPTION_ROOT", str(option_root))
+    monkeypatch.setattr(
+        "api.options_routes.option_chip_tickers",
+        lambda: ["SPY", "QQQ"],
+    )
+    client = TestClient(create_app(data_dir=tmp_path / "board_data"))
+
+    body = client.get("/api/options/oas-snaps").json()
+    tickers = [row["ticker"] for row in body["snaps"]]
+    assert tickers == ["SPY", "QQQ"]
+    assert body["snaps"][0]["missing"] is False
+    assert body["snaps"][1]["missing"] is True
+
+
+def test_options_overview_uses_oas_snaps_not_full_history():
+    """Regression: hub cards must not fan out /oas-history (multi-MB + gates)."""
+    root = Path(__file__).resolve().parents[1] / "web" / "js"
+    home = (root / "home.js").read_text(encoding="utf-8")
+    overview = (root / "overview.js").read_text(encoding="utf-8")
+    assert "/api/options/oas-snaps" in home
+    assert "loadOasSnaps" in overview
+    assert "oas-history" not in overview
+    assert "Promise.all(list.map((ticker) => loadOasSnap(ticker)))" not in overview
+    assert "Promise.all(HOME_OPTION_TICKERS.map((ticker) => loadOasSnap(ticker)))" not in home

@@ -4,7 +4,7 @@ import {
   HOME_OPTION_TICKERS, MACRO_TABS, SENTIMENT_BOARDS, BOARD_TAB_HIDDEN_MARKETS, appState,
 } from "./state.js";
 import {
-  indexCardHtml, optionCardHtml, macroCardHtml, loadOasSnap,
+  indexCardHtml, optionCardHtml, macroCardHtml, loadOasSnaps,
 } from "./home.js";
 import { disposeCharts } from "./charts.js";
 import { familyLabel, macroFamilies } from "./macro.js";
@@ -58,7 +58,7 @@ export async function renderOptionsOverview() {
     </section>`;
   syncStickyOffsets();
   scrollActiveSubtabIntoView();
-  const snaps = await Promise.all(list.map((ticker) => loadOasSnap(ticker)));
+  const snaps = await loadOasSnaps(list);
   if (parseHash().view !== "options-overview") return;
   const root = document.getElementById("options-overview-cards");
   if (root) root.innerHTML = snaps.map((snap) => optionCardHtml(snap)).join("");

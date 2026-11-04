@@ -19,16 +19,6 @@ function signedDeltaText(chg, pct) {
   return `${chgPart} (${pctPart})`;
 }
 
-function dayChange(latest, previous) {
-  if (latest == null || previous == null) return { chg: null, pct: null };
-  const a = Number(latest);
-  const b = Number(previous);
-  if (Number.isNaN(a) || Number.isNaN(b)) return { chg: null, pct: null };
-  const chg = a - b;
-  const pct = b === 0 ? null : (a / b - 1) * 100;
-  return { chg, pct };
-}
-
 function narrativeClass(code) {
   if (NARRATIVE_BULL.has(code)) return "pos";
   if (NARRATIVE_BEAR.has(code)) return "neg";
@@ -138,41 +128,37 @@ export function macroCardHtml({ title, href, latest, previous, asOf }) {
     </a>`;
 }
 
-export async function loadOasSnap(ticker) {
+/** Batch card snaps — do not call full /oas-history (multi-MB + gates) per ticker. */
+export async function loadOasSnaps(tickers) {
+  const list = (tickers || []).map((id) => String(id).toUpperCase()).filter(Boolean);
+  if (!list.length) return [];
   try {
-    const payload = await api(`/api/options/${encodeURIComponent(ticker)}/oas-history`);
-    if (!payload || payload.missing || !(payload.dates || []).length) {
-      return emptyOasSnap(ticker);
-    }
-    const i = payload.dates.length - 1;
-    const cols = payload.columns || {};
-    const price = cols.price?.[i] ?? null;
-    const prevPrice = i > 0 ? (cols.price?.[i - 1] ?? null) : null;
-    const atmIv = cols.atm_iv?.[i] ?? null;
-    const prevIv = i > 0 ? (cols.atm_iv?.[i - 1] ?? null) : null;
-    const priceMove = dayChange(price, prevPrice);
-    let iv_change_1d_pp = null;
-    let iv_change_1d_pct = null;
-    if (atmIv != null && prevIv != null && !Number.isNaN(Number(atmIv)) && !Number.isNaN(Number(prevIv))) {
-      iv_change_1d_pp = (Number(atmIv) - Number(prevIv)) * 100;
-      iv_change_1d_pct = Number(prevIv) === 0
-        ? null
-        : ((Number(atmIv) / Number(prevIv)) - 1) * 100;
-    }
-    return {
-      ticker,
-      as_of: payload.as_of || payload.dates[i],
-      price,
-      price_change_1d: priceMove.chg,
-      price_change_1d_pct: priceMove.pct,
-      atm_iv: atmIv,
-      iv_change_1d_pp,
-      iv_change_1d_pct,
-      max_pain: cols.max_pain?.[i] ?? null,
-    };
+    const qs = `tickers=${encodeURIComponent(list.join(","))}`;
+    const body = await api(`/api/options/oas-snaps?${qs}`);
+    const byId = new Map((body.snaps || []).map((row) => [String(row.ticker || "").toUpperCase(), row]));
+    return list.map((ticker) => {
+      const row = byId.get(ticker);
+      if (!row || row.missing) return emptyOasSnap(ticker);
+      return {
+        ticker,
+        as_of: row.as_of || null,
+        price: row.price ?? null,
+        price_change_1d: row.price_change_1d ?? null,
+        price_change_1d_pct: row.price_change_1d_pct ?? null,
+        atm_iv: row.atm_iv ?? null,
+        iv_change_1d_pp: row.iv_change_1d_pp ?? null,
+        iv_change_1d_pct: row.iv_change_1d_pct ?? null,
+        max_pain: row.max_pain ?? null,
+      };
+    });
   } catch {
-    return emptyOasSnap(ticker);
+    return list.map((ticker) => emptyOasSnap(ticker));
   }
+}
+
+export async function loadOasSnap(ticker) {
+  const [snap] = await loadOasSnaps([ticker]);
+  return snap || emptyOasSnap(ticker);
 }
 
 export function findMacroPoint(summary, { seriesId, familyId, tab }) {
@@ -279,7 +265,7 @@ export async function renderHome() {
     </section>`;
 
   const [optionSnaps, macroSummary] = await Promise.all([
-    Promise.all(HOME_OPTION_TICKERS.map((ticker) => loadOasSnap(ticker))),
+    loadOasSnaps(HOME_OPTION_TICKERS),
     appState.macroSummaryCache
       ? Promise.resolve(appState.macroSummaryCache)
       : api("/api/macro/summary").then((data) => {
