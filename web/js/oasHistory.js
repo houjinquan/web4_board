@@ -6,6 +6,7 @@ import { api, t, fmtNum } from "./core.js";
 import {
   chartTheme, ensureChart, detailInsideDataZoom, fmtChartValue,
 } from "./charts.js";
+import { boldTipLabel, tipChild } from "./risk.js";
 
 function oasAxisCommon(th) {
   return {
@@ -76,66 +77,83 @@ function gateMark(flag, th) {
   return `<span style="color:${color}">${word}</span>`;
 }
 
+/** Day-over-day % after a value; green up / red down. Omit when not computable. */
+function dayChangePctHtml(curr, prev, th) {
+  const c = Number(curr);
+  const p = Number(prev);
+  if (!Number.isFinite(c) || !Number.isFinite(p) || p === 0) return "";
+  const pct = (c / p - 1) * 100;
+  const color = pct > 0 ? th?.up : pct < 0 ? th?.down : th?.text;
+  const signed = `${pct > 0 ? "+" : ""}${pct.toFixed(2)}%`;
+  if (!color) return ` (${signed})`;
+  return ` <span style="color:${color}">(${signed})</span>`;
+}
+
 function positionName(code) {
   if (Number(code) === 1) return t("returns.position.long");
   if (Number(code) === -1) return t("returns.position.short");
   return t("returns.position.flat");
 }
 
-/** Gate readout for one bar. targetKey limits the position line to one book. */
+function tipPct2(value) {
+  if (value == null || Number.isNaN(Number(value))) return "—";
+  return `${(Number(value) * 100).toFixed(2)}%`;
+}
+
+function tipSlopePct(value) {
+  if (value == null || Number.isNaN(Number(value))) return "—";
+  return `${(Number(value) * 100).toFixed(1)}%`;
+}
+
+function tipGateTail(l1, l3, bottom, top) {
+  return t("options.tip.oasGateTail", { l1, l3, bottom, top });
+}
+
+/** Gate readout — same boldTipLabel / tipChild rhythm as vol (p_v_link) tips. */
 export function oasGateLines(gates, i, th, { targetKey } = {}) {
   if (!gates || i == null || i < 0 || !gates.narrative) return [t("options.tip.oasUnavailable")];
   const narrative = gates.narrative[i] || "none";
   const narrativeLabel = t(`options.oasNarrativeName.${narrative}`);
   const rows = [];
+  rows.push(boldTipLabel(t("options.tip.oasHeadTitle", { narrative: narrativeLabel })));
   if (targetKey) {
-    rows.push(t("options.tip.oasHead", {
-      narrative: narrativeLabel,
+    rows.push(tipChild(t("options.tip.oasHeadTarget", {
       position: positionName(gates[targetKey]?.[i]),
-    }));
+    })));
   } else {
-    rows.push(t("options.tip.oasHeadBoth", {
-      narrative: narrativeLabel,
+    rows.push(tipChild(t("options.tip.oasHeadTargets", {
       ol: positionName(gates.target_ol?.[i]),
       ls: positionName(gates.target_ls?.[i]),
-    }));
+    })));
   }
-  const price = gates.price?.[i];
-  const maxPain = gates.max_pain?.[i];
-  rows.push(t("options.tip.oasLevels", {
-    price: price == null ? "—" : fmtNum(price),
-    maxPain: maxPain == null ? "—" : fmtNum(maxPain),
-  }));
-  const gap = gates.gap_iv?.[i];
-  rows.push(t("options.tip.oasGap", {
-    gap: gap == null ? "—" : Number(gap).toFixed(3),
-    l1: pctileText(gates.gap_iv_l1?.[i]),
-    l3: pctileText(gates.gap_iv_l3?.[i]),
-    bottom: gateMark(gates.gap_bottom?.[i], th),
-    top: gateMark(gates.gap_top?.[i], th),
-  }));
-  const pcr = gates.put_call?.[i];
-  rows.push(t("options.tip.oasPcr", {
-    pcr: pcr == null ? "—" : Number(pcr).toFixed(3),
-    l1: pctileText(gates.put_call_l1?.[i]),
-    l3: pctileText(gates.put_call_l3?.[i]),
-    bottom: gateMark(gates.pcr_bottom?.[i], th),
-    top: gateMark(gates.pcr_top?.[i], th),
-  }));
-  const slope = gates.slope_22?.[i];
-  rows.push(t("options.tip.oasSlope", {
-    slope: slope == null ? "—" : `${(Number(slope) * 100).toFixed(1)}%`,
-    l1: pctileText(gates.slope_22_l1?.[i]),
-    l3: pctileText(gates.slope_22_l3?.[i]),
-    bottom: gateMark(gates.slope_bottom?.[i], th),
-    top: gateMark(gates.slope_top?.[i], th),
-  }));
-  const skew = gates.skew_25d?.[i];
+
+  rows.push(boldTipLabel(t("options.tip.oasGapLine", { gap: tipPct2(gates.gap_iv?.[i]) })));
+  rows.push(tipChild(tipGateTail(
+    pctileText(gates.gap_iv_l1?.[i]),
+    pctileText(gates.gap_iv_l3?.[i]),
+    gateMark(gates.gap_bottom?.[i], th),
+    gateMark(gates.gap_top?.[i], th),
+  )));
+
+  rows.push(boldTipLabel(t("options.tip.oasPcrLine", { pcr: tipPct2(gates.put_call?.[i]) })));
+  rows.push(tipChild(tipGateTail(
+    pctileText(gates.put_call_l1?.[i]),
+    pctileText(gates.put_call_l3?.[i]),
+    gateMark(gates.pcr_bottom?.[i], th),
+    gateMark(gates.pcr_top?.[i], th),
+  )));
+
+  rows.push(boldTipLabel(t("options.tip.oasSlopeLine", { slope: tipSlopePct(gates.slope_22?.[i]) })));
+  rows.push(tipChild(tipGateTail(
+    pctileText(gates.slope_22_l1?.[i]),
+    pctileText(gates.slope_22_l3?.[i]),
+    gateMark(gates.slope_bottom?.[i], th),
+    gateMark(gates.slope_top?.[i], th),
+  )));
+
   const diag = gates.skew_diag?.[i] || "abstain";
-  rows.push(t("options.tip.oasSkew", {
-    skew: skew == null ? "—" : `${(Number(skew) * 100).toFixed(2)}%`,
-    diag: t(`options.oasDiag.${diag}`),
-  }));
+  rows.push(boldTipLabel(t("options.tip.oasSkewLine", { skew: tipPct2(gates.skew_25d?.[i]) })));
+  rows.push(tipChild(t(`options.oasDiag.${diag}`)));
   return rows;
 }
 
@@ -230,8 +248,8 @@ function fmtTableCompact(value) {
 
 function formatCell(key, value) {
   if (value == null || Number.isNaN(Number(value))) return "—";
-  if (isPctCol(key)) return `${(Number(value) * 100).toFixed(2)}%`;
-  if (key === "put_call" || key === "spread") return Number(value).toFixed(3);
+  if (isPctCol(key) || key === "put_call") return `${(Number(value) * 100).toFixed(2)}%`;
+  if (key === "spread") return Number(value).toFixed(3);
   if (PRICE_AXIS.has(key)) return fmtNum(value);
   return fmtTableCompact(value);
 }
@@ -347,12 +365,18 @@ function paintHistoryChart(payload, selected, rangeCode) {
       borderColor: th.border,
       textStyle: { color: th.text },
       formatter: (params) => {
+        const i = params?.[0]?.dataIndex;
         const rows = (params || []).map((p) => {
           const key = active[p.seriesIndex];
-          return `${p.marker}${p.seriesName}: <b>${formatCell(key, p.value)}</b>`;
+          let change = "";
+          if (key === "price" || key === "max_pain" || key === "put_call") {
+            const prev = i > 0 ? columns[key]?.[i - 1] : null;
+            change = dayChangePctHtml(p.value, prev, th);
+          }
+          return `${p.marker}${p.seriesName}: <b>${formatCell(key, p.value)}</b>${change}`;
         });
-        const gateRows = oasGateLines(gates, params?.[0]?.dataIndex, th);
-        return `${params?.[0]?.axisValue || ""}<br/>${rows.join("<br/>")}<br/>${gateRows.join("<br/>")}`;
+        const gateRows = oasGateLines(gates, i, th);
+        return `${params?.[0]?.axisValue || ""}<br/>${rows.join("<br/>")}<br/><br/>${gateRows.join("<br/>")}`;
       },
     },
     xAxis: {
