@@ -4,7 +4,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from config import load_settings
+from config import PROJECT_ROOT, load_settings, settings_for_market
+from storage.parquet_store import read_bars
 from strategy.p_v_link import (
     STICKY_ATR_MULT,
     TOP_MOVE_ATR_LAG,
@@ -92,11 +93,13 @@ def _classify(
     vol_atr_up_l3=None,
     price_atr_down=None,
     price_move_5d_ok=None,
+    price_move_5d_atr=None,
     st=None,
 ):
     n = len(price_state)
     vals = lambda value, default: _series(default if value is None else value)
     move_ok = [True] * n if price_move_5d_ok is None else list(price_move_5d_ok)
+    move_atr = [None] * n if price_move_5d_atr is None else list(price_move_5d_atr)
     return _classify_narratives(
         price_state,
         [None] * n if vol_state is None else vol_state,
@@ -111,6 +114,7 @@ def _classify(
         vals(vol_atr_up_l3, [False] * n),
         vals(price_atr_down, [False] * n),
         move_ok,
+        move_atr,
         (st or _s()).p_v_link,
     )
 
@@ -163,6 +167,7 @@ def test_classify_bottom():
         _series([False] * n),
         _series([False] * (n - 1) + [True]),
         [True] * n,
+        [None] * n,
         st,
     )
     assert narr == ["none"] * (n - 1) + ["bottom"]
@@ -177,6 +182,43 @@ def test_classify_bottom_needs_min_trend_days():
         price_atr_down=[True, True],
     )
     assert narr == ["none", "none"]
+
+
+def test_classify_bottom_via_move_down_without_trend_days():
+    """Short down run still bottoms when 5d ATR drop is strictly < -5."""
+    narr = _classify(
+        price_state=["down", "down"],
+        l1=[95, 95],
+        l3=[50, 50],
+        vol_atr_up=[True, True],
+        price_atr_down=[True, True],
+        price_move_5d_ok=[False, False],
+        price_move_5d_atr=[-5.0, -5.01],
+    )
+    assert narr == ["none", "bottom"]
+
+
+def test_classify_bottom_move_equal_neg5_not_enough():
+    narr = _classify(
+        price_state=["down", "down"],
+        l1=[95, 95],
+        l3=[50, 50],
+        vol_atr_up=[True, True],
+        price_atr_down=[True, True],
+        price_move_5d_atr=[-5.0, -5.0],
+    )
+    assert narr == ["none", "none"]
+
+
+def test_spx_apr_2025_bottom_anchors():
+    """Live parquet: crash days with down<5 but 5d drop < -5·ATR → bottom."""
+    bars = read_bars("us_spx_vix", PROJECT_ROOT / "data")
+    if bars.empty:
+        pytest.skip("us_spx_vix parquet missing")
+    full = compute_p_v_link(bars, settings_for_market(load_settings(), "us_spx_vix"))
+    by_date = dict(zip(full["dates"], full["daily"]["narrative"]))
+    assert by_date.get("2025-04-07") == "bottom"
+    assert by_date.get("2025-04-08") == "bottom"
 
 
 def test_classify_top_needs_two_of_three_l1_and_one_l2():

@@ -364,6 +364,7 @@ def _classify_narratives(
     vol_atr_up_l3: pd.Series,
     price_atr_down: pd.Series,
     price_move_5d_ok: list[bool | None],
+    price_move_5d_atr: list[float | None],
     st,
 ) -> list[str]:
     narratives: list[str] = []
@@ -382,6 +383,12 @@ def _classify_narratives(
         vau_l3 = _bool_at(vol_atr_up_l3, i)
         pad = _bool_at(price_atr_down, i)
         move_ok = price_move_5d_ok[i] is True
+        ratio = price_move_5d_atr[i]
+        move_down_ok = (
+            ratio is not None
+            and not pd.isna(ratio)
+            and float(ratio) < -TOP_MOVE_ATR_MULT
+        )
         price_up_max = _pulse_up_max(pau, pau_l2, pau_l3)
         vol_up_max = _pulse_up_max(vau, vau_l2, vau_l3)
         l_bottom = _or_l(
@@ -417,7 +424,13 @@ def _classify_narratives(
         w_ok = not pd.isna(w)
         coil = ps == "range" and (not w_ok or float(w) <= st.width_pct_max)
         trend_ok = days is not None and days >= st.min_trend_days
-        bottom = ps == "down" and trend_ok and pad and vau and l_bottom
+        bottom = (
+            ps == "down"
+            and (trend_ok or move_down_ok)
+            and pad
+            and vau
+            and l_bottom
+        )
         if i >= 2:
             l1_days = sum(
                 1
@@ -721,6 +734,7 @@ def compute_p_v_link(bars: pd.DataFrame, settings: Settings) -> dict[str, Any]:
         vol_atr_up_l3,
         price_atr_down,
         price_move_5d_ok,
+        price_move_5d_atr,
         st,
     )
     price_state_days = _price_state_days(price_state)

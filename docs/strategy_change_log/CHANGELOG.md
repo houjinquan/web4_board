@@ -133,3 +133,10 @@
 - 分母是现有标准 ATR 序列再往前两根。ATR 为空或 ≤0（只有全平窗口才会等于 0）→ 比值与 `price_move_5d_ok` 皆 null，门不成立。
 - 常量 `TOP_MOVE_ATR_LAG=2`。daily `price_move_5d_atr` 与悬停「5日涨幅」用同一比值。
 - 须 **rebuild market cache** 后看板才吃到新门。回测从 `2020-01-01` 截到 `data/backtest/comparison.xlsx` 各市场结束日，候选表在 `data/backtest/top_atr_lag2/`。
+
+## 2026-11-04（bottom 趋势天数 ∨ 五日跌幅）
+
+- `bottom` 趋势门从仅 `price_state_days≥min_trend_days` 改为 **OR**：`trend_ok ∨ (price_move_5d_atr < -TOP_MOVE_ATR_MULT)`；其余仍要 `down`、价下一级、vol 上一级、`(L1≥90 ∨ L3≥80)`。
+- 比值与 `top` 共用 `TOP_MOVE_DAYS` / `TOP_MOVE_ATR_LAG` / `TOP_MOVE_ATR_MULT` 与 daily `price_move_5d_atr`；严格 `< -5`（对称于 top 的 `>5`）；缺比值 → 跌幅支路为假，只靠天数。5 日窗可跨入当前 `down` 段之前。不进 settings / tune。
+- 互斥不变：新增大底日可抢原 `none` 等（`bottom` 仍先于屠宰场）。
+- 须 **rebuild market cache**。指数默认 14 市 OL/LS/OS 对比见会话产物（本地临时，未入库）。
