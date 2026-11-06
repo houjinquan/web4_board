@@ -1,6 +1,6 @@
 # Web4 Board — 数据来源与刷新快照（派生）
 
-**最后同步:** 2026-10-30  
+**最后同步:** 2026-11-06  
 **状态:** 派生快照（个人翻阅）；**不是**真源  
 **仓库路径:** `web4_project/web4_board`
 
@@ -9,9 +9,9 @@
 1. `config/markets.json`（行情市场对、provider、代码、波动率兜底）
 2. `config/macro.json`（宏观序列、频率、fallback 链）
 3. `config/settings.json`（`backfill_years`、`ingest_overlap_days`、`ohlc_heal_lookback_days`、`vol_forward_fill_limit`）
-4. `storage/parquet_store.py`（行情全量 / 增量 / heal 起点；正成交量正式日线不被 0 量快照改回）
+4. `storage/parquet_store.py`（行情全量 / 增量 / heal 起点；正成交量正式日线不被 0 量快照改回；vol 整组按日采用；未确认 vol 克隆日可删）
 5. `storage/macro_store.py`（宏观起点与频次 overlap）
-6. `ingest/orchestrator.py`、`ingest/yahoo.py`、`ingest/cboe.py`、`ingest/macro_orchestrator.py`、`api/options_refresh_service.py`、`jobs/options_cache_rebuild.py`
+6. `ingest/orchestrator.py`、`ingest/vol_indices.py`、`ingest/yahoo.py`、`ingest/cboe.py`、`ingest/macro_orchestrator.py`、`api/options_refresh_service.py`、`jobs/options_cache_rebuild.py`
 7. 本文件（冲突时以上面为准）
 
 **维护:** 行情市场对有增删改，宏观的数据源、频率 overlap 或全量开关变了，期权的价格源或信号重建规则变了，以及上面的窗口数字变了，当天改这一份。`macro.json` 里只是多了一条已有数据源的序列，不改。命令参数以 README 为准。
@@ -28,49 +28,61 @@
 
 | id | 板 | 标的 | 波动率 | 波动率兜底 |
 | --- | --- | --- | --- | --- |
-| `us_dji_vxd` | index | Yahoo `^DJI` | Yahoo `^VXD` | Cboe `VXD` |
-| `us_spx_vix` | index | Yahoo `^GSPC` | Yahoo `^VIX` | Cboe `VIX` |
-| `us_spx_vixeq` | index | Yahoo `^GSPC` | Cboe `VIXEQ` | 无 |
-| `us_ndx_vxn` | index | Yahoo `^NDX` | Yahoo `^VXN` | Cboe `VXN` |
-| `us_rut_rvx` | index | Yahoo `^RUT` | Cboe `RVX` | 无 |
-| `us_efa_vxefa` | index | Yahoo `EFA` | Cboe `VXEFA` | 无 |
+| `us_dji_vxd` | index | Yahoo `^DJI` | Cboe `VXD` | Yahoo `^VXD` |
+| `us_spx_vix` | index | Yahoo `^GSPC` | Cboe `VIX` | Yahoo `^VIX` |
+| `us_spx_vixeq` | index | Yahoo `^GSPC` | Cboe `VIXEQ` | Yahoo `^VIXEQ` |
+| `us_ndx_vxn` | index | Yahoo `^NDX` | Cboe `VXN` | Yahoo `^VXN` |
+| `us_rut_rvx` | index | Yahoo `^RUT` | Cboe `RVX` | 无（Yahoo `^RVX` 空） |
+| `us_efa_vxefa` | index | Yahoo `EFA` | Cboe `VXEFA` | Yahoo `^VXEFA` |
 | `jp_n225_jniv` | index | Yahoo `^N225` | Yahoo `^NKVI.OS`（`^JNIV` 已 404） | Investing `nikkei-volatility`，再 `nikkei-volatility-index` |
 | `hk_hsi_vhsi` | index | Yahoo `^HSI` | Yahoo `^HSIL`（旧 `^VHSI` 已 404） | Investing `hsi-volatility` |
 | `hk_hscei_vhscei` | index | Yahoo `^HSCE` | Investing `hscei-volatility`（Yahoo `^VHSCEI` 已无；Cboe 无此指数） | 无 |
-| `us_fxi_vxfxi` | index | Yahoo `FXI` | Cboe `VXFXI` | 无 |
+| `us_fxi_vxfxi` | index | Yahoo `FXI` | Cboe `VXFXI` | Yahoo `^VXFXI` |
 | `cn_50etf_qvix` | index | AKShare `510050` | AKShare `index_option_50etf_qvix` | 无 |
 | `cn_300etf_qvix` | index | AKShare `510300` | AKShare `index_option_300etf_qvix` | 无 |
-| `us_ewz_vxewz` | index | Yahoo `EWZ` | Cboe `VXEWZ` | 无 |
-| `us_eem_vxeem` | index | Yahoo `EEM` | Cboe `VXEEM` | 无 |
-| `us_smh_vxsmh` | index | Yahoo `SMH` | Cboe `VXSMH` | 无 |
-| `us_vix_vvix` | index | Yahoo `^VIX` | Yahoo `^VVIX` | Cboe `VVIX` |
-| `us_spx_vix1d` | term | Yahoo `^GSPC` | Yahoo `^VIX1D` | Cboe `VIX1D` |
-| `us_spx_vix9d` | term | Yahoo `^GSPC` | Yahoo `^VIX9D` | Cboe `VIX9D` |
-| `us_spx_vix3m` | term | Yahoo `^GSPC` | Yahoo `^VIX3M` | Cboe `VIX3M` |
-| `us_spx_vix6m` | term | Yahoo `^GSPC` | Yahoo `^VIX6M` | Cboe `VIX6M` |
-| `us_spx_vix1y` | term | Yahoo `^GSPC` | Cboe `VIX1Y` | 无 |
-| `us_spx_vixmo` | term | Yahoo `^GSPC` | Cboe `VIXMO` | 无 |
-| `us_aapl_vxapl` | us_equity | Yahoo `AAPL` | Cboe `VXAPL` | 无 |
-| `us_amzn_vxazn` | us_equity | Yahoo `AMZN` | Cboe `VXAZN` | 无 |
-| `us_googl_vxgog` | us_equity | Yahoo `GOOGL` | Cboe `VXGOG` | 无 |
-| `us_gs_vxgs` | us_equity | Yahoo `GS` | Cboe `VXGS` | 无 |
-| `us_ibm_vxibm` | us_equity | Yahoo `IBM` | Cboe `VXIBM` | 无 |
-| `us_gdx_vxgdx` | asset | Yahoo `GDX` | Cboe `VXGDX` | 无 |
-| `us_gld_gvz` | asset | Yahoo `GLD` | Yahoo `^GVZ` | Cboe `GVZ` |
-| `us_slv_vxslv` | asset | Yahoo `SLV` | Cboe `VXSLV` | 无 |
-| `us_uso_ovx` | asset | Yahoo `USO` | Yahoo `^OVX` | Cboe `OVX` |
-| `us_ung_vxung` | asset | Yahoo `UNG` | Cboe `VXUNG` | 无 |
-| `us_ibit_bitvx` | asset | Yahoo `IBIT` | Cboe `BITVX` | 无 |
-| `us_tlt_vxtlt` | bond | Yahoo `TLT` | Cboe `VXTLT` | 无 |
-| `us_ief_vxief` | bond | Yahoo `IEF` | Cboe `VXIEF` | 无 |
-| `us_hyg_vxhyg` | bond | Yahoo `HYG` | Cboe `VXHYG` | 无 |
-| `us_lqd_vxlqd` | bond | Yahoo `LQD` | Cboe `VXLQD` | 无 |
+| `us_ewz_vxewz` | index | Yahoo `EWZ` | Cboe `VXEWZ` | Yahoo `^VXEWZ` |
+| `us_eem_vxeem` | index | Yahoo `EEM` | Cboe `VXEEM` | Yahoo `^VXEEM` |
+| `us_smh_vxsmh` | index | Yahoo `SMH` | Cboe `VXSMH` | Yahoo `^VXSMH` |
+| `us_gdx_vxgdx` | index | Yahoo `GDX` | Cboe `VXGDX` | Yahoo `^VXGDX` |
+| `us_vix_vvix` | index | Yahoo `^VIX` | Cboe `VVIX` | Yahoo `^VVIX` |
+| `us_spx_vix1d` | term | Yahoo `^GSPC` | Cboe `VIX1D` | Yahoo `^VIX1D` |
+| `us_spx_vix9d` | term | Yahoo `^GSPC` | Cboe `VIX9D` | Yahoo `^VIX9D` |
+| `us_spx_vix3m` | term | Yahoo `^GSPC` | Cboe `VIX3M` | Yahoo `^VIX3M` |
+| `us_spx_vix6m` | term | Yahoo `^GSPC` | Cboe `VIX6M` | Yahoo `^VIX6M` |
+| `us_spx_vix1y` | term | Yahoo `^GSPC` | Cboe `VIX1Y` | Yahoo `^VIX1Y` |
+| `us_spx_vixmo` | term | Yahoo `^GSPC` | Cboe `VIXMO` | Yahoo `^VIXMO` |
+| `us_aapl_vxapl` | us_equity | Yahoo `AAPL` | Cboe `VXAPL` | Yahoo `^VXAPL` |
+| `us_amzn_vxazn` | us_equity | Yahoo `AMZN` | Cboe `VXAZN` | Yahoo `^VXAZN` |
+| `us_googl_vxgog` | us_equity | Yahoo `GOOGL` | Cboe `VXGOG` | Yahoo `^VXGOG` |
+| `us_gs_vxgs` | us_equity | Yahoo `GS` | Cboe `VXGS` | Yahoo `^VXGS` |
+| `us_ibm_vxibm` | us_equity | Yahoo `IBM` | Cboe `VXIBM` | Yahoo `^VXIBM` |
+| `us_gld_gvz` | asset | Yahoo `GLD` | Cboe `GVZ` | Yahoo `^GVZ` |
+| `us_slv_vxslv` | asset | Yahoo `SLV` | Cboe `VXSLV` | Yahoo `^VXSLV` |
+| `us_uso_ovx` | asset | Yahoo `USO` | Cboe `OVX` | Yahoo `^OVX` |
+| `us_ung_vxung` | asset | Yahoo `UNG` | Cboe `VXUNG` | Yahoo `^VXUNG` |
+| `us_ibit_bitvx` | asset | Yahoo `IBIT` | Cboe `BITVX` | Yahoo `^BITVX` |
+| `us_tlt_vxtlt` | bond | Yahoo `TLT` | Cboe `VXTLT` | Yahoo `^VXTLT` |
+| `us_ief_vxief` | bond | Yahoo `IEF` | Cboe `VXIEF` | Yahoo `^VXIEF` |
+| `us_hyg_vxhyg` | bond | Yahoo `HYG` | Cboe `VXHYG` | Yahoo `^VXHYG` |
+| `us_lqd_vxlqd` | bond | Yahoo `LQD` | Cboe `VXLQD` | Yahoo `^VXLQD` |
 
-行情 `us_spx_vix` 不再走 iFinD，直接 Yahoo `^VIX`（Cboe 兜底）。iFinD 仍可用于融资买入/成交额 overlay（本机已登录时）。亚洲：恒生波动率 Yahoo 主源为 `^HSIL`（旧 `^VHSI` 404）；国企波动率 Investing 主源（Yahoo/Cboe 均无可用代码）。Yahoo 波动率空了才按 fallbacks 走 Cboe 或 Investing（Investing：历史 API，失败再 Playwright）。Yahoo 只要返回非空，就不会再试兜底。个股、巴西、新兴市场，以及 VIXEQ、RVX、VXEFA、VXFXI、VXSMH、VIX1Y、VIXMO、VXGDX、VXSLV、VXUNG、BITVX、VXTLT、VXIEF、VXHYG、VXLQD 把 Cboe 写成主源：Yahoo 上这些波动率没有连续日线。`^VIX`、`^VIX1D`、`^VIX9D`、`^VIX3M`、`^VIX6M`、`^VXD`、`^VVIX`、`^GVZ`、`^OVX` 仍 Yahoo 主源并配 Cboe 兜底。Cboe 文件是 `https://cdn.cboe.com/api/global/us_indices/daily_prices/{SYMBOL}_History.csv`。多数含开高低收；VIXEQ、VIXMO、VXTLT、VXIEF、VXHYG、VXLQD 只有日期和一列收盘价。全量和增量都先下整份，再按起点截取。股价仍走 Yahoo。
+**2026-11-06 起（相对旧稿）：** 凡 Cboe 有连续日线的美股/期限/个股/债券波动率，**主源一律 Cboe**，Yahoo 仅作探测通过后的兜底（`^` + 代码；`RVX` 探测为空故无兜底）。动机：Yahoo 偶发「收盘已更新、开高低仍是昨值」（如 `^VXN` 2026-11-05），会把 TR 压死、脉冲漏触发；Cboe 官方 CSV 更可靠。亚洲港/日与 A 股 QVIX 链路不变。
 
-标的与波动率按交易日对齐。Cboe、Investing 这条合并允许波动率向前填充，上限 `vol_forward_fill_limit`（默认 3 个交易日）。
+Cboe 文件是 `https://cdn.cboe.com/api/global/us_indices/daily_prices/{SYMBOL}_History.csv`。多数含开高低收；VIXEQ、VIXMO、VXTLT、VXIEF、VXHYG、VXLQD 等可能只有日期和收盘。全量和增量都先下整份，再按起点截取。股价仍走 Yahoo。
 
-Yahoo 标的盘中可写入成交量为 0 的当日快照并显示；收盘后同一天正成交量到了就原位覆盖。已正式（正成交量）的标的日线不会被后到的 0 量快照改开高低收。波动率指数成交量恒为 0，有数就覆盖。Yahoo 标的 + 任意波动率时：波动率源全挂仍写入标的，并沿用本地旧波动率；整次刷新算成功。刷新日志用 `zh-CN` 的 `marketNames.*.underlying` 简称（如「国企指数更新失败」）。
+### 1.1.1 波动率卫生与缺末日（2026-11-06）
+
+| 规则 | 行为 |
+| --- | --- |
+| OHLC 卫生门 | 任一完整 OHLC 行若 `close ∉ [low, high]`（绝对容差 `1e-4`）或 `high < low` → **整源失败**，`fetch_vol_chain` 试下一源（防 Yahoo 脏 OHLC 挡住 Cboe） |
+| 缺日补齐 | 主源成功但缺标的交易日时，`fill_vol_date_gaps` 按 fallback **整日**补 OHLC（不按字段混源） |
+| 禁止 trailing-ffill | `merge_underlying_vol` 可对 vol 序列**内部**缺口 `ffill`（上限 `vol_forward_fill_limit`），但 **不得**把 vol 填到超过 vol 序列末日（禁止「标的已有今日、vol 用昨日冒充」） |
+| 缺最新日 = 失败 | 标的最新日晚于 P+V 齐全合并结果 → `IngestResult.ok=False`（`vol missing latest underlying day`）；**仍可 upsert 已齐全日**；cache `stale=true`；卡片 `as_of` = 最后齐全日（昨天），不把整次刷新标成成功 |
+| 禁止 invent | 波动率全挂时 **不再**把「最后已知 vol」挂到新标的日；只用本地已有 vol 日合并 |
+| 克隆日清理 | `drop_unconfirmed_vol_clones`：本地某日 vol 与前一日完全相同，且本次 incoming **未确认**该日 → 删除（真平稳日若被源确认则保留） |
+| parquet 合并 | 波动率按日整组采用 `vol_open/high/low/close`；有 `vol_close` 则整组取 incoming，禁止新 close 拼旧 O/H/L |
+
+标的与波动率按交易日对齐。Yahoo 标的盘中可写入成交量为 0 的当日快照并显示；收盘后同一天正成交量到了就原位覆盖。已正式（正成交量）的标的日线不会被后到的 0 量快照改开高低收。刷新日志用 `zh-CN` 的 `marketNames.*.underlying` 简称。
 
 ### 1.2 全量、增量、短窗
 
@@ -82,7 +94,7 @@ Yahoo 标的盘中可写入成交量为 0 的当日快照并显示；收盘后�
 | 增量 `intraday` | 页面刷新、定时亚盘/美盘 | 本地最后一根 − 5 天 |
 | 短窗 `heal` | 增量写入后，近 5 天里仍有标的缺开高低 | 本地最后一根 − 90 天 |
 
-写入是按日字段级合并。已有完整标的历史时，拒绝用只有收盘的 Yahoo 结果盖掉 OHLC。刷新结束会删掉标的缺 OHLC 的行。波动率缺开高低不会单独把这次刷新升成全量。
+写入是按日字段级合并。已有完整标的历史时，拒绝用只有收盘的 Yahoo 结果盖掉 OHLC。刷新结束会删掉标的缺 OHLC 的行，并清掉未确认的波动率克隆日。波动率缺开高低不会单独把这次刷新升成全量。
 
 ### 1.3 沪深融资买入 / 成交额
 

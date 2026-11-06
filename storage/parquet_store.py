@@ -142,7 +142,8 @@ def merge_bars_frames(existing: pd.DataFrame, incoming: pd.DataFrame) -> pd.Data
 
     标的侧：已正式（正成交量）不被后到的 0 量快照改开高低收；
     快照之间、或正式覆盖快照，仍取 incoming。
-    波动率侧：有值就覆盖（与成交量无关）。
+    波动率侧：有 vol_close 则按日整组采用 open/high/low/close（禁止混源拼装）；
+    无 vol_close 则整组保留 existing。
     """
     if existing.empty:
         return (
@@ -173,7 +174,7 @@ def merge_bars_frames(existing: pd.DataFrame, incoming: pd.DataFrame) -> pd.Data
         "underlying_high",
         "underlying_low",
     )
-    vol_ohlc = ("vol_open", "vol_high", "vol_low")
+    vol_block = ("vol_open", "vol_high", "vol_low", "vol_close")
     for dt in left.index.union(right.index).sort_values():
         if dt not in right.index:
             rec = left.loc[dt].to_dict()
@@ -197,11 +198,13 @@ def merge_bars_frames(existing: pd.DataFrame, incoming: pd.DataFrame) -> pd.Data
                 pd.isna(o[col]) or val == n[col]
             ):
                 adopted = True
-        for col in vol_ohlc:
-            val = _prefer_optional(o[col], n[col])
-            rec[col] = val
-            if not pd.isna(n[col]) and (pd.isna(o[col]) or val == n[col]):
-                adopted = True
+        if not pd.isna(n["vol_close"]):
+            for col in vol_block:
+                rec[col] = n[col]
+            adopted = True
+        else:
+            for col in vol_block:
+                rec[col] = o[col]
         rec["underlying_volume"] = _prefer_volume(
             o["underlying_volume"], n["underlying_volume"]
         )
@@ -215,9 +218,6 @@ def merge_bars_frames(existing: pd.DataFrame, incoming: pd.DataFrame) -> pd.Data
             rec["underlying_close"] = _prefer_close(o["underlying_close"], n["underlying_close"])
             if not pd.isna(n["underlying_close"]):
                 adopted = True
-        rec["vol_close"] = _prefer_close(o["vol_close"], n["vol_close"])
-        if not pd.isna(n["vol_close"]):
-            adopted = True
         for col in OPTIONAL_SOURCE:
             val = _prefer_optional(o[col], n[col])
             rec[col] = val
@@ -320,6 +320,57 @@ def drop_underlying_bad_rows(market_id: str, data_dir: Path) -> int:
     if n == 0:
         return 0
     cleaned = df.loc[~mask].sort_values("date").reset_index(drop=True)
+    path = _parquet_path(data_dir, market_id)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    cleaned.to_parquet(path, index=False)
+    return n
+
+
+def _vol_block_equal(a: pd.Series, b: pd.Series, eps: float = 1e-6) -> bool:
+    """两行波动率是否完全相同（close 必比；有 OHLC 则一并比）。"""
+    ca, cb = a.get("vol_close"), b.get("vol_close")
+    if pd.isna(ca) or pd.isna(cb):
+        return False
+    if abs(float(ca) - float(cb)) >= eps:
+        return False
+    ohlc = ("vol_open", "vol_high", "vol_low")
+    a_vals = [a.get(c) for c in ohlc]
+    b_vals = [b.get(c) for c in ohlc]
+    a_ok = all(not pd.isna(v) for v in a_vals)
+    b_ok = all(not pd.isna(v) for v in b_vals)
+    if a_ok and b_ok:
+        return all(abs(float(x) - float(y)) < eps for x, y in zip(a_vals, b_vals))
+    # close-only：仅收盘相同即视为克隆候选
+    return True
+
+
+def drop_unconfirmed_vol_clones(
+    market_id: str,
+    data_dir: Path,
+    confirmed_dates: set | frozenset,
+) -> int:
+    """删除「未被本次 incoming 确认、且 vol 与前一日完全相同」的本地克隆日。
+
+    真平稳日若被源确认（日期在 confirmed_dates）则保留。
+    """
+    df = read_bars(market_id, data_dir)
+    if df.empty or len(df) < 2:
+        return 0
+    confirmed = {
+        pd.Timestamp(d).normalize()
+        for d in confirmed_dates
+    }
+    drop_mask = [False] * len(df)
+    for i in range(1, len(df)):
+        dt = pd.Timestamp(df.iloc[i]["date"]).normalize()
+        if dt in confirmed:
+            continue
+        if _vol_block_equal(df.iloc[i], df.iloc[i - 1]):
+            drop_mask[i] = True
+    n = int(sum(drop_mask))
+    if n == 0:
+        return 0
+    cleaned = df.loc[[not x for x in drop_mask]].sort_values("date").reset_index(drop=True)
     path = _parquet_path(data_dir, market_id)
     path.parent.mkdir(parents=True, exist_ok=True)
     cleaned.to_parquet(path, index=False)

@@ -206,6 +206,77 @@ def test_merge_preserves_ohlc_when_incoming_close_only():
     assert row["vol_close"] == 21.0
 
 
+def test_drop_unconfirmed_vol_clones(tmp_path):
+    from storage.parquet_store import drop_unconfirmed_vol_clones, read_bars, upsert_bars
+
+    upsert_bars(
+        "us_spx_vixeq",
+        pd.DataFrame(
+            {
+                "date": pd.to_datetime(["2026-11-04", "2026-11-05"]),
+                "underlying_close": [7688.0, 7353.0],
+                "vol_close": [41.21, 41.21],
+                "source": ["yahoo|cboe", "yahoo|cboe"],
+            }
+        ),
+        tmp_path,
+    )
+    # 只确认 11-04 → 11-05 克隆应删
+    n = drop_unconfirmed_vol_clones(
+        "us_spx_vixeq",
+        tmp_path,
+        {pd.Timestamp("2026-11-04")},
+    )
+    assert n == 1
+    out = read_bars("us_spx_vixeq", tmp_path)
+    assert list(out["date"].dt.strftime("%Y-%m-%d")) == ["2026-11-04"]
+
+
+def test_merge_vol_block_all_or_nothing_no_splice():
+    """有 vol_close 时整组替换；禁止新 close 拼旧 O/H/L。"""
+    existing = pd.DataFrame(
+        {
+            "date": pd.to_datetime(["2026-11-05"]),
+            "underlying_close": [26629.0],
+            "vol_open": [27.52],
+            "vol_high": [27.59],
+            "vol_low": [24.95],
+            "vol_close": [25.08],
+            "source": ["yahoo|yahoo"],
+        }
+    )
+    incoming = pd.DataFrame(
+        {
+            "date": pd.to_datetime(["2026-11-05"]),
+            "underlying_close": [26629.0],
+            "vol_open": [26.27],
+            "vol_high": [38.66],
+            "vol_low": [26.27],
+            "vol_close": [38.26],
+            "source": ["yahoo|cboe"],
+        }
+    )
+    row = merge_bars_frames(existing, incoming).iloc[0]
+    assert float(row["vol_open"]) == 26.27
+    assert float(row["vol_high"]) == 38.66
+    assert float(row["vol_low"]) == 26.27
+    assert float(row["vol_close"]) == 38.26
+
+    close_only = pd.DataFrame(
+        {
+            "date": pd.to_datetime(["2026-11-05"]),
+            "underlying_close": [26629.0],
+            "vol_close": [38.26],
+            "source": ["yahoo|yahoo"],
+        }
+    )
+    row2 = merge_bars_frames(existing, close_only).iloc[0]
+    assert float(row2["vol_close"]) == 38.26
+    assert pd.isna(row2["vol_high"])
+    assert pd.isna(row2["vol_low"])
+    assert pd.isna(row2["vol_open"])
+
+
 def test_merge_fills_missing_high_from_incoming():
     existing = pd.DataFrame(
         {

@@ -26,21 +26,44 @@ def _bars(source: str) -> pd.DataFrame:
     )
 
 
-def test_us_spx_vix_uses_yahoo_directly(monkeypatch):
-    """us_spx_vix 直接 Yahoo，不再优先 iFinD。"""
-    monkeypatch.setattr(
-        "ingest.orchestrator.fetch_yahoo_pair",
-        lambda *a, **k: IngestResult(
-            _bars("yahoo"),
-            {"underlying_close": 100.5, "vol_close": 15.2},
-            "yahoo",
-            True,
-        ),
-    )
+def _indexed_ohlc(close: float, *, volume: bool = True) -> pd.DataFrame:
+    idx = pd.to_datetime(["2026-08-03"])
+    idx.name = "date"
+    data = {
+        "open": [close - 1],
+        "high": [close + 1],
+        "low": [close - 2],
+        "close": [close],
+    }
+    if volume:
+        data["volume"] = [1_000_000.0]
+    return pd.DataFrame(data, index=idx)
+
+
+def _patch_yahoo_cboe(monkeypatch, *, u_close=100.5, v_close=15.2, seen=None):
+    """us_spx_vix 现为 Yahoo 标的 + Cboe 波动率链。"""
+
+    def fake_yahoo(symbol, start, end=None):
+        if seen is not None:
+            seen["start"] = start
+        return _indexed_ohlc(u_close, volume=True)
+
+    def fake_cboe(symbol, start, client=None):
+        if seen is not None:
+            seen.setdefault("cboe_start", start)
+        return _indexed_ohlc(v_close, volume=False)
+
+    monkeypatch.setattr("ingest.orchestrator.fetch_yahoo_ohlc", fake_yahoo)
+    monkeypatch.setattr("ingest.vol_indices.fetch_cboe_ohlc", fake_cboe)
+
+
+def test_us_spx_vix_uses_cboe_not_ifund(monkeypatch):
+    """us_spx_vix 波动率走 Cboe 主源，不再优先 iFinD / Yahoo pair。"""
+    _patch_yahoo_cboe(monkeypatch)
     market = get_market("us_spx_vix")
     result = fetch_market_bars(market, load_settings(), mode="intraday")
     assert result.ok
-    assert result.source == "yahoo"
+    assert "cboe" in str(result.source).lower()
     assert "ifund" not in str(result.source).lower()
 
 
@@ -59,17 +82,7 @@ def test_intraday_yahoo_uses_overlap_start_when_parquet_exists(tmp_path, monkeyp
         tmp_path,
     )
     seen: dict[str, str] = {}
-
-    def fake_pair(u, v, start, end=None):
-        seen["start"] = start
-        return IngestResult(
-            _bars("yahoo"),
-            {"underlying_close": 100.5, "vol_close": 15.2},
-            "yahoo",
-            True,
-        )
-
-    monkeypatch.setattr("ingest.orchestrator.fetch_yahoo_pair", fake_pair)
+    _patch_yahoo_cboe(monkeypatch, seen=seen)
     market = get_market("us_spx_vix")
     result = fetch_market_bars(market, load_settings(), mode="intraday", data_dir=tmp_path)
     assert result.ok
@@ -79,17 +92,7 @@ def test_intraday_yahoo_uses_overlap_start_when_parquet_exists(tmp_path, monkeyp
 
 def test_intraday_yahoo_empty_parquet_uses_backfill_start(tmp_path, monkeypatch):
     seen: dict[str, str] = {}
-
-    def fake_pair(u, v, start, end=None):
-        seen["start"] = start
-        return IngestResult(
-            _bars("yahoo"),
-            {"underlying_close": 100.5, "vol_close": 15.2},
-            "yahoo",
-            True,
-        )
-
-    monkeypatch.setattr("ingest.orchestrator.fetch_yahoo_pair", fake_pair)
+    _patch_yahoo_cboe(monkeypatch, seen=seen)
     market = get_market("us_spx_vix")
     result = fetch_market_bars(market, load_settings(), mode="intraday", data_dir=tmp_path)
     assert result.ok
@@ -111,29 +114,31 @@ def test_refresh_market_upserts_overlap_day(tmp_path, monkeypatch):
         ),
         tmp_path,
     )
-    incoming = pd.DataFrame(
-        {
-            "date": pd.to_datetime([last.isoformat()]),
-            "underlying_open": [91.0],
-            "underlying_high": [92.0],
-            "underlying_low": [89.0],
-            "underlying_close": [91.5],
-            "vol_open": [11.0],
-            "vol_high": [12.0],
-            "vol_low": [10.0],
-            "vol_close": [11.2],
-            "source": ["yahoo"],
-        }
-    )
-    monkeypatch.setattr(
-        "ingest.orchestrator.fetch_yahoo_pair",
-        lambda *a, **k: IngestResult(
-            incoming,
-            {"underlying_close": 91.5, "vol_close": 11.2},
-            "yahoo",
-            True,
-        ),
-    )
+
+    def fake_yahoo(symbol, start, end=None):
+        idx = pd.to_datetime([last.isoformat()])
+        idx.name = "date"
+        return pd.DataFrame(
+            {
+                "open": [91.0],
+                "high": [92.0],
+                "low": [89.0],
+                "close": [91.5],
+                "volume": [1_000_000.0],
+            },
+            index=idx,
+        )
+
+    def fake_cboe(symbol, start, client=None):
+        idx = pd.to_datetime([last.isoformat()])
+        idx.name = "date"
+        return pd.DataFrame(
+            {"open": [11.0], "high": [12.0], "low": [10.0], "close": [11.2]},
+            index=idx,
+        )
+
+    monkeypatch.setattr("ingest.orchestrator.fetch_yahoo_ohlc", fake_yahoo)
+    monkeypatch.setattr("ingest.vol_indices.fetch_cboe_ohlc", fake_cboe)
     monkeypatch.setattr(
         "ingest.orchestrator.rebuild_market_cache",
         lambda *a, **k: {"market_id": "us_spx_vix"},

@@ -56,6 +56,64 @@ def test_fetch_vol_chain_uses_cboe_when_yahoo_empty(monkeypatch):
     assert float(result.bars["vol_close"].iloc[-1]) == 20.5
 
 
+def test_fetch_vol_chain_skips_inconsistent_yahoo_ohlc(monkeypatch):
+    """close 跑出 high/low 外 → 整源失败，落到 Cboe。"""
+    today = date.today().isoformat()
+    idx = pd.to_datetime([today])
+    idx.name = "date"
+
+    monkeypatch.setattr(
+        "ingest.vol_indices.fetch_yahoo_ohlc",
+        lambda *a, **k: pd.DataFrame(
+            {"open": [27.52], "high": [27.59], "low": [24.95], "close": [38.26]},
+            index=idx,
+        ),
+    )
+
+    def fake_cboe(symbol, start, client=None):
+        return pd.DataFrame(
+            {"open": [26.27], "high": [38.66], "low": [26.27], "close": [38.26]},
+            index=idx,
+        )
+
+    monkeypatch.setattr("ingest.vol_indices.fetch_cboe_ohlc", fake_cboe)
+    result = fetch_vol_chain(
+        SourceSpec(provider="yahoo", symbol="^VXN"),
+        [SourceSpec(provider="cboe", symbol="VXN")],
+        today,
+    )
+    assert result.ok
+    assert result.source.startswith("cboe")
+    assert float(result.bars["vol_high"].iloc[-1]) == 38.66
+    assert float(result.bars["vol_close"].iloc[-1]) == 38.26
+
+
+def test_fetch_vol_chain_cboe_primary_yahoo_fallback(monkeypatch):
+    today = date.today().isoformat()
+    idx = pd.to_datetime([today])
+    idx.name = "date"
+
+    monkeypatch.setattr(
+        "ingest.vol_indices.fetch_cboe_ohlc",
+        lambda *a, **k: pd.DataFrame(),
+    )
+    monkeypatch.setattr(
+        "ingest.vol_indices.fetch_yahoo_ohlc",
+        lambda *a, **k: pd.DataFrame(
+            {"open": [20.0], "high": [21.0], "low": [19.0], "close": [20.5]},
+            index=idx,
+        ),
+    )
+    result = fetch_vol_chain(
+        SourceSpec(provider="cboe", symbol="VXN"),
+        [SourceSpec(provider="yahoo", symbol="^VXN")],
+        today,
+    )
+    assert result.ok
+    assert result.source == "yahoo"
+    assert float(result.bars["vol_close"].iloc[-1]) == 20.5
+
+
 def test_hscei_uses_investing_primary(monkeypatch):
     today = date.today().isoformat()
     monkeypatch.setattr(

@@ -6,6 +6,7 @@ from config import get_market, load_settings
 from ingest.orchestrator import fetch_market_bars
 
 
+
 def _indexed(close: float, *, volume: bool) -> pd.DataFrame:
     idx = pd.to_datetime(["2026-10-08"])
     idx.name = "date"
@@ -57,7 +58,7 @@ def test_equity_intraday_and_backfill_both_use_cboe_start(tmp_path, monkeypatch)
         raise AssertionError("yahoo pair must not run for cboe vol")
 
     monkeypatch.setattr("ingest.orchestrator.fetch_yahoo_ohlc", fake_yahoo)
-    monkeypatch.setattr("ingest.orchestrator.fetch_cboe_ohlc", fake_cboe)
+    monkeypatch.setattr("ingest.vol_indices.fetch_cboe_ohlc", fake_cboe)
     monkeypatch.setattr("ingest.orchestrator.fetch_yahoo_pair", boom)
     market = get_market("us_aapl_vxapl")
     settings = load_settings()
@@ -66,9 +67,9 @@ def test_equity_intraday_and_backfill_both_use_cboe_start(tmp_path, monkeypatch)
         market, settings, mode="intraday", data_dir=tmp_path
     )
     assert incremental.ok
-    assert incremental.source == "yahoo|cboe"
+    assert "cboe" in str(incremental.source)
     assert incremental.bars.iloc[-1]["vol_close"] == 27.9
-    assert incremental.bars.iloc[-1]["vol_source"] == "cboe"
+    assert str(incremental.bars.iloc[-1]["vol_source"]).startswith("cboe")
     overlap = (last - timedelta(days=settings.ingest_overlap_days)).isoformat()
     assert seen == [("yahoo", "AAPL", overlap), ("cboe", "VXAPL", overlap)]
 
@@ -85,9 +86,17 @@ def test_equity_cboe_empty_fails(monkeypatch):
         lambda symbol, start, end=None: _indexed(340.0, volume=True),
     )
     monkeypatch.setattr(
-        "ingest.orchestrator.fetch_cboe_ohlc",
+        "ingest.vol_indices.fetch_cboe_ohlc",
         lambda symbol, start, client=None: pd.DataFrame(),
+    )
+    monkeypatch.setattr(
+        "ingest.vol_indices.fetch_yahoo_ohlc",
+        lambda *a, **k: pd.DataFrame(),
+    )
+    monkeypatch.setattr(
+        "ingest.vol_indices.fetch_yahoo_series",
+        lambda *a, **k: pd.Series(dtype=float),
     )
     result = fetch_market_bars(get_market("us_ibm_vxibm"), load_settings(), mode="backfill")
     assert not result.ok
-    assert result.error == "empty vol from cboe"
+    assert "cboe" in (result.error or "") or "vol" in (result.error or "")

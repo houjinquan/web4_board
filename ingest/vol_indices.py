@@ -10,6 +10,9 @@ from ingest.cboe import cboe_symbol, fetch_cboe_ohlc
 from ingest.investing_hk import fetch_investing_vol_series, parse_investing_rendered_table
 from ingest.yahoo import fetch_yahoo_ohlc, fetch_yahoo_series
 
+# close 相对 high/low 的绝对容差（波动率点数）
+VOL_OHLC_EPS = 1e-4
+
 
 def parse_investing_table(html: str) -> pd.DataFrame:
     """兼容旧测试：解析 Investing 历史表 HTML。"""
@@ -42,7 +45,34 @@ def rename_ohlc_prefix(df: pd.DataFrame, prefix: str) -> pd.DataFrame:
     return out[keep]
 
 
+def vol_ohlc_inconsistent(df: pd.DataFrame, eps: float = VOL_OHLC_EPS) -> bool:
+    """任一完整 OHLC 行 close 落在 [low, high] 外或 high<low → True。
+
+    缺 high/low 的 close-only 帧不算不一致。
+    """
+    if df.empty or "vol_close" not in df.columns:
+        return False
+    if "vol_high" not in df.columns or "vol_low" not in df.columns:
+        return False
+    close = pd.to_numeric(df["vol_close"], errors="coerce")
+    high = pd.to_numeric(df["vol_high"], errors="coerce")
+    low = pd.to_numeric(df["vol_low"], errors="coerce")
+    mask = close.notna() & high.notna() & low.notna()
+    if not mask.any():
+        return False
+    bad = (high + eps < low) | (close > high + eps) | (close < low - eps)
+    return bool(bad[mask].any())
+
+
 def _ok_vol(df: pd.DataFrame, source: str) -> IngestResult:
+    if vol_ohlc_inconsistent(df):
+        return IngestResult(
+            pd.DataFrame(),
+            None,
+            source,
+            False,
+            f"{source}: vol OHLC inconsistent",
+        )
     return IngestResult(
         df,
         {"vol_close": float(df["vol_close"].iloc[-1])},
@@ -78,7 +108,16 @@ def fetch_one_vol(spec: SourceSpec, start: str) -> IngestResult:
             src = f"cboe:{cboe_symbol(spec.symbol)}"
             return _ok_vol(rename_ohlc_prefix(ohlc, "vol"), src)
         if spec.provider == "investing" and spec.slug:
-            return fetch_investing_vol(spec.slug, start)
+            result = fetch_investing_vol(spec.slug, start)
+            if result.ok and vol_ohlc_inconsistent(result.bars):
+                return IngestResult(
+                    pd.DataFrame(),
+                    None,
+                    result.source,
+                    False,
+                    f"{result.source}: vol OHLC inconsistent",
+                )
+            return result
     except Exception as exc:  # noqa: BLE001
         label = spec.slug or spec.symbol or spec.provider
         return IngestResult(
@@ -119,6 +158,62 @@ def fetch_vol_chain(
     )
 
 
+def fill_vol_date_gaps(
+    primary_bars: pd.DataFrame,
+    primary_source: str,
+    fallbacks: list[SourceSpec] | tuple[SourceSpec, ...],
+    start: str,
+    needed_dates: pd.Series | pd.DatetimeIndex,
+) -> tuple[pd.DataFrame, str]:
+    """主源缺标的交易日时，按 fallback 顺序补齐这些日期（整日 OHLC，不混字段）。
+
+    返回 (bars, source_label)。bars 含 ``vol_source`` 列（按日）。
+    """
+    needed = set(pd.to_datetime(pd.Index(needed_dates)).normalize())
+    if not needed:
+        out = primary_bars.copy()
+        if "vol_source" not in out.columns:
+            out["vol_source"] = primary_source
+        return out, primary_source
+
+    pieces: list[pd.DataFrame] = []
+    if primary_bars is not None and not primary_bars.empty:
+        base = primary_bars.copy()
+        base["date"] = pd.to_datetime(base["date"]).dt.normalize()
+        if "vol_source" not in base.columns:
+            base["vol_source"] = primary_source
+        pieces.append(base)
+        needed -= set(base["date"])
+
+    sources_used = [primary_source] if pieces else []
+    for spec in fallbacks:
+        if not needed:
+            break
+        alt = fetch_one_vol(spec, start)
+        if not alt.ok or alt.bars is None or alt.bars.empty:
+            continue
+        add = alt.bars.copy()
+        add["date"] = pd.to_datetime(add["date"]).dt.normalize()
+        add["vol_source"] = alt.source
+        hit = add[add["date"].isin(needed)]
+        if hit.empty:
+            continue
+        pieces.append(hit)
+        sources_used.append(alt.source)
+        needed -= set(hit["date"])
+
+    if not pieces:
+        return pd.DataFrame(), primary_source
+    out = (
+        pd.concat(pieces, ignore_index=True)
+        .drop_duplicates("date", keep="first")
+        .sort_values("date")
+        .reset_index(drop=True)
+    )
+    label = sources_used[0] if len(sources_used) == 1 else "+".join(sources_used)
+    return out, label
+
+
 def fetch_vol_for_market(
     vol_symbol: str,
     fallbacks: list,
@@ -135,7 +230,12 @@ def merge_underlying_vol(
     source: str,
     forward_fill_limit: int = 3,
 ) -> pd.DataFrame:
-    """按标的交易日左连接波动率；vol 可有限向前填充。不因 vol 独有日期 invent 标的行。"""
+    """按标的交易日左连接波动率；vol 可有限向前填充内部缺口。
+
+    不因 vol 独有日期 invent 标的行。
+    **禁止**把波动率向前填到超过 vol 序列末日（避免标的已更新、波动率未到时
+    用昨日 OHLC 冒充今日，例如 VIX 仍显示 16.61 而真值已到 28）。
+    """
     from storage.parquet_store import compose_source
 
     u = underlying.copy()
@@ -150,15 +250,28 @@ def merge_underlying_vol(
     v_keep = [c for c in v.columns if c == "date" or c.startswith("vol_")]
     merged = pd.merge(u[u_keep], v[v_keep], on="date", how="left")
     merged = merged.sort_values("date")
-    merged["vol_close"] = merged["vol_close"].ffill(limit=forward_fill_limit)
-    for col in ("vol_open", "vol_high", "vol_low"):
-        if col in merged.columns:
-            merged[col] = merged[col].ffill(limit=forward_fill_limit)
+    vol_last = v["date"].max() if not v.empty else None
+    vol_value_cols = [
+        c for c in ("vol_open", "vol_high", "vol_low", "vol_close") if c in merged.columns
+    ]
+    for col in vol_value_cols:
+        merged[col] = merged[col].ffill(limit=forward_fill_limit)
+    if "vol_source" in merged.columns:
+        merged["vol_source"] = merged["vol_source"].ffill(limit=forward_fill_limit)
+    if vol_last is not None and vol_value_cols:
+        beyond = merged["date"] > vol_last
+        if beyond.any():
+            merged.loc[beyond, vol_value_cols] = pd.NA
+            if "vol_source" in merged.columns:
+                merged.loc[beyond, "vol_source"] = pd.NA
     merged = merged.dropna(subset=["underlying_close", "vol_close"])
     if "underlying_source" not in merged.columns:
         merged["underlying_source"] = pd.NA
     merged["underlying_source"] = merged["underlying_source"].fillna("yahoo")
-    merged["vol_source"] = source
+    if "vol_source" not in merged.columns:
+        merged["vol_source"] = source
+    else:
+        merged["vol_source"] = merged["vol_source"].fillna(source)
     merged["source"] = [
         compose_source(u_s, v_s, source)
         for u_s, v_s in zip(merged["underlying_source"], merged["vol_source"])
