@@ -508,6 +508,7 @@
     "inflation": "Inflation",
     "labor": "Labor",
     "growth": "Growth",
+    "cn": "China",
     "tune": "Strategy tune",
     "term": "S&P tenors",
     "bond": "Bond sentiment"
@@ -627,7 +628,8 @@
       "us_debt_total": "Total public debt",
       "us_debt_public": "Debt held by the public",
       "us_debt_gdp": "Federal debt / GDP",
-      "us_fed_treasuries": "Fed Treasury holdings"
+      "us_fed_treasuries": "Fed Treasury holdings",
+      "cn_macro": "China macro"
     },
     "families": {
       "us_yields": "10Y & TIPS",
@@ -848,6 +850,42 @@
       "long": "Long",
       "short": "Short",
       "flat": "Flat"
+    }
+  },
+  "cnMacro": {
+    "titleMargin": "Margin trading",
+    "titleIpo": "IPO",
+    "titleHolder": "Shareholder changes",
+    "weekly": "Week",
+    "monthly": "Month",
+    "empty": "No China macro data yet",
+    "tableDate": "Date",
+    "series": {
+      "fin_balance": "Margin balance",
+      "fin_buy_amt": "Margin buy",
+      "loan_balance": "Short balance",
+      "loan_sell_amt": "Short sell",
+      "margin_balance": "Margin total",
+      "balance_ratio": "Balance ratio",
+      "trade_amt_ratio": "Turnover ratio",
+      "security_org_num": "Brokers",
+      "operate_dept_num": "Branches",
+      "personal_investor_num": "Retail accounts (10k)",
+      "org_investor_num": "Institutions",
+      "investor_num": "Active investors",
+      "marginliab_investor_num": "Investors with debt",
+      "total_guarantee": "Collateral",
+      "avg_guarantee_ratio": "Avg collateral ratio",
+      "total": "Total",
+      "sh_main": "Shanghai main",
+      "sz_main": "Shenzhen main",
+      "chinext": "ChiNext",
+      "star": "STAR",
+      "bse": "Beijing",
+      "buy_count": "Increase filings",
+      "sell_count": "Decrease filings",
+      "buy_value": "Increase value",
+      "sell_value": "Decrease value"
     }
   },
   "hubs": {

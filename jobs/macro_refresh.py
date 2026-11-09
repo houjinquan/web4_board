@@ -10,6 +10,7 @@ import logging
 import sys
 
 from config import PROJECT_ROOT
+from ingest.cn_macro import refresh_cn_macro
 from ingest.macro_orchestrator import (
     MACRO_DAILY_FREQUENCIES,
     MACRO_NON_DAILY_FREQUENCIES,
@@ -53,12 +54,16 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     data_dir = PROJECT_ROOT / "data"
     frequencies = frequencies_for_args(args)
+    pull_cn = not args.daily
     try:
         refresh_all_macro(
             data_dir,
             force_full=bool(args.force_full),
             frequencies=frequencies,
+            auto_sync=not pull_cn,
         )
+        if pull_cn:
+            refresh_cn_macro(data_dir)
     except Exception as exc:
         logger.error("macro refresh failed: %s", exc)
         return 1

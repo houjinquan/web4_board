@@ -19,7 +19,7 @@ export const REFRESH_STALE_MS = 60 * 60 * 1000;
 export const THEME_KEY = "web4_board_theme";
 export const TOKEN_KEY = "web4_board_token";
 export const UI_SESSION_KEY = "web4_board_ui_session";
-export const MACRO_TABS = ["rates", "inflation", "labor", "growth"];
+export const MACRO_TABS = ["rates", "inflation", "labor", "growth", "cn"];
 export const RANGE_MONTHS = { "1M": 1, "3M": 3, "6M": 6, "1Y": 12, "3Y": 36, "5Y": 60, "10Y": 120, "20Y": 240 };
 export const DEFAULT_MARKET_ID = "us_spx_vix";
 export const HOME_MARKET_IDS = [
@@ -162,6 +162,7 @@ export const appState = {
   summaryCache: null,
   detailCache: null,
   macroSummaryCache: null,
+  cnMacroCache: null,
   macroDetailCache: null,
   selectedRange: "1Y",
   macroSelectedRange: "3Y",

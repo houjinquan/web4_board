@@ -18,6 +18,7 @@ import {
   renderBoardOverview, renderOptionsOverview, renderMacroHub, renderMacroTabOverview,
 } from "./overview.js";
 import { renderTune, leaveTunePage, pollTuneKeep } from "./tune.js";
+import { renderCnMacro } from "./cnMacro.js";
 
 let carrySkips = [];
 
@@ -325,6 +326,7 @@ async function startMacroRefresh(tab, { quietBanner = false, force = false, prio
     }
     appState.macroDetailCache = null;
     appState.macroFamilyCache = {};
+    appState.cnMacroCache = null;
     await routeTo();
     showToast(t("refresh.done"));
   } else if (final.state === "cancelled") {
@@ -391,7 +393,7 @@ function startCurrentTabRefresh() {
   if (route.view === "options" || route.view === "options-overview") {
     return startOptionsPricesRefresh(null, { force: false, recordIntent: false });
   }
-  if (route.view === "macro" || route.view === "macro-overview") {
+  if (route.view === "macro" || route.view === "macro-overview" || route.view === "macro-cn") {
     return startMacroRefresh(route.tab, { force: false, recordIntent: false });
   }
   if (route.view === "macro-hub") {
@@ -688,6 +690,7 @@ function render() {
   else if (route.view === "options-overview") renderOptionsOverview();
   else if (route.view === "options") renderOptionsBoard(route.ticker);
   else if (route.view === "macro-hub") renderMacroHub();
+  else if (route.view === "macro-cn") renderCnMacro();
   else if (route.view === "macro-overview") renderMacroTabOverview(route.tab);
   else if (route.view === "macro") renderMacroTable(route.tab, route.family);
   else if (route.view === "macro-detail") redirectMacroDetail(route.id);
@@ -705,6 +708,7 @@ function boardKey(route) {
   if (route.view === "options") return `options:${route.ticker || ""}`;
   if (route.view === "tune") return "tune";
   if (route.view === "macro-hub") return "macro:hub";
+  if (route.view === "macro-cn") return "macro:cn";
   if (route.view === "macro-overview") return `macro:${route.tab || ""}:overview`;
   if (route.view === "macro") return `macro:${route.tab || ""}:${route.family || ""}`;
   return "";
@@ -822,6 +826,14 @@ async function routeTo() {
       appState.optionsSummaryCache = await api("/api/options");
     } catch (err) {
       console.error(err);
+    }
+  } else if (route.view === "macro-cn") {
+    appState.detailCache = null;
+    try {
+      appState.cnMacroCache = await api("/api/macro/cn");
+    } catch (err) {
+      console.error(err);
+      appState.cnMacroCache = null;
     }
   } else if (route.view === "macro-hub" || route.view === "macro-overview" || route.view === "macro") {
     appState.detailCache = null;

@@ -143,6 +143,7 @@ export function parseHash() {
       return { view: "macro-detail", id: parts[2] };
     }
     if (MACRO_TABS.includes(parts[1])) {
+      if (parts[1] === "cn") return { view: "macro-cn", tab: "cn" };
       if (parts[2]) return { view: "macro", tab: parts[1], family: parts[2] };
       return { view: "macro-overview", tab: parts[1] };
     }
@@ -175,6 +176,7 @@ function isDataCenterRoute(route) {
     || route.view === "macro"
     || route.view === "macro-overview"
     || route.view === "macro-hub"
+    || route.view === "macro-cn"
     || route.view === "macro-detail";
 }
 
@@ -315,10 +317,10 @@ function renderOptionsSubtabs(nav, route) {
   }).join("");
 }
 
-function renderMacroHubSubtabs(nav) {
+function renderMacroHubSubtabs(nav, activeTab = "") {
   nav.hidden = false;
-  nav.innerHTML = boardTabLink("#/macro", t("tabs.overview"), true)
-    + MACRO_TABS.map((tab) => boardTabLink(`#/macro/${tab}`, t(`tabs.${tab}`), false)).join("");
+  nav.innerHTML = boardTabLink("#/macro", t("tabs.overview"), !activeTab)
+    + MACRO_TABS.map((tab) => boardTabLink(`#/macro/${tab}`, t(`tabs.${tab}`), tab === activeTab)).join("");
 }
 
 function renderMacroSubtabs(nav, route) {
@@ -369,6 +371,10 @@ export function renderTabs(route) {
   nav.hidden = false;
   if (route.view === "macro-hub") {
     renderMacroHubSubtabs(nav);
+    return;
+  }
+  if (route.view === "macro-cn") {
+    renderMacroHubSubtabs(nav, "cn");
     return;
   }
   if (route.view === "market" || route.view === "board-overview") {
@@ -841,7 +847,8 @@ export function renderPageMeta(route) {
   ];
   const onMacro = route.view === "macro"
     || route.view === "macro-overview"
-    || route.view === "macro-hub";
+    || route.view === "macro-hub"
+    || route.view === "macro-cn";
   if (onMacro && appState.macroSummaryCache?.generated_at_bj) {
     parts.push(t("macro.cacheGenerated", { time: appState.macroSummaryCache.generated_at_bj }));
   }

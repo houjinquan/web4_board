@@ -508,6 +508,7 @@
     "inflation": "인플레이션",
     "labor": "고용",
     "growth": "성장",
+    "cn": "중국 매크로",
     "tune": "전략 조정",
     "term": "S&P 만기",
     "bond": "채권 심리"
@@ -627,7 +628,8 @@
       "us_debt_total": "연방 부채 총액",
       "us_debt_public": "시중 보유 부채",
       "us_debt_gdp": "연방 부채/GDP",
-      "us_fed_treasuries": "연준 국채 보유"
+      "us_fed_treasuries": "연준 국채 보유",
+      "cn_macro": "중국 매크로"
     },
     "families": {
       "us_yields": "10Y와 TIPS",
@@ -848,6 +850,42 @@
       "long": "롱",
       "short": "숏",
       "flat": "무포지션"
+    }
+  },
+  "cnMacro": {
+    "titleMargin": "신용거래",
+    "titleIpo": "IPO",
+    "titleHolder": "주주 지분 변동",
+    "weekly": "주",
+    "monthly": "월",
+    "empty": "중국 매크로 데이터가 없습니다",
+    "tableDate": "날짜",
+    "series": {
+      "fin_balance": "융자 잔액",
+      "fin_buy_amt": "융자 매수",
+      "loan_balance": "대주 잔액",
+      "loan_sell_amt": "대주 매도",
+      "margin_balance": "신용 잔액",
+      "balance_ratio": "잔액 비율",
+      "trade_amt_ratio": "거래 비율",
+      "security_org_num": "증권사 수",
+      "operate_dept_num": "지점 수",
+      "personal_investor_num": "개인투자자(만 계좌)",
+      "org_investor_num": "기관",
+      "investor_num": "참여 투자자",
+      "marginliab_investor_num": "부채 보유 투자자",
+      "total_guarantee": "담보",
+      "avg_guarantee_ratio": "평균 담보비율",
+      "total": "합계",
+      "sh_main": "상하이 메인",
+      "sz_main": "선전 메인",
+      "chinext": "차이넥스트",
+      "star": "스타",
+      "bse": "베이징",
+      "buy_count": "지분 증가 공시",
+      "sell_count": "지분 감소 공시",
+      "buy_value": "증가 시가",
+      "sell_value": "감소 시가"
     }
   },
   "hubs": {

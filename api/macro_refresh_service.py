@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 
 from api.refresh_service import indicator_label_id
 from api.refresh_stamps import macro_tab_is_fresh, read_stamps, remember
+from ingest.cn_macro import refresh_cn_macro
 from ingest.macro_orchestrator import (
     MACRO_NON_DAILY_FREQUENCIES,
     iter_raw_series,
@@ -119,6 +120,7 @@ def _first_indicator_id(series_list) -> str | None:
 
 
 MACRO_TABS = ("rates", "inflation", "labor", "growth")
+CN_TAB = "cn"
 
 
 def _finish_macro_skipped(data_dir: Path, *, total: int, skipped: list[str], scope: str, tab: str | None) -> None:
@@ -138,8 +140,67 @@ def _finish_macro_skipped(data_dir: Path, *, total: int, skipped: list[str], sco
     )
 
 
+def _run_cn_only(data_dir: Path, *, force: bool) -> None:
+    """只拉中国宏观三块。"""
+    if not force and macro_tab_is_fresh(read_stamps(data_dir), CN_TAB):
+        _finish_macro_skipped(
+            data_dir,
+            total=1,
+            skipped=[f"macro:{CN_TAB}"],
+            scope="macro_tab",
+            tab=CN_TAB,
+        )
+        return
+    write_macro_refresh_status(
+        data_dir,
+        _running_macro_payload(
+            data_dir,
+            {
+                **idle_macro_refresh_status(),
+                "state": "running",
+                "scope": "macro_tab",
+                "market_id": CN_TAB,
+                "page": "macro",
+                "item_id": "cn_macro",
+                "progress": {"done": 0, "total": 1},
+                "started_at_bj": _now_bj(),
+            },
+        ),
+    )
+    try:
+        raise_if_macro_cancelled(data_dir)
+        refresh_cn_macro(data_dir)
+    except MacroRefreshCancelled:
+        mark_macro_refresh_cancelled(data_dir)
+        return
+    except Exception as exc:
+        write_macro_refresh_status(
+            data_dir,
+            {
+                **read_macro_refresh_status(data_dir),
+                "state": "failed",
+                "error": str(exc),
+                "finished_at_bj": _now_bj(),
+            },
+        )
+        raise
+    write_macro_refresh_status(
+        data_dir,
+        {
+            **read_macro_refresh_status(data_dir),
+            "state": "done",
+            "progress": {"done": 1, "total": 1},
+            "finished_at_bj": _now_bj(),
+        },
+    )
+    remember(data_dir, macro_tabs=[CN_TAB])
+
+
 def run_macro_refresh(data_dir: Path, *, tab: str | None = None, force: bool = False) -> None:
     """本机 ingest（若开）+ 重建 cache；仅月/季/周等非日度宏观，或指定 tab。"""
+    if tab == CN_TAB:
+        _run_cn_only(data_dir, force=force)
+        return
     if tab and not force and macro_tab_is_fresh(read_stamps(data_dir), tab):
         _finish_macro_skipped(
             data_dir,
@@ -213,6 +274,7 @@ def run_macro_refresh(data_dir: Path, *, tab: str | None = None, force: bool = F
 
     stamps = read_stamps(data_dir)
     fresh_tabs = [] if force else [name for name in MACRO_TABS if macro_tab_is_fresh(stamps, name)]
+    cn_fresh = (not force) and macro_tab_is_fresh(stamps, CN_TAB)
     non_daily = iter_raw_series(frequencies=MACRO_NON_DAILY_FREQUENCIES)
     skip_ids: set[str] = set()
     for name in fresh_tabs:
@@ -223,8 +285,13 @@ def run_macro_refresh(data_dir: Path, *, tab: str | None = None, force: bool = F
     total = len(non_daily)
     skipped_count = total - len(series_list)
     skipped = [f"macro:{name}" for name in fresh_tabs]
-    if not series_list:
+    if cn_fresh:
+        skipped.append(f"macro:{CN_TAB}")
+    if not series_list and cn_fresh:
         _finish_macro_skipped(data_dir, total=total, skipped=skipped, scope="macro", tab=None)
+        return
+    if not series_list:
+        _run_cn_only(data_dir, force=force)
         return
     write_macro_refresh_status(
         data_dir,
@@ -261,7 +328,12 @@ def run_macro_refresh(data_dir: Path, *, tab: str | None = None, force: bool = F
             only_ids={series.id for series in series_list},
             progress_offset=skipped_count,
             progress_total=total,
+            auto_sync=cn_fresh,
         )
+        if not cn_fresh:
+            raise_if_macro_cancelled(data_dir)
+            _mark_macro(data_dir, item_id="cn_macro", done=total, total=total)
+            refresh_cn_macro(data_dir, auto_sync=True)
     except MacroRefreshCancelled:
         mark_macro_refresh_cancelled(data_dir)
         return
@@ -285,15 +357,24 @@ def run_macro_refresh(data_dir: Path, *, tab: str | None = None, force: bool = F
             "finished_at_bj": _now_bj(),
         },
     )
-    remember(
-        data_dir,
-        macro_tabs=[name for name in MACRO_TABS if name not in fresh_tabs],
-    )
+    stamped = [name for name in MACRO_TABS if name not in fresh_tabs]
+    if not cn_fresh:
+        stamped.append(CN_TAB)
+    remember(data_dir, macro_tabs=stamped)
 
 
 def run_macro_rebuild(data_dir: Path, *, tab: str | None = None, force: bool = False) -> None:
     """仅按 parquet 重建 cache（阿里云）。"""
     stamps = read_stamps(data_dir)
+    if tab == CN_TAB and not force and macro_tab_is_fresh(stamps, CN_TAB):
+        _finish_macro_skipped(
+            data_dir,
+            total=1,
+            skipped=[f"macro:{CN_TAB}"],
+            scope="macro_tab",
+            tab=CN_TAB,
+        )
+        return
     if tab and not force and macro_tab_is_fresh(stamps, tab):
         _finish_macro_skipped(
             data_dir,
@@ -304,11 +385,12 @@ def run_macro_rebuild(data_dir: Path, *, tab: str | None = None, force: bool = F
         )
         return
     fresh_tabs = [] if force or tab else [name for name in MACRO_TABS if macro_tab_is_fresh(stamps, name)]
-    if not tab and fresh_tabs and len(fresh_tabs) == len(MACRO_TABS):
+    cn_fresh = bool(tab) or ((not force) and macro_tab_is_fresh(stamps, CN_TAB))
+    if not tab and fresh_tabs and len(fresh_tabs) == len(MACRO_TABS) and cn_fresh:
         _finish_macro_skipped(
             data_dir,
             total=1,
-            skipped=[f"macro:{name}" for name in fresh_tabs],
+            skipped=[f"macro:{name}" for name in fresh_tabs] + [f"macro:{CN_TAB}"],
             scope="macro",
             tab=None,
         )
@@ -329,6 +411,8 @@ def run_macro_rebuild(data_dir: Path, *, tab: str | None = None, force: bool = F
         ),
     )
     ran_tabs = [tab] if tab else [name for name in MACRO_TABS if name not in fresh_tabs]
+    if not tab and not cn_fresh:
+        ran_tabs.append(CN_TAB)
     try:
         raise_if_macro_cancelled(data_dir)
         if tab:

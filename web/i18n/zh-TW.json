@@ -508,6 +508,7 @@
     "inflation": "通脹",
     "labor": "就業",
     "growth": "增長",
+    "cn": "中國宏觀",
     "tune": "策略優化",
     "term": "標普期限",
     "bond": "債券情緒"
@@ -627,7 +628,8 @@
       "us_debt_total": "聯邦債務總額",
       "us_debt_public": "公眾持有債務",
       "us_debt_gdp": "聯邦債務/GDP",
-      "us_fed_treasuries": "聯準會持有國債"
+      "us_fed_treasuries": "聯準會持有國債",
+      "cn_macro": "中國宏觀"
     },
     "families": {
       "us_yields": "10Y與TIPS",
@@ -848,6 +850,42 @@
       "long": "多頭",
       "short": "空頭",
       "flat": "空倉"
+    }
+  },
+  "cnMacro": {
+    "titleMargin": "融資融券",
+    "titleIpo": "IPO",
+    "titleHolder": "股東增減持",
+    "weekly": "週",
+    "monthly": "月",
+    "empty": "還沒有中國宏觀數據",
+    "tableDate": "日期",
+    "series": {
+      "fin_balance": "融資餘額",
+      "fin_buy_amt": "融資買入額",
+      "loan_balance": "融券餘額",
+      "loan_sell_amt": "融券賣出額",
+      "margin_balance": "兩融餘額",
+      "balance_ratio": "餘額占比",
+      "trade_amt_ratio": "交易額占比",
+      "security_org_num": "券商數",
+      "operate_dept_num": "營業部數",
+      "personal_investor_num": "個人投資者(萬戶)",
+      "org_investor_num": "機構投資者",
+      "investor_num": "參與交易投資者",
+      "marginliab_investor_num": "有負債投資者",
+      "total_guarantee": "擔保物",
+      "avg_guarantee_ratio": "平均擔保比例",
+      "total": "合計",
+      "sh_main": "滬主板",
+      "sz_main": "深主板",
+      "chinext": "創業板",
+      "star": "科創板",
+      "bse": "北交所",
+      "buy_count": "增持公告數",
+      "sell_count": "減持公告數",
+      "buy_value": "增持市值",
+      "sell_value": "減持市值"
     }
   },
   "hubs": {

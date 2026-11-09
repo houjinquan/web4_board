@@ -11,6 +11,7 @@ import pandas as pd
 
 from config import MacroFamily, MacroIndicator, load_macro, load_settings
 from metrics.macro_transform import apply_transform, spread_series
+from metrics.build_cn_macro_cache import cn_summary_group, write_cn_cache
 from storage.file_lock import write_json_atomic
 from storage.macro_store import read_macro_series
 
@@ -273,6 +274,7 @@ def rebuild_macro_summary(data_dir: Path) -> dict:
         if tab == "rates":
             group["summary_rows"] = _rates_summary_rows(data_dir)
         groups.append(group)
+    groups.append(cn_summary_group(data_dir))
     return {"generated_at_bj": _now_bj(), "groups": groups}
 
 
@@ -312,11 +314,16 @@ def rebuild_all_macro_cache(data_dir: Path) -> dict:
                 path.unlink()
             continue
         write_macro_indicator(data_dir, detail)
+    write_cn_cache(data_dir)
     return summary
 
 
 def rebuild_macro_tab_cache(tab: str, data_dir: Path) -> dict:
     """仅重建某 tab 的族/指标 cache，并局部更新 summary。"""
+    if tab == "cn":
+        write_cn_cache(data_dir)
+        summary_path = data_dir / "cache" / "macro" / "summary.json"
+        return json.loads(summary_path.read_text(encoding="utf-8"))
     cfg = load_macro()
     summary_path = data_dir / "cache" / "macro" / "summary.json"
     if summary_path.exists():

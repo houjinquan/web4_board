@@ -28,6 +28,7 @@ from api.schemas import (
     RefreshStatusResponse,
 )
 from config import PROJECT_ROOT, get_macro_family, load_macro
+from metrics.build_cn_macro_cache import build_cn_payload
 from ingest.macro_orchestrator import (
     MACRO_NON_DAILY_FREQUENCIES,
     iter_raw_series,
@@ -81,6 +82,14 @@ def _run_macro_job(
             )
     finally:
         lock.release()
+
+
+@router.get("/cn")
+def cn_macro(request: Request) -> dict:
+    path = _data_dir(request) / "cache" / "macro" / "cn.json"
+    if path.exists():
+        return _read_json(path)
+    return build_cn_payload(_data_dir(request))
 
 
 @router.get("/summary", response_model=MacroSummaryResponse)

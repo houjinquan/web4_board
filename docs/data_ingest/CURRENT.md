@@ -138,6 +138,18 @@ Cboe 文件是 `https://cdn.cboe.com/api/global/us_indices/daily_prices/{SYMBOL}
 
 日度利率不在页头「刷新宏观」里。它由页头「刷新波动率与利率」、指数情绪 tab 刷新、利率 tab 自己的刷新，或 `python -m jobs.macro_refresh --daily` 拉取。个股板和大类资产板的刷新不拉利率。
 
+### 2.3 中国宏观
+
+宏观子 tab「中国宏观」。三块都来自东方财富数据中心，落在 `data/parquet/cn_macro/`。页头「刷新宏观」和该 tab 自己的刷新会拉；利率、通胀、就业、增长的刷新不拉。
+
+| 块 | 报表 | 写入 |
+| --- | --- | --- |
+| 融资融券 | `RPTA_WEB_MARGIN_DAILYTRADE` | 每次全量替换 `margin.parquet` |
+| IPO 审核 | `RPT_IPO_INFOALLNEW` | 每次全量替换 `ipo.parquet`。按受理日、每家公司一次；合计是沪主板、深主板、创业板、科创板、北交所之和 |
+| 股东增减持 | `RPT_SHARE_HOLDER_INCREASE` | 首次全量，之后从最后公告日往前 28 天补 `holder.parquet`。同一条公告再出现时更新数量，最新价保持第一次抓到的值 |
+
+页面 cache 是 `data/cache/macro/cn.json`。周为周一到周日、刻度在周一。月按自然月归桶，存储刻度在每月 1 日，页面显示为 `2026-6`。中间没有受理或公告的周、月记 0。三张图各自选择时间范围。三张表固定展示该板块全部列，标签只控制折线。
+
 ---
 
 ## 3. 期权

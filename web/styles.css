@@ -2010,6 +2010,9 @@ button.hero-metric.active .value {
   flex-shrink: 0;
   zoom: 0.8;
 }
+.chart-toolbar .cn-chart-ranges {
+  zoom: 1;
+}
 .chart-toolbar-title {
   flex: 1 1 auto;
   min-width: 0;

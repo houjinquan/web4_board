@@ -508,6 +508,7 @@
     "inflation": "インフレ",
     "labor": "雇用",
     "growth": "成長",
+    "cn": "中国マクロ",
     "tune": "戦略調整",
     "term": "S&P期限",
     "bond": "債券センチメント"
@@ -627,7 +628,8 @@
       "us_debt_total": "連邦債務総額",
       "us_debt_public": "市中保有債務",
       "us_debt_gdp": "連邦債務/GDP",
-      "us_fed_treasuries": "FRB国債保有"
+      "us_fed_treasuries": "FRB国債保有",
+      "cn_macro": "中国マクロ"
     },
     "families": {
       "us_yields": "10YとTIPS",
@@ -848,6 +850,42 @@
       "long": "ロング",
       "short": "ショート",
       "flat": "ノーポジ"
+    }
+  },
+  "cnMacro": {
+    "titleMargin": "信用取引",
+    "titleIpo": "IPO",
+    "titleHolder": "株主の増減",
+    "weekly": "週",
+    "monthly": "月",
+    "empty": "中国マクロのデータはまだありません",
+    "tableDate": "日付",
+    "series": {
+      "fin_balance": "融資残高",
+      "fin_buy_amt": "融資買い",
+      "loan_balance": "貸株残高",
+      "loan_sell_amt": "貸株売り",
+      "margin_balance": "信用残高",
+      "balance_ratio": "残高比率",
+      "trade_amt_ratio": "売買比率",
+      "security_org_num": "証券会社数",
+      "operate_dept_num": "支店数",
+      "personal_investor_num": "個人投資家(万戸)",
+      "org_investor_num": "機関投資家",
+      "investor_num": "参加投資家",
+      "marginliab_investor_num": "債務のある投資家",
+      "total_guarantee": "担保",
+      "avg_guarantee_ratio": "平均担保率",
+      "total": "合計",
+      "sh_main": "上海主板",
+      "sz_main": "深圳主板",
+      "chinext": "創業板",
+      "star": "科創板",
+      "bse": "北京",
+      "buy_count": "増持件数",
+      "sell_count": "減持件数",
+      "buy_value": "増持時価",
+      "sell_value": "減持時価"
     }
   },
   "hubs": {
