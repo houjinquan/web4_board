@@ -346,7 +346,9 @@ def test_refresh_board_index_total_includes_rates(tmp_path, monkeypatch):
     )
     assert r.status_code == 202
     body = r.json()
-    n_index = sum(1 for m in load_markets() if m.board == "index")
+    from ingest.ifund import CN_MARKET_IDS
+
+    n_index = sum(1 for m in load_markets() if m.board == "index" and m.id not in CN_MARKET_IDS)
     n_rates = len(iter_raw_series(frequencies=MACRO_DAILY_FREQUENCIES))
     assert body["scope"] == "board"
     assert body["board"] == "index"

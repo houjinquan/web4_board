@@ -1,6 +1,6 @@
 # Web4 Board — 数据来源与刷新快照（派生）
 
-**最后同步:** 2026-11-06  
+**最后同步:** 2026-11-10  
 **状态:** 派生快照（个人翻阅）；**不是**真源  
 **仓库路径:** `web4_project/web4_board`
 
@@ -23,6 +23,8 @@
 ## 1. 行情
 
 每个市场的标的和波动率按下面的表拉取，写入 `data/parquet/{market_id}.parquet`。页面上的「刷新波动率与利率」、情绪 tab 刷新、单市场 ↻，以及本机 `asia_refresh` / `us_refresh`，都是增量。全量入口是 `python -m jobs.backfill_all`。
+
+`cn_50etf_qvix` 与 `cn_300etf_qvix` 仍留在指数板，parquet 和缓存不删。页头刷新、指数情绪 tab 刷新、亚盘定时增量不拉这两只。单卡 ↻ 和 `backfill_all` 仍拉。
 
 ### 1.1 市场对
 
@@ -100,7 +102,7 @@ Cboe 文件是 `https://cdn.cboe.com/api/global/us_indices/daily_prices/{SYMBOL}
 
 挂在 A 股详情上，不是第四条刷新链。主源 iFinD，空了再 AKShare：沪深融资买入额之和，除以上证、深证成交额之和。起点与行情相同（增量最后一天 − 5 天，全量 20 年）。
 
-会拉它的入口：页头刷新全部市场、`backfill_all`、亚盘定时任务、指数板刷新、以及单独刷新 `cn_50etf_qvix` / `cn_300etf_qvix`。个股板和大类资产板的刷新不拉。
+会拉它的入口：`backfill_all`，以及单独刷新 `cn_50etf_qvix` / `cn_300etf_qvix`。页头刷新、指数板刷新、亚盘定时任务不拉。已有曲线留在这两只的详情图上。个股板和大类资产板的刷新不拉。中国宏观页的融资余额是另一条任务，不在这里。
 
 ---
 

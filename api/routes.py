@@ -17,6 +17,7 @@ from api.refresh_service import (
     read_refresh_last,
     read_refresh_status,
     reconcile_refresh_status,
+    markets_for_daily_refresh,
     refresh_all_total,
     refresh_board_total,
     request_refresh_cancel,
@@ -512,13 +513,13 @@ def refresh_start(
     markets = load_markets()
     first_market = markets[0].id if markets else None
     if body.scope == "all":
-        scoped = markets
+        scoped = markets_for_daily_refresh(markets)
         include_rates = True
-        item_id = first_market
+        item_id = scoped[0].id if scoped else first_market
         page = scoped[0].board if scoped else "vol"
         total = refresh_all_total()
     elif body.scope == "board":
-        scoped = [m for m in markets if m.board == body.board]
+        scoped = markets_for_daily_refresh([m for m in markets if m.board == body.board])
         include_rates = body.board == "index"
         item_id = scoped[0].id if scoped else None
         page = body.board or "vol"

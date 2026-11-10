@@ -6,6 +6,7 @@ import logging
 from pathlib import Path
 
 from config import PROJECT_ROOT, load_markets, load_settings
+from ingest.ifund import CN_MARKET_IDS
 from ingest.orchestrator import maybe_refresh_margin_for_group, refresh_market, refresh_margin_overlay
 from metrics.build_cache import rebuild_summary, write_summary_cache
 from scripts.sync_to_aliyun import maybe_auto_sync
@@ -35,8 +36,12 @@ def _run_group(job_group: str, mode: str = "intraday") -> int:
         return 0
     try:
         data_dir = _data_dir()
-        maybe_refresh_margin_for_group(job_group, data_dir, settings, mode)
+        # 亚盘/美盘定时增量不拉 50ETF、300ETF，也不拉融资比。backfill 模式仍两者都拉。
+        if mode != "intraday":
+            maybe_refresh_margin_for_group(job_group, data_dir, settings, mode)
         markets = [m for m in load_markets() if m.job_group == job_group]
+        if mode == "intraday":
+            markets = [m for m in markets if m.id not in CN_MARKET_IDS]
         for market in markets:
             ok = refresh_market(market, data_dir, settings, mode=mode)
             logger.info("refresh %s -> %s", market.id, "ok" if ok else "stale/fail")

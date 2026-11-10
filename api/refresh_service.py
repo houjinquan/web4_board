@@ -205,9 +205,16 @@ def _preserve_cancel(data_dir: Path, payload: dict) -> dict:
     return payload
 
 
+def markets_for_daily_refresh(markets: list[MarketConfig]) -> list[MarketConfig]:
+    """日度批量刷新不含 50ETF / 300ETF。单卡刷新和 backfill 仍包含它们。"""
+    return [market for market in markets if market.id not in CN_MARKET_IDS]
+
+
 def refresh_all_total() -> int:
-    """波动率全量刷新步数：全部市场 + 日度利率 raw 序列。"""
-    return len(load_markets()) + len(iter_raw_series(frequencies=MACRO_DAILY_FREQUENCIES))
+    """页头刷新步数：日度市场 + 日度利率 raw 序列。不含 50ETF / 300ETF。"""
+    return len(markets_for_daily_refresh(load_markets())) + len(
+        iter_raw_series(frequencies=MACRO_DAILY_FREQUENCIES)
+    )
 
 
 def _markets_for_board(board: str) -> list[MarketConfig]:
@@ -571,8 +578,8 @@ def _run_vol_scope(
 
 
 def refresh_board_total(board: str) -> int:
-    """一块情绪板的刷新步数。指数板在市场之后再加日度利率。"""
-    total = len(_markets_for_board(board))
+    """一块情绪板的日度刷新步数。指数板在市场之后再加日度利率。不含 50ETF / 300ETF。"""
+    total = len(markets_for_daily_refresh(_markets_for_board(board)))
     if board == "index":
         total += len(iter_raw_series(frequencies=MACRO_DAILY_FREQUENCIES))
     return total
@@ -584,19 +591,19 @@ def run_refresh_all(
     *,
     force: bool = False,
 ) -> None:
-    """本机：先刷融资 overlay，再逐市场 ingest，再日度利率，最后写 summary 并 scp。"""
+    """本机：逐个日度市场 ingest，再日度利率，最后写 summary 并 scp。不刷 50ETF / 300ETF，也不刷融资比。"""
     settings = settings or load_settings()
     _run_vol_scope(
         data_dir,
         settings,
-        load_markets(),
+        markets_for_daily_refresh(load_markets()),
         include_rates=True,
         force=force,
         scope="all",
         board=None,
         market_id=None,
         refresh=True,
-        margin="always",
+        margin="never",
         audit=True,
         sync=True,
     )
@@ -609,12 +616,12 @@ def run_refresh_board(
     *,
     force: bool = False,
 ) -> None:
-    """本机：只刷该情绪板的市场。指数板随后刷日度利率，个股和资产板不刷。"""
+    """本机：只刷该情绪板的日度市场。指数板随后刷日度利率。50ETF / 300ETF 不在此列，融资比也不刷。"""
     settings = settings or load_settings()
     _run_vol_scope(
         data_dir,
         settings,
-        _markets_for_board(board),
+        markets_for_daily_refresh(_markets_for_board(board)),
         include_rates=board == "index",
         force=force,
         scope="board",

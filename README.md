@@ -48,7 +48,7 @@
 
 十个顶栏 tab：**指数情绪**（默认）/ **标普期限** / **美国个股情绪** / **大类资产情绪** / **债券情绪** / 期权 / 利率与流动性 / 通胀 / 就业 / 增长。五个情绪 tab 共用同一套详情页布局（总览分位可切 **5Y/10Y**（默认 5Y）、子 tab 芯片、详情三图、range / overlay）；总览与芯片**只含本 board 的市场**。路由仍 `#/m/{id}`，顶栏 active 由该市场 `board` 决定。标普期限打开落到 `us_spx_vix1d`，债券情绪打开落到 `us_tlt_vxtlt`。全球 Regime 高低计数**仅**指数板；A 股 vs 美股分位对比**仅** 50ETF、300ETF、SPX/VIX、NDX/VXN。
 
-刷新（`POST /api/refresh`）：页头「刷新波动率与利率」→ 全部 37 对波动率 **以及日度利率**（`scope=all`）；**指数情绪** tab 内刷新 → 仅 `board=index` 市场 + 日度利率（`scope=board`, `board=index`）；**标普期限** / **美国个股** / **大类资产** / **债券情绪** tab 内刷新 → 仅该 board 市场，不含日度利率。卡片 ↻ / 图内 ↻ 仍为 `scope=market`。
+刷新（`POST /api/refresh`）：页头「刷新波动率与利率」→ 除 50ETF、300ETF 外的波动率 **以及日度利率**（`scope=all`）；**指数情绪** tab 内刷新 → 该板除这两只外的市场 + 日度利率（`scope=board`, `board=index`）；**标普期限** / **美国个股** / **大类资产** / **债券情绪** tab 内刷新 → 仅该 board 市场，不含日度利率。这两只的卡片和历史保留。卡片 ↻ / 图内 ↻ 仍为 `scope=market`，刷新 50ETF 或 300ETF 时仍会拉融资比。页头、指数板和亚盘定时任务不拉融资比；`backfill_all` 仍拉。
 
 设计见 `docs/superpowers/specs/2026-10-09-web4-board-sentiment-boards-design.md`。
 

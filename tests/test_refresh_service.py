@@ -268,12 +268,13 @@ def _board_counts() -> tuple[int, int, int, int]:
 def test_refresh_board_term_and_bond_exclude_rates():
     from api.refresh_service import refresh_board_total
     from config import load_markets
+    from ingest.ifund import CN_MARKET_IDS
     from ingest.macro_orchestrator import MACRO_DAILY_FREQUENCIES, iter_raw_series
 
     markets = load_markets()
     n_term = sum(1 for m in markets if m.board == "term")
     n_bond = sum(1 for m in markets if m.board == "bond")
-    n_index = sum(1 for m in markets if m.board == "index")
+    n_index = sum(1 for m in markets if m.board == "index" and m.id not in CN_MARKET_IDS)
     n_rates = len(iter_raw_series(frequencies=MACRO_DAILY_FREQUENCIES))
     assert n_term == 6 and n_bond == 4
     assert refresh_board_total("term") == n_term
@@ -282,11 +283,17 @@ def test_refresh_board_term_and_bond_exclude_rates():
 
 
 def test_refresh_board_index_includes_rates_total():
-    from api.refresh_service import refresh_board_total
+    from api.refresh_service import markets_for_daily_refresh, refresh_all_total, refresh_board_total
+    from config import load_markets
+    from ingest.ifund import CN_MARKET_IDS
 
     n_index, n_us, n_asset, n_rates = _board_counts()
-    assert n_index > 0 and n_us > 0 and n_asset > 0 and n_rates > 0
-    assert refresh_board_total("index") == n_index + n_rates
+    daily_index = len(markets_for_daily_refresh([m for m in load_markets() if m.board == "index"]))
+    assert n_index > daily_index
+    assert daily_index == n_index - len(CN_MARKET_IDS)
+    assert n_us > 0 and n_asset > 0 and n_rates > 0
+    assert refresh_board_total("index") == daily_index + n_rates
+    assert refresh_all_total() == len(markets_for_daily_refresh(load_markets())) + n_rates
     assert refresh_board_total("us_equity") == n_us
     assert refresh_board_total("asset") == n_asset
 
@@ -330,10 +337,12 @@ def test_run_refresh_board_us_equity_skips_macro(monkeypatch, tmp_path):
 def test_run_refresh_board_index_runs_daily_rates(monkeypatch, tmp_path):
     from api.refresh_service import run_refresh_board
     from config import load_markets
+    from ingest.ifund import CN_MARKET_IDS
     from ingest.macro_orchestrator import MACRO_DAILY_FREQUENCIES
 
     order: list[tuple[str, str]] = []
     macro_kwargs: dict = {}
+    margin_calls: list[str] = []
 
     def fake_refresh(market, data_dir, settings=None, mode="intraday"):
         order.append(("market", market.id))
@@ -344,7 +353,10 @@ def test_run_refresh_board_index_runs_daily_rates(monkeypatch, tmp_path):
         macro_kwargs.update(kwargs)
 
     monkeypatch.setattr("api.refresh_service.refresh_market", fake_refresh)
-    monkeypatch.setattr("api.refresh_service.refresh_margin_overlay", lambda *a, **k: None)
+    monkeypatch.setattr(
+        "api.refresh_service.refresh_margin_overlay",
+        lambda *a, **k: margin_calls.append("margin"),
+    )
     monkeypatch.setattr("api.refresh_service.refresh_all_macro", fake_macro)
     monkeypatch.setattr("api.refresh_service.maybe_auto_sync", lambda *a, **k: None)
     monkeypatch.setattr(
@@ -356,8 +368,10 @@ def test_run_refresh_board_index_runs_daily_rates(monkeypatch, tmp_path):
     monkeypatch.setattr("api.refresh_service.warn_if_unhealthy", lambda *a, **k: [])
 
     run_refresh_board("index", tmp_path)
-    expected = [m.id for m in load_markets() if m.board == "index"]
+    expected = [m.id for m in load_markets() if m.board == "index" and m.id not in CN_MARKET_IDS]
     assert [mid for kind, mid in order if kind == "market"] == expected
+    assert margin_calls == []
+    assert "cn_50etf_qvix" not in expected and "cn_300etf_qvix" not in expected
     assert order[-1][0] == "macro"
     assert macro_kwargs.get("frequencies") == MACRO_DAILY_FREQUENCIES
     assert macro_kwargs.get("auto_sync") is False
@@ -546,3 +560,67 @@ def test_retry_wide_refresh_only_reruns_unstamped(monkeypatch, tmp_path):
     run_refresh_board("term", tmp_path, force=False)
     assert called == ["us_spx_vix1d"]
     assert read_refresh_status(tmp_path)["state"] == "done"
+
+
+def test_run_refresh_all_skips_cn_markets_and_margin(monkeypatch, tmp_path):
+    from api.refresh_service import run_refresh_all
+
+    _quiet_refresh(monkeypatch)
+    called: list[str] = []
+    margin: list[str] = []
+    monkeypatch.setattr(
+        "api.refresh_service.refresh_market",
+        lambda market, *a, **k: called.append(market.id) or True,
+    )
+    monkeypatch.setattr(
+        "api.refresh_service.refresh_margin_overlay",
+        lambda *a, **k: margin.append("margin"),
+    )
+    monkeypatch.setattr("api.refresh_service.refresh_all_macro", lambda *a, **k: called.append("rates"))
+
+    run_refresh_all(tmp_path, force=True)
+    assert "cn_50etf_qvix" not in called
+    assert "cn_300etf_qvix" not in called
+    assert "hk_hsi_vhsi" in called
+    assert "rates" in called
+    assert margin == []
+
+
+def test_single_cn_refresh_still_pulls_margin(monkeypatch, tmp_path):
+    from api.refresh_service import run_refresh_market
+
+    _quiet_refresh(monkeypatch)
+    called: list[str] = []
+    margin: list[str] = []
+    monkeypatch.setattr(
+        "api.refresh_service.refresh_market",
+        lambda market, *a, **k: called.append(market.id) or True,
+    )
+    monkeypatch.setattr(
+        "api.refresh_service.refresh_margin_overlay",
+        lambda *a, **k: margin.append("margin"),
+    )
+
+    run_refresh_market("cn_300etf_qvix", tmp_path)
+    assert called == ["cn_300etf_qvix"]
+    assert margin == ["margin"]
+
+
+def test_rebuild_index_still_includes_cn_markets(monkeypatch, tmp_path):
+    from api.refresh_service import run_rebuild_board
+
+    seen: list[str] = []
+    monkeypatch.setattr(
+        "api.refresh_service.rebuild_market_cache",
+        lambda market_id, *a, **k: seen.append(market_id) or {"id": market_id},
+    )
+    monkeypatch.setattr("api.refresh_service.write_market_cache", lambda *a, **k: None)
+    monkeypatch.setattr(
+        "api.refresh_service.rebuild_summary",
+        lambda *a, **k: {"as_of": "2026-01-01", "markets": []},
+    )
+    monkeypatch.setattr("api.refresh_service.write_summary_cache", lambda *a, **k: None)
+
+    run_rebuild_board("index", tmp_path)
+    assert "cn_50etf_qvix" in seen
+    assert "cn_300etf_qvix" in seen

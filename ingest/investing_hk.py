@@ -325,8 +325,60 @@ def parse_investing_csv(text: str) -> pd.DataFrame:
     )
 
 
+def _launch_visible_browser(playwright):
+    """Cloudflare 拦无头浏览器，也拦带自动化标记的窗口。可见 Edge 且去掉该标记才能打开历史页。"""
+    last_exc: Exception | None = None
+    common = {
+        "headless": False,
+        "ignore_default_args": ["--enable-automation"],
+        "args": ["--disable-blink-features=AutomationControlled"],
+    }
+    for extra in ({"channel": "msedge"}, {}):
+        kwargs = {**common, **extra}
+        try:
+            return playwright.chromium.launch(**kwargs)
+        except Exception as exc:  # noqa: BLE001
+            last_exc = exc
+            logger.warning("visible browser launch failed %s: %s", extra or "chromium", exc)
+    raise RuntimeError(f"visible browser unavailable: {last_exc}")
+
+
+def parse_investing_text_table(text: str) -> pd.DataFrame:
+    """解析历史页正文。当前表格是「日期 收市 开市 高 低」，不在 td 里。"""
+    records = []
+    for y, m, d, close, open_, high, low in re.findall(
+        r"(\d{4})年(\d{1,2})月(\d{1,2})日\s+([\d.,]+)\s+([\d.,]+)\s+([\d.,]+)\s+([\d.,]+)",
+        text,
+    ):
+        rec = _vol_record(
+            pd.Timestamp(int(y), int(m), int(d)), close, open_, high, low
+        )
+        if rec:
+            records.append(rec)
+    if not records:
+        return pd.DataFrame(columns=["date", "vol_close"])
+    return (
+        pd.DataFrame(records)
+        .drop_duplicates("date")
+        .sort_values("date")
+        .reset_index(drop=True)
+    )
+
+
+def _response_blocked(page, response) -> bool:
+    """Cloudflare 有时给自动化 Edge 的第一屏就是正文 403，刷新后才是历史页。"""
+    status = response.status if response is not None else None
+    if status == 403:
+        return True
+    try:
+        text = page.inner_text("body").strip()
+    except Exception:  # noqa: BLE001
+        return False
+    return text == "403" or text.startswith("403\n") or text.startswith("403 ")
+
+
 def fetch_investing_playwright(slug: str, start: str) -> IngestResult:
-    """无头浏览器打开历史页；表格行太少则尝试点下载。"""
+    """用可见 Edge 打开历史页；表格行太少则尝试点下载。"""
     meta = KNOWN_INSTRUMENTS.get(slug)
     if meta is None:
         return IngestResult(
@@ -347,18 +399,33 @@ def fetch_investing_playwright(slug: str, start: str) -> IngestResult:
 
     try:
         with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True)
-            context = browser.new_context(
-                user_agent=UA,
-                locale="zh-HK",
-                accept_downloads=True,
-            )
-            page = context.new_page()
-            page.goto(page_url, wait_until="domcontentloaded", timeout=60000)
-            # wait for table-ish content
-            page.wait_for_timeout(3000)
+            browser = _launch_visible_browser(p)
+            # 默认上下文。另建 context 并改 locale 时，这次会被 Cloudflare 回 403。
+            page = browser.new_page()
+            response = page.goto(page_url, wait_until="domcontentloaded", timeout=60000)
+            for _ in range(2):
+                if not _response_blocked(page, response):
+                    break
+                logger.warning("investing page blocked for %s; reloading", slug)
+                page.wait_for_timeout(1000)
+                response = page.reload(wait_until="domcontentloaded", timeout=60000)
+            if _response_blocked(page, response):
+                browser.close()
+                return IngestResult(
+                    pd.DataFrame(), None, source, False, "edge page stayed 403"
+                )
+            try:
+                page.wait_for_function(
+                    "() => /\\d{4}年\\d{1,2}月\\d{1,2}日/.test(document.body.innerText)",
+                    timeout=15000,
+                )
+            except Exception:  # noqa: BLE001
+                logger.warning("investing history table did not appear for %s", slug)
             html = page.content()
             df = parse_investing_rendered_table(html)
+            text_df = parse_investing_text_table(page.inner_text("body"))
+            if len(text_df) > len(df):
+                df = text_df
 
             # try download button if table sparse
             if len(df) < 10:
@@ -416,20 +483,20 @@ def api_bars_sufficient(
 
 
 def fetch_investing_vol_series(slug: str, start: str) -> IngestResult:
-    """先 API；按窗口自适应判断是否够用，不足再 Playwright；两者都弱取行数更多方。"""
-    api = fetch_investing_api(slug, start)
-    if api.ok and api_bars_sufficient(len(api.bars), start):
-        return api
-    logger.warning(
-        "investing api weak/fail for %s (%s, rows=%s); trying playwright",
-        slug,
-        api.error,
-        len(api.bars) if api.bars is not None else 0,
-    )
+    """先开可见浏览器。httpx 先请求历史页会让紧接着的 Edge 也收到 403。"""
     pw = fetch_investing_playwright(slug, start)
+    if pw.ok and api_bars_sufficient(len(pw.bars), start):
+        return pw
+    # 浏览器已被 403 挡住时，不要再用 httpx 打同一页，否则下一次 Edge 还会被挡住。
+    if pw.error and "403" in pw.error:
+        return pw
+    api = fetch_investing_api(slug, start)
+    if api.ok and (not pw.ok or api_bars_sufficient(len(api.bars), start)):
+        if not pw.ok or len(api.bars) >= len(pw.bars):
+            return api
     if pw.ok:
         return pw
-    # return best effort: prefer whichever has more rows
-    if api.ok and (not pw.ok or len(api.bars) >= len(pw.bars)):
-        return api
-    return pw if pw.ok else api
+    browser_err = pw.error or "playwright failed"
+    if api.error:
+        browser_err = f"{browser_err}; api: {api.error}"
+    return IngestResult(pd.DataFrame(), None, pw.source, False, browser_err)

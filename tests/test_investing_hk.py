@@ -23,6 +23,45 @@ def test_parse_cn_rendered_table():
     assert float(last["vol_low"]) == 18.62
 
 
+def test_response_blocked_detects_cloudflare_403():
+    from ingest.investing_hk import _response_blocked
+
+    class _Page:
+        def inner_text(self, _selector: str) -> str:
+            return "403"
+
+    class _Resp:
+        status = 200
+
+    assert _response_blocked(_Page(), _Resp()) is True
+
+    class _Ok:
+        def inner_text(self, _selector: str) -> str:
+            return "搜尋市場 2026年11月10日 21.40"
+
+    class _OkResp:
+        status = 200
+
+    assert _response_blocked(_Ok(), _OkResp()) is False
+
+
+def test_parse_investing_text_table_close_open_high_low():
+    from ingest.investing_hk import parse_investing_text_table
+
+    text = (
+        "日期 收市 開市 高 低\n"
+        "2026年11月10日\t21.40\t22.35\t22.63\t21.39\t\t-8.00%\n"
+        "2026年11月09日\t23.26\t24.02\t24.34\t23.07\t\t-5.18%\n"
+    )
+    df = parse_investing_text_table(text)
+    assert len(df) == 2
+    last = df.sort_values("date").iloc[-1]
+    assert float(last["vol_close"]) == 21.40
+    assert float(last["vol_open"]) == 22.35
+    assert float(last["vol_high"]) == 22.63
+    assert float(last["vol_low"]) == 21.39
+
+
 def test_parse_investing_csv():
     text = """Date,Price,Open,High,Low,Vol.,Change %
 08/10/2026,"19.12","19.24","19.43","18.62",,"1.16%"
@@ -77,24 +116,45 @@ def test_api_bars_sufficient_long_window_keeps_elevated_bar():
     assert api_bars_sufficient(10, "2026-09-28", "2026-10-28") is True
 
 
-def test_fetch_investing_vol_series_skips_playwright_when_short_api_ok(monkeypatch):
+def test_fetch_investing_vol_series_skips_api_when_browser_has_rows(monkeypatch):
     from ingest import investing_hk
     from ingest.base import IngestResult
 
     few = pd.DataFrame(
         {
-            "date": pd.to_datetime(["2026-10-27", "2026-10-28"]),
-            "vol_close": [21.0, 22.0],
+            "date": pd.to_datetime(["2026-11-06", "2026-11-09", "2026-11-10"]),
+            "vol_close": [24.5, 23.2, 21.4],
         }
     )
-    api = IngestResult(few, {"vol_close": 22.0}, "investing_api:hscei-volatility:1", True)
-    monkeypatch.setattr(investing_hk, "fetch_investing_api", lambda *a, **k: api)
+    pw = IngestResult(few, {"vol_close": 21.4}, "investing_pw:hscei-volatility", True)
+    monkeypatch.setattr(investing_hk, "fetch_investing_playwright", lambda *a, **k: pw)
 
     def boom(*_a, **_k):
-        raise AssertionError("playwright should not run for short sufficient API")
+        raise AssertionError("api should not run after the browser already has rows")
 
-    monkeypatch.setattr(investing_hk, "fetch_investing_playwright", boom)
-    out = investing_hk.fetch_investing_vol_series("hscei-volatility", "2026-10-23")
+    monkeypatch.setattr(investing_hk, "fetch_investing_api", boom)
+    out = investing_hk.fetch_investing_vol_series("hscei-volatility", "2026-11-03")
     assert out.ok
-    assert len(out.bars) == 2
-    assert out.source.startswith("investing_api")
+    assert len(out.bars) == 3
+    assert out.source.startswith("investing_pw")
+
+
+def test_fetch_investing_vol_series_reports_browser_when_api_403(monkeypatch):
+    from ingest import investing_hk
+    from ingest.base import IngestResult
+
+    api = IngestResult(
+        pd.DataFrame(),
+        None,
+        "investing_api:hscei-volatility:1",
+        False,
+        "403 Forbidden",
+    )
+    pw = IngestResult(pd.DataFrame(), None, "investing_pw:hscei-volatility", False, "empty table")
+    monkeypatch.setattr(investing_hk, "fetch_investing_api", lambda *a, **k: api)
+    monkeypatch.setattr(investing_hk, "fetch_investing_playwright", lambda *a, **k: pw)
+    out = investing_hk.fetch_investing_vol_series("hscei-volatility", "2026-11-01")
+    assert out.ok is False
+    assert out.error is not None
+    assert "empty table" in out.error
+    assert "403 Forbidden" in out.error
