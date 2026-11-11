@@ -553,6 +553,7 @@
       "atr_n": "ATR 기간",
       "donchian_n": "돈치안 기간",
       "min_trend_days": "추세 최소 일수",
+      "bottom_move_atr_mult": "바닥 하락 배수",
       "width_pct_max": "횡보 폭",
       "l1_climax": "바닥 L1",
       "l3_climax": "바닥 L3",

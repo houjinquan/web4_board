@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from config import CONFIG_DIR, _min_trend_days, load_markets, load_settings
+from config import CONFIG_DIR, _bottom_move_atr_mult, _min_trend_days, load_markets, load_settings
 
 
 def test_load_markets_boards_and_ids():
@@ -136,6 +136,7 @@ def test_p_v_link_settings():
     assert st.min_percentile_samples_l1 == 200
     assert st.warmup_bars == 252
     assert st.min_trend_days == 5
+    assert st.bottom_move_atr_mult == 4
     assert st.width_pct_max == 70
     assert st.l1_climax == 90
     assert st.l3_climax == 80
@@ -163,6 +164,8 @@ def test_p_v_link_groups_share_index_for_term(tmp_path):
     assert group_for_board("us_equity") == "us_equity"
     equity = load_p_v_link("us_equity")
     assert equity.atr_n == load_settings().p_v_link.atr_n
+    for group in PV_LINK_GROUPS:
+        assert load_p_v_link(group).bottom_move_atr_mult == 4
     bound = settings_for_market(load_settings(), "us_spx_vix1d")
     assert bound.p_v_link == load_p_v_link("index")
     assert "p_v_link" not in json.loads((CONFIG_DIR / "settings.json").read_text(encoding="utf-8"))
@@ -231,3 +234,17 @@ def test_min_trend_days_rejects_below_one():
         _min_trend_days(-1)
     assert _min_trend_days(1) == 1
     assert _min_trend_days(5) == 5
+
+
+def test_bottom_move_atr_mult_is_int_from_1_to_20():
+    assert _bottom_move_atr_mult(1) == 1
+    assert _bottom_move_atr_mult(4) == 4
+    assert _bottom_move_atr_mult(20) == 20
+    with pytest.raises(ValueError, match="bottom_move_atr_mult"):
+        _bottom_move_atr_mult(0)
+    with pytest.raises(ValueError, match="bottom_move_atr_mult"):
+        _bottom_move_atr_mult(21)
+    with pytest.raises(ValueError, match="bottom_move_atr_mult"):
+        _bottom_move_atr_mult(4.0)
+    with pytest.raises(ValueError, match="bottom_move_atr_mult"):
+        _bottom_move_atr_mult(True)

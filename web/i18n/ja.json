@@ -553,6 +553,7 @@
       "atr_n": "ATR 期間",
       "donchian_n": "ドンチャン期間",
       "min_trend_days": "トレンド最低日数",
+      "bottom_move_atr_mult": "大底の下落倍率",
       "width_pct_max": "横ばい幅",
       "l1_climax": "大底 L1",
       "l3_climax": "大底 L3",

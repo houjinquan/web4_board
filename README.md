@@ -337,7 +337,7 @@ conda run -n web4_vi python -m scripts.sync_to_aliyun --host aliyun --remote-roo
 互斥全序：`bottom → top → short_slaughter → up_stable → coil_build → dull_knife → none`。
 
 **门槛（摘要）：**  
-- `bottom`：`price_state==down` + `price_state_days≥min_trend_days`（默认 5）+ 价下一级脉冲 + vol 上一级 + `(L1≥90 ∨ L3≥80)`  
+- `bottom`：`price_state==down` +（`price_state_days≥min_trend_days`（默认 5）或 `price_move_5d_atr < -bottom_move_atr_mult`（默认 4））+ 价下一级脉冲 + vol 上一级 + `(L1≥90 ∨ L3≥80)`  
 - `top`：`up` + `price_state_days≥min_trend_days`（默认 5）+ `(close[t]−close[t−5])/ATR[t]>5` + 三日窗内至少两日价上一级（当日必有），且至少一日价上**二级**；不看 vol
 - `short_slaughter`：`price_state∈{up,down}` + 价/vol 向上最高档均 ≥1 且非恰好 `(1,1)`（至少一边 ≥2），且非 `(L1≤10 ∨ L3≤20)`（suppress 仅挡本叙事；`range`/`None` 不进）  
 - `up_stable`：`up` + `(L1≤70 ∨ L3≤60)`（可配）+ `vol_state∈{range,down}`  
@@ -401,7 +401,7 @@ conda run -n web4_vi python -m scripts.sync_to_aliyun
 
 保留只提交最近一次确认的那一个键，写入本机 `settings.json` 并对 `load_markets()` 返回的全部市场重建看板 cache，不同步阿里云。重建失败会把该文件字节改回。`data/.refresh.lock` 被占用时保留返回 409，不改配置。不保留只清掉页面上的对比。
 
-允许的键：`atr_n`、`donchian_n`（2–250），`min_trend_days`（1–60），`width_pct_max` 与十条叙事 L 门槛（0–100）。
+允许的键：`atr_n`、`donchian_n`（2–250），`min_trend_days`（1–60），`bottom_move_atr_mult`（1–20），`width_pct_max` 与十条叙事 L 门槛（0–100）。
 
 ### P_V_LINK 回测对比说明
 

@@ -9,6 +9,7 @@ TUNE_KEYS: tuple[str, ...] = (
     "atr_n",
     "donchian_n",
     "min_trend_days",
+    "bottom_move_atr_mult",
     "width_pct_max",
     "l1_climax",
     "l3_climax",
@@ -45,6 +46,7 @@ _BOUNDS: dict[str, tuple[int, int]] = {
     "atr_n": (2, 250),
     "donchian_n": (2, 250),
     "min_trend_days": (1, 60),
+    "bottom_move_atr_mult": (1, 20),
 }
 _DEFAULT_BOUNDS = (0, 100)
 

@@ -140,3 +140,9 @@
 - 比值与 `top` 共用 `TOP_MOVE_DAYS` / `TOP_MOVE_ATR_LAG` / `TOP_MOVE_ATR_MULT` 与 daily `price_move_5d_atr`；严格 `< -5`（对称于 top 的 `>5`）；缺比值 → 跌幅支路为假，只靠天数。5 日窗可跨入当前 `down` 段之前。不进 settings / tune。
 - 互斥不变：新增大底日可抢原 `none` 等（`bottom` 仍先于屠宰场）。
 - 须 **rebuild market cache**。指数默认 14 市 OL/LS/OS 对比见会话产物（本地临时，未入库）。
+
+## 2026-11-10（bottom 五日跌幅倍数）
+
+- `bottom` 跌幅支路从 `price_move_5d_atr < -5` 改为 `price_move_5d_atr < -bottom_move_atr_mult`。默认 **4**，严格小于。天数、价下一级、vol 上一级、`(L1≥90 ∨ L3≥80)` 不变。
+- 新整数键写入 `config/p_v_link/` 的 index、us_equity、asset、bond 四份，默认都是 4。调参范围 1–20。`top` 仍用模块常量 `TOP_MOVE_ATR_MULT=5`；`price_move_5d_ok` 与 tooltip 仍是 `>5`。
+- 指数情绪全历史与最近 2520 个交易日的对照见当次会话，未写入 `data/backtest`。须 **rebuild market cache**。期权几何 cache 不重建：v2 只消费 `narrative==top`，这次不改变 top 日。

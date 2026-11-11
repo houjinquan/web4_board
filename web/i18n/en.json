@@ -553,6 +553,7 @@
       "atr_n": "ATR window",
       "donchian_n": "Donchian window",
       "min_trend_days": "Minimum trend days",
+      "bottom_move_atr_mult": "Bottom drop multiple",
       "width_pct_max": "Coil width",
       "l1_climax": "Bottom L1",
       "l3_climax": "Bottom L3",

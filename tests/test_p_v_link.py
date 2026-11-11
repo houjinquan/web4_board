@@ -185,7 +185,7 @@ def test_classify_bottom_needs_min_trend_days():
 
 
 def test_classify_bottom_via_move_down_without_trend_days():
-    """Short down run still bottoms when 5d ATR drop is strictly < -5."""
+    """Short down run bottoms when 5d ATR drop is strictly below the settings multiple."""
     narr = _classify(
         price_state=["down", "down"],
         l1=[95, 95],
@@ -193,25 +193,40 @@ def test_classify_bottom_via_move_down_without_trend_days():
         vol_atr_up=[True, True],
         price_atr_down=[True, True],
         price_move_5d_ok=[False, False],
-        price_move_5d_atr=[-5.0, -5.01],
+        price_move_5d_atr=[-4.0, -5.0],
+        st=_s(bottom_move_atr_mult=4),
     )
     assert narr == ["none", "bottom"]
 
 
-def test_classify_bottom_move_equal_neg5_not_enough():
+def test_classify_bottom_move_equal_threshold_not_enough():
     narr = _classify(
         price_state=["down", "down"],
         l1=[95, 95],
         l3=[50, 50],
         vol_atr_up=[True, True],
         price_atr_down=[True, True],
-        price_move_5d_atr=[-5.0, -5.0],
+        price_move_5d_atr=[-4.0, -4.0],
+        st=_s(bottom_move_atr_mult=4),
     )
     assert narr == ["none", "none"]
 
 
+def test_classify_bottom_move_respects_settings_multiple():
+    common = dict(
+        price_state=["down", "down"],
+        l1=[95, 95],
+        l3=[50, 50],
+        vol_atr_up=[True, True],
+        price_atr_down=[True, True],
+        price_move_5d_atr=[-4.5, -4.5],
+    )
+    assert _classify(**common, st=_s(bottom_move_atr_mult=5)) == ["none", "none"]
+    assert _classify(**common, st=_s(bottom_move_atr_mult=4)) == ["bottom", "bottom"]
+
+
 def test_spx_apr_2025_bottom_anchors():
-    """Live parquet: crash days with down<5 but 5d drop < -5·ATR → bottom."""
+    """Live parquet: crash days with a short down run and a deep 5d drop → bottom."""
     bars = read_bars("us_spx_vix", PROJECT_ROOT / "data")
     if bars.empty:
         pytest.skip("us_spx_vix parquet missing")

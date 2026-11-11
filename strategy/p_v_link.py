@@ -387,7 +387,7 @@ def _classify_narratives(
         move_down_ok = (
             ratio is not None
             and not pd.isna(ratio)
-            and float(ratio) < -TOP_MOVE_ATR_MULT
+            and float(ratio) < -int(st.bottom_move_atr_mult)
         )
         price_up_max = _pulse_up_max(pau, pau_l2, pau_l3)
         vol_up_max = _pulse_up_max(vau, vau_l2, vau_l3)

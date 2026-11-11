@@ -553,6 +553,7 @@
       "atr_n": "ATR 窗口",
       "donchian_n": "唐奇安窗口",
       "min_trend_days": "趋势最少天数",
+      "bottom_move_atr_mult": "大底跌幅倍数",
       "width_pct_max": "横盘收敛宽度",
       "l1_climax": "大底 L1",
       "l3_climax": "大底 L3",

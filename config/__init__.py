@@ -61,6 +61,7 @@ class PVLinkSettings:
     min_percentile_samples_l1: int
     warmup_bars: int
     min_trend_days: int
+    bottom_move_atr_mult: int
     width_pct_max: float
     l1_climax: float
     l3_climax: float
@@ -251,6 +252,15 @@ def _min_trend_days(raw) -> int:
     return days
 
 
+def _bottom_move_atr_mult(raw) -> int:
+    """bottom 五日跌幅倍数：正整数 1–20，门为比值 < -该值。"""
+    if isinstance(raw, bool) or not isinstance(raw, int) or not 1 <= raw <= 20:
+        raise ValueError(
+            f"p_v_link.bottom_move_atr_mult must be an int in 1..20, got {raw!r}"
+        )
+    return raw
+
+
 PV_LINK_GROUPS: tuple[str, ...] = ("index", "us_equity", "asset", "bond")
 
 
@@ -273,6 +283,7 @@ def _pv_link_from_raw(raw: dict[str, Any]) -> PVLinkSettings:
         min_percentile_samples_l1=int(raw["min_percentile_samples_l1"]),
         warmup_bars=int(raw["warmup_bars"]),
         min_trend_days=_min_trend_days(raw["min_trend_days"]),
+        bottom_move_atr_mult=_bottom_move_atr_mult(raw["bottom_move_atr_mult"]),
         width_pct_max=float(raw["width_pct_max"]),
         l1_climax=float(raw["l1_climax"]),
         l3_climax=float(raw["l3_climax"]),

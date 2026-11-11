@@ -16,11 +16,12 @@ def test_tune_groups_cover_index_term_equity_and_bond():
     ]
 
 
-def test_catalog_covers_the_fourteen_keys():
+def test_catalog_covers_tune_keys():
     assert TUNE_KEYS == (
         "atr_n",
         "donchian_n",
         "min_trend_days",
+        "bottom_move_atr_mult",
         "width_pct_max",
         "l1_climax",
         "l3_climax",
@@ -54,6 +55,12 @@ def test_threshold_bounds():
     assert validate_tune_value("min_trend_days", 1) == 1
     with pytest.raises(ValueError):
         validate_tune_value("min_trend_days", 61)
+    assert validate_tune_value("bottom_move_atr_mult", 1) == 1
+    assert validate_tune_value("bottom_move_atr_mult", 20) == 20
+    with pytest.raises(ValueError):
+        validate_tune_value("bottom_move_atr_mult", 0)
+    with pytest.raises(ValueError):
+        validate_tune_value("bottom_move_atr_mult", 21)
 
 
 def test_catalog_reports_committed_atr():
