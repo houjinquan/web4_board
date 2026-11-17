@@ -146,3 +146,9 @@
 - `bottom` 跌幅支路从 `price_move_5d_atr < -5` 改为 `price_move_5d_atr < -bottom_move_atr_mult`。默认 **4**，严格小于。天数、价下一级、vol 上一级、`(L1≥90 ∨ L3≥80)` 不变。
 - 新整数键写入 `config/p_v_link/` 的 index、us_equity、asset、bond 四份，默认都是 4。调参范围 1–20。`top` 仍用模块常量 `TOP_MOVE_ATR_MULT=5`；`price_move_5d_ok` 与 tooltip 仍是 `>5`。
 - 指数情绪全历史与最近 2520 个交易日的对照见当次会话，未写入 `data/backtest`。须 **rebuild market cache**。期权几何 cache 不重建：v2 只消费 `narrative==top`，这次不改变 top 日。
+
+## 2026-11-17（五只指数跟随标普信号）
+
+- 道琼斯、纳斯达克 100、罗素 2000、发达市场、日经 225 的叙事和三本账改用标普 500 / VIX 的信号。本地价格、波动率、分位、唐奇安不动。新兴市场和其他市场仍用自己的行情。
+- 成交时钟与回测一致：下一根当地开盘持有严格早于该开盘的最近标普收盘信号。标普周一收盘的买卖，日经周二开盘成交。
+- 只重建这五只市场 cache 和 summary。期权 cache 与阿里云不动。

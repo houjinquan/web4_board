@@ -119,7 +119,9 @@ def rebuild_market_cache(
     default_range = settings.default_range
     group = group_for_board(next(m for m in load_markets() if m.id == market_id).board)
     series_by_range = {
-        rc: build_series_payload(bars, rc, settings, group=group)
+        rc: build_series_payload(
+            bars, rc, settings, group=group, market_id=market_id, data_dir=data_dir
+        )
         for rc in chart_range_codes(settings)
     }
     if market_id in CN_MARKET_IDS:

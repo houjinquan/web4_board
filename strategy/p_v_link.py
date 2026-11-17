@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import bisect
 from typing import Any
 
 import numpy as np
@@ -29,6 +30,17 @@ NARRATIVE_OPS: dict[str, tuple[str, str]] = {
     "none": ("none", "none"),
 }
 BOOKS = ("short", "long", "ls")
+SPX_LEADER_ID = "us_spx_vix"
+# 买卖信号改跟标普 500。本地价格、波动率、分位和唐奇安仍用本市场。
+SPX_FOLLOWER_IDS = frozenset(
+    {
+        "us_dji_vxd",
+        "us_ndx_vxn",
+        "us_rut_rvx",
+        "us_efa_vxefa",
+        "jp_n225_jniv",
+    }
+)
 STICKY_ATR_MULT = 2
 # 脉冲 ATR 倍数：一级 / 二级 / 三级（嵌套：更高等级成立时更低等级亦成立）
 PULSE_ATR_MULT = (1.0, 1.5, 2.0)
@@ -823,6 +835,104 @@ def compute_p_v_link(bars: pd.DataFrame, settings: Settings) -> dict[str, Any]:
             "positions": ran["positions"],
         }
     return out
+
+
+def _leader_source_indexes(follower_dates: list[str], leader_dates: list[str]) -> list[int | None]:
+    """Bar i stores the leader signal that the next follower open will trade.
+
+    That signal is the latest leader close strictly before ``follower_dates[i + 1]``.
+    The last bar has no next open, so it keeps the latest leader close on or before itself.
+    """
+    sources: list[int | None] = []
+    last = len(follower_dates) - 1
+    for i, day in enumerate(follower_dates):
+        cutoff = follower_dates[i + 1] if i < last else None
+        if cutoff is None:
+            j = bisect.bisect_right(leader_dates, day) - 1
+        else:
+            j = bisect.bisect_left(leader_dates, cutoff) - 1
+        sources.append(j if j >= 0 else None)
+    return sources
+
+
+def _marker_for_position_change(
+    old: str,
+    new: str,
+    *,
+    narrative: str,
+    short_op: str,
+    long_op: str,
+) -> dict[str, str] | None:
+    if old == new:
+        return None
+    change = {
+        ("flat", "long"): ("buy", "open"),
+        ("long", "flat"): ("sell", "close"),
+        ("flat", "short"): ("sell", "open"),
+        ("short", "flat"): ("buy", "close"),
+        ("short", "long"): ("buy", "reverse"),
+        ("long", "short"): ("sell", "reverse"),
+    }.get((old, new))
+    if change is None:
+        return None
+    side, kind = change
+    return {
+        "side": side,
+        "kind": kind,
+        "narrative": narrative,
+        "short_op": short_op,
+        "long_op": long_op,
+        "cell": short_op,
+    }
+
+
+def follow_leader_signal(local: dict[str, Any], leader: dict[str, Any]) -> dict[str, Any]:
+    """Replace narrative and the three books with the leader's, aligned for next open.
+
+    Local price, volume, percentile and Donchian fields stay on ``local``.
+    """
+    sources = _leader_source_indexes(local["dates"], leader["dates"])
+    leader_daily = leader["daily"]
+    narratives: list[str] = []
+    short_ops: list[str] = []
+    long_ops: list[str] = []
+    for src in sources:
+        if src is None:
+            narratives.append("none")
+            short_ops.append("none")
+            long_ops.append("none")
+            continue
+        narratives.append(leader_daily["narrative"][src])
+        short_ops.append(leader_daily["short_op"][src])
+        long_ops.append(leader_daily["long_op"][src])
+    local["cells"] = short_ops
+    daily = local["daily"]
+    daily["narrative"] = narratives
+    daily["short_op"] = short_ops
+    daily["long_op"] = long_ops
+    daily["cell"] = short_ops
+    for book in BOOKS:
+        leader_pos = leader[book]["positions"]
+        positions = ["flat" if src is None else leader_pos[src] for src in sources]
+        markers: list[dict[str, str]] = []
+        prev = "flat"
+        for i, pos in enumerate(positions):
+            marker = _marker_for_position_change(
+                prev,
+                pos,
+                narrative=narratives[i],
+                short_op=short_ops[i],
+                long_op=long_ops[i],
+            )
+            if marker is not None:
+                markers.append({"date": local["dates"][i], **marker})
+            prev = pos
+        local[book] = {
+            "positions": positions,
+            "markers": markers,
+            "holds": _holds_from_positions(local["dates"], positions),
+        }
+    return local
 
 
 def _empty_book() -> dict[str, Any]:

@@ -336,6 +336,8 @@ conda run -n web4_vi python -m scripts.sync_to_aliyun --host aliyun --remote-roo
 
 互斥全序：`bottom → top → short_slaughter → up_stable → coil_build → dull_knife → none`。
 
+道琼斯、纳斯达克 100、罗素 2000、发达市场、日经 225 的叙事和三本账跟随标普 500 的信号，下一根当地开盘成交；这五只的价格、波动率和通道仍用本地行情。
+
 **门槛（摘要）：**  
 - `bottom`：`price_state==down` +（`price_state_days≥min_trend_days`（默认 5）或 `price_move_5d_atr < -bottom_move_atr_mult`（默认 4））+ 价下一级脉冲 + vol 上一级 + `(L1≥90 ∨ L3≥80)`  
 - `top`：`up` + `price_state_days≥min_trend_days`（默认 5）+ `(close[t]−close[t−5])/ATR[t]>5` + 三日窗内至少两日价上一级（当日必有），且至少一日价上**二级**；不看 vol

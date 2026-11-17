@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 
@@ -10,7 +12,8 @@ from metrics.divergence import detect_divergence
 from metrics.realized_vol import realized_vol_annualized
 from metrics.window_return import shares_before
 from strategy.donchian import compute_donchian
-from strategy.p_v_link import compute_p_v_link, slice_p_v_link, true_atr
+from strategy.p_v_link import slice_p_v_link, true_atr
+from strategy.spx_follow import compute_market_p_v_link
 from strategy.turtle import compute_turtle
 
 
@@ -197,6 +200,8 @@ def build_series_payload(
     settings: Settings,
     *,
     group: str | None = None,
+    market_id: str | None = None,
+    data_dir: Path | None = None,
     donchian: DonchianSettings | None = None,
     turtle: TurtleSettings | None = None,
 ) -> dict:
@@ -282,7 +287,10 @@ def build_series_payload(
         "vol_ohlc": _ohlc_block(window, "vol"),
         "underlying_ohlc_available": _ohlc_available(window, "underlying"),
         "vol_ohlc_available": _ohlc_available(window, "vol"),
-        "p_v_link": slice_p_v_link(compute_p_v_link(bars, settings), dates),
+        "p_v_link": slice_p_v_link(
+            compute_market_p_v_link(bars, settings, market_id or "", data_dir),
+            dates,
+        ),
         "donchian": _slice_donchian(
             compute_donchian(bars, donchian or load_donchian(group or "index")), dates
         ),

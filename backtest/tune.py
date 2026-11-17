@@ -33,7 +33,7 @@ from metrics.build_cache import (
     write_summary_cache,
 )
 from storage.file_lock import RefreshLock, write_json_atomic
-from strategy.p_v_link import compute_p_v_link
+from strategy.spx_follow import compute_market_p_v_link
 from strategy.tune_params import validate_tune_value
 
 
@@ -53,13 +53,20 @@ def _draft_settings(settings: Settings, parameter: str, value: int) -> Settings:
     return settings_with_overrides(settings, {parameter: value})
 
 
-def _windows_for(bars: pd.DataFrame, settings: Settings, strategies: list[str]) -> dict[str, dict]:
+def _windows_for(
+    bars: pd.DataFrame,
+    settings: Settings,
+    strategies: list[str],
+    market_id: str,
+) -> dict[str, dict]:
     default, all_on = _settings_pair(settings)
     opens, closes = _ohlc_lists(bars)
     need_default = any(name != "ls_rev_all" for name in strategies)
     need_all = any(name == "ls_rev_all" for name in strategies)
-    full_default = compute_p_v_link(bars, default) if need_default else None
-    full_all = compute_p_v_link(bars, all_on) if need_all else None
+    full_default = (
+        compute_market_p_v_link(bars, default, market_id) if need_default else None
+    )
+    full_all = compute_market_p_v_link(bars, all_on, market_id) if need_all else None
     cfg = BacktestConfig()
     out: dict[str, dict] = {}
     for strategy in strategies:
@@ -104,8 +111,8 @@ def compare_tune(
                     }
                 )
             continue
-        before = _windows_for(bars, settings, strategies)
-        after = _windows_for(bars, draft, strategies)
+        before = _windows_for(bars, settings, strategies, market_id)
+        after = _windows_for(bars, draft, strategies, market_id)
         for strategy in strategies:
             windows = {
                 code: {"before": before[strategy][code], "after": after[strategy][code]}

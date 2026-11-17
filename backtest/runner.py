@@ -13,7 +13,7 @@ import pandas as pd
 from backtest.config import STRATEGIES, BacktestConfig
 from backtest.engine import result_to_summary, simulate_positions
 from config import PROJECT_ROOT, Settings, load_markets, load_settings, settings_for_market
-from strategy.p_v_link import compute_p_v_link
+from strategy.spx_follow import compute_market_p_v_link
 from storage.parquet_store import read_bars
 
 
@@ -102,12 +102,13 @@ def run_one(
     strategy: str,
     settings: Settings,
     cfg: BacktestConfig | None = None,
+    data_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Backtest one market × strategy."""
     cfg = cfg or BacktestConfig()
     default, all_on = _settings_pair(settings)
     use = all_on if strategy == "ls_rev_all" else default
-    full = compute_p_v_link(bars, use)
+    full = compute_market_p_v_link(bars, use, market_id, data_dir)
     opens, closes = _ohlc_lists(bars)
     return _row_from_full(
         full,
@@ -126,6 +127,7 @@ def run_market(
     settings: Settings | None = None,
     cfg: BacktestConfig | None = None,
     strategies: Iterable[str] = STRATEGIES,
+    data_dir: Path | None = None,
 ) -> list[dict[str, Any]]:
     settings = settings or load_settings()
     cfg = cfg or BacktestConfig()
@@ -135,8 +137,12 @@ def run_market(
     rows: list[dict[str, Any]] = []
     need_default = any(s != "ls_rev_all" for s in strat_list)
     need_all_on = any(s == "ls_rev_all" for s in strat_list)
-    full_default = compute_p_v_link(bars, default) if need_default else None
-    full_all_on = compute_p_v_link(bars, all_on) if need_all_on else None
+    full_default = (
+        compute_market_p_v_link(bars, default, market_id, data_dir) if need_default else None
+    )
+    full_all_on = (
+        compute_market_p_v_link(bars, all_on, market_id, data_dir) if need_all_on else None
+    )
     for strategy in strat_list:
         full = full_all_on if strategy == "ls_rev_all" else full_default
         assert full is not None
@@ -176,7 +182,15 @@ def run_all_markets(
         if bars.empty:
             skipped.append({"market_id": m.id, "reason": "empty_bars"})
             continue
-        rows.extend(run_market(bars, market_id=m.id, settings=settings_for_market(settings, m.id), cfg=cfg))
+        rows.extend(
+            run_market(
+                bars,
+                market_id=m.id,
+                settings=settings_for_market(settings, m.id),
+                cfg=cfg,
+                data_dir=data_dir,
+            )
+        )
 
     return {
         "config": asdict(cfg),
