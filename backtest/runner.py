@@ -13,6 +13,8 @@ import pandas as pd
 from backtest.config import STRATEGIES, BacktestConfig
 from backtest.engine import result_to_summary, simulate_positions
 from config import PROJECT_ROOT, Settings, load_markets, load_settings, settings_for_market
+from ingest.brk import read_brk
+from strategy.b_v_link import B_V_LINK_IDS, compute_b_v_link, load_leader_dates
 from strategy.spx_follow import compute_market_p_v_link
 from storage.parquet_store import read_bars
 
@@ -120,6 +122,71 @@ def run_one(
     )
 
 
+def _b_v_link_row(
+    bars: pd.DataFrame,
+    full: dict[str, Any],
+    *,
+    market_id: str,
+    data_dir: Path,
+    cfg: BacktestConfig,
+) -> dict[str, Any]:
+    from backtest.engine import summarize_equity
+
+    book = compute_b_v_link(
+        market_id,
+        bars,
+        full,
+        read_brk(data_dir),
+        leader_dates=load_leader_dates(data_dir),
+        fee_bps=cfg.fee_bps,
+    )
+    dates = list(full["dates"])
+    warmup = list(full.get("warmup") or [False] * len(dates))
+    start = next((i for i, flag in enumerate(warmup) if not flag), 0)
+    equity = list(book.get("equity") or [])
+    if len(equity) != len(dates) or start >= len(dates):
+        eq = pd.Series([1.0], dtype=float)
+        date_s = pd.Series(dates[start : start + 1] or dates[:1])
+    else:
+        base = float(equity[start]) if equity[start] else 1.0
+        eq = pd.Series([float(v) / base for v in equity[start:]], dtype=float)
+        date_s = pd.Series(dates[start:])
+    work = bars.copy()
+    work["date"] = pd.to_datetime(work["date"]).dt.strftime("%Y-%m-%d")
+    close_by = dict(zip(work["date"], work["underlying_close"]))
+    close_vals = [close_by.get(day) for day in dates[start : start + len(eq)]]
+    bh = None
+    if close_vals:
+        first = next((float(v) for v in close_vals if v is not None and float(v) > 0), None)
+        if first:
+            bh = pd.Series(
+                [float(v) / first if v is not None and float(v) > 0 else float("nan") for v in close_vals],
+                dtype=float,
+            ).ffill()
+    sleeve = list(book.get("sleeve") or [])
+    held_end = 1 if sleeve and sleeve[-1] == "index" else 0
+    trades = [
+        row
+        for row in book.get("trades") or []
+        if start < len(dates) and str(row.get("date")) > dates[start]
+    ]
+    summary = summarize_equity(
+        eq,
+        date_s,
+        buy_hold_equity=bh,
+        n_trades=len(trades),
+        open_position=held_end,
+    )
+    return {
+        "market_id": market_id,
+        "atr_kind": "tr",
+        "strategy": "b_v_link",
+        "book": "b_v_link",
+        "fee_bps": cfg.fee_bps,
+        **summary,
+    }
+
+
 def run_market(
     bars: pd.DataFrame,
     *,
@@ -153,6 +220,16 @@ def run_market(
                 strategy=strategy,
                 opens=opens,
                 closes=closes,
+                cfg=cfg,
+            )
+        )
+    if market_id in B_V_LINK_IDS and full_default is not None and data_dir is not None:
+        rows.append(
+            _b_v_link_row(
+                bars,
+                full_default,
+                market_id=market_id,
+                data_dir=data_dir,
                 cfg=cfg,
             )
         )

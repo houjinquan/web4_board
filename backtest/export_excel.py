@@ -56,6 +56,7 @@ STRATEGY_ZH = {
     "long": "只多",
     "ls": "多空(反手关)",
     "ls_rev_all": "多空(三反手全开)",
+    "b_v_link": "多头伯克希尔加强",
 }
 
 SHEET_TABS = {

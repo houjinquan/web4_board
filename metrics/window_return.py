@@ -632,6 +632,81 @@ def build_marker_windows(
     return packed
 
 
+def build_stored_equity_windows(
+    dates: Sequence[str],
+    equity: Sequence[Any],
+    sleeve: Sequence[Any],
+    closes: Sequence[Any],
+    trades: Sequence[dict[str, Any]],
+    range_windows: dict[str, Sequence[int]] | None,
+    range_code: str,
+) -> dict[str, dict[str, Any]]:
+    """Replay a precomputed two-leg equity curve. Fees are already in the curve."""
+    day_list = [str(d) for d in dates]
+    n = len(day_list)
+    equity_list = _align(equity, n)
+    sleeve_list = _align(sleeve, n)
+    close_list = _align(closes, n)
+    packed: dict[str, dict[str, Any]] = {}
+    for key, (start, end) in _window_bounds(n, range_windows, range_code).items():
+        window_dates = day_list[start : end + 1]
+        window_equity = equity_list[start : end + 1]
+        base = next(
+            (float(value) for value in window_equity if _as_float(value) is not None),
+            None,
+        )
+        levels: list[float] = []
+        last = 1.0
+        for value in window_equity:
+            number = _as_float(value)
+            if base is None or number is None:
+                levels.append(last)
+            else:
+                last = number / base
+                levels.append(last)
+        curve = [level - 1.0 for level in levels]
+        lo = window_dates[0] if window_dates else ""
+        hi = window_dates[-1] if window_dates else ""
+        window_trades = [
+            row
+            for row in trades
+            if lo < str(row.get("date")) <= hi
+        ]
+        closed = [
+            float(row["closed_return"])
+            for row in window_trades
+            if row.get("closed_return") is not None
+        ]
+        display = [
+            {
+                "date": str(row.get("date") or ""),
+                "narrative": str(row.get("narrative") or ""),
+                "side": str(row.get("side") or ""),
+                "action": str(row.get("action") or ""),
+                "position": str(row.get("position") or ""),
+            }
+            for row in window_trades
+        ]
+        position = [
+            1.0 if sleeve_list[i] == "index" else 0.0
+            for i in range(start, end + 1)
+        ]
+        packed[key] = {
+            "curve": curve,
+            "position": position,
+            "buy_hold_curve": _buy_hold_curve(close_list[start : end + 1]),
+            "metrics": _with_trade_stats(
+                _metrics(levels, window_dates),
+                close_list[start : end + 1],
+                window_dates,
+                len(window_trades),
+                closed,
+            ),
+            "trades": display,
+        }
+    return packed
+
+
 def build_signal_windows(
     dates: Sequence[str],
     closes: Sequence[Any],

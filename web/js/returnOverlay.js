@@ -2,7 +2,29 @@
 
 export const BUY_HOLD_ID = "buy_hold";
 export const CHANNEL_STRATEGY_IDS = ["donchian_mid", "donchian_long", "turtle_mid", "turtle_long"];
+export const B_V_LINK_ID = "b_v_link";
+export const B_V_LINK_MARKET_IDS = [
+  "us_dji_vxd",
+  "us_spx_vix",
+  "us_spx_vixeq",
+  "us_ndx_vxn",
+  "us_rut_rvx",
+  "us_efa_vxefa",
+  "jp_n225_jniv",
+  "hk_hsi_vhsi",
+  "hk_hscei_vhscei",
+  "us_fxi_vxfxi",
+  "us_ewz_vxewz",
+  "us_eem_vxeem",
+  "us_smh_vxsmh",
+  "us_gdx_vxgdx",
+];
 export const MARKET_STRATEGY_IDS = ["p_v_link_ls", "p_v_link_ol", "p_v_link_os", ...CHANNEL_STRATEGY_IDS];
+
+export function marketStrategyIds(marketId) {
+  if (!B_V_LINK_MARKET_IDS.includes(marketId)) return MARKET_STRATEGY_IDS;
+  return ["p_v_link_ls", "p_v_link_ol", "p_v_link_os", B_V_LINK_ID, ...CHANNEL_STRATEGY_IDS];
+}
 export const OPTION_STRATEGY_IDS = [
   "p_option_link_v1",
   "p_option_link_v2",
@@ -11,7 +33,7 @@ export const OPTION_STRATEGY_IDS = [
   ...CHANNEL_STRATEGY_IDS,
 ];
 
-const STRATEGY_IDS = new Set([...MARKET_STRATEGY_IDS, ...OPTION_STRATEGY_IDS]);
+const STRATEGY_IDS = new Set([...MARKET_STRATEGY_IDS, B_V_LINK_ID, ...OPTION_STRATEGY_IDS]);
 const ALLOWED = new Set([BUY_HOLD_ID, ...STRATEGY_IDS]);
 
 let compareToken = 0;

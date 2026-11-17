@@ -338,6 +338,8 @@ conda run -n web4_vi python -m scripts.sync_to_aliyun --host aliyun --remote-roo
 
 道琼斯、纳斯达克 100、罗素 2000、发达市场、日经 225 的叙事和三本账跟随标普 500 的信号，下一根当地开盘成交；这五只的价格、波动率和通道仍用本地行情。
 
+指数情绪顶栏 14 只另有 **B_V_LINK**：多头在仓满仓该指数，多头空仓满仓伯克希尔 B 类。美股时段的指数与伯克希尔在同一根下一开盘对调；日经、恒指、国企先平旧腿，再在新腿的下一根开盘买进，中间为现金。详情图和指数板收益看得到这条策略。伯克希尔只有一条拆股调整后的日更价格，写在 `data/parquet/brk_b.parquet`，不进市场列表，也不单独开页。页头日更、指数板刷新、以及任一指数卡片刷新都会拉它。50ETF、300ETF、VIX 没有这条账。
+
 **门槛（摘要）：**  
 - `bottom`：`price_state==down` +（`price_state_days≥min_trend_days`（默认 5）或 `price_move_5d_atr < -bottom_move_atr_mult`（默认 4））+ 价下一级脉冲 + vol 上一级 + `(L1≥90 ∨ L3≥80)`  
 - `top`：`up` + `price_state_days≥min_trend_days`（默认 5）+ `(close[t]−close[t−5])/ATR[t]>5` + 三日窗内至少两日价上一级（当日必有），且至少一日价上**二级**；不看 vol

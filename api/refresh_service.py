@@ -16,6 +16,7 @@ from api.refresh_stamps import (
     remember,
 )
 from config import MarketConfig, Settings, load_markets, load_settings
+from ingest.brk import refresh_brk_price
 from ingest.ifund import CN_MARKET_IDS
 from ingest.macro_orchestrator import (
     MACRO_DAILY_FREQUENCIES,
@@ -432,6 +433,11 @@ def _run_vol_scope(
         ),
     )
     if first_real is None:
+        if any(market.board == "index" for market in markets):
+            try:
+                refresh_brk_price(data_dir, settings)
+            except Exception as exc:
+                logger.warning("BRK-B refresh failed: %s", exc)
         finished = _now_bj()
         write_refresh_status(
             data_dir,
@@ -460,6 +466,12 @@ def _run_vol_scope(
     done = 0
     executed: set[str] = set()
     failed: list[dict] = []
+    if any(market.board == "index" for market in markets):
+        try:
+            refresh_brk_price(data_dir, settings)
+        except Exception as exc:
+            logger.warning("BRK-B refresh failed: %s", exc)
+            failed.append({"id": "brk_b", "error": str(exc)})
     rates_ran = False
     rates_failed = False
     try:
@@ -658,6 +670,12 @@ def run_refresh_market(market_id: str, data_dir: Path, settings: Settings | None
         ),
     )
     try:
+        raise_if_refresh_cancelled(data_dir)
+        if market.board == "index":
+            try:
+                refresh_brk_price(data_dir, settings)
+            except Exception as exc:
+                logger.warning("BRK-B refresh failed: %s", exc)
         raise_if_refresh_cancelled(data_dir)
         if market_id in CN_MARKET_IDS:
             refresh_margin_overlay(data_dir, settings, mode="intraday")

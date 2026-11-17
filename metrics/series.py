@@ -11,6 +11,14 @@ from config import DonchianSettings, Settings, TurtleSettings, load_donchian, lo
 from metrics.divergence import detect_divergence
 from metrics.realized_vol import realized_vol_annualized
 from metrics.window_return import shares_before
+from ingest.brk import read_brk
+from strategy.b_v_link import (
+    B_V_LINK_IDS,
+    compute_b_v_link,
+    empty_b_v_link,
+    load_leader_dates,
+    slice_b_v_link,
+)
 from strategy.donchian import compute_donchian
 from strategy.p_v_link import slice_p_v_link, true_atr
 from strategy.spx_follow import compute_market_p_v_link
@@ -221,6 +229,7 @@ def build_series_payload(
             "underlying_ohlc_available": False,
             "vol_ohlc_available": False,
             "p_v_link": _empty_p_v_link(),
+            "b_v_link": empty_b_v_link(),
             "donchian": _empty_donchian(),
             "turtle": _empty_turtle(),
             "range_windows": {},
@@ -275,6 +284,17 @@ def build_series_payload(
                 )
 
     dates = [d.strftime("%Y-%m-%d") for d in window["date"]]
+    pv_full = compute_market_p_v_link(bars, settings, market_id or "", data_dir)
+    if market_id in B_V_LINK_IDS and data_dir is not None:
+        bv_full = compute_b_v_link(
+            market_id,
+            bars,
+            pv_full,
+            read_brk(data_dir),
+            leader_dates=load_leader_dates(data_dir),
+        )
+    else:
+        bv_full = empty_b_v_link()
     return {
         "dates": dates,
         "vol": _tolist(window["vol_close"]),
@@ -287,10 +307,8 @@ def build_series_payload(
         "vol_ohlc": _ohlc_block(window, "vol"),
         "underlying_ohlc_available": _ohlc_available(window, "underlying"),
         "vol_ohlc_available": _ohlc_available(window, "vol"),
-        "p_v_link": slice_p_v_link(
-            compute_market_p_v_link(bars, settings, market_id or "", data_dir),
-            dates,
-        ),
+        "p_v_link": slice_p_v_link(pv_full, dates),
+        "b_v_link": slice_b_v_link(bv_full, dates),
         "donchian": _slice_donchian(
             compute_donchian(bars, donchian or load_donchian(group or "index")), dates
         ),

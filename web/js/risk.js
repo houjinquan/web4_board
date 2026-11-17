@@ -25,6 +25,7 @@ import {
   beginCompareRequest,
   handoffReturnOverlay,
   isCompareCurrent,
+  marketStrategyIds,
 } from "./returnOverlay.js";
 
 const echarts = window.echarts;
@@ -430,6 +431,9 @@ export function overlaySelectHtml() {
       <option value="">${t("detail.overlayNone")}</option>
       <option value="p_v_link_ls">${t("detail.overlayPVLinkLs")}</option>
       <option value="p_v_link_ol">${t("detail.overlayPVLinkOl")}</option>
+      ${marketStrategyIds(appState.detailCache?.id || parseHash().id).includes("b_v_link")
+        ? `<option value="b_v_link">${t("detail.overlayBVLink")}</option>`
+        : ""}
       <option value="p_v_link_os">${t("detail.overlayPVLinkOs")}</option>
       <option value="donchian_mid">${t("detail.overlayDonchianMid")}</option>
       <option value="donchian_long">${t("detail.overlayDonchianLong")}</option>
@@ -475,7 +479,7 @@ export function bindOverlaySelects() {
     sel.onchange = () => {
       const previous = appState.overlay;
       const next = sel.value;
-      const strategyIds = new Set(MARKET_STRATEGY_IDS);
+      const strategyIds = new Set(marketStrategyIds(appState.detailCache?.id || parseHash().id));
       if (previous !== next && strategyIds.has(previous) && strategyIds.has(next)) {
         appState.returnOverlays = handoffReturnOverlay(appState.returnOverlays, previous, next);
       }
@@ -524,7 +528,7 @@ export function bindRangePills() {
 }
 
 export function isStrategyOverlay(ov) {
-  return MARKET_STRATEGY_IDS.includes(ov);
+  return ov === "b_v_link" || MARKET_STRATEGY_IDS.includes(ov);
 }
 
 export function holdMarkArea(holds) {
@@ -612,6 +616,10 @@ export function markerActionLines(m, overlay) {
   const withNarrative = (lines) => lines.map(
     (line, i) => (i === 0 && narrative ? `${narrative} · ${line}` : line),
   );
+  if (overlay === "b_v_link") {
+    const line = m.side === "buy" ? t("detail.bvBuyIndex") : t("detail.bvBuyBrk");
+    return withNarrative([line]);
+  }
   const isLong = overlay === "p_v_link_ol";
   if (m.kind === "reverse") {
     if (m.narrative === "bottom") {
@@ -966,6 +974,7 @@ export function overlayDisplayName(ov) {
   if (ov === "p_v_link_ls") return t("detail.overlayPVLinkLs");
   if (ov === "p_v_link_ol") return t("detail.overlayPVLinkOl");
   if (ov === "p_v_link_os") return t("detail.overlayPVLinkOs");
+  if (ov === "b_v_link") return t("detail.overlayBVLink");
   return "";
 }
 
@@ -1335,6 +1344,7 @@ function marketOverlayLabels() {
     p_v_link_ls: t("detail.overlayPVLinkLs"),
     p_v_link_ol: t("detail.overlayPVLinkOl"),
     p_v_link_os: t("detail.overlayPVLinkOs"),
+    b_v_link: t("detail.overlayBVLink"),
     donchian_mid: t("detail.overlayDonchianMid"),
     donchian_long: t("detail.overlayDonchianLong"),
     turtle_mid: t("detail.overlayTurtleMid"),
@@ -1362,8 +1372,10 @@ function paintMarketStrategyReturn(series) {
     paintStrategyReturn({ pack: null });
     return;
   }
+  const focusId = appState.detailCache?.id || parseHash().id;
+  const familyIds = marketStrategyIds(focusId);
   const packsById = {};
-  for (const id of MARKET_STRATEGY_IDS) {
+  for (const id of familyIds) {
     packsById[id] = s.strategy_windows?.[id]?.[appState.selectedRange] || null;
   }
   const labels = marketOverlayLabels();
@@ -1378,7 +1390,7 @@ function paintMarketStrategyReturn(series) {
     markers: s.p_v_link_markers || [],
     primaryId: appState.overlay,
     primaryLabel: labels[appState.overlay] || appState.overlay,
-    familyIds: MARKET_STRATEGY_IDS,
+    familyIds,
     overlayLabels: labels,
     packsById,
     compareRows: marketCompareRows || marketComparePeers().map((row) => ({ ...row, metrics: null })),

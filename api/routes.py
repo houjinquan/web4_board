@@ -45,7 +45,12 @@ from api.search import search_board
 from config import PROJECT_ROOT, load_markets, load_settings
 from metrics.options_cache import option_chip_tickers
 from metrics.series import chart_range_codes
-from metrics.window_return import build_fill_windows, build_marker_windows, window_metrics
+from metrics.window_return import (
+    build_fill_windows,
+    build_marker_windows,
+    build_stored_equity_windows,
+    window_metrics,
+)
 from storage.file_lock import RefreshLock
 
 router = APIRouter(prefix="/api", tags=["api"])
@@ -158,8 +163,9 @@ _PV_BOOKS = {
     "p_v_link_ol": "long",
     "p_v_link_ls": "ls",
 }
+_B_V_LINK = "b_v_link"
 _CHANNEL_OVERLAYS = ("donchian_mid", "donchian_long", "turtle_mid", "turtle_long")
-_SENTIMENT_OVERLAYS = (*_PV_BOOKS, *_CHANNEL_OVERLAYS)
+_SENTIMENT_OVERLAYS = (*_PV_BOOKS, _B_V_LINK, *_CHANNEL_OVERLAYS)
 
 
 def _ohlc_columns(series: dict) -> tuple[list, list, list, list]:
@@ -208,6 +214,17 @@ def _strategy_windows_for_series(series: dict, range_code: str) -> dict:
             carried_shares=float(book.get("carried_shares") or 0.0),
             carried_units=int(book.get("carried_units") or 0),
         )
+    bv = series.get("b_v_link") or {}
+    if bv.get("equity"):
+        windows[_B_V_LINK] = build_stored_equity_windows(
+            dates,
+            bv.get("equity") or [],
+            bv.get("sleeve") or [],
+            closes,
+            bv.get("trades") or [],
+            bounds,
+            range_code,
+        )
     return windows
 
 
@@ -245,6 +262,19 @@ def _market_window_metrics(payload: dict, overlay: str, range_code: str) -> dict
         if not book:
             return None
         packed = build_marker_windows(dates, (series.get("underlying_ohlc") or {}).get("close") or [], book.get("markers") or [], bounds, range_code)
+    elif overlay == _B_V_LINK:
+        book = series.get("b_v_link") or {}
+        if not book.get("equity"):
+            return None
+        packed = build_stored_equity_windows(
+            dates,
+            book.get("equity") or [],
+            book.get("sleeve") or [],
+            (series.get("underlying_ohlc") or {}).get("close") or [],
+            book.get("trades") or [],
+            bounds,
+            range_code,
+        )
     else:
         book = _channel_book(series, overlay)
         if not book:
@@ -362,6 +392,18 @@ def market_series(
     if primary in _PV_BOOKS:
         blob = series.get("p_v_link") or {}
         book = blob.get(_PV_BOOKS[primary]) or {}
+        pv_markers = book.get("markers") or []
+        pv_holds = book.get("holds") or []
+        pv_status = {
+            "overlay": primary,
+            "position": book.get("position") or "flat",
+            "cell": book.get("cell") or "none",
+            "warmup": bool(book.get("warmup")),
+        }
+        pv_daily = blob.get("daily") or {}
+    elif primary == _B_V_LINK:
+        blob = series.get("p_v_link") or {}
+        book = series.get("b_v_link") or {}
         pv_markers = book.get("markers") or []
         pv_holds = book.get("holds") or []
         pv_status = {

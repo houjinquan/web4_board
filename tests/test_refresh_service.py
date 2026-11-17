@@ -304,6 +304,7 @@ def test_run_refresh_board_us_equity_skips_macro(monkeypatch, tmp_path):
 
     market_ids: list[str] = []
     macro_calls: list[dict] = []
+    brk_calls: list[str] = []
 
     def fake_refresh(market, data_dir, settings=None, mode="intraday"):
         market_ids.append(market.id)
@@ -313,6 +314,10 @@ def test_run_refresh_board_us_equity_skips_macro(monkeypatch, tmp_path):
         macro_calls.append(kwargs)
 
     monkeypatch.setattr("api.refresh_service.refresh_market", fake_refresh)
+    monkeypatch.setattr(
+        "api.refresh_service.refresh_brk_price",
+        lambda *a, **k: brk_calls.append("brk"),
+    )
     monkeypatch.setattr("api.refresh_service.refresh_margin_overlay", lambda *a, **k: None)
     monkeypatch.setattr("api.refresh_service.refresh_all_macro", fake_macro)
     monkeypatch.setattr("api.refresh_service.maybe_auto_sync", lambda *a, **k: None)
@@ -328,6 +333,7 @@ def test_run_refresh_board_us_equity_skips_macro(monkeypatch, tmp_path):
     expected = [m.id for m in load_markets() if m.board == "us_equity"]
     assert market_ids == expected
     assert macro_calls == []
+    assert brk_calls == []
     status = read_refresh_status(tmp_path)
     assert status["state"] == "done"
     assert status["scope"] == "board"
@@ -354,6 +360,10 @@ def test_run_refresh_board_index_runs_daily_rates(monkeypatch, tmp_path):
 
     monkeypatch.setattr("api.refresh_service.refresh_market", fake_refresh)
     monkeypatch.setattr(
+        "api.refresh_service.refresh_brk_price",
+        lambda *a, **k: order.append(("brk", "")),
+    )
+    monkeypatch.setattr(
         "api.refresh_service.refresh_margin_overlay",
         lambda *a, **k: margin_calls.append("margin"),
     )
@@ -369,6 +379,7 @@ def test_run_refresh_board_index_runs_daily_rates(monkeypatch, tmp_path):
 
     run_refresh_board("index", tmp_path)
     expected = [m.id for m in load_markets() if m.board == "index" and m.id not in CN_MARKET_IDS]
+    assert order[0] == ("brk", "")
     assert [mid for kind, mid in order if kind == "market"] == expected
     assert margin_calls == []
     assert "cn_50etf_qvix" not in expected and "cn_300etf_qvix" not in expected
