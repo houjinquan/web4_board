@@ -423,6 +423,13 @@ body::before {
 }
 .home-cards-index { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .home-cards-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.home-macro-stack { display: grid; gap: 0.85rem; }
+.home-macro-subhead {
+  margin: 0 0 0.45rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--muted);
+}
 .home-cards-macro { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .trend-pill.home-card {
   display: grid;

@@ -209,6 +209,79 @@ function macroCardsHtml(summary) {
   ].join("");
 }
 
+/** Last two non-null values from a CN monthly/weekly column bucket. */
+function cnSeriesPoint(block, seriesId) {
+  const bucket = block?.monthly || block?.weekly || block;
+  const dates = bucket?.dates || [];
+  const values = bucket?.columns?.[seriesId] || [];
+  let latest = null;
+  let previous = null;
+  let asOf = null;
+  for (let i = values.length - 1; i >= 0; i--) {
+    const v = values[i];
+    if (v == null || Number.isNaN(Number(v))) continue;
+    if (latest == null) {
+      latest = Number(v);
+      asOf = dates[i] || null;
+      continue;
+    }
+    previous = Number(v);
+    break;
+  }
+  return { latest, previous, asOf };
+}
+
+function cnMacroCardsHtml(cn) {
+  const margin = {
+    latest: cn?.margin?.latest ?? null,
+    previous: cn?.margin?.previous ?? null,
+    asOf: cn?.margin?.as_of || null,
+  };
+  const ipo = cnSeriesPoint(cn?.ipo, "total");
+  const holder = cnSeriesPoint(cn?.holder, "buy_count");
+  return [
+    macroCardHtml({
+      title: t("cnMacro.titleMargin"),
+      href: "#/macro/cn",
+      latest: margin.latest,
+      previous: margin.previous,
+      asOf: margin.asOf,
+    }),
+    macroCardHtml({
+      title: t("cnMacro.titleIpo"),
+      href: "#/macro/cn",
+      latest: ipo.latest,
+      previous: ipo.previous,
+      asOf: ipo.asOf,
+    }),
+    macroCardHtml({
+      title: t("cnMacro.titleHolder"),
+      href: "#/macro/cn",
+      latest: holder.latest,
+      previous: holder.previous,
+      asOf: holder.asOf,
+    }),
+  ].join("");
+}
+
+function homeMacroSectionHtml(usSummary, cnPayload) {
+  return `
+    <div class="home-macro-stack">
+      <div>
+        <h3 class="home-macro-subhead">${esc(t("home.macroUsSubheading"))}</h3>
+        <div class="trend-pills home-cards home-cards-macro" id="home-macro-cards-us">
+          ${macroCardsHtml(usSummary)}
+        </div>
+      </div>
+      <div>
+        <h3 class="home-macro-subhead">${esc(t("home.macroCnSubheading"))}</h3>
+        <div class="trend-pills home-cards home-cards-macro" id="home-macro-cards-cn">
+          ${cnMacroCardsHtml(cnPayload)}
+        </div>
+      </div>
+    </div>`;
+}
+
 export async function renderHome() {
   const app = document.getElementById("app");
   if (!app) return;
@@ -257,14 +330,14 @@ export async function renderHome() {
             <h2>${esc(t("home.macroHeading"))}</h2>
             <a class="section-link" href="#/macro">${esc(t("home.viewAllMacro"))}</a>
           </div>
-          <div class="trend-pills home-cards home-cards-macro" id="home-macro-cards">
-            ${macroCardsHtml(appState.macroSummaryCache)}
+          <div id="home-macro-section">
+            ${homeMacroSectionHtml(appState.macroSummaryCache, appState.cnMacroCache)}
           </div>
         </div>
       </div>
     </section>`;
 
-  const [optionSnaps, macroSummary] = await Promise.all([
+  const [optionSnaps, macroSummary, cnMacro] = await Promise.all([
     loadOasSnaps(HOME_OPTION_TICKERS),
     appState.macroSummaryCache
       ? Promise.resolve(appState.macroSummaryCache)
@@ -272,12 +345,18 @@ export async function renderHome() {
         appState.macroSummaryCache = data;
         return data;
       }).catch(() => null),
+    appState.cnMacroCache
+      ? Promise.resolve(appState.cnMacroCache)
+      : api("/api/macro/cn").then((data) => {
+        appState.cnMacroCache = data;
+        return data;
+      }).catch(() => null),
   ]);
   if (parseHash().view !== "home") return;
   const optRoot = document.getElementById("home-options-cards");
   if (optRoot) optRoot.innerHTML = optionSnaps.map((snap) => optionCardHtml(snap)).join("");
-  const macroRoot = document.getElementById("home-macro-cards");
-  if (macroRoot) macroRoot.innerHTML = macroCardsHtml(macroSummary);
+  const macroSection = document.getElementById("home-macro-section");
+  if (macroSection) macroSection.innerHTML = homeMacroSectionHtml(macroSummary, cnMacro);
 }
 
 export function ensureHomeSummary() {

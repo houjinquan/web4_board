@@ -38,7 +38,9 @@
     "viewAllMacro": "查看全部宏觀 →",
     "macroSpread": "利差 10Y-2Y",
     "macroInflation": "通脹 CPI",
-    "macroLabor": "就業 非農"
+    "macroLabor": "就業 非農",
+    "macroUsSubheading": "美國",
+    "macroCnSubheading": "中國"
   },
   "detail": {
     "currentVol": "當前波動率",

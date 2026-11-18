@@ -23,10 +23,12 @@ export const MACRO_TABS = ["rates", "inflation", "labor", "growth", "cn"];
 export const RANGE_MONTHS = { "1M": 1, "3M": 3, "6M": 6, "1Y": 12, "3Y": 36, "5Y": 60, "10Y": 120, "20Y": 240 };
 export const DEFAULT_MARKET_ID = "us_spx_vix";
 export const HOME_MARKET_IDS = [
+  "us_dji_vxd",
   "us_spx_vix",
   "us_ndx_vxn",
   "jp_n225_jniv",
   "hk_hscei_vhscei",
+  "us_gdx_vxgdx",
 ];
 export const OAS_HISTORY_SERIES_KEY = "web4_board_oas_history_series";
 export const OAS_EXPOSURE_VIEW_KEY = "web4_board_oas_exposure_view";

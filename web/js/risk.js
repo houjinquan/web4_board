@@ -9,7 +9,7 @@ import {
 } from "./core.js";
 import {
   disposeCharts, chartTheme, fmtChartValue, fmtCompactNumber, tooltipCommon, tooltipSeriesValue,
-  orderedAxisTooltip, overviewBarTooltip, barRadiusForValue, axisCommon,
+  overviewBarTooltip, barRadiusForValue, axisCommon,
   chartGrid, fitLegendRowWithHint, registerLegendFit, hintSeriesStub,
   bindLegendHintLock, resizeDetailCharts, footnote, ensureChart,
   syncSplitOverviewCharts, detailInsideDataZoom, bindDetailZoomLink, resetDetailZoom,
@@ -293,14 +293,12 @@ export function marketDetailChartsHtml(marketId) {
           ${chartToolbarHtml({
             range: true,
             showOverlay: true,
-            refresh: true,
-            subplot: true,
-            title: tm("detail.chartMain"),
+            kline: true,
+            title: tm("detail.chartVolK"),
           })}
-          <div id="chart-main" class="chart combined detail-primary"></div>
+          <div id="chart-v" class="chart kline detail-primary"></div>
         </div>
-        <p id="divergence-note" class="divergence-note"></p>
-        <p class="footnote" id="fn-main"></p>
+        <p class="footnote" id="fn-v"></p>
         <div class="chart-wrap">
           ${chartToolbarHtml({
             range: true,
@@ -311,16 +309,6 @@ export function marketDetailChartsHtml(marketId) {
           <div id="chart-u" class="chart kline detail-primary"></div>
         </div>
         <p class="footnote" id="fn-u"></p>
-        <div class="chart-wrap">
-          ${chartToolbarHtml({
-            range: true,
-            showOverlay: true,
-            kline: true,
-            title: tm("detail.chartVolK"),
-          })}
-          <div id="chart-v" class="chart kline"></div>
-        </div>
-        <p class="footnote" id="fn-v"></p>
         ${marginBlock}
         ${strategyReturnSectionHtml({
           leading: rangePillsHtml(),
@@ -1464,26 +1452,9 @@ export async function loadSeries() {
   appState.seriesWindows = s.range_windows || {};
   if (appState.seriesFull) rangeZoomForSeries(s.dates, s.range_windows, appState.selectedRange);
   else appState.detailRangeWindow = { start: 0, end: 100 };
-  const main = ensureChart("chart-main");
   const uChart = ensureChart("chart-u");
   const vChart = ensureChart("chart-v");
 
-  const th = chartTheme();
-  const legendVol = tm("detail.legendVol");
-  const legendRet = tm("detail.legendRet");
-  let legendSub = t("detail.legendRv");
-  let subSeries = s.atr || [];
-  let subAxisName = "ATR";
-  if (appState.selectedSubplot === "rv") {
-    legendSub = t("detail.legendRealizedVol");
-    subSeries = s.realized_vol_pct || [];
-    subAxisName = "%";
-  }
-  const mainHint = tm("detail.chartMainHint");
-  // Legend shows main-grid series only; subplot ATR/RV stays off the legend.
-  const seriesNames = [legendVol, legendRet];
-  const width = main?.getWidth?.() || main?.getDom()?.clientWidth || 320;
-  const fitted = fitLegendRowWithHint(th, mainHint, seriesNames, width);
   const chartKind = String(appState.overlay || "").startsWith("turtle_")
     ? "turtle"
     : String(appState.overlay || "").startsWith("donchian_")
@@ -1501,161 +1472,21 @@ export async function loadSeries() {
       dates: s.dates,
     }
     : null;
-  const divSeries = appState.overlay === "divergence" && (s.divergence_markers || []).length
-    ? [{
-        name: t("detail.overlayDiv"),
-        type: "scatter",
-        xAxisIndex: 0,
-        yAxisIndex: 0,
-        data: s.divergence_markers.map((m) => {
-          const idx = s.dates.indexOf(m.date);
-          return idx >= 0 ? [idx, s.vol[idx]] : null;
-        }).filter(Boolean),
-        symbolSize: 11,
-        itemStyle: { color: th.lineSecondary, borderColor: th.chartBg, borderWidth: 1 },
-      }]
-    : [];
-
-  const underlyingCloses = s.underlying_ohlc?.close || [];
-  const mainCloseHeader = (date) => {
-    const i = s.dates.indexOf(date);
-    if (i < 0) return "";
-    const closeValue = underlyingCloses[i];
-    if (closeValue == null || !Number.isFinite(Number(closeValue))) return "";
-    return formatCloseWithChange(
-      t("detail.candleClose"),
-      fmtChartValue(closeValue),
-      closeChangePct(underlyingCloses, i),
-      th,
-    );
-  };
-  main?.setOption({
-    backgroundColor: th.chartBg,
-    tooltip: orderedAxisTooltip(
-      th,
-      [legendVol, legendRet, t("detail.overlayDiv"), legendSub],
-      [mainHint],
-      extra
-        ? (date) => strategyPclHtml(date, extra, { includeSignal: true })
-        : "",
-      mainCloseHeader,
-    ),
-    legend: fitted.legend,
-    dataZoom: detailInsideDataZoom([0, 1], appState.detailRangeWindow),
-    axisPointer: {
-      link: [{ xAxisIndex: [0, 1] }],
-      label: {
-        backgroundColor: th.axis,
-        formatter: (p) => (typeof p.value === "number" ? fmtChartValue(p.value) : p.value),
-      },
-    },
-    grid: [
-      { top: fitted.gridTop, left: 56, right: 56, height: "56%" },
-      { top: "74%", left: 56, right: 56, height: "18%" },
-    ],
-    xAxis: [
-      {
-        type: "category",
-        data: s.dates,
-        gridIndex: 0,
-        ...axisCommon(),
-        splitLine: { show: false },
-        axisLabel: { show: false },
-      },
-      {
-        type: "category",
-        data: s.dates,
-        gridIndex: 1,
-        ...axisCommon(),
-        splitLine: { show: false },
-      },
-    ],
-    yAxis: [
-      {
-        type: "value",
-        name: "Vol",
-        nameLocation: "middle",
-        nameGap: 36,
-        gridIndex: 0,
-        ...axisCommon(),
-        splitNumber: 3,
-        splitLine: { show: true, lineStyle: { color: th.grid, width: 1, type: "solid" } },
-      },
-      {
-        type: "value",
-        name: "%",
-        nameLocation: "middle",
-        nameGap: 36,
-        gridIndex: 0,
-        ...axisCommon(),
-        splitLine: { show: false },
-      },
-      { type: "value", name: subAxisName, gridIndex: 1, ...axisCommon(), ...paddedExtent(subSeries) },
-    ],
-    series: [
-      ...hintSeriesStub(mainHint),
-      {
-        name: legendVol,
-        type: "line",
-        xAxisIndex: 0,
-        yAxisIndex: 0,
-        data: s.vol,
-        showSymbol: false,
-        lineStyle: { color: th.linePrimary, width: th.lineWidthPrimary },
-        itemStyle: { color: th.linePrimary },
-        z: 3,
-      },
-      {
-        name: legendRet,
-        type: "line",
-        xAxisIndex: 0,
-        yAxisIndex: 1,
-        data: s.underlying_return_pct,
-        showSymbol: false,
-        lineStyle: { color: th.lineSecondary, width: th.lineWidthSecondary },
-        itemStyle: { color: th.lineSecondary },
-        z: 2,
-        ...(extra ? strategyMarkExtras(
-          s.dates,
-          (idx) => s.underlying_return_pct[idx],
-          extra,
-          th,
-        ) : {}),
-      },
-      ...divSeries,
-      {
-        name: legendSub,
-        type: "line",
-        xAxisIndex: 1,
-        yAxisIndex: 2,
-        data: subSeries,
-        showSymbol: false,
-        lineStyle: { color: th.lineTertiary, width: th.lineWidthTertiary },
-        itemStyle: { color: th.lineTertiary },
-        areaStyle: { color: th.accentSoft },
-        z: 1,
-      },
-    ],
-  }, { notMerge: true });
-  if (main) {
-    registerLegendFit(main, th, mainHint, seriesNames, (gridTop) => [
-      { top: gridTop, left: 56, right: 56, height: "56%" },
-      { top: "74%", left: 56, right: 56, height: "18%" },
-    ]);
-  }
-  bindLegendHintLock(main, mainHint);
 
   const klineMode = appState.klineMode === "line" ? "line" : "candle";
-  renderCandles(uChart, s.dates, s.underlying_ohlc, s.underlying_ohlc_available, tm("detail.chartUnderlyingK"), extra, s.underlying_volume || [], klineMode);
   renderCandles(vChart, s.dates, s.vol_ohlc, s.vol_ohlc_available, tm("detail.chartVolK"), extra, undefined, klineMode);
+  renderCandles(uChart, s.dates, s.underlying_ohlc, s.underlying_ohlc_available, tm("detail.chartUnderlyingK"), extra, s.underlying_volume || [], klineMode);
   renderMarginChart(s);
 
   clearDetailCursorPin();
-  appState.detailChartTrio = [main, uChart, vChart].filter(Boolean);
-  bindDetailZoomLink(appState.detailChartTrio);
+  // Margin uses a different date axis — zoom/% window can follow, but cursor pin stays on K-lines only.
+  const marginChart = document.getElementById("chart-margin")
+    ? ensureChart("chart-margin")
+    : null;
+  appState.detailChartTrio = [vChart, uChart].filter(Boolean);
+  bindDetailZoomLink([...appState.detailChartTrio, marginChart].filter(Boolean));
   bindDetailCursorPin({ charts: appState.detailChartTrio, dates: s.dates });
 
-  footnote("fn-main", s.source, s.as_of, false);
   footnote("fn-u", s.source, s.as_of, !s.underlying_ohlc_available);
   footnote("fn-v", s.source, s.as_of, !s.vol_ohlc_available);
   if (document.getElementById("fn-margin")) {

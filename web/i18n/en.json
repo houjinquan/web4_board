@@ -38,7 +38,9 @@
     "viewAllMacro": "View all macro →",
     "macroSpread": "10Y–2Y spread",
     "macroInflation": "CPI",
-    "macroLabor": "NFP"
+    "macroLabor": "NFP",
+    "macroUsSubheading": "United States",
+    "macroCnSubheading": "China"
   },
   "detail": {
     "currentVol": "Current volatility",

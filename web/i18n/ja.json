@@ -38,7 +38,9 @@
     "viewAllMacro": "マクロ一覧 →",
     "macroSpread": "利回り差 10Y-2Y",
     "macroInflation": "CPI",
-    "macroLabor": "非農業部門雇用"
+    "macroLabor": "非農業部門雇用",
+    "macroUsSubheading": "米国",
+    "macroCnSubheading": "中国"
   },
   "detail": {
     "currentVol": "現在のボラティリティ",

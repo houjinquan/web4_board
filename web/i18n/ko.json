@@ -38,7 +38,9 @@
     "viewAllMacro": "매크로 전체 →",
     "macroSpread": "스프레드 10Y-2Y",
     "macroInflation": "CPI",
-    "macroLabor": "비농업 고용"
+    "macroLabor": "비농업 고용",
+    "macroUsSubheading": "미국",
+    "macroCnSubheading": "중국"
   },
   "detail": {
     "currentVol": "현재 변동성",
