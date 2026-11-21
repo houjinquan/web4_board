@@ -23,21 +23,27 @@ export function renderBoardOverview(board) {
   disposeCharts();
   const app = document.getElementById("app");
   if (!app) return;
-  const boardId = SENTIMENT_BOARDS.includes(board) ? board : "index";
+  const focus = SENTIMENT_BOARDS.includes(board) ? board : "";
   const summaryMarkets = appState.summaryCache?.markets || [];
-  const markets = summaryMarkets.filter((m) => (
-    m.board === boardId && !BOARD_TAB_HIDDEN_MARKETS.has(m.id)
-  ));
-  const cards = markets.length
-    ? markets.map((m) => indexCardHtml(m)).join("")
-    : `<p class="muted">${esc(t("detail.loading"))}</p>`;
-  app.innerHTML = `
-    <section class="board-panel hub-overview">
-      ${sectionHeading(t(`tabs.${boardId}`))}
-      <div class="trend-pills home-cards hub-overview-cards">${cards}</div>
-    </section>`;
+  const sections = SENTIMENT_BOARDS.map((boardId) => {
+    const markets = summaryMarkets.filter((m) => (
+      m.board === boardId && !BOARD_TAB_HIDDEN_MARKETS.has(m.id)
+    ));
+    const cards = markets.length
+      ? markets.map((m) => indexCardHtml(m)).join("")
+      : `<p class="muted">${esc(t("detail.loading"))}</p>`;
+    return `
+      <section class="sentiment-board-section" id="sentiment-board-${boardId}">
+        ${sectionHeading(t(`tabs.${boardId}`))}
+        <div class="trend-pills home-cards hub-overview-cards">${cards}</div>
+      </section>`;
+  }).join("");
+  app.innerHTML = `<section class="board-panel hub-overview">${sections}</section>`;
   syncStickyOffsets();
   scrollActiveSubtabIntoView();
+  const target = focus ? document.getElementById(`sentiment-board-${focus}`) : null;
+  if (target) target.scrollIntoView({ block: "start" });
+  else window.scrollTo(0, 0);
 }
 
 export async function renderOptionsOverview() {

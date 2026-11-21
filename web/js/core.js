@@ -119,15 +119,16 @@ export function latestMarketAsOf(markets) {
 }
 
 export function parseHash() {
-  /** #/ 首页；#/m 指数情绪综合；#/m/b/{board} 情绪板综合；#/m/{id} 详情；
+  /** #/ 首页；#/m 情绪综合页顶；#/m/b/{board} 综合页滚到该板；#/m/{id} 详情；
    *  #/options 期权综合；#/options/{ticker}；#/macro 宏观总览；#/macro/{tab} 类综合；
    *  #/macro/{tab}/{family} 宏观详情；#/macro/i/{id}。 */
   const raw = (location.hash || "#/").replace(/^#/, "");
   const parts = raw.split("/").filter(Boolean);
   if (parts[0] === "m") {
-    if (!parts[1]) return { view: "board-overview", board: "index" };
-    if (parts[1] === "b" && parts[2]) {
-      const board = SENTIMENT_BOARDS.includes(parts[2]) ? parts[2] : "index";
+    if (!parts[1]) return { view: "board-overview", board: "" };
+    if (parts[1] === "b") {
+      const board = SENTIMENT_BOARDS.includes(parts[2]) ? parts[2] : "";
+      if (!board) return { view: "board-overview", board: "", boardInvalid: true };
       return { view: "board-overview", board };
     }
     return { view: "market", id: parts[1] };
@@ -152,7 +153,7 @@ export function parseHash() {
 }
 
 export function boardOverviewHref(board) {
-  return board === "index" ? "#/m" : `#/m/b/${board}`;
+  return `#/m/b/${board}`;
 }
 
 export function marketBoard(id) {
@@ -274,26 +275,34 @@ function boardTabLink(href, label, active) {
 }
 
 function renderSentimentSubtabs(nav, route) {
-  const overview = route.view === "board-overview";
-  const focusId = overview ? null : (route.id || DEFAULT_MARKET_ID);
-  const currentBoard = overview ? (route.board || "index") : marketBoard(focusId);
+  if (route.view === "board-overview") {
+    const active = SENTIMENT_BOARDS.includes(route.board) ? route.board : "";
+    nav.innerHTML = boardTabLink("#/m", t("tabs.overview"), !active)
+      + SENTIMENT_BOARDS.map((board) => boardTabLink(
+        boardOverviewHref(board),
+        t(`tabs.${board}`),
+        board === active,
+      )).join("");
+    return;
+  }
+  const focusId = route.id || DEFAULT_MARKET_ID;
+  const currentBoard = marketBoard(focusId);
   const markets = (appState.summaryCache?.markets || []).filter((m) => (
     m.board === currentBoard
     && (!BOARD_TAB_HIDDEN_MARKETS.has(m.id) || m.id === focusId)
   ));
-  const overviewLink = boardTabLink(boardOverviewHref(currentBoard), t("tabs.overview"), overview);
   if (!markets.length) {
-    nav.innerHTML = overviewLink + boardTabLink(
+    nav.innerHTML = boardTabLink(
       `#/m/${defaultMarketForBoard(currentBoard)}`,
       t("detail.loading"),
-      !overview,
+      true,
     );
     return;
   }
-  nav.innerHTML = overviewLink + markets.map((m) => boardTabLink(
+  nav.innerHTML = markets.map((m) => boardTabLink(
     `#/m/${m.id}`,
     marketShortName(m.id),
-    !overview && m.id === focusId,
+    m.id === focusId,
   )).join("");
 }
 

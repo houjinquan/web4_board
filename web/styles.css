@@ -1043,6 +1043,9 @@ a.subtab { display: inline-block; }
   width: 100%;
   align-items: start;
 }
+.sentiment-board-section {
+  scroll-margin-top: var(--header-sticky-offset, 6.75rem);
+}
 .hub-overview {
   padding: 0.5rem 0 1.25rem;
 }

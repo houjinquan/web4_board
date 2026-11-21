@@ -292,7 +292,7 @@ export function marketDetailChartsHtml(marketId) {
         <div class="chart-wrap">
           ${chartToolbarHtml({
             range: true,
-            showOverlay: true,
+            showOverlay: false,
             kline: true,
             title: tm("detail.chartVolK"),
           })}
@@ -1474,7 +1474,7 @@ export async function loadSeries() {
     : null;
 
   const klineMode = appState.klineMode === "line" ? "line" : "candle";
-  renderCandles(vChart, s.dates, s.vol_ohlc, s.vol_ohlc_available, tm("detail.chartVolK"), extra, undefined, klineMode);
+  renderCandles(vChart, s.dates, s.vol_ohlc, s.vol_ohlc_available, tm("detail.chartVolK"), null, undefined, klineMode);
   renderCandles(uChart, s.dates, s.underlying_ohlc, s.underlying_ohlc_available, tm("detail.chartUnderlyingK"), extra, s.underlying_volume || [], klineMode);
   renderMarginChart(s);
 

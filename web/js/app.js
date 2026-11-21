@@ -685,7 +685,7 @@ function render() {
   renderHeader();
   const route = parseHash();
   if (route.view !== "tune") leaveTunePage();
-  if (route.view === "board-overview") renderBoardOverview(route.board || "index");
+  if (route.view === "board-overview") renderBoardOverview(route.board || "");
   else if (route.view === "market") renderMarketDetail();
   else if (route.view === "options-overview") renderOptionsOverview();
   else if (route.view === "options") renderOptionsBoard(route.ticker);
@@ -700,7 +700,7 @@ function render() {
 
 function boardKey(route) {
   if (route.view === "home") return "home";
-  if (route.view === "board-overview") return `sentiment:${route.board || "index"}`;
+  if (route.view === "board-overview") return "sentiment:overview";
   if (route.view === "market") {
     return `sentiment:${marketBoard(route.id || DEFAULT_MARKET_ID)}`;
   }
@@ -803,6 +803,10 @@ async function routeTo() {
   }
   if (route.view === "board-overview") {
     appState.detailCache = null;
+    if (route.boardInvalid) {
+      location.replace("#/m");
+      return;
+    }
   } else if (route.view === "market") {
     try {
       if (!appState.detailCache || appState.detailCache.id !== route.id) {

@@ -1200,6 +1200,58 @@ def test_oas_history_still_loads_when_price_cache_missing():
     assert "loadAndPaintOasHistory(ticker)" in missing_branch
 
 
+def test_unified_sentiment_overview_and_vol_without_indicators():
+    """One sentiment overview lists every board; vol charts do not take overlays."""
+    overview = (JS_DIR / "overview.js").read_text(encoding="utf-8")
+    board_fn = overview.split("export function renderBoardOverview", 1)[1].split(
+        "export async function renderOptionsOverview", 1
+    )[0]
+    assert "SENTIMENT_BOARDS.map" in board_fn
+    assert "sentiment-board-" in board_fn
+    assert "BOARD_TAB_HIDDEN_MARKETS" in board_fn
+    assert "scrollIntoView" in board_fn
+    assert "window.scrollTo(0, 0)" in board_fn
+
+    core = (JS_DIR / "core.js").read_text(encoding="utf-8")
+    assert 'return { view: "board-overview", board: "" }' in core
+    assert "boardInvalid: true" in core
+    href = core.split("export function boardOverviewHref", 1)[1].split("export function", 1)[0]
+    assert 'return `#/m/b/${board}`' in href
+    assert 'board === "index"' not in href
+    assert 'megaRow("sentiment", "#/m"' in core
+    sub = core.split("function renderSentimentSubtabs", 1)[1].split(
+        "function renderOptionsSubtabs", 1
+    )[0]
+    overview_branch, market_branch = sub.split("return;", 1)
+    assert 't("tabs.overview")' in overview_branch
+    assert "SENTIMENT_BOARDS.map" in overview_branch
+    assert 't("tabs.overview")' not in market_branch
+
+    app = (JS_DIR / "app.js").read_text(encoding="utf-8")
+    assert 'renderBoardOverview(route.board || "")' in app
+    assert 'location.replace("#/m")' in app
+
+    risk = (JS_DIR / "risk.js").read_text(encoding="utf-8")
+    detail = risk.split("export function marketDetailChartsHtml", 1)[1].split(
+        "export function bindMarketDetailCharts", 1
+    )[0]
+    vol_toolbar = detail.split('id="chart-v"', 1)[0]
+    price_toolbar = detail.split('id="chart-v"', 1)[1].split('id="chart-u"', 1)[0]
+    assert "showOverlay: false" in vol_toolbar
+    assert "showOverlay: true" in price_toolbar
+    series = risk.split("export async function loadSeries", 1)[1]
+    vcall = re.search(r"renderCandles\(vChart[\s\S]*?\);", series)
+    ucall = re.search(r"renderCandles\(uChart[\s\S]*?\);", series)
+    assert vcall and ucall
+    assert ", null," in vcall.group(0)
+    assert ", extra," in ucall.group(0)
+
+    css = (WEB / "styles.css").read_bytes()
+    assert b".sentiment-board-section" in css
+    block = css.split(b".sentiment-board-section", 1)[1].split(b"}", 1)[0]
+    assert b"scroll-margin-top" in block
+
+
 def test_options_price_only_footnote_branch():
     """Yahoo-only series should annotate the price footnote, not chipMissing."""
     options = (JS_DIR / "options.js").read_text(encoding="utf-8")
