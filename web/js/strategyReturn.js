@@ -28,7 +28,7 @@ export function klineModeLabel(mode) {
   return mode === "line" ? t("detail.chartLine") : t("detail.chartCandle");
 }
 
-export function strategyReturnSectionHtml({ leading = "", trailing = "" } = {}) {
+export function strategyReturnSectionHtml({ leading = "", trailing = "", afterChart = "" } = {}) {
   return `<section class="strategy-return" id="strategy-return" hidden>
     <div class="chart-wrap">
       <div class="chart-toolbar">
@@ -39,6 +39,7 @@ export function strategyReturnSectionHtml({ leading = "", trailing = "" } = {}) 
       </div>
       <div id="chart-return" class="chart chart-return"></div>
     </div>
+    ${afterChart}
     <div class="return-tables${appState.returnTradesCollapsed ? " trades-collapsed" : ""}">
       <div class="return-trades-col">
         <button type="button" class="return-trades-toggle" id="return-trades-toggle" aria-expanded="${appState.returnTradesCollapsed ? "false" : "true"}" aria-label="${esc(appState.returnTradesCollapsed ? t("returns.expandTrades") : t("returns.collapseTrades"))}">${appState.returnTradesCollapsed ? "›" : "‹"}</button>

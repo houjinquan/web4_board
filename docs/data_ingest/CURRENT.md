@@ -86,6 +86,15 @@ Cboe 文件是 `https://cdn.cboe.com/api/global/us_indices/daily_prices/{SYMBOL}
 
 标的与波动率按交易日对齐。Yahoo 标的盘中可写入成交量为 0 的当日快照并显示；收盘后同一天正成交量到了就原位覆盖。已正式（正成交量）的标的日线不会被后到的 0 量快照改开高低收。刷新日志用 `zh-CN` 的 `marketNames.*.underlying` 简称。
 
+### 1.1.2 旁路价格（不进 markets.json）
+
+| 文件 | 符号 | 用途 | 刷新 |
+| --- | --- | --- | --- |
+| `data/parquet/brk_b.parquet` | Yahoo `BRK-B` | 指数板 `B_V_LINK` 空仓腿 | 页头/指数板/单只指数刷新 |
+| `data/parquet/mstr.parquet` | Yahoo `MSTR` | 仅 `us_ibit_bitvx` 详情叠加价格与同信号收益 | 资产板刷新、单卡 `us_ibit_bitvx`、覆盖到资产的页头刷新 |
+
+二者都不进市场列表，没有独立卡片。
+
 ### 1.2 全量、增量、短窗
 
 数字都在 `settings.json`：`backfill_years` 20，`ingest_overlap_days` 5，`ohlc_heal_lookback_days` 90。起点不会早于「今天减去 20 年」。

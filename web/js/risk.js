@@ -19,6 +19,7 @@ import {
   klineModeLabel, strategyReturnSectionHtml, windowSliceDates, paintStrategyReturn,
   marketReturnColumns, channelReturnColumns, formatMarketTrade,
 } from "./strategyReturn.js";
+import { mstrPairReturnSectionHtml, paintMstrPairReturn } from "./mstrPairReturn.js";
 import {
   BUY_HOLD_ID,
   MARKET_STRATEGY_IDS,
@@ -313,6 +314,7 @@ export function marketDetailChartsHtml(marketId) {
         ${strategyReturnSectionHtml({
           leading: rangePillsHtml(),
           trailing: overlaySelectHtml(),
+          afterChart: mstrPairReturnSectionHtml(),
         })}
       </section>
     </div>`;
@@ -1173,12 +1175,13 @@ export function donchianChannelSeries(dates, extra, th) {
   );
 }
 
-export function renderCandles(chart, dates, ohlc, available, name, extra, volume, chartType) {
+export function renderCandles(chart, dates, ohlc, available, name, extra, volume, chartType, mstrClose) {
   if (!chart) return;
   const th = chartTheme();
   const asCandle = chartType !== "line" && available && ohlc;
   const marks = strategyMarkExtras(dates, candleYForIndex(ohlc, asCandle), extra, th);
   const showVol = hasEffectiveVolume(volume);
+  const showMstr = Array.isArray(mstrClose) && mstrClose.some((v) => v != null && Number(v) > 0);
   const candleData = asCandle
     ? dates.map((_, i) => [ohlc.open?.[i], ohlc.close?.[i], ohlc.low?.[i], ohlc.high?.[i]])
     : (ohlc?.close || []);
@@ -1188,6 +1191,7 @@ export function renderCandles(chart, dates, ohlc, available, name, extra, volume
         name,
         type: "candlestick",
         data: candleData,
+        yAxisIndex: 0,
         itemStyle: {
           color: th.up,
           color0: "transparent",
@@ -1202,6 +1206,7 @@ export function renderCandles(chart, dates, ohlc, available, name, extra, volume
         name,
         type: "line",
         data: candleData,
+        yAxisIndex: 0,
         showSymbol: false,
         lineStyle: { color: th.linePrimary, width: th.lineWidthPrimary },
         itemStyle: { color: th.linePrimary },
@@ -1211,11 +1216,39 @@ export function renderCandles(chart, dates, ohlc, available, name, extra, volume
   const volumeSeries = showVol
     ? volumeSubplotSeries(dates, volume, ohlc, available, th, { asLine: chartType === "line" })
     : [];
+  // Price grid: left=IBIT (0). With volume: vol=1 @grid1, mstrRight=2 @grid0. Without volume: mstrRight=1 @grid0.
+  const mstrYAxisIndex = showMstr ? (showVol ? 2 : 1) : null;
+  const mstrMarkSource = extra?.mstrMarkers || extra?.markers;
+  const mstrMarks = showMstr && mstrMarkSource
+    ? {
+        markPoint: {
+          z: 8,
+          label: { show: false },
+          tooltip: { show: false },
+          data: markerPoints(dates, (idx) => mstrClose[idx], mstrMarkSource, th),
+        },
+      }
+    : {};
+  const mstrSeries = showMstr
+    ? [{
+        name: "MSTR",
+        type: "line",
+        data: mstrClose,
+        yAxisIndex: mstrYAxisIndex,
+        xAxisIndex: 0,
+        showSymbol: false,
+        lineStyle: { color: th.lineTertiary, width: th.lineWidthSecondary },
+        itemStyle: { color: th.lineTertiary },
+        z: 5,
+        ...mstrMarks,
+      }]
+    : [];
   // Keep overlay markers in legend; omit volume subplot series (副图).
   const legendData = [];
   if (extra?.chartKind === "turtle") {
     legendData.push(t("detail.legendEntry"), t("detail.legendExit"), t("detail.legendStop"));
   } else if (donchian.length) legendData.push(t("detail.legendDonchian"));
+  if (showMstr) legendData.push("MSTR");
   const volAxisLabel = {
     color: th.axis,
     fontSize: 11,
@@ -1223,6 +1256,28 @@ export function renderCandles(chart, dates, ohlc, available, name, extra, volume
   };
   const legendTop = 8;
   const plotTop = legendData.length ? 36 : 22;
+  const priceLeft = { type: "value", scale: true, gridIndex: 0, ...axisCommon() };
+  const mstrRight = {
+    type: "value",
+    scale: true,
+    gridIndex: 0,
+    position: "right",
+    ...axisCommon(),
+    splitLine: { show: false },
+  };
+  const volAxis = {
+    type: "value",
+    scale: true,
+    gridIndex: 1,
+    splitNumber: 2,
+    ...axisCommon(),
+    axisLabel: volAxisLabel,
+  };
+  let yAxis;
+  if (showVol && showMstr) yAxis = [priceLeft, volAxis, mstrRight];
+  else if (showVol) yAxis = [priceLeft, volAxis];
+  else if (showMstr) yAxis = [priceLeft, mstrRight];
+  else yAxis = priceLeft;
   const option = {
     backgroundColor: th.chartBg,
     legend: legendData.length
@@ -1240,19 +1295,7 @@ export function renderCandles(chart, dates, ohlc, available, name, extra, volume
           { type: "category", data: dates, gridIndex: 1, ...axisCommon(), splitLine: { show: false } },
         ]
       : { type: "category", data: dates, ...axisCommon(), splitLine: { show: false } },
-    yAxis: showVol
-      ? [
-          { type: "value", scale: true, gridIndex: 0, ...axisCommon() },
-          {
-            type: "value",
-            scale: true,
-            gridIndex: 1,
-            splitNumber: 2,
-            ...axisCommon(),
-            axisLabel: volAxisLabel,
-          },
-        ]
-      : { type: "value", scale: true, ...axisCommon() },
+    yAxis,
     grid: showVol
       ? [
           { top: plotTop, left: 56, right: 56, height: "56%" },
@@ -1260,7 +1303,7 @@ export function renderCandles(chart, dates, ohlc, available, name, extra, volume
         ]
       : { ...chartGrid(), top: plotTop },
     axisPointer: showVol ? { link: [{ xAxisIndex: [0, 1] }] } : undefined,
-    series: [...donchian, mainSeries, ...volumeSeries],
+    series: [...donchian, mainSeries, ...mstrSeries, ...volumeSeries],
   };
   chart.setOption(option, { notMerge: true });
 }
@@ -1358,6 +1401,7 @@ function paintMarketStrategyReturn(series) {
   const s = series || appState.detailSeriesPayload;
   if (!s || !isStrategyOverlay(appState.overlay)) {
     paintStrategyReturn({ pack: null });
+    paintMstrPairReturn({ dates: [], pair: null, markers: [] });
     return;
   }
   const focusId = appState.detailCache?.id || parseHash().id;
@@ -1387,6 +1431,18 @@ function paintMarketStrategyReturn(series) {
       saveSessionUi();
       paintMarketStrategyReturn(appState.detailSeriesPayload);
     },
+  });
+  const pairDates = windowSliceDates(s.dates, s.range_windows, appState.selectedRange);
+  const pair = focusId === "us_ibit_bitvx" && s.mstr_available
+    ? (s.mstr_strategy_windows?.[appState.overlay]?.[appState.selectedRange] || null)
+    : null;
+  const pairMarkers = String(appState.overlay || "").startsWith("turtle_")
+    ? (s.p_v_link_markers || []).filter((m) => m && m.kind !== "add" && m.kind !== "trim")
+    : (s.p_v_link_markers || []);
+  paintMstrPairReturn({
+    dates: pairDates,
+    pair,
+    markers: pairMarkers,
   });
 }
 
@@ -1419,8 +1475,11 @@ async function refreshMarketCompare(series) {
   }
 }
 
+let seriesFetchGen = 0;
+
 export async function loadSeries() {
   /** 拉当前 range 的序列并画主图、两张 K、融资 overlay（不销毁上方概览柱图）。 */
+  const fetchGen = ++seriesFetchGen;
   beginCompareRequest();
   if (!appState.detailCache) return;
   const marketId = appState.detailCache.id;
@@ -1435,10 +1494,13 @@ export async function loadSeries() {
       try {
         s = await api(`/api/markets/${marketId}/series?range=${appState.selectedRange}${qs}${bust}`);
       } catch (fallbackErr) {
+        if (fetchGen !== seriesFetchGen) return;
         paintStrategyReturn({ pack: null });
+        paintMstrPairReturn({ dates: [], pair: null, markers: [] });
         throw fallbackErr;
       }
     }
+    if (fetchGen !== seriesFetchGen) return;
     if (s.range === "ALL") {
       appState.detailSeriesPayload = s;
       appState.detailSeriesKey = cacheKey;
@@ -1447,6 +1509,7 @@ export async function loadSeries() {
       appState.detailSeriesKey = "";
     }
   }
+  if (fetchGen !== seriesFetchGen) return;
   appState.seriesFull = s.range === "ALL";
   appState.seriesDates = s.dates || [];
   appState.seriesWindows = s.range_windows || {};
@@ -1460,10 +1523,16 @@ export async function loadSeries() {
     : String(appState.overlay || "").startsWith("donchian_")
       ? "donchian"
       : "";
+  const rawMarkers = s.p_v_link_markers || [];
+  // Turtle fills include pyramid adds; IBIT candle still shows them, MSTR line/pair do not.
+  const mstrPaintMarkers = chartKind === "turtle"
+    ? rawMarkers.filter((m) => m && m.kind !== "add" && m.kind !== "trim")
+    : rawMarkers;
   const extra = isStrategyOverlay(appState.overlay)
     ? {
       overlay: appState.overlay,
-      markers: s.p_v_link_markers || [],
+      markers: rawMarkers,
+      mstrMarkers: mstrPaintMarkers,
       holds: chartKind ? [] : (s.p_v_link_holds || []),
       daily: chartKind ? {} : (s.p_v_link_daily || {}),
       chartKind,
@@ -1475,7 +1544,18 @@ export async function loadSeries() {
 
   const klineMode = appState.klineMode === "line" ? "line" : "candle";
   renderCandles(vChart, s.dates, s.vol_ohlc, s.vol_ohlc_available, tm("detail.chartVolK"), null, undefined, klineMode);
-  renderCandles(uChart, s.dates, s.underlying_ohlc, s.underlying_ohlc_available, tm("detail.chartUnderlyingK"), extra, s.underlying_volume || [], klineMode);
+  const mstrClose = s.mstr_available ? (s.mstr_close || []) : null;
+  renderCandles(
+    uChart,
+    s.dates,
+    s.underlying_ohlc,
+    s.underlying_ohlc_available,
+    tm("detail.chartUnderlyingK"),
+    extra,
+    s.underlying_volume || [],
+    klineMode,
+    mstrClose,
+  );
   renderMarginChart(s);
 
   clearDetailCursorPin();

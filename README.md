@@ -340,6 +340,8 @@ conda run -n web4_vi python -m scripts.sync_to_aliyun --host aliyun --remote-roo
 
 指数情绪顶栏 14 只另有 **B_V_LINK**：多头在仓满仓该指数，多头空仓满仓伯克希尔 B 类。美股时段的指数与伯克希尔在同一根下一开盘对调；日经、恒指、国企先平旧腿，再在新腿的下一根开盘买进，中间为现金。详情图和指数板收益看得到这条策略。伯克希尔只有一条拆股调整后的日更价格，写在 `data/parquet/brk_b.parquet`，不进市场列表，也不单独开页。页头日更、指数板刷新、以及任一指数卡片刷新都会拉它。50ETF、300ETF、VIX 没有这条账。
 
+`us_ibit_bitvx` 详情另叠 **MSTR**：主图右轴收盘折线，买卖点跟 IBIT 策略信号；其下有 IBIT/MSTR 同信号双收益图。价格在 `data/parquet/mstr.parquet`（Yahoo `MSTR`，拆股调整），不进市场列表。资产板刷新与该卡 ↻ 会拉它；失败不挡 IBIT。须先有 parquet 再 rebuild 该市场 cache。
+
 **门槛（摘要）：**  
 - `bottom`：`price_state==down` +（`price_state_days≥min_trend_days`（默认 5）或 `price_move_5d_atr < -bottom_move_atr_mult`（默认 4））+ 价下一级脉冲 + vol 上一级 + `(L1≥90 ∨ L3≥80)`  
 - `top`：`up` + `price_state_days≥min_trend_days`（默认 5）+ `(close[t]−close[t−5])/ATR[t]>5` + 三日窗内至少两日价上一级（当日必有），且至少一日价上**二级**；不看 vol
@@ -464,7 +466,7 @@ conda run -n web4_vi python -m scripts.sync_to_aliyun
 | us_slv_vxslv | SLV | VXSLV | Yahoo 标的 + Cboe |
 | us_uso_ovx | USO | OVX | Yahoo |
 | us_ung_vxung | UNG | VXUNG | Yahoo 标的 + Cboe |
-| us_ibit_bitvx | IBIT | BITVX | Yahoo 标的 + Cboe |
+| us_ibit_bitvx | IBIT | BITVX | Yahoo 标的 + Cboe；详情可叠 MSTR（`mstr.parquet`） |
 
 ### 债券情绪（`board=bond`，4）
 

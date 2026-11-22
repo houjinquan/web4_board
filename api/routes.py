@@ -44,7 +44,13 @@ from api.schemas import (
 from api.search import search_board
 from config import PROJECT_ROOT, load_markets, load_settings
 from metrics.options_cache import option_chip_tickers
-from metrics.series import chart_range_codes
+from metrics.mstr_pair import (
+    joint_rebase_curves,
+    markers_from_turtle_fills,
+    metrics_from_rebased_curve,
+    simulate_mstr_marker_window,
+)
+from metrics.series import IBIT_MSTR_MARKET_ID, chart_range_codes
 from metrics.window_return import (
     build_fill_windows,
     build_marker_windows,
@@ -226,6 +232,69 @@ def _strategy_windows_for_series(series: dict, range_code: str) -> dict:
             range_code,
         )
     return windows
+
+
+def _markers_for_mstr_overlay(series: dict, overlay: str) -> list[dict]:
+    if overlay in _PV_BOOKS:
+        book = (series.get("p_v_link") or {}).get(_PV_BOOKS[overlay]) or {}
+        return list(book.get("markers") or [])
+    if overlay.startswith("donchian_"):
+        book = (series.get("donchian") or {}).get(_variant_name(overlay)) or {}
+        return list(book.get("markers") or [])
+    if overlay.startswith("turtle_"):
+        book = (series.get("turtle") or {}).get(_variant_name(overlay)) or {}
+        return markers_from_turtle_fills(book.get("fills") or [])
+    return []
+
+
+def _mstr_window_slice(
+    dates: list,
+    bounds: dict,
+    range_code: str,
+    key: str,
+) -> slice:
+    raw = bounds.get(key) if bounds else None
+    if isinstance(raw, (list, tuple)) and len(raw) >= 2 and dates:
+        start = max(0, int(raw[0]))
+        end = max(start, min(len(dates) - 1, int(raw[1])))
+        return slice(start, end + 1)
+    return slice(0, len(dates))
+
+
+def _mstr_strategy_windows_for_series(series: dict, strategy_windows: dict, range_code: str) -> dict:
+    """Build paired IBIT/MSTR curves for us_ibit_bitvx; nests by range like strategy_windows."""
+    if not series.get("mstr_available"):
+        return {}
+    dates = list(series.get("dates") or [])
+    mstr_closes = list(series.get("mstr_close") or [])
+    ibit_closes = list((series.get("underlying_ohlc") or {}).get("close") or [])
+    bounds = series.get("range_windows") or {}
+    out: dict = {}
+    for overlay, by_range in strategy_windows.items():
+        if overlay == _B_V_LINK or not isinstance(by_range, dict):
+            continue
+        markers = _markers_for_mstr_overlay(series, overlay)
+        out[overlay] = {}
+        for key, packed in by_range.items():
+            sl = _mstr_window_slice(dates, bounds, range_code, key)
+            window_dates = dates[sl]
+            window_mstr = mstr_closes[sl]
+            window_ibit = ibit_closes[sl]
+            date_set = set(window_dates)
+            window_markers = [m for m in markers if str(m.get("date")) in date_set]
+            mstr_packed = simulate_mstr_marker_window(window_dates, window_mstr, window_markers)
+            ibit_curve = list((packed or {}).get("curve") or [])
+            mstr_curve = list(mstr_packed.get("curve") or [])
+            ibit_rebased, mstr_rebased = joint_rebase_curves(
+                ibit_curve, mstr_curve, window_ibit, window_mstr
+            )
+            out[overlay][key] = {
+                "ibit_curve": ibit_rebased,
+                "mstr_curve": mstr_rebased,
+                "ibit_metrics": metrics_from_rebased_curve(ibit_rebased, window_dates),
+                "mstr_metrics": metrics_from_rebased_curve(mstr_rebased, window_dates),
+            }
+    return out
 
 
 def _strategy_chart(series: dict, overlay: str) -> dict:
@@ -422,6 +491,11 @@ def market_series(
     strategy_windows: dict = {}
     if primary:
         strategy_windows = _strategy_windows_for_series(series, range)
+    mstr_available = bool(series.get("mstr_available")) if market_id == IBIT_MSTR_MARKET_ID else False
+    mstr_close = list(series.get("mstr_close") or []) if market_id == IBIT_MSTR_MARKET_ID else []
+    mstr_strategy_windows: dict = {}
+    if market_id == IBIT_MSTR_MARKET_ID and primary and mstr_available:
+        mstr_strategy_windows = _mstr_strategy_windows_for_series(series, strategy_windows, range)
     return SeriesResponse(
         range=range,
         dates=series["dates"],
@@ -448,6 +522,9 @@ def market_series(
         range_windows=series.get("range_windows") or {},
         strategy_windows=strategy_windows,
         strategy_chart=strategy_chart,
+        mstr_close=mstr_close,
+        mstr_available=mstr_available,
+        mstr_strategy_windows=mstr_strategy_windows,
     )
 
 

@@ -17,7 +17,9 @@ from api.refresh_stamps import (
 )
 from config import MarketConfig, Settings, load_markets, load_settings
 from ingest.brk import refresh_brk_price
+from ingest.mstr import refresh_mstr_price
 from ingest.ifund import CN_MARKET_IDS
+from metrics.series import IBIT_MSTR_MARKET_ID
 from ingest.macro_orchestrator import (
     MACRO_DAILY_FREQUENCIES,
     iter_raw_series,
@@ -438,13 +440,21 @@ def _run_vol_scope(
                 refresh_brk_price(data_dir, settings)
             except Exception as exc:
                 logger.warning("BRK-B refresh failed: %s", exc)
+        skip_failed: list[dict] = []
+        if any(market.board == "asset" for market in markets):
+            try:
+                refresh_mstr_price(data_dir, settings)
+            except Exception as exc:
+                logger.warning("MSTR refresh failed: %s", exc)
+                skip_failed.append({"id": "mstr", "error": str(exc)})
         finished = _now_bj()
         write_refresh_status(
             data_dir,
             {
                 **read_refresh_status(data_dir),
-                "state": "done",
+                "state": "done_with_errors" if skip_failed else "done",
                 "skipped_only": True,
+                "failed": skip_failed,
                 "progress": {"done": total, "total": total},
                 "finished_at_bj": finished,
             },
@@ -455,10 +465,10 @@ def _run_vol_scope(
             board=board,
             market_id=market_id,
             force=force,
-            state="done",
+            state="done_with_errors" if skip_failed else "done",
             started_at_bj=started_at,
             succeeded=[],
-            failed=[],
+            failed=skip_failed,
             skipped=keys,
         )
         return
@@ -472,6 +482,12 @@ def _run_vol_scope(
         except Exception as exc:
             logger.warning("BRK-B refresh failed: %s", exc)
             failed.append({"id": "brk_b", "error": str(exc)})
+    if any(market.board == "asset" for market in markets):
+        try:
+            refresh_mstr_price(data_dir, settings)
+        except Exception as exc:
+            logger.warning("MSTR refresh failed: %s", exc)
+            failed.append({"id": "mstr", "error": str(exc)})
     rates_ran = False
     rates_failed = False
     try:
@@ -676,6 +692,11 @@ def run_refresh_market(market_id: str, data_dir: Path, settings: Settings | None
                 refresh_brk_price(data_dir, settings)
             except Exception as exc:
                 logger.warning("BRK-B refresh failed: %s", exc)
+        if market_id == IBIT_MSTR_MARKET_ID or market.board == "asset":
+            try:
+                refresh_mstr_price(data_dir, settings)
+            except Exception as exc:
+                logger.warning("MSTR refresh failed: %s", exc)
         raise_if_refresh_cancelled(data_dir)
         if market_id in CN_MARKET_IDS:
             refresh_margin_overlay(data_dir, settings, mode="intraday")

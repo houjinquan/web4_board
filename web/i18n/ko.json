@@ -812,6 +812,9 @@
   },
   "returns": {
     "title": "전략 수익률",
+    "mstrPairTitle": "IBIT / MSTR 동일 신호 수익률",
+    "mstrPairIbit": "IBIT",
+    "mstrPairMstr": "MSTR",
     "colInstrument": "종목",
     "colStrategy": "전략",
     "colAnnualized": "연환산 수익",

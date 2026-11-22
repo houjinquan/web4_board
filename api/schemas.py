@@ -116,6 +116,9 @@ class SeriesResponse(BaseModel):
     range_windows: dict[str, list[int]] = Field(default_factory=dict)
     strategy_windows: dict[str, Any] = Field(default_factory=dict)
     strategy_chart: dict[str, Any] = Field(default_factory=dict)
+    mstr_close: list[float | None] = Field(default_factory=list)
+    mstr_available: bool = False
+    mstr_strategy_windows: dict[str, Any] = Field(default_factory=dict)
 
 
 class StrategyReturnRow(BaseModel):

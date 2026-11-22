@@ -2074,6 +2074,23 @@ button.hero-metric.active .value {
 }
 .chart-toolbar .chart-toggle { margin-left: 0; }
 .chart.chart-return { height: 462px; }
+.chart.chart-mstr-pair { height: 320px; }
+.mstr-pair-return { margin: 12px 0; }
+.strategy-return .mstr-pair-return[hidden] { display: none; }
+.mstr-pair-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  padding: 4px 8px 8px;
+  font-size: 12px;
+}
+.mstr-pair-metrics-leg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: baseline;
+}
+.mstr-pair-metrics-leg strong { margin-right: 4px; }
 .tune-panel { display: flex; flex-direction: column; gap: 0.8rem; }
 .tune-params { display: flex; flex-wrap: wrap; gap: 0.55rem 0.7rem; }
 .tune-range-error { color: #c4473a; }

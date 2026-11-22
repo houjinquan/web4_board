@@ -12,6 +12,8 @@ from metrics.divergence import detect_divergence
 from metrics.realized_vol import realized_vol_annualized
 from metrics.window_return import shares_before
 from ingest.brk import read_brk
+from ingest.mstr import read_mstr
+from metrics.mstr_pair import align_closes_to_dates
 from strategy.b_v_link import (
     B_V_LINK_IDS,
     compute_b_v_link,
@@ -19,6 +21,8 @@ from strategy.b_v_link import (
     load_leader_dates,
     slice_b_v_link,
 )
+
+IBIT_MSTR_MARKET_ID = "us_ibit_bitvx"
 from strategy.donchian import compute_donchian
 from strategy.p_v_link import slice_p_v_link, true_atr
 from strategy.spx_follow import compute_market_p_v_link
@@ -216,7 +220,7 @@ def build_series_payload(
     """生成某一 range（如 3M）的前端图表数据。"""
     window = _slice_by_range(bars, range_code, settings)
     if window.empty:
-        return {
+        empty = {
             "dates": [],
             "vol": [],
             "underlying_volume": [],
@@ -234,6 +238,10 @@ def build_series_payload(
             "turtle": _empty_turtle(),
             "range_windows": {},
         }
+        if market_id == IBIT_MSTR_MARKET_ID:
+            empty["mstr_close"] = []
+            empty["mstr_available"] = False
+        return empty
 
     window = window.copy()
     window["date"] = pd.to_datetime(window["date"])
@@ -295,7 +303,7 @@ def build_series_payload(
         )
     else:
         bv_full = empty_b_v_link()
-    return {
+    payload = {
         "dates": dates,
         "vol": _tolist(window["vol_close"]),
         "underlying_volume": _volume_list(window),
@@ -317,3 +325,18 @@ def build_series_payload(
         ),
         "range_windows": range_window_bounds(dates, settings) if range_code == ALL_RANGE else {},
     }
+    if market_id == IBIT_MSTR_MARKET_ID and data_dir is not None:
+        mstr = read_mstr(data_dir)
+        if mstr.empty:
+            payload["mstr_close"] = [None] * len(dates)
+            payload["mstr_available"] = False
+        else:
+            frame_dates = [pd.Timestamp(d).strftime("%Y-%m-%d") for d in mstr["date"]]
+            closes = mstr["close"].tolist()
+            aligned = align_closes_to_dates(dates, frame_dates, closes)
+            payload["mstr_close"] = aligned
+            payload["mstr_available"] = any(v is not None for v in aligned)
+    elif market_id == IBIT_MSTR_MARKET_ID:
+        payload["mstr_close"] = [None] * len(dates)
+        payload["mstr_available"] = False
+    return payload

@@ -812,6 +812,9 @@
   },
   "returns": {
     "title": "策略收益率",
+    "mstrPairTitle": "IBIT / MSTR 同信號收益率",
+    "mstrPairIbit": "IBIT",
+    "mstrPairMstr": "MSTR",
     "colInstrument": "指數名稱",
     "colStrategy": "策略",
     "colAnnualized": "年化收益",

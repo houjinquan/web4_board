@@ -812,6 +812,9 @@
   },
   "returns": {
     "title": "Strategy return",
+    "mstrPairTitle": "IBIT / MSTR same-signal return",
+    "mstrPairIbit": "IBIT",
+    "mstrPairMstr": "MSTR",
     "colInstrument": "Instrument",
     "colStrategy": "Strategy",
     "colAnnualized": "Ann. return",
