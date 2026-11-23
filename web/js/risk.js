@@ -1,6 +1,6 @@
 /** Volatility board, market detail, candles, strategy overlays. */
 import {
-  RANGES, DEFAULT_MARKET_ID, appState, hub, saveSessionUi,
+  RANGES, DEFAULT_MARKET_ID, appState, saveSessionUi,
 } from "./state.js";
 import {
   t, tm, api, isAdmin, tooltipTitle, fmtNum, fmtPct, signedClass, parseHash,
@@ -320,9 +320,6 @@ export function marketDetailChartsHtml(marketId) {
 
 export function bindMarketDetailCharts(marketId) {
   if (!appState.detailCache || appState.detailCache.id !== marketId) return;
-  document.querySelector(".chart-refresh")?.addEventListener("click", () => {
-    hub.startRefresh("market", marketId);
-  });
   bindOverlaySelects();
   bindSubplotSelects();
   bindRangePills();

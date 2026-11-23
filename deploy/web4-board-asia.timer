@@ -1,9 +1,0 @@
-[Unit]
-Description=Web4 Board Asia refresh
-
-[Timer]
-OnCalendar=*-*-* 08..16:0/5:00
-Persistent=true
-
-[Install]
-WantedBy=timers.target

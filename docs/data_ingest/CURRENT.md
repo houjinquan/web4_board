@@ -1,6 +1,6 @@
 # Web4 Board — 数据来源与刷新快照（派生）
 
-**最后同步:** 2026-11-10  
+**最后同步:** 2026-11-23  
 **状态:** 派生快照（个人翻阅）；**不是**真源  
 **仓库路径:** `web4_project/web4_board`
 
@@ -22,9 +22,9 @@
 
 ## 1. 行情
 
-每个市场的标的和波动率按下面的表拉取，写入 `data/parquet/{market_id}.parquet`。页面上的「刷新波动率与利率」、情绪 tab 刷新、单市场 ↻，以及本机 `asia_refresh` / `us_refresh`，都是增量。全量入口是 `python -m jobs.backfill_all`。
+每个市场的标的和波动率按下面的表拉取，写入 `data/parquet/{market_id}.parquet`。页面上的「刷新波动率与利率」、情绪 tab 刷新、「刷新本标的」，以及本机手跑 `asia_refresh` / `us_refresh`，都是增量。全量入口是 `python -m jobs.backfill_all`。日内按间隔自动跑亚盘/美盘**已废弃**（勿再挂 Task Scheduler / systemd timer）。
 
-`cn_50etf_qvix` 与 `cn_300etf_qvix` 仍留在指数板，parquet 和缓存不删。页头刷新、指数情绪 tab 刷新、亚盘定时增量不拉这两只。单卡 ↻ 和 `backfill_all` 仍拉。
+`cn_50etf_qvix` 与 `cn_300etf_qvix` 仍留在指数板，parquet 和缓存不删。页头刷新、指数情绪 tab 刷新、亚盘分组手跑不拉这两只。单市场强制刷新和 `backfill_all` 仍拉。
 
 ### 1.1 市场对
 
@@ -102,7 +102,7 @@ Cboe 文件是 `https://cdn.cboe.com/api/global/us_indices/daily_prices/{SYMBOL}
 | 模式 | 何时 | 起点 |
 | --- | --- | --- |
 | 全量 `backfill` | 本地还没有这个市场，或显式全量；标的 OHLC 覆盖率低于 80% 时，一次增量也会先升成全量 | 今天 − 20 年 |
-| 增量 `intraday` | 页面刷新、定时亚盘/美盘 | 本地最后一根 − 5 天 |
+| 增量 `intraday` | 页面刷新、手跑亚盘/美盘 CLI | 本地最后一根 − 5 天 |
 | 短窗 `heal` | 增量写入后，近 5 天里仍有标的缺开高低 | 本地最后一根 − 90 天 |
 
 写入是按日字段级合并。已有完整标的历史时，拒绝用只有收盘的 Yahoo 结果盖掉 OHLC。刷新结束会删掉标的缺 OHLC 的行，并清掉未确认的波动率克隆日。波动率缺开高低不会单独把这次刷新升成全量。
@@ -111,7 +111,7 @@ Cboe 文件是 `https://cdn.cboe.com/api/global/us_indices/daily_prices/{SYMBOL}
 
 挂在 A 股详情上，不是第四条刷新链。主源 iFinD，空了再 AKShare：沪深融资买入额之和，除以上证、深证成交额之和。起点与行情相同（增量最后一天 − 5 天，全量 20 年）。
 
-会拉它的入口：`backfill_all`，以及单独刷新 `cn_50etf_qvix` / `cn_300etf_qvix`。页头刷新、指数板刷新、亚盘定时任务不拉。已有曲线留在这两只的详情图上。个股板和大类资产板的刷新不拉。中国宏观页的融资余额是另一条任务，不在这里。
+会拉它的入口：`backfill_all`，以及单独刷新 `cn_50etf_qvix` / `cn_300etf_qvix`。页头刷新、指数板刷新、亚盘分组手跑不拉。已有曲线留在这两只的详情图上。个股板和大类资产板的刷新不拉。中国宏观页的融资余额是另一条任务，不在这里。
 
 ---
 

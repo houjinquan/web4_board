@@ -33,7 +33,7 @@
 
 | 角色 | 职责 |
 |---|---|
-| 本机 Windows | `WEB4_BOARD_REFRESH_INGEST=1`（默认）。登录 iFinD，打 Yahoo / AKShare / Investing；定时 `asia_refresh` / `us_refresh`；成功后自动 scp |
+| 本机 Windows | `WEB4_BOARD_REFRESH_INGEST=1`（默认）。登录 iFinD，打 Yahoo / AKShare / Investing；网页或手跑 CLI 刷新；成功后自动 scp |
 | 阿里云 VPS | `WEB4_BOARD_REFRESH_INGEST=0`。不装 iFinD、不打 Yahoo。API 只读 parquet 重建 cache，或直接读已同步的 cache |
 | 浏览器 | 匿名看首页 / 详情；注册登录后管理员可点「刷新」 |
 
@@ -42,13 +42,13 @@
 - **ingest 开**：`refresh_market` 拉外网 → upsert parquet → `rebuild_market_cache` → 写 cache → `maybe_auto_sync`
 - **ingest 关**：只按已有 parquet 跑 `rebuild_market_cache`，不同步外网、不 scp
 
-并发刷新用文件锁 `data/.refresh.lock`；进行中再请求返回 409。进度写在 `data/cache/refresh_status.json`；最近一次结果在 `data/cache/refresh_last.json`（`GET /api/refresh/last`）。宽刷新按北京自然日跳过已盖章的**单市场**（及 `rates`）；板戳仅摘要。「刷新本 tab」`force=false`；卡片/图内 ↻ 为强制单市场。单市场失败不中断，终态 `done_with_errors`，成功盖章、失败撕章。
+并发刷新用文件锁 `data/.refresh.lock`；进行中再请求返回 409。进度写在 `data/cache/refresh_status.json`；最近一次结果在 `data/cache/refresh_last.json`（`GET /api/refresh/last`）。宽刷新按北京自然日跳过已盖章的**单市场**（及 `rates`）；板戳仅摘要。「刷新本 tab」`force=false`；「刷新本标的」为强制单市场（或期权单 ticker）。单市场失败不中断，终态 `done_with_errors`，成功盖章、失败撕章。
 
 ## 顶栏 tab
 
 十个顶栏 tab：**指数情绪**（默认）/ **标普期限** / **美国个股情绪** / **大类资产情绪** / **债券情绪** / 期权 / 利率与流动性 / 通胀 / 就业 / 增长。五个情绪 tab 共用同一套详情页布局（总览分位可切 **5Y/10Y**（默认 5Y）、子 tab 芯片、详情三图、range / overlay）；总览与芯片**只含本 board 的市场**。路由仍 `#/m/{id}`，顶栏 active 由该市场 `board` 决定。标普期限打开落到 `us_spx_vix1d`，债券情绪打开落到 `us_tlt_vxtlt`。全球 Regime 高低计数**仅**指数板；A 股 vs 美股分位对比**仅** 50ETF、300ETF、SPX/VIX、NDX/VXN。
 
-刷新（`POST /api/refresh`）：页头「刷新波动率与利率」→ 除 50ETF、300ETF 外的波动率 **以及日度利率**（`scope=all`）；**指数情绪** tab 内刷新 → 该板除这两只外的市场 + 日度利率（`scope=board`, `board=index`）；**标普期限** / **美国个股** / **大类资产** / **债券情绪** tab 内刷新 → 仅该 board 市场，不含日度利率。这两只的卡片和历史保留。卡片 ↻ / 图内 ↻ 仍为 `scope=market`，刷新 50ETF 或 300ETF 时仍会拉融资比。页头、指数板和亚盘定时任务不拉融资比；`backfill_all` 仍拉。
+刷新（`POST /api/refresh`）：页头「刷新波动率与利率」→ 除 50ETF、300ETF 外的波动率 **以及日度利率**（`scope=all`）；**指数情绪** tab 内刷新 → 该板除这两只外的市场 + 日度利率（`scope=board`, `board=index`）；**标普期限** / **美国个股** / **大类资产** / **债券情绪** tab 内刷新 → 仅该 board 市场，不含日度利率。这两只的卡片和历史保留。「刷新本标的」为 `scope=market`（强制），刷新 50ETF 或 300ETF 时仍会拉融资比。页头与指数板刷新不拉融资比；`backfill_all` 仍拉。日内亚盘/美盘自动调度已废弃。
 
 设计见 `docs/superpowers/specs/2026-10-09-web4-board-sentiment-boards-design.md`。
 
@@ -141,10 +141,10 @@ web4_board/
 │   ├── margin_store.py  A 股融资比 parquet
 │   ├── file_lock.py     刷新互斥锁、原子写 JSON
 │   └── export_xlsx.py   导出 Excel
-├── jobs/                本机定时与正式数据任务入口
+├── jobs/                本机 CLI 与正式数据任务入口
 │   ├── backfill_all.py  首次/补历史；也提供分组刷新
-│   ├── asia_refresh.py  亚盘窗口内刷新
-│   ├── us_refresh.py    美盘窗口内刷新
+│   ├── asia_refresh.py  亚盘窗口内手跑增量
+│   ├── us_refresh.py    美盘窗口内手跑增量
 │   ├── schedule.py      是否落在亚/美盘时段
 │   ├── markets_cache_rebuild.py 不打外网，按 parquet 重建市场 cache + summary
 │   └── options_cache_rebuild.py 期权 tab cache（Yahoo OHLC → geometry）
@@ -242,17 +242,19 @@ conda run -n web4_vi python -m scripts.sync_to_aliyun
 
 日常增量：字段级合并；overlap 内标的坏行会触发短窗 **heal**（默认近 90 天重拉，不是立刻 20Y）；标的 OHLC 覆盖率 &lt;80% 仍升全量 backfill。每次 refresh 结束会删除标的缺 OHLC 的脏行，并在日志打出审计 WARNING（不中断刷新）。健康历史上禁止用 Yahoo close-only fallback 覆盖。
 
-## 定时刷新（本机）
+## 刷新（本机）
+
+日内亚盘/美盘按间隔自动刷新**已废弃**；请关掉本机 Task Scheduler（或旧 systemd timer）里对 `jobs.asia_refresh` / `jobs.us_refresh` 的周期触发。窗口内手跑 CLI 仍可用：
 
 ```bash
-conda run -n web4_vi python -m jobs.asia_refresh   # 亚盘窗口内每 5 分钟
-conda run -n web4_vi python -m jobs.us_refresh     # 美盘窗口内每 30 分钟
+conda run -n web4_vi python -m jobs.asia_refresh   # 亚盘窗口内手跑增量
+conda run -n web4_vi python -m jobs.us_refresh     # 美盘窗口内手跑增量
 conda run -n web4_vi python -m jobs.macro_refresh  # 非日度宏观增量（通胀/就业/增长等）
 conda run -n web4_vi python -m jobs.macro_refresh --daily  # 仅日度利率
 conda run -n web4_vi python -m jobs.macro_refresh --all --force-full  # 全部宏观全量
 ```
 
-刷新后会自动同步到服务器（数据 + 有改动的源码）。也可手动：
+日常增量也可用网页管理员刷新（「刷新本标的」/「刷新本 tab」/「刷新波动率与利率」等）。成功后会自动同步到服务器（数据 + 有改动的源码）。也可手动：
 
 ```bash
 conda run -n web4_vi python -m scripts.sync_to_aliyun
@@ -299,13 +301,13 @@ conda run -n web4_vi python -m storage.export_xlsx --market all
 - Python：`/opt/projects/web4_board/.venv`
 - API：`systemctl` 服务 `web4-board-api`（uvicorn **1 worker**，`127.0.0.1:8080`）
 - `/etc/web4-board.env`：`WEB4_BOARD_JWT_SECRET`、`WEB4_BOARD_ADMIN_EMAIL`、`WEB4_BOARD_REFRESH_INGEST=0`
-- **停掉** `web4-board-asia.timer` / `web4-board-us.timer`（Yahoo 会限流阿里云 IP）
+- 不再部署亚盘/美盘日内 timer（仓库已移除 `web4-board-asia.timer` / `web4-board-us.timer`）；若主机上仍有旧 unit，请 `systemctl disable --now` 停掉
 - SSH 主机别名：`aliyun`（本机 `~/.ssh/config`）
 - 参考 `deploy/` 下 Nginx 示例（无 HTTP Basic）
 
 ### 日常发布：本机刷新后自动同步
 
-本机 `asia_refresh` / `us_refresh`、回填、以及网页「刷新」在 ingest 开启时，成功后会调用 `python -m scripts.sync_to_aliyun` 等价逻辑：推送 `data/cache` 与 `data/parquet`，若源码有变更再 scp `api config ingest jobs metrics storage scripts web requirements.txt README.md` 并 `systemctl restart web4-board-api`。不同步 `auth.sqlite`。
+本机手跑 `asia_refresh` / `us_refresh`、回填、以及网页「刷新」在 ingest 开启时，成功后会调用 `python -m scripts.sync_to_aliyun` 等价逻辑：推送 `data/cache` 与 `data/parquet`，若源码有变更再 scp `api config ingest jobs metrics storage scripts web requirements.txt README.md` 并 `systemctl restart web4-board-api`。不同步 `auth.sqlite`。
 
 仍可手动：
 
@@ -491,7 +493,7 @@ ssh aliyun "cd /opt/projects/web4_board && .venv/bin/pip install -r requirements
 
 ## 前端刷新
 
-管理员登录后，页头「刷新波动率与利率」、各情绪 tab 内刷新、卡片 ↻ 或详情主图 ↻ 会调用 `POST /api/refresh`（见上文 **顶栏 tab** 一节的分 scope 行为）。「刷新宏观」调用 `POST /api/macro/refresh`（仅非日度）。本机默认打外网 ingest；服务器 `WEB4_BOARD_REFRESH_INGEST=0` 时只按 parquet 重建 cache。进度通过 `GET /api/refresh/status` / `GET /api/macro/refresh/status` 轮询。并发时返回 409。
+管理员登录后，页头「刷新波动率与利率」、各情绪 tab 内「刷新本 tab」、详情页「刷新本标的」会调用 `POST /api/refresh`（见上文 **顶栏 tab** 一节的分 scope 行为）。「刷新宏观」调用 `POST /api/macro/refresh`（仅非日度）。本机默认打外网 ingest；服务器 `WEB4_BOARD_REFRESH_INGEST=0` 时只按 parquet 重建 cache。进度通过 `GET /api/refresh/status` / `GET /api/macro/refresh/status` 轮询。并发时返回 409。
 
 ```json
 { "scope": "all" }

@@ -114,8 +114,11 @@ def test_divergence_thresholds_in_settings():
     s = load_settings()
     assert s.divergence.down_no_panic_ret_5d == -0.03
     assert s.realized_vol_window == 20
-    assert s.asia_refresh_minutes == 5
-    assert s.us_refresh_minutes == 30
+    assert not hasattr(s, "asia_refresh_minutes")
+    assert not hasattr(s, "us_refresh_minutes")
+    raw = json.loads((CONFIG_DIR / "settings.json").read_text(encoding="utf-8"))
+    assert "asia_refresh_minutes" not in raw
+    assert "us_refresh_minutes" not in raw
 
 
 def test_stats_windows_and_extended_ranges():

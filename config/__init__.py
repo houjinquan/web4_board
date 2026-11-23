@@ -130,8 +130,6 @@ class Settings:
     regime: RegimeSettings
     asia_window: WindowSettings
     us_window: WindowSettings
-    asia_refresh_minutes: int
-    us_refresh_minutes: int
     refresh_lock_path: str
     range_trading_days: dict[str, int]
     default_range: str
@@ -410,8 +408,6 @@ def load_settings(config_dir: Path | None = None) -> Settings:
             timezone=us["timezone"],
             cross_midnight=us.get("cross_midnight", False),
         ),
-        asia_refresh_minutes=raw["asia_refresh_minutes"],
-        us_refresh_minutes=raw["us_refresh_minutes"],
         refresh_lock_path=raw["refresh_lock_path"],
         range_trading_days=raw["range_trading_days"],
         default_range=raw["default_range"],

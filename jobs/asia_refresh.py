@@ -1,9 +1,8 @@
-"""亚盘窗口内刷新（由任务计划每 5 分钟调用）。"""
+"""亚盘窗口内增量刷新（手跑 CLI；日内自动调度已废弃）。"""
 
 from __future__ import annotations
 
 import logging
-import sys
 
 from jobs.backfill_all import _run_group
 from jobs.schedule import in_asia_window

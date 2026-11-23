@@ -445,6 +445,7 @@
     "combined": "Refresh all",
     "menu": "Refresh",
     "tab": "Refresh this tab",
+    "symbol": "Refresh this symbol",
     "optionsPrices": "Refresh option prices",
     "priceButton": "↻ Price",
     "market": "Refresh",

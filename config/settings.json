@@ -25,8 +25,6 @@
     "timezone": "Asia/Shanghai",
     "cross_midnight": true
   },
-  "asia_refresh_minutes": 5,
-  "us_refresh_minutes": 30,
   "refresh_lock_path": "data/.refresh.lock",
   "range_trading_days": {
     "1M": 22,

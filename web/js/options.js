@@ -452,8 +452,7 @@ function optionsToolbarHtml(title, { kline = false } = {}) {
   const toggle = kline
     ? `<button type="button" id="option-kline-mode-toggle" class="chart-toggle${mode === "line" ? " active" : ""}">${klineModeLabel(mode)}</button>`
     : "";
-  const refresh = `<button type="button" id="option-price-refresh" class="chart-refresh">${t("refresh.priceButton")}</button>`;
-  return `<div class="chart-toolbar">${rangePillsHtml()}<div class="chart-toolbar-title">${title}</div>${optionStrategySelectHtml()}${toggle}${refresh}</div>`;
+  return `<div class="chart-toolbar">${rangePillsHtml()}<div class="chart-toolbar-title">${title}</div>${optionStrategySelectHtml()}${toggle}</div>`;
 }
 
 export function renderOptionsBoard(ticker) {
@@ -482,7 +481,6 @@ export function renderOptionsBoard(ticker) {
   bindOptRangePills();
   bindOptionStrategySelect();
   bindOptionKlineToggle();
-  bindOptionPriceRefresh();
   bindOasHistoryControls(() => {
     loadAndPaintOasHistory(appState.optionsFocusTicker || focus).then(() => {
       linkOptionsDetailCharts(appState.optionsSeriesCache?.dates || []);
@@ -506,15 +504,6 @@ function linkOptionsDetailCharts(dates) {
   if (!trio.length) return;
   bindDetailZoomLink(trio);
   bindDetailCursorPin({ charts: trio, dates: dates || [] });
-}
-
-function bindOptionPriceRefresh() {
-  const btn = document.getElementById("option-price-refresh");
-  if (!btn) return;
-  btn.onclick = () => hub.startOptionsPricesRefresh(
-    appState.optionsFocusTicker || DEFAULT_OPTION_TICKER,
-    { force: true },
-  );
 }
 
 function bindOptionKlineToggle() {

@@ -11,11 +11,11 @@ function esc(value) {
   return el.innerHTML;
 }
 
-function signedDeltaText(chg, pct) {
+function signedDeltaText(chg, pct, digits = 2) {
   if (chg == null || Number.isNaN(Number(chg))) return "—";
-  const chgPart = `${Number(chg) >= 0 ? "+" : ""}${fmtNum(chg)}`;
+  const chgPart = `${Number(chg) >= 0 ? "+" : ""}${fmtNum(chg, digits)}`;
   if (pct == null || Number.isNaN(Number(pct))) return chgPart;
-  const pctPart = `${Number(pct) >= 0 ? "+" : ""}${fmtNum(pct)}%`;
+  const pctPart = `${Number(pct) >= 0 ? "+" : ""}${fmtNum(pct, digits)}%`;
   return `${chgPart} (${pctPart})`;
 }
 
@@ -54,7 +54,7 @@ export function indexCardHtml(market) {
   const undPrice = market.underlying_last;
   const volPrice = market.vol_last;
   const undDelta = signedDeltaText(market.underlying_change_1d, market.underlying_change_1d_pct);
-  const volDelta = signedDeltaText(market.vol_change_1d, market.vol_change_1d_pct);
+  const volDelta = signedDeltaText(market.vol_change_1d, market.vol_change_1d_pct, 1);
   return `
     <a class="trend-pill home-card pill-stack index-card" href="#/m/${encodeURIComponent(id)}" data-market="${esc(id)}">
       <span class="pill-head">

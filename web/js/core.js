@@ -759,9 +759,16 @@ export function renderRefreshMenu() {
   menu.querySelector('[data-action="vol"]').textContent = t("refresh.vol");
   menu.querySelector('[data-action="options-prices"]').textContent = t("refresh.optionsPrices");
   menu.querySelector('[data-action="macro"]').textContent = t("refresh.macro");
+  const route = parseHash();
+  const symbolItem = menu.querySelector('[data-action="symbol"]');
+  if (symbolItem) {
+    const showSymbol = (route.view === "market" && route.id)
+      || (route.view === "options" && route.ticker);
+    symbolItem.hidden = !showSymbol;
+    symbolItem.textContent = t("refresh.symbol");
+  }
   const tabItem = menu.querySelector('[data-action="tab"]');
   if (tabItem) {
-    const route = parseHash();
     const showTab = route.view === "home" || route.view === "market"
       || route.view === "options" || route.view === "macro";
     tabItem.hidden = !showTab;

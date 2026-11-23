@@ -406,6 +406,17 @@ function startCurrentTabRefresh() {
   return startRefresh("board", null, { board, force: false, recordIntent: false });
 }
 
+function startCurrentSymbolRefresh() {
+  carrySkips = [];
+  const route = parseHash();
+  if (route.view === "options" && route.ticker) {
+    return startOptionsPricesRefresh(route.ticker, { force: true });
+  }
+  if (route.view === "market" && route.id) {
+    return startRefresh("market", route.id, { force: true });
+  }
+}
+
 async function applyRefreshBanner(res) {
   try {
     const started = await res.json();
@@ -666,7 +677,8 @@ function bindRefreshMenu() {
       }
       appState.refreshUiMode = "idle";
       appState.refreshIntent = null;
-      if (action === "tab") startCurrentTabRefresh();
+      if (action === "symbol") startCurrentSymbolRefresh();
+      else if (action === "tab") startCurrentTabRefresh();
       else if (action === "combined") startCombinedRefresh();
       else if (action === "vol") startRefresh("all", null, { force: false });
       else if (action === "options-prices") startOptionsPricesRefresh();

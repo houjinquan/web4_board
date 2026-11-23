@@ -433,7 +433,9 @@ def test_frontend_sentiment_board_tabs_contract():
     assert 'scope: "board"' in app or 'scope === "board"' in app
     assert "sentiment:" in app
     assert 'data-action="tab"' in (WEB / "index.html").read_text(encoding="utf-8")
+    assert 'data-action="symbol"' in (WEB / "index.html").read_text(encoding="utf-8")
     assert "startCurrentTabRefresh" in app
+    assert "startCurrentSymbolRefresh" in app
     assert "force: false, recordIntent: false" in app
     assert 'scope === "market" ? true : force' in app
     assert "t(`markets.${d.id}`)" in risk
@@ -444,6 +446,7 @@ def test_frontend_sentiment_board_tabs_contract():
     zh = json.loads((WEB / "i18n" / "zh-CN.json").read_text(encoding="utf-8"))
     assert zh["hubs"]["data"] == "数据中心"
     assert zh["auth"]["insufficientPermission"] == "权限不足"
+    assert zh["refresh"]["symbol"] == "刷新本标的"
 
 
 def test_index_board_refresh_reloads_macro_cache():
@@ -971,8 +974,8 @@ def test_options_tab_contracts():
     assert "options.tip.narrative" in options
     assert "options.tip.pcrPair" in options
     assert "options.tip.ret20Line" in options
-    assert 'id="option-price-refresh"' in options
-    assert "startOptionsPricesRefresh" in options
+    assert 'id="option-price-refresh"' not in options
+    assert "bindOptionPriceRefresh" not in options
     assert "option-history-refresh" not in options
     assert "coloredPctPoints" in options
     assert "shortPatternLabel" in options
