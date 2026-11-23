@@ -2,7 +2,7 @@
 """标普信号跟随：前一美国收盘，下一根当地开盘才成交。"""
 
 from backtest.engine import simulate_positions
-from strategy.p_v_link import SPX_FOLLOWER_IDS, follow_leader_signal
+from strategy.p_v_link import SIGNAL_FOLLOW_LEADER, SPX_FOLLOWER_IDS, follow_leader_signal
 
 
 def _pack(dates, narratives, positions, price_state):
@@ -32,6 +32,8 @@ def test_followers_are_the_five_agreed_markets():
         "us_efa_vxefa",
         "jp_n225_jniv",
     }
+    assert SIGNAL_FOLLOW_LEADER["us_yinn_vhscei"] == "hk_hscei_vhscei"
+    assert SIGNAL_FOLLOW_LEADER["us_mstr_bitvx"] == "us_ibit_bitvx"
 
 
 def test_previous_us_close_trades_the_next_local_open():

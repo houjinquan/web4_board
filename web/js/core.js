@@ -42,10 +42,14 @@ export function t(key, params = {}) {
 }
 
 export function marketPair(id) {
-  /** 当前市场的标的名 / 波动率名。 */
+  /** 当前市场的标的名 / 波动率名；缺 key 时不回传 raw path。 */
+  const undKey = `marketNames.${id}.underlying`;
+  const volKey = `marketNames.${id}.vol`;
+  const und = t(undKey);
+  const vol = t(volKey);
   return {
-    underlying: t(`marketNames.${id}.underlying`),
-    vol: t(`marketNames.${id}.vol`),
+    underlying: und === undKey ? "" : und,
+    vol: vol === volKey ? "" : vol,
   };
 }
 
@@ -400,7 +404,16 @@ export function renderTabs(route) {
 }
 
 export function marketShortName(id) {
-  return t(`marketNames.${id}.underlying`);
+  const key = `marketNames.${id}.underlying`;
+  const name = t(key);
+  if (name !== key) return name;
+  const marketsKey = `markets.${id}`;
+  const full = t(marketsKey);
+  if (full !== marketsKey) {
+    const head = String(full).split("/")[0].trim();
+    if (head) return head;
+  }
+  return id;
 }
 
 export function isCnMarginMarket(id) {

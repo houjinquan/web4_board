@@ -59,6 +59,7 @@ def test_catalog_lists_group_markets_and_defaults(tmp_path, monkeypatch):
     equity_body = equity.json()
     assert [market["id"] for market in equity_body["markets"]] == [
         "us_aapl_vxapl", "us_amzn_vxazn", "us_googl_vxgog", "us_gs_vxgs", "us_ibm_vxibm",
+        "us_yinn_vhscei", "us_mstr_bitvx",
     ]
     assert equity_body["defaults"]["markets"] == [market["id"] for market in equity_body["markets"]]
 

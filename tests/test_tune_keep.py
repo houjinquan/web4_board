@@ -75,6 +75,7 @@ def test_keep_equity_does_not_touch_index_and_counts_group(tmp_path, monkeypatch
 
     assert [m.id for m in markets_for_group("us_equity")] == [
         "us_aapl_vxapl", "us_amzn_vxazn", "us_googl_vxgog", "us_gs_vxgs", "us_ibm_vxibm",
+        "us_yinn_vhscei", "us_mstr_bitvx",
     ]
     assert len(markets_for_group("index")) == 23
     group_dir = _copy_groups(tmp_path)
@@ -96,7 +97,7 @@ def test_keep_equity_does_not_touch_index_and_counts_group(tmp_path, monkeypatch
     assert written["atr_n"] == 30
     assert (group_dir / "index.json").read_bytes() == index_before
     assert read_tune_status(tmp_path)["state"] == "done"
-    assert read_tune_status(tmp_path)["progress"] == {"done": 5, "total": 5}
+    assert read_tune_status(tmp_path)["progress"] == {"done": 7, "total": 7}
 
 
 def test_keep_leaves_file_when_rebuild_fails(tmp_path, monkeypatch):

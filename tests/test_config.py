@@ -16,7 +16,7 @@ def test_load_markets_boards_and_ids():
         "us_spx_vix1d", "us_spx_vix9d", "us_spx_vix3m", "us_spx_vix6m",
         "us_spx_vix1y", "us_spx_vixmo",
         "us_aapl_vxapl", "us_amzn_vxazn", "us_googl_vxgog",
-        "us_gs_vxgs", "us_ibm_vxibm",
+        "us_gs_vxgs", "us_ibm_vxibm", "us_yinn_vhscei", "us_mstr_bitvx",
         "us_gld_gvz", "us_slv_vxslv", "us_uso_ovx",
         "us_ung_vxung", "us_ibit_bitvx",
         "us_tlt_vxtlt", "us_ief_vxief", "us_hyg_vxhyg", "us_lqd_vxlqd",
@@ -50,6 +50,14 @@ def test_load_markets_boards_and_ids():
         assert by_id[mid].vol.provider == "cboe"
         assert by_id[mid].vol.symbol == vol_symbol
         assert by_id[mid].underlying.provider == "yahoo"
+    assert by_id["us_yinn_vhscei"].board == "us_equity"
+    assert by_id["us_yinn_vhscei"].underlying.symbol == "YINN"
+    assert by_id["us_yinn_vhscei"].vol.provider == "market_ref"
+    assert by_id["us_yinn_vhscei"].vol.symbol == "hk_hscei_vhscei"
+    assert by_id["us_mstr_bitvx"].board == "us_equity"
+    assert by_id["us_mstr_bitvx"].underlying.symbol == "MSTR"
+    assert by_id["us_mstr_bitvx"].vol.provider == "market_ref"
+    assert by_id["us_mstr_bitvx"].vol.symbol == "us_ibit_bitvx"
     assert by_id["us_gld_gvz"].vol.provider == "cboe"
     assert by_id["us_gld_gvz"].vol.symbol == "GVZ"
     assert by_id["us_gld_gvz"].vol_fallbacks[0].symbol == "^GVZ"
@@ -97,6 +105,7 @@ def test_load_markets_boards_and_ids():
     assert all(by_id[i].job_group == "us" for i in (
         "us_ewz_vxewz", "us_eem_vxeem", "us_aapl_vxapl", "us_amzn_vxazn",
         "us_googl_vxgog", "us_gs_vxgs", "us_ibm_vxibm",
+        "us_yinn_vhscei", "us_mstr_bitvx",
         "us_gld_gvz", "us_uso_ovx",
     ))
 

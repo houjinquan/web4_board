@@ -37,7 +37,7 @@
   --z-modal: 40;
   --z-grain: 50;
   --board-rail-inset: 0.85rem;
-  /* 宏观页摘要左右栏共用高度�?*/
+  /* 宏观页摘要左右栏共用高度。*/
   --summary-split-height: 16rem;
   --detail-primary-chart-h: 396px;
 }
@@ -476,7 +476,7 @@ body::before {
 .trend-pill.pill-stack .pill-narrative-neutral { color: var(--muted); }
 .trend-pill.pill-stack .pill-row {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: baseline;
   gap: 0.35rem 0.55rem;
   font-size: 0.82rem;
@@ -485,9 +485,23 @@ body::before {
 .trend-pill.pill-stack .pill-vol-label {
   color: var(--muted);
   font-weight: 600;
+  flex: 0 0 auto;
 }
-.trend-pill.pill-stack .pill-price { font-size: 0.88rem; }
-.trend-pill.pill-stack .pill-change { font-size: 0.78rem; }
+.trend-pill.pill-stack .pill-price {
+  font-size: 0.88rem;
+  flex: 0 0 auto;
+}
+.trend-pill.pill-stack .pill-change {
+  font-size: 0.68rem;
+  white-space: nowrap;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 1100px) {
+  .trend-pill.pill-stack .pill-change { font-size: 0.62rem; }
+}
 @media (max-width: 960px) {
   .home-grid { grid-template-columns: 1fr; }
   .home-cards-macro { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
@@ -1424,7 +1438,7 @@ button.hero-metric.active .value {
 .page-meta { text-align: left; }
 .disclaimer { text-align: right; margin-left: auto; }
 @media (max-width: 768px) {
-  /* 手机：内容宽单行横滑，避�?1fr 等分�?chip 压成竖条。子 tab 仍吸在顶栏下�?*/
+  /* 手机：内容宽单行横滑，避�?1fr 等分�?chip 压成竖条。子 tab 仍吸在顶栏下�?*/
   .subtab-equal-row {
     grid-auto-columns: max-content;
     min-width: max-content;
@@ -1887,7 +1901,7 @@ button.hero-metric.active .value {
   align-items: start;
 }
 
-/* 新版详情页（detailHeroHtml）不再依赖旧的双列布局：让 detail-hero-body 自己负责左右排布�?*/
+/* 新版详情页（detailHeroHtml）不再依赖旧的双列布局：让 detail-hero-body 自己负责左右排布�?*/
 .detail-top.detail-top-rich {
   display: block;
 }
@@ -2271,7 +2285,7 @@ button.hero-metric.active .value {
 .chart { width: 100%; height: 352px; padding: 0 0.25rem 0.35rem; }
 .chart.combined { height: 506px; }
 .chart.kline { height: 286px; }
-/* 详情主图 + 标的 K：同一高度（低于原�?460，避免主图过高） */
+/* 详情主图 + 标的 K：同一高度（低于原�?460，避免主图过高） */
 .chart.detail-primary {
   height: var(--detail-primary-chart-h, 360px);
 }

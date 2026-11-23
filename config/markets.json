@@ -572,6 +572,38 @@
     }
   },
   {
+    "id": "us_yinn_vhscei",
+    "board": "us_equity",
+    "display_name": "YINN / VHSCEI",
+    "timezone": "America/New_York",
+    "job_group": "us",
+    "underlying": {
+      "provider": "yahoo",
+      "symbol": "YINN"
+    },
+    "vol": {
+      "provider": "market_ref",
+      "symbol": "hk_hscei_vhscei",
+      "fallbacks": []
+    }
+  },
+  {
+    "id": "us_mstr_bitvx",
+    "board": "us_equity",
+    "display_name": "MSTR / BITVX",
+    "timezone": "America/New_York",
+    "job_group": "us",
+    "underlying": {
+      "provider": "yahoo",
+      "symbol": "MSTR"
+    },
+    "vol": {
+      "provider": "market_ref",
+      "symbol": "us_ibit_bitvx",
+      "fallbacks": []
+    }
+  },
+  {
     "id": "us_gld_gvz",
     "board": "asset",
     "display_name": "黄金 / GVZ",

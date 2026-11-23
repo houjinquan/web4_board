@@ -31,15 +31,18 @@ NARRATIVE_OPS: dict[str, tuple[str, str]] = {
 }
 BOOKS = ("short", "long", "ls")
 SPX_LEADER_ID = "us_spx_vix"
-# 买卖信号改跟标普 500。本地价格、波动率、分位和唐奇安仍用本市场。
+# follower → leader：买卖信号跟 leader；本地价格、波动率、分位和唐奇安仍用本市场。
+SIGNAL_FOLLOW_LEADER: dict[str, str] = {
+    "us_dji_vxd": SPX_LEADER_ID,
+    "us_ndx_vxn": SPX_LEADER_ID,
+    "us_rut_rvx": SPX_LEADER_ID,
+    "us_efa_vxefa": SPX_LEADER_ID,
+    "jp_n225_jniv": SPX_LEADER_ID,
+    "us_yinn_vhscei": "hk_hscei_vhscei",
+    "us_mstr_bitvx": "us_ibit_bitvx",
+}
 SPX_FOLLOWER_IDS = frozenset(
-    {
-        "us_dji_vxd",
-        "us_ndx_vxn",
-        "us_rut_rvx",
-        "us_efa_vxefa",
-        "jp_n225_jniv",
-    }
+    mid for mid, lid in SIGNAL_FOLLOW_LEADER.items() if lid == SPX_LEADER_ID
 )
 STICKY_ATR_MULT = 2
 # 脉冲 ATR 倍数：一级 / 二级 / 三级（嵌套：更高等级成立时更低等级亦成立）

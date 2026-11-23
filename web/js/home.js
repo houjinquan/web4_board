@@ -42,10 +42,8 @@ function emptyOasSnap(ticker) {
 export function indexCardHtml(market) {
   const id = market.id;
   const pair = marketPair(id);
-  const nameKey = `marketNames.${id}.underlying`;
-  const name = pair.underlying === nameKey ? (marketShortName(id) || market.display_name || id) : pair.underlying;
-  const volKey = `marketNames.${id}.vol`;
-  const volName = pair.vol === volKey ? "Vol" : pair.vol;
+  const name = pair.underlying || marketShortName(id) || market.display_name || id;
+  const volName = pair.vol || "Vol";
   const code = market.narrative || "none";
   const narrativeKey = `p_v_link.narrative.${code}`;
   const narrativeHit = t(narrativeKey);

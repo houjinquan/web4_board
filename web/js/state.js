@@ -71,6 +71,8 @@ export const MARKET_BOARD = {
   us_googl_vxgog: "us_equity",
   us_gs_vxgs: "us_equity",
   us_ibm_vxibm: "us_equity",
+  us_yinn_vhscei: "us_equity",
+  us_mstr_bitvx: "us_equity",
   us_gld_gvz: "asset",
   us_slv_vxslv: "asset",
   us_uso_ovx: "asset",

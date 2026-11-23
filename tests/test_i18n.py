@@ -31,6 +31,8 @@ MARKET_IDS = [
     "us_googl_vxgog",
     "us_gs_vxgs",
     "us_ibm_vxibm",
+    "us_yinn_vhscei",
+    "us_mstr_bitvx",
     "us_gld_gvz",
     "us_uso_ovx",
     "us_dji_vxd",
@@ -112,6 +114,10 @@ def test_i18n_files_share_keys():
     assert zh["marketNames"]["us_gs_vxgs"]["underlying"] == "高盛"
     assert zh["markets"]["us_ibm_vxibm"] == "IBM / VXIBM"
     assert zh["marketNames"]["us_ibm_vxibm"]["underlying"] == "IBM"
+    assert zh["markets"]["us_yinn_vhscei"] == "YINN / VHSCEI"
+    assert zh["markets"]["us_mstr_bitvx"] == "MSTR / BITVX"
+    assert zh["marketNames"]["us_yinn_vhscei"]["vol"] == "VHSCEI"
+    assert zh["marketNames"]["us_mstr_bitvx"]["vol"] == "BITVX"
     assert zh["markets"]["us_gld_gvz"] == "黄金 / GVZ"
     assert zh["marketNames"]["us_gld_gvz"]["underlying"] == "黄金"
     assert zh["markets"]["us_uso_ovx"] == "原油 / OVX"
@@ -1240,11 +1246,13 @@ def test_unified_sentiment_overview_and_vol_without_indicators():
     assert "showOverlay: false" in vol_toolbar
     assert "showOverlay: true" in price_toolbar
     series = risk.split("export async function loadSeries", 1)[1]
-    vcall = re.search(r"renderCandles\(vChart[\s\S]*?\);", series)
-    ucall = re.search(r"renderCandles\(uChart[\s\S]*?\);", series)
+    vcall = re.search(r"renderCandles\(\s*vChart[\s\S]*?\);", series)
+    ucall = re.search(r"renderCandles\(\s*uChart[\s\S]*?\);", series)
     assert vcall and ucall
     assert ", null," in vcall.group(0)
     assert ", extra," in ucall.group(0)
+    assert "mstrClose" not in ucall.group(0)
+    assert "mstr_close" not in series
 
     css = (WEB / "styles.css").read_bytes()
     assert b".sentiment-board-section" in css

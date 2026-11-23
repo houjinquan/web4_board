@@ -145,6 +145,8 @@
     "us_googl_vxgog": "Google / VXGOG",
     "us_gs_vxgs": "Goldman Sachs / VXGS",
     "us_ibm_vxibm": "IBM / VXIBM",
+    "us_yinn_vhscei": "YINN / VHSCEI",
+    "us_mstr_bitvx": "MSTR / BITVX",
     "us_gld_gvz": "Gold / GVZ",
     "us_uso_ovx": "Oil / OVX",
     "us_dji_vxd": "Dow / VXD",
@@ -225,6 +227,14 @@
     "us_ibm_vxibm": {
       "underlying": "IBM",
       "vol": "VXIBM"
+    },
+    "us_yinn_vhscei": {
+      "underlying": "YINN",
+      "vol": "VHSCEI"
+    },
+    "us_mstr_bitvx": {
+      "underlying": "MSTR",
+      "vol": "BITVX"
     },
     "us_gld_gvz": {
       "underlying": "Gold",
@@ -812,9 +822,6 @@
   },
   "returns": {
     "title": "Strategy return",
-    "mstrPairTitle": "IBIT / MSTR same-signal return",
-    "mstrPairIbit": "IBIT",
-    "mstrPairMstr": "MSTR",
     "colInstrument": "Instrument",
     "colStrategy": "Strategy",
     "colAnnualized": "Ann. return",

@@ -264,11 +264,8 @@ def fetch_market_bars(
     if u.provider == "akshare":
         return fetch_cn_qvix_pair(u.symbol, v.symbol, start)
 
-    if u.provider == "yahoo" and v.provider == "cboe":
+    if u.provider == "yahoo" and v.provider in ("cboe", "investing", "market_ref"):
         # 走主源+fallbacks 链，使 markets.json 里的 Yahoo 兜底生效，并共用 OHLC 卫生门
-        return _fetch_yahoo_vol_chain_pair(market, settings, start, data_dir)
-
-    if u.provider == "yahoo" and v.provider == "investing":
         return _fetch_yahoo_vol_chain_pair(market, settings, start, data_dir)
 
     if u.provider == "yahoo" and v.provider == "yahoo":
@@ -285,6 +282,58 @@ def fetch_market_bars(
     )
 
 
+def _vol_bars_from_market_ref(
+    ref_market_id: str,
+    data_dir: Path | None,
+    start: str,
+) -> IngestResult:
+    """复用另一市场 parquet 里的 vol_* 列（follower 画 leader 波动率）。"""
+    if data_dir is None:
+        return IngestResult(
+            pd.DataFrame(),
+            None,
+            f"market_ref:{ref_market_id}",
+            False,
+            "market_ref requires data_dir",
+        )
+    ref = read_bars(ref_market_id, data_dir)
+    if ref.empty:
+        return IngestResult(
+            pd.DataFrame(),
+            None,
+            f"market_ref:{ref_market_id}",
+            False,
+            f"missing {ref_market_id} bars for market_ref vol",
+        )
+    cols = [c for c in ref.columns if c == "date" or c.startswith("vol_")]
+    if "vol_close" not in cols:
+        return IngestResult(
+            pd.DataFrame(),
+            None,
+            f"market_ref:{ref_market_id}",
+            False,
+            f"{ref_market_id} has no vol_close",
+        )
+    bars = ref[cols].copy()
+    bars["date"] = pd.to_datetime(bars["date"]).dt.normalize()
+    cutoff = pd.Timestamp(start).normalize()
+    bars = bars[bars["date"] >= cutoff]
+    if "vol_source" not in bars.columns:
+        bars["vol_source"] = f"market_ref:{ref_market_id}"
+    else:
+        bars["vol_source"] = bars["vol_source"].fillna(f"market_ref:{ref_market_id}")
+    bars = bars.dropna(subset=["vol_close"])
+    if bars.empty:
+        return IngestResult(
+            pd.DataFrame(),
+            None,
+            f"market_ref:{ref_market_id}",
+            False,
+            f"{ref_market_id} vol empty after start={start}",
+        )
+    return IngestResult(bars.reset_index(drop=True), None, f"market_ref:{ref_market_id}", True)
+
+
 def _fetch_yahoo_vol_chain_pair(
     market: MarketConfig,
     settings: Settings,
@@ -293,7 +342,7 @@ def _fetch_yahoo_vol_chain_pair(
     *,
     pair_error: str | None = None,
 ) -> IngestResult:
-    """标的 Yahoo；波动率按 vol 主源 + fallbacks（Yahoo/Cboe/Investing）。"""
+    """标的 Yahoo；波动率按 vol 主源 + fallbacks（Yahoo/Cboe/Investing/market_ref）。"""
     underlying = _fetch_yahoo_underlying(
         market, start, data_dir, refuse_label="yahoo"
     )
@@ -303,10 +352,18 @@ def _fetch_yahoo_vol_chain_pair(
                 pd.DataFrame(), None, "yahoo", False, pair_error
             )
         return underlying
-    vol_result = fetch_vol_chain(market.vol, market.vol_fallbacks, start)
+    if market.vol.provider == "market_ref":
+        vol_result = _vol_bars_from_market_ref(market.vol.symbol, data_dir, start)
+    else:
+        vol_result = fetch_vol_chain(market.vol, market.vol_fallbacks, start)
     vol_bars = vol_result.bars if vol_result.ok else None
     vol_source = vol_result.source
-    if vol_bars is not None and not vol_bars.empty and market.vol_fallbacks:
+    if (
+        vol_bars is not None
+        and not vol_bars.empty
+        and market.vol_fallbacks
+        and market.vol.provider != "market_ref"
+    ):
         vol_bars, vol_source = fill_vol_date_gaps(
             vol_bars,
             vol_source,
