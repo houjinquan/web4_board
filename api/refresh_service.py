@@ -284,6 +284,9 @@ def plan_vol_steps(
     include_rates: bool,
 ) -> list[_VolStep]:
     """force 时一步都不跳。否则只按单市场盖章跳过；板戳仅作摘要不参与 skip。利率看 rates。"""
+    from strategy.spx_follow import order_markets_for_signal_follow
+
+    markets = order_markets_for_signal_follow(markets)
     steps: list[_VolStep] = []
     for market in markets:
         market_skipped = (not force) and market_is_fresh(stamps, market.id)

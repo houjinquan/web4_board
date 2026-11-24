@@ -292,6 +292,15 @@ def read_bars(market_id: str, data_dir: Path) -> pd.DataFrame:
     return _ensure_optional_columns(df).sort_values("date").reset_index(drop=True)
 
 
+def _invalidate_leader_signal_cache(market_id: str) -> None:
+    """Leader parquet 变更后丢掉进程内跟随缓存（同日修正也要失效）。"""
+    from strategy.p_v_link import SIGNAL_FOLLOW_LEADER
+    from strategy.spx_follow import invalidate_leader_cache_for
+
+    if market_id in set(SIGNAL_FOLLOW_LEADER.values()):
+        invalidate_leader_cache_for(market_id)
+
+
 def upsert_bars(market_id: str, df: pd.DataFrame, data_dir: Path) -> None:
     """按 date 字段级合并写入（空不覆盖非空 OHLC/volume）。"""
     if df.empty:
@@ -308,6 +317,7 @@ def upsert_bars(market_id: str, df: pd.DataFrame, data_dir: Path) -> None:
     path = _parquet_path(data_dir, market_id)
     path.parent.mkdir(parents=True, exist_ok=True)
     merged.to_parquet(path, index=False)
+    _invalidate_leader_signal_cache(market_id)
 
 
 def drop_underlying_bad_rows(market_id: str, data_dir: Path) -> int:
@@ -323,6 +333,7 @@ def drop_underlying_bad_rows(market_id: str, data_dir: Path) -> int:
     path = _parquet_path(data_dir, market_id)
     path.parent.mkdir(parents=True, exist_ok=True)
     cleaned.to_parquet(path, index=False)
+    _invalidate_leader_signal_cache(market_id)
     return n
 
 
@@ -374,4 +385,5 @@ def drop_unconfirmed_vol_clones(
     path = _parquet_path(data_dir, market_id)
     path.parent.mkdir(parents=True, exist_ok=True)
     cleaned.to_parquet(path, index=False)
+    _invalidate_leader_signal_cache(market_id)
     return n
