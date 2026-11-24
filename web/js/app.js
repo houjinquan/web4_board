@@ -44,10 +44,11 @@ function settleRefreshBanner(final, announceAllSkipped) {
 }
 
 async function postRefresh(scope, marketId, board, force) {
-  /** 管理员触发全部、单板或单市场刷新。指数板的利率由服务端追加。 */
+  /** 管理员触发全部、单板、亚盘或单市场刷新。指数板的利率由服务端追加。 */
   let body;
   if (scope === "all") body = { scope: "all", force: Boolean(force) };
   else if (scope === "board") body = { scope: "board", board, force: Boolean(force) };
+  else if (scope === "asia") body = { scope: "asia", force: true };
   else body = { scope: "market", market_id: marketId, force: true };
   const res = await fetch("/api/refresh", {
     method: "POST",
@@ -565,7 +566,7 @@ async function reloadAfterRefresh(scope, marketId, board) {
   }
   const route = parseHash();
   const refreshCurrentMarket = route.view === "market" && route.id && (
-    scope === "all" || scope === "board" || route.id === marketId
+    scope === "all" || scope === "board" || scope === "asia" || route.id === marketId
   );
   if (refreshCurrentMarket || route.view === "board-overview" || route.view === "home") {
     appState.detailCache = null;
@@ -590,13 +591,18 @@ async function startRefresh(scope, marketId, {
   setRefreshUiBusy(
     true,
     showBanner ? refreshStatusText(withCarry({
-      page: scope === "board" ? (board || "vol") : "vol",
-      item_id: scope === "board" ? "" : (marketId || ""),
-      progress: { done: 0, total: scope === "all" || scope === "board" ? 0 : 1 },
+      page: scope === "board" ? (board || "vol") : (scope === "asia" ? "asia" : "vol"),
+      item_id: scope === "board" || scope === "asia" ? "" : (marketId || ""),
+      progress: { done: 0, total: scope === "all" || scope === "board" || scope === "asia" ? 0 : 1 },
     })) : "",
     { showBanner, mode: "running" },
   );
-  const res = await postRefresh(scope, marketId, boardId, scope === "market" ? true : force);
+  const res = await postRefresh(
+    scope,
+    marketId,
+    boardId,
+    scope === "market" || scope === "asia" ? true : force,
+  );
   if (res.status === 401 || res.status === 403) {
     setRefreshUiBusy(false, "");
     appState.refreshPollStartedAt = null;
@@ -678,11 +684,12 @@ function bindRefreshMenu() {
       appState.refreshUiMode = "idle";
       appState.refreshIntent = null;
       if (action === "symbol") startCurrentSymbolRefresh();
+      else if (action === "asia") startRefresh("asia", null, { force: true });
       else if (action === "tab") startCurrentTabRefresh();
-      else if (action === "combined") startCombinedRefresh();
       else if (action === "vol") startRefresh("all", null, { force: false });
       else if (action === "options-prices") startOptionsPricesRefresh();
       else if (action === "macro") startMacroRefresh();
+      else if (action === "combined") startCombinedRefresh();
     };
   });
   document.addEventListener("click", () => {

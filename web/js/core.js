@@ -759,6 +759,8 @@ export function renderRefreshMenu() {
   menu.querySelector('[data-action="vol"]').textContent = t("refresh.vol");
   menu.querySelector('[data-action="options-prices"]').textContent = t("refresh.optionsPrices");
   menu.querySelector('[data-action="macro"]').textContent = t("refresh.macro");
+  const asiaItem = menu.querySelector('[data-action="asia"]');
+  if (asiaItem) asiaItem.textContent = t("refresh.asia");
   const route = parseHash();
   const symbolItem = menu.querySelector('[data-action="symbol"]');
   if (symbolItem) {

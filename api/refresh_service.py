@@ -211,11 +211,26 @@ def markets_for_daily_refresh(markets: list[MarketConfig]) -> list[MarketConfig]
     return [market for market in markets if market.id not in CN_MARKET_IDS]
 
 
+def markets_for_asia_refresh(markets: list[MarketConfig] | None = None) -> list[MarketConfig]:
+    """亚盘强制刷新：job_group=asia 且排除 A 股两只（与亚盘日内 CLI 同一过滤）。"""
+    universe = markets if markets is not None else load_markets()
+    return [
+        market
+        for market in universe
+        if market.job_group == "asia" and market.id not in CN_MARKET_IDS
+    ]
+
+
 def refresh_all_total() -> int:
     """页头刷新步数：日度市场 + 日度利率 raw 序列。不含 50ETF / 300ETF。"""
     return len(markets_for_daily_refresh(load_markets())) + len(
         iter_raw_series(frequencies=MACRO_DAILY_FREQUENCIES)
     )
+
+
+def refresh_asia_total(markets: list[MarketConfig] | None = None) -> int:
+    """页头「刷新亚盘」步数：不含利率。"""
+    return len(markets_for_asia_refresh(markets))
 
 
 def _markets_for_board(board: str) -> list[MarketConfig]:
@@ -622,6 +637,50 @@ def run_refresh_all(
         margin="never",
         audit=True,
         sync=True,
+    )
+
+
+def run_refresh_asia(
+    data_dir: Path,
+    settings: Settings | None = None,
+) -> None:
+    """本机：强制刷亚盘组（日经/恒生/国企等，不含 A 股两只）。不刷利率与融资比；始终 force。"""
+    settings = settings or load_settings()
+    _run_vol_scope(
+        data_dir,
+        settings,
+        markets_for_asia_refresh(),
+        include_rates=False,
+        force=True,
+        scope="asia",
+        board=None,
+        market_id=None,
+        refresh=True,
+        margin="never",
+        audit=True,
+        sync=True,
+    )
+
+
+def run_rebuild_asia(
+    data_dir: Path,
+    settings: Settings | None = None,
+) -> None:
+    """无外网 ingest 时：强制按 parquet 重建亚盘组 cache。始终 force。"""
+    settings = settings or load_settings()
+    _run_vol_scope(
+        data_dir,
+        settings,
+        markets_for_asia_refresh(),
+        include_rates=False,
+        force=True,
+        scope="asia",
+        board=None,
+        market_id=None,
+        refresh=False,
+        margin="never",
+        audit=False,
+        sync=False,
     )
 
 

@@ -446,6 +446,7 @@
     "menu": "更新",
     "tab": "このタブを更新",
     "symbol": "この銘柄を更新",
+    "asia": "アジア盤を更新",
     "optionsPrices": "オプション価格を更新",
     "priceButton": "↻ 価格",
     "market": "更新",
@@ -484,7 +485,8 @@
       "labor": "雇用",
       "growth": "成長",
       "macro": "マクロ",
-      "options_prices": "オプション価格"
+      "options_prices": "オプション価格",
+      "asia": "アジア盤"
     }
   },
   "ui": {

@@ -17,14 +17,18 @@ from api.refresh_service import (
     read_refresh_last,
     read_refresh_status,
     reconcile_refresh_status,
+    markets_for_asia_refresh,
     markets_for_daily_refresh,
     refresh_all_total,
+    refresh_asia_total,
     refresh_board_total,
     request_refresh_cancel,
     run_rebuild_all,
+    run_rebuild_asia,
     run_rebuild_board,
     run_rebuild_market,
     run_refresh_all,
+    run_refresh_asia,
     run_refresh_board,
     run_refresh_market,
     skip_keys,
@@ -472,12 +476,16 @@ def _run_refresh_job(
                 run_rebuild_all(data_dir, settings, force=force)
             elif scope == "board":
                 run_rebuild_board(board or "", data_dir, settings, force=force)
+            elif scope == "asia":
+                run_rebuild_asia(data_dir, settings)
             else:
                 run_rebuild_market(market_id or "", data_dir, settings)
         elif scope == "all":
             run_refresh_all(data_dir, settings, force=force)
         elif scope == "board":
             run_refresh_board(board or "", data_dir, settings, force=force)
+        elif scope == "asia":
+            run_refresh_asia(data_dir, settings)
         else:
             run_refresh_market(market_id or "", data_dir, settings)
     except Exception as exc:
@@ -554,6 +562,8 @@ def refresh_start(
 
     markets = load_markets()
     first_market = markets[0].id if markets else None
+    # 亚盘与单标的一样始终强制，忽略客户端 force=false。
+    job_force = True if body.scope in {"market", "asia"} else bool(body.force)
     if body.scope == "all":
         scoped = markets_for_daily_refresh(markets)
         include_rates = True
@@ -566,6 +576,12 @@ def refresh_start(
         item_id = scoped[0].id if scoped else None
         page = body.board or "vol"
         total = refresh_board_total(body.board or "")
+    elif body.scope == "asia":
+        scoped = markets_for_asia_refresh(markets)
+        include_rates = False
+        item_id = scoped[0].id if scoped else None
+        page = "asia"
+        total = refresh_asia_total(markets)
     else:
         scoped = [m for m in markets if m.id == body.market_id]
         include_rates = False
@@ -573,7 +589,7 @@ def refresh_start(
         page = scoped[0].board if scoped else "vol"
         total = 1
     skipped: list[str] = []
-    if body.scope != "market" and not body.force:
+    if body.scope not in {"market", "asia"} and not job_force:
         skipped = skip_keys(
             plan_vol_steps(
                 scoped,
@@ -602,6 +618,6 @@ def refresh_start(
         body.scope,
         body.market_id,
         body.board,
-        body.force,
+        job_force,
     )
     return RefreshStatusResponse(**started)

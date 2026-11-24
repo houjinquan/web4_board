@@ -446,6 +446,7 @@
     "menu": "刷新",
     "tab": "刷新本 tab",
     "symbol": "刷新本標的",
+    "asia": "刷新亞盤",
     "optionsPrices": "刷新期權價格",
     "priceButton": "↻ 價格",
     "market": "刷新",
@@ -484,7 +485,8 @@
       "labor": "就業",
       "growth": "增長",
       "macro": "宏觀",
-      "options_prices": "期權價格"
+      "options_prices": "期權價格",
+      "asia": "亞盤"
     }
   },
   "ui": {

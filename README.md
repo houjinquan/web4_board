@@ -42,13 +42,13 @@
 - **ingest 开**：`refresh_market` 拉外网 → upsert parquet → `rebuild_market_cache` → 写 cache → `maybe_auto_sync`
 - **ingest 关**：只按已有 parquet 跑 `rebuild_market_cache`，不同步外网、不 scp
 
-并发刷新用文件锁 `data/.refresh.lock`；进行中再请求返回 409。进度写在 `data/cache/refresh_status.json`；最近一次结果在 `data/cache/refresh_last.json`（`GET /api/refresh/last`）。宽刷新按北京自然日跳过已盖章的**单市场**（及 `rates`）；板戳仅摘要。「刷新本 tab」`force=false`；「刷新本标的」为强制单市场（或期权单 ticker）。单市场失败不中断，终态 `done_with_errors`，成功盖章、失败撕章。
+并发刷新用文件锁 `data/.refresh.lock`；进行中再请求返回 409。进度写在 `data/cache/refresh_status.json`；最近一次结果在 `data/cache/refresh_last.json`（`GET /api/refresh/last`）。宽刷新按北京自然日跳过已盖章的**单市场**（及 `rates`）；板戳仅摘要。「刷新本 tab」`force=false`；「刷新本标的」为强制单市场（或期权单 ticker）；「刷新亚盘」为强制 `scope=asia`（`job_group=asia` 且非 50/300ETF）。单市场失败不中断，终态 `done_with_errors`，成功盖章、失败撕章。
 
 ## 顶栏 tab
 
 十个顶栏 tab：**指数情绪**（默认）/ **标普期限** / **美国个股情绪** / **大类资产情绪** / **债券情绪** / 期权 / 利率与流动性 / 通胀 / 就业 / 增长。五个情绪 tab 共用同一套详情页布局（总览分位可切 **5Y/10Y**（默认 5Y）、子 tab 芯片、详情三图、range / overlay）；总览与芯片**只含本 board 的市场**。路由仍 `#/m/{id}`，顶栏 active 由该市场 `board` 决定。标普期限打开落到 `us_spx_vix1d`，债券情绪打开落到 `us_tlt_vxtlt`。全球 Regime 高低计数**仅**指数板；A 股 vs 美股分位对比**仅** 50ETF、300ETF、SPX/VIX、NDX/VXN。
 
-刷新（`POST /api/refresh`）：页头「刷新波动率与利率」→ 除 50ETF、300ETF 外的波动率 **以及日度利率**（`scope=all`）；**指数情绪** tab 内刷新 → 该板除这两只外的市场 + 日度利率（`scope=board`, `board=index`）；**标普期限** / **美国个股** / **大类资产** / **债券情绪** tab 内刷新 → 仅该 board 市场，不含日度利率。这两只的卡片和历史保留。「刷新本标的」为 `scope=market`（强制），刷新 50ETF 或 300ETF 时仍会拉融资比。页头与指数板刷新不拉融资比；`backfill_all` 仍拉。日内亚盘/美盘自动调度已废弃。
+刷新（`POST /api/refresh`）：页头「刷新波动率与利率」→ 除 50ETF、300ETF 外的波动率 **以及日度利率**（`scope=all`）；页头「刷新亚盘」→ 日经/恒生/国企等亚盘组强制刷新（`scope=asia`，不含利率与融资比）；**指数情绪** tab 内刷新 → 该板除这两只外的市场 + 日度利率（`scope=board`, `board=index`）；**标普期限** / **美国个股** / **大类资产** / **债券情绪** tab 内刷新 → 仅该 board 市场，不含日度利率。这两只的卡片和历史保留。「刷新本标的」为 `scope=market`（强制），刷新 50ETF 或 300ETF 时仍会拉融资比。页头与指数板刷新不拉融资比；`backfill_all` 仍拉。日内亚盘/美盘自动调度已废弃。
 
 设计见 `docs/superpowers/specs/2026-10-09-web4-board-sentiment-boards-design.md`。
 
@@ -497,6 +497,7 @@ ssh aliyun "cd /opt/projects/web4_board && .venv/bin/pip install -r requirements
 
 ```json
 { "scope": "all" }
+{ "scope": "asia" }
 { "scope": "board", "board": "index" }
 { "scope": "board", "board": "term" }
 { "scope": "board", "board": "bond" }

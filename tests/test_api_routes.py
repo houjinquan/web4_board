@@ -361,6 +361,56 @@ def test_refresh_board_index_total_includes_rates(tmp_path, monkeypatch):
     assert status["progress"]["total"] == n_index + n_rates
 
 
+def test_refresh_asia_force_excludes_cn_and_rates(tmp_path, monkeypatch):
+    from api.refresh_service import markets_for_asia_refresh, read_refresh_last, read_refresh_status
+    from api.refresh_stamps import remember
+    from config import load_markets
+    from ingest.ifund import CN_MARKET_IDS
+
+    _seed(tmp_path)
+    called: list[str] = []
+    macro_calls: list[dict] = []
+    margin_calls: list[str] = []
+    _stub_board_refresh(monkeypatch)
+    monkeypatch.setattr(
+        "api.refresh_service.refresh_market",
+        lambda market, *a, **k: called.append(market.id) or True,
+    )
+    monkeypatch.setattr(
+        "api.refresh_service.refresh_all_macro",
+        lambda *a, **k: macro_calls.append(k),
+    )
+    monkeypatch.setattr(
+        "api.refresh_service.refresh_margin_overlay",
+        lambda *a, **k: margin_calls.append("margin"),
+    )
+    monkeypatch.setattr("api.refresh_service.refresh_brk_price", lambda *a, **k: None)
+    asia_ids = [m.id for m in markets_for_asia_refresh(load_markets())]
+    assert asia_ids
+    assert not any(mid in CN_MARKET_IDS for mid in asia_ids)
+    remember(tmp_path, markets=asia_ids)
+
+    client = TestClient(create_app(data_dir=tmp_path))
+    r = client.post(
+        "/api/refresh",
+        json={"scope": "asia", "force": False},
+        headers=_admin_headers(client, monkeypatch),
+    )
+    assert r.status_code == 202
+    body = r.json()
+    assert body["scope"] == "asia"
+    assert body["page"] == "asia"
+    assert body["progress"]["total"] == len(asia_ids)
+    assert body["skipped"] == []
+    status = read_refresh_status(tmp_path)
+    assert status["state"] == "done"
+    assert set(called) == set(asia_ids)
+    assert macro_calls == []
+    assert margin_calls == []
+    last = read_refresh_last(tmp_path)
+    assert set(last["succeeded"]) == set(asia_ids)
+
+
 def test_refresh_status_idle(tmp_path):
     _seed(tmp_path)
     client = TestClient(create_app(data_dir=tmp_path))

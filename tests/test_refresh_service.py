@@ -298,6 +298,20 @@ def test_refresh_board_index_includes_rates_total():
     assert refresh_board_total("asset") == n_asset
 
 
+def test_markets_for_asia_refresh_matches_intraday_group():
+    from api.refresh_service import markets_for_asia_refresh, refresh_asia_total
+    from config import load_markets
+    from ingest.ifund import CN_MARKET_IDS
+
+    markets = load_markets()
+    asia = markets_for_asia_refresh(markets)
+    ids = {m.id for m in asia}
+    assert ids == {"jp_n225_jniv", "hk_hsi_vhsi", "hk_hscei_vhscei"}
+    assert ids.isdisjoint(CN_MARKET_IDS)
+    assert refresh_asia_total(markets) == 3
+    assert all(m.job_group == "asia" for m in asia)
+
+
 def test_run_refresh_board_us_equity_skips_macro(monkeypatch, tmp_path):
     from api.refresh_service import run_refresh_board
     from config import load_markets

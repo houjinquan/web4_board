@@ -140,8 +140,8 @@ class RefreshProgressModel(BaseModel):
 
 
 class RefreshRequest(BaseModel):
-    """POST /api/refresh：all、单个 market_id，或一块情绪板。"""
-    scope: Literal["all", "market", "board"]
+    """POST /api/refresh：all、单个 market_id、一块情绪板，或亚盘强制组。"""
+    scope: Literal["all", "market", "board", "asia"]
     market_id: str | None = None
     board: Literal["index", "term", "us_equity", "asset", "bond"] | None = None
     force: bool = False

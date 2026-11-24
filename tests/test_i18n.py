@@ -437,7 +437,7 @@ def test_frontend_sentiment_board_tabs_contract():
     assert "startCurrentTabRefresh" in app
     assert "startCurrentSymbolRefresh" in app
     assert "force: false, recordIntent: false" in app
-    assert 'scope === "market" ? true : force' in app
+    assert 'scope === "market" || scope === "asia" ? true : force' in app
     assert "t(`markets.${d.id}`)" in risk
     assert 'from "./home.js"' in app
     html = (WEB / "index.html").read_text(encoding="utf-8")
@@ -447,6 +447,24 @@ def test_frontend_sentiment_board_tabs_contract():
     assert zh["hubs"]["data"] == "数据中心"
     assert zh["auth"]["insufficientPermission"] == "权限不足"
     assert zh["refresh"]["symbol"] == "刷新本标的"
+
+
+def test_asia_refresh_menu_contract():
+    """刷新亚盘：本标的后、本 tab 前；一键刷新在最后；始终强制。"""
+    html = (WEB / "index.html").read_text(encoding="utf-8")
+    app = (JS_DIR / "app.js").read_text(encoding="utf-8")
+    core = (JS_DIR / "core.js").read_text(encoding="utf-8")
+    assert 'data-action="asia"' in html
+    assert html.index('data-action="symbol"') < html.index('data-action="asia"') < html.index(
+        'data-action="tab"'
+    )
+    assert html.index('data-action="macro"') < html.index('data-action="combined"')
+    assert 'startRefresh("asia"' in app
+    assert 'scope === "asia"' in app
+    assert 'data-action="asia"' in core or "refresh.asia" in core
+    zh = json.loads((WEB / "i18n" / "zh-CN.json").read_text(encoding="utf-8"))
+    assert zh["refresh"]["asia"] == "刷新亚盘"
+    assert zh["refresh"]["page"]["asia"] == "亚盘"
 
 
 def test_index_board_refresh_reloads_macro_cache():
@@ -467,6 +485,7 @@ def test_index_board_refresh_reloads_macro_cache():
     assert "macroFamilyCache = {}" in body
     assert "await routeTo()" in body
     assert "detailCache = null" in body
+    assert 'scope === "asia"' in body
     assert "us_equity" not in body
     assert "asset" not in body
     assert "reloadAfterRefresh(scope, marketId, boardId)" in app

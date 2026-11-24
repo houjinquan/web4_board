@@ -446,6 +446,7 @@
     "menu": "새로고침",
     "tab": "이 탭 새로고침",
     "symbol": "현재 종목 새로고침",
+    "asia": "아시아장 새로고침",
     "optionsPrices": "옵션 가격 새로고침",
     "priceButton": "↻ 가격",
     "market": "새로고침",
@@ -484,7 +485,8 @@
       "labor": "고용",
       "growth": "성장",
       "macro": "거시",
-      "options_prices": "옵션 가격"
+      "options_prices": "옵션 가격",
+      "asia": "아시아장"
     }
   },
   "ui": {
