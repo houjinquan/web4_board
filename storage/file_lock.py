@@ -54,9 +54,41 @@ class RefreshLock:
         self.release()
 
 
-def write_json_atomic(path: Path, payload: dict) -> None:
-    """先写 .tmp 再 replace，避免读到半截 cache。"""
+def write_json_atomic(
+    path: Path,
+    payload: dict,
+    *,
+    retries: int = 12,
+    retry_delay_sec: float = 0.05,
+) -> None:
+    """先写 .tmp 再 replace，避免读到半截 cache。
+
+    Windows 上目标文件若被 API/杀软短暂打开，``os.replace`` 会抛 WinError 5；
+    短重试通常即可；仍失败则退回直接覆盖写入（保证刷新不因锁失败）。
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-    tmp.replace(path)
+    text = json.dumps(payload, ensure_ascii=False, indent=2)
+    tmp.write_text(text, encoding="utf-8")
+    attempts = max(int(retries), 1)
+    last_err: OSError | None = None
+    for attempt in range(attempts):
+        try:
+            os.replace(tmp, path)
+            return
+        except OSError as exc:
+            # WinError 5 / PermissionError：目标被占用；其它 OSError 也重试一轮再决定
+            winerr = getattr(exc, "winerror", None)
+            if not isinstance(exc, PermissionError) and winerr not in (5, 32):
+                raise
+            last_err = exc
+            if attempt + 1 >= attempts:
+                break
+            time.sleep(retry_delay_sec * (attempt + 1))
+    try:
+        path.write_text(text, encoding="utf-8")
+        tmp.unlink(missing_ok=True)
+    except OSError:
+        if last_err is not None:
+            raise last_err
+        raise
