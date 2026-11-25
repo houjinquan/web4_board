@@ -37,6 +37,41 @@ export const DATA_GAP_MARKETS = new Set([
   "us_lqd_vxlqd",
   "us_hyg_vxhyg",
 ]);
+/**
+ * Sentiment overview card order (#/m/b/* only). Gap markets still sink after this list.
+ * Boards omitted here keep summary / markets.json order.
+ */
+export const OVERVIEW_BOARD_ORDER = {
+  index: [
+    "us_dji_vxd",
+    "us_spx_vix",
+    "us_spx_vixeq",
+    "us_ndx_vxn",
+    "us_rut_rvx",
+    "us_efa_vxefa",
+    "us_ewz_vxewz",
+    "us_eem_vxeem",
+    "us_smh_vxsmh",
+    "jp_n225_jniv",
+    "hk_hsi_vhsi",
+    "hk_hscei_vhscei",
+    "us_vix_vvix",
+  ],
+  us_equity: [
+    "us_yinn_vhscei",
+    "us_mstr_bitvx",
+    "us_aapl_vxapl",
+    "us_amzn_vxazn",
+    "us_googl_vxgog",
+    "us_gs_vxgs",
+    "us_ibm_vxibm",
+  ],
+  asset: [
+    "us_ibit_bitvx",
+    "us_gld_gvz",
+    "us_uso_ovx",
+  ],
+};
 export const MACRO_RANGES = ["1M", "3M", "6M", "1Y", "3Y", "5Y", "10Y", "20Y"];
 export const REFRESH_STALE_MS = 60 * 60 * 1000;
 export const THEME_KEY = "web4_board_theme";

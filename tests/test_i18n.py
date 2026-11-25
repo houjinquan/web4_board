@@ -1239,6 +1239,7 @@ def test_unified_sentiment_overview_and_vol_without_indicators():
     assert "BOARD_TAB_HIDDEN_MARKETS" in board_fn
     assert "DATA_GAP_MARKETS" in board_fn
     assert "DATA_GAP_MARKETS.has" in board_fn
+    assert "OVERVIEW_BOARD_ORDER" in board_fn
     assert "scrollIntoView" in board_fn
     assert "window.scrollTo(0, 0)" in board_fn
 
@@ -1269,6 +1270,13 @@ def test_unified_sentiment_overview_and_vol_without_indicators():
     assert "DATA_GAP_MARKETS" in state
     gap = state.split("export const DATA_GAP_MARKETS", 1)[1].split("];", 1)[0]
     assert "us_hyg_vxhyg" in gap
+    assert "OVERVIEW_BOARD_ORDER" in state
+    overview_order = state.split("export const OVERVIEW_BOARD_ORDER", 1)[1].split("};", 1)[0]
+    assert "us_smh_vxsmh" in overview_order
+    assert overview_order.index("us_smh_vxsmh") < overview_order.index("jp_n225_jniv")
+    assert overview_order.index("us_yinn_vhscei") < overview_order.index("us_mstr_bitvx")
+    assert overview_order.index("us_mstr_bitvx") < overview_order.index("us_aapl_vxapl")
+    assert overview_order.index("us_ibit_bitvx") < overview_order.index("us_gld_gvz")
 
     home = (JS_DIR / "home.js").read_text(encoding="utf-8")
     assert "pill-admin-highlight" in home
