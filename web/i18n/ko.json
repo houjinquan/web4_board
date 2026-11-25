@@ -11,6 +11,9 @@
     "light": "라이트",
     "dark": "다크"
   },
+  "pill": {
+    "dataGapSuffix": "·결"
+  },
   "home": {
     "dataUpdated": "데이터 업데이트 {time}",
     "cacheGenerated": "캐시 생성(베이징 시간) {time}",

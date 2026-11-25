@@ -11,6 +11,9 @@
     "light": "浅色",
     "dark": "深色"
   },
+  "pill": {
+    "dataGapSuffix": "·缺"
+  },
   "home": {
     "dataUpdated": "数据更新 {time}",
     "cacheGenerated": "缓存生成（北京时间）{time}",

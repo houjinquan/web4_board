@@ -1237,27 +1237,54 @@ def test_unified_sentiment_overview_and_vol_without_indicators():
     assert "SENTIMENT_BOARDS.map" in board_fn
     assert "sentiment-board-" in board_fn
     assert "BOARD_TAB_HIDDEN_MARKETS" in board_fn
+    assert "DATA_GAP_MARKETS" in board_fn
+    assert "DATA_GAP_MARKETS.has" in board_fn
     assert "scrollIntoView" in board_fn
     assert "window.scrollTo(0, 0)" in board_fn
 
     core = (JS_DIR / "core.js").read_text(encoding="utf-8")
-    assert 'return { view: "board-overview", board: "" }' in core
+    assert 'return { view: "board-overview", board: "index" }' in core
     assert "boardInvalid: true" in core
     href = core.split("export function boardOverviewHref", 1)[1].split("export function", 1)[0]
     assert 'return `#/m/b/${board}`' in href
     assert 'board === "index"' not in href
-    assert 'megaRow("sentiment", "#/m"' in core
+    assert 'megaRow("sentiment", boardOverviewHref("index"' in core
+    assert "boardOverviewHref(\"index\")" in core.split("function dataHubHref", 1)[1].split(
+        "function sentimentTabHref", 1
+    )[0]
     sub = core.split("function renderSentimentSubtabs", 1)[1].split(
         "function renderOptionsSubtabs", 1
     )[0]
     overview_branch, market_branch = sub.split("return;", 1)
-    assert 't("tabs.overview")' in overview_branch
+    assert 't("tabs.overview")' not in overview_branch
     assert "SENTIMENT_BOARDS.map" in overview_branch
     assert 't("tabs.overview")' not in market_branch
 
+    state = (JS_DIR / "state.js").read_text(encoding="utf-8")
+    hidden = state.split("export const BOARD_TAB_HIDDEN_MARKETS", 1)[1].split("];", 1)[0]
+    assert "cn_50etf_qvix" in hidden
+    assert "cn_300etf_qvix" in hidden
+    assert "us_vix_vvix" not in hidden
+    assert "ADMIN_HIGHLIGHT_MARKETS" in state
+    assert "DATA_GAP_MARKETS" in state
+    gap = state.split("export const DATA_GAP_MARKETS", 1)[1].split("];", 1)[0]
+    assert "us_hyg_vxhyg" in gap
+
+    home = (JS_DIR / "home.js").read_text(encoding="utf-8")
+    assert "pill-admin-highlight" in home
+    assert "pill-data-gap" in home
+    assert "ADMIN_HIGHLIGHT_MARKETS" in home
+    assert "DATA_GAP_MARKETS" in home
+
+    styles_text = (WEB / "styles.css").read_text(encoding="utf-8")
+    assert "#e6c84a" in styles_text
+    highlight = styles_text.split(".pill-admin-highlight", 1)[1].split("}", 1)[0]
+    assert "1px" in highlight
+    assert "#e6c84a" in highlight
+
     app = (JS_DIR / "app.js").read_text(encoding="utf-8")
     assert 'renderBoardOverview(route.board || "")' in app
-    assert 'location.replace("#/m")' in app
+    assert 'location.replace("#/m/b/index")' in app
 
     risk = (JS_DIR / "risk.js").read_text(encoding="utf-8")
     detail = risk.split("export function marketDetailChartsHtml", 1)[1].split(

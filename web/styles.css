@@ -442,6 +442,21 @@ body::before {
   color: var(--text);
   background: var(--surface);
 }
+/* Admin focus pool — thin yellow edge (color depth of prior 2px style). */
+.trend-pill.home-card.pill-admin-highlight {
+  border-color: #e6c84a;
+  border-width: 1px;
+}
+/* Mid-series data gap — dim card + name suffix (admin only). */
+.trend-pill.home-card.pill-data-gap {
+  opacity: 0.55;
+}
+.trend-pill .pill-data-gap-mark {
+  margin-left: 0.2em;
+  font-weight: 600;
+  color: var(--muted);
+  font-size: 0.85em;
+}
 .trend-pill .pill-name { font-weight: 700; grid-column: 1 / -1; }
 .trend-pill .pill-date { color: var(--muted); font-size: 0.8rem; }
 .trend-pill .pill-price { font-variant-numeric: tabular-nums; font-weight: 600; }

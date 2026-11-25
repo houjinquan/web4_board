@@ -129,10 +129,11 @@ export function parseHash() {
   const raw = (location.hash || "#/").replace(/^#/, "");
   const parts = raw.split("/").filter(Boolean);
   if (parts[0] === "m") {
-    if (!parts[1]) return { view: "board-overview", board: "" };
+    // Bare #/m and invalid #/m/b/... land on 指数情绪 overview (no separate 综合 page).
+    if (!parts[1]) return { view: "board-overview", board: "index" };
     if (parts[1] === "b") {
       const board = SENTIMENT_BOARDS.includes(parts[2]) ? parts[2] : "";
-      if (!board) return { view: "board-overview", board: "", boardInvalid: true };
+      if (!board) return { view: "board-overview", board: "index", boardInvalid: true };
       return { view: "board-overview", board };
     }
     return { view: "market", id: parts[1] };
@@ -186,7 +187,7 @@ function isDataCenterRoute(route) {
 }
 
 function dataHubHref(_route) {
-  return "#/m";
+  return boardOverviewHref("index");
 }
 
 function sentimentTabHref(board, _route) {
@@ -236,7 +237,7 @@ function dataCenterMegaHtml(route) {
   )).join("");
   return `
     <div class="hub-mega" role="menu">
-      ${megaRow("sentiment", "#/m", megaSentimentLinksHtml(route))}
+      ${megaRow("sentiment", boardOverviewHref("index"), megaSentimentLinksHtml(route))}
       ${megaRow("options", "#/options", optionsLinks)}
       ${megaRow("macro", "#/macro", macroLinks)}
     </div>`;
@@ -280,13 +281,12 @@ function boardTabLink(href, label, active) {
 
 function renderSentimentSubtabs(nav, route) {
   if (route.view === "board-overview") {
-    const active = SENTIMENT_BOARDS.includes(route.board) ? route.board : "";
-    nav.innerHTML = boardTabLink("#/m", t("tabs.overview"), !active)
-      + SENTIMENT_BOARDS.map((board) => boardTabLink(
-        boardOverviewHref(board),
-        t(`tabs.${board}`),
-        board === active,
-      )).join("");
+    const active = SENTIMENT_BOARDS.includes(route.board) ? route.board : "index";
+    nav.innerHTML = SENTIMENT_BOARDS.map((board) => boardTabLink(
+      boardOverviewHref(board),
+      t(`tabs.${board}`),
+      board === active,
+    )).join("");
     return;
   }
   const focusId = route.id || DEFAULT_MARKET_ID;

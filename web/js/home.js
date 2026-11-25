@@ -1,6 +1,8 @@
 /** Data Board home: index left, options top-right, macro bottom-right. */
-import { api, t, fmtNum, signedClass, parseHash, marketPair, marketShortName } from "./core.js";
-import { HOME_MARKET_IDS, HOME_OPTION_TICKERS, appState } from "./state.js";
+import { api, t, fmtNum, signedClass, parseHash, marketPair, marketShortName, isAdmin } from "./core.js";
+import {
+  HOME_MARKET_IDS, HOME_OPTION_TICKERS, ADMIN_HIGHLIGHT_MARKETS, DATA_GAP_MARKETS, appState,
+} from "./state.js";
 
 const NARRATIVE_BULL = new Set(["bottom", "short_slaughter", "up_stable"]);
 const NARRATIVE_BEAR = new Set(["top", "coil_build", "dull_knife"]);
@@ -55,10 +57,24 @@ export function indexCardHtml(market) {
   const volPrice = market.vol_last;
   const undDelta = signedDeltaText(market.underlying_change_1d, market.underlying_change_1d_pct);
   const volDelta = signedDeltaText(market.vol_change_1d, market.vol_change_1d_pct, 1);
+  const admin = isAdmin();
+  const highlight = admin && ADMIN_HIGHLIGHT_MARKETS.has(id);
+  const dataGap = admin && DATA_GAP_MARKETS.has(id);
+  const classNames = [
+    "trend-pill",
+    "home-card",
+    "pill-stack",
+    "index-card",
+    highlight ? "pill-admin-highlight" : "",
+    dataGap ? "pill-data-gap" : "",
+  ].filter(Boolean).join(" ");
+  const nameHtml = dataGap
+    ? `${esc(name)}<span class="pill-data-gap-mark">${esc(t("pill.dataGapSuffix"))}</span>`
+    : esc(name);
   return `
-    <a class="trend-pill home-card pill-stack index-card" href="#/m/${encodeURIComponent(id)}" data-market="${esc(id)}">
+    <a class="${classNames}" href="#/m/${encodeURIComponent(id)}" data-market="${esc(id)}">
       <span class="pill-head">
-        <span class="pill-name">${esc(name)}</span>
+        <span class="pill-name">${nameHtml}</span>
         <span class="pill-date">${esc(market.as_of || "—")}</span>
       </span>
       <span class="pill-narrative ${narrativeClass(code)}">${esc(narrativeLine)}</span>
@@ -309,7 +325,7 @@ export async function renderHome() {
       <div class="home-grid-left">
         <div class="section-heading">
           <h2>${esc(t("home.marketsHeading"))}</h2>
-          <a class="section-link" href="#/m">${esc(t("home.viewAllMarkets"))}</a>
+          <a class="section-link" href="#/m/b/index">${esc(t("home.viewAllMarkets"))}</a>
         </div>
         <div class="trend-pills home-cards home-cards-index">${indexCards}</div>
       </div>

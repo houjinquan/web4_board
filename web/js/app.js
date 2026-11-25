@@ -823,7 +823,7 @@ async function routeTo() {
   if (route.view === "board-overview") {
     appState.detailCache = null;
     if (route.boardInvalid) {
-      location.replace("#/m");
+      location.replace("#/m/b/index");
       return;
     }
   } else if (route.view === "market") {

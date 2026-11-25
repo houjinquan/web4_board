@@ -12,7 +12,30 @@ export const RANGES = ["1M", "3M", "6M", "1Y", "YTD", "3Y", "5Y", "10Y", "ALL"];
 export const BOARD_TAB_HIDDEN_MARKETS = new Set([
   "cn_50etf_qvix",
   "cn_300etf_qvix",
-  "us_vix_vvix",
+]);
+/** Admin-only focus pool on sentiment overview cards (yellow border). */
+export const ADMIN_HIGHLIGHT_MARKETS = new Set([
+  "us_dji_vxd",
+  "us_spx_vix",
+  "us_ndx_vxn",
+  "jp_n225_jniv",
+  "hk_hscei_vhscei",
+  "us_rut_rvx",
+  "us_efa_vxefa",
+  "us_aapl_vxapl",
+  "us_ibit_bitvx",
+  "us_yinn_vhscei",
+  "us_mstr_bitvx",
+]);
+/** Mid-series data gaps (2022–2025); overview cards sink these; admin also gets dim + ·缺. */
+export const DATA_GAP_MARKETS = new Set([
+  "us_fxi_vxfxi",
+  "us_gdx_vxgdx",
+  "us_slv_vxslv",
+  "us_ung_vxung",
+  "us_ief_vxief",
+  "us_lqd_vxlqd",
+  "us_hyg_vxhyg",
 ]);
 export const MACRO_RANGES = ["1M", "3M", "6M", "1Y", "3Y", "5Y", "10Y", "20Y"];
 export const REFRESH_STALE_MS = 60 * 60 * 1000;

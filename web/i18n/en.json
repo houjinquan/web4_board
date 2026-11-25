@@ -11,6 +11,9 @@
     "light": "Light",
     "dark": "Dark"
   },
+  "pill": {
+    "dataGapSuffix": "·gap"
+  },
   "home": {
     "dataUpdated": "Data updated {time}",
     "cacheGenerated": "Cache generated (Beijing time) {time}",
