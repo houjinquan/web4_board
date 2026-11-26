@@ -20,7 +20,7 @@ def parse_investing_table(html: str) -> pd.DataFrame:
 
 
 def fetch_investing_vol(slug: str, start: str) -> IngestResult:
-    """Investing API + Playwright 链（港/日波动率）。"""
+    """Investing：先 API，失败/不够再 Playwright（港/日波动率）。"""
     return fetch_investing_vol_series(slug, start)
 
 

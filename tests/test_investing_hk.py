@@ -116,30 +116,81 @@ def test_api_bars_sufficient_long_window_keeps_elevated_bar():
     assert api_bars_sufficient(10, "2026-09-28", "2026-10-28") is True
 
 
-def test_fetch_investing_vol_series_skips_api_when_browser_has_rows(monkeypatch):
+def test_fetch_investing_vol_series_skips_browser_when_api_has_rows(monkeypatch):
     from ingest import investing_hk
     from ingest.base import IngestResult
 
+    # 短窗 ≤14 日：非空即够，避免测到长窗行数门槛
     few = pd.DataFrame(
+        {
+            "date": pd.to_datetime(["2026-11-20", "2026-11-21", "2026-11-24"]),
+            "vol_close": [24.5, 23.2, 21.4],
+        }
+    )
+    api = IngestResult(few, {"vol_close": 21.4}, "investing_api:hscei-volatility:1", True)
+    monkeypatch.setattr(investing_hk, "fetch_investing_api", lambda *a, **k: api)
+
+    def boom(*_a, **_k):
+        raise AssertionError("playwright should not run after api already has enough rows")
+
+    monkeypatch.setattr(investing_hk, "fetch_investing_playwright", boom)
+    out = investing_hk.fetch_investing_vol_series("hscei-volatility", "2026-11-18")
+    assert out.ok
+    assert len(out.bars) == 3
+    assert out.source.startswith("investing_api")
+
+
+def test_fetch_investing_vol_series_falls_back_to_browser_when_api_fails(monkeypatch):
+    from ingest import investing_hk
+    from ingest.base import IngestResult
+
+    api = IngestResult(
+        pd.DataFrame(),
+        None,
+        "investing_api:hscei-volatility:1",
+        False,
+        "403 Forbidden",
+    )
+    few = pd.DataFrame(
+        {
+            "date": pd.to_datetime(["2026-11-20", "2026-11-21", "2026-11-24"]),
+            "vol_close": [24.5, 23.2, 21.4],
+        }
+    )
+    pw = IngestResult(few, {"vol_close": 21.4}, "investing_pw:hscei-volatility", True)
+    monkeypatch.setattr(investing_hk, "fetch_investing_api", lambda *a, **k: api)
+    monkeypatch.setattr(investing_hk, "fetch_investing_playwright", lambda *a, **k: pw)
+    out = investing_hk.fetch_investing_vol_series("hscei-volatility", "2026-11-18")
+    assert out.ok
+    assert out.source.startswith("investing_pw")
+    assert len(out.bars) == 3
+
+
+def test_fetch_investing_vol_series_fails_when_both_insufficient(monkeypatch):
+    from ingest import investing_hk
+    from ingest.base import IngestResult
+
+    # 长窗需要更多行；两边都只有 3 行 → 不够格，不得半截成功
+    short = pd.DataFrame(
         {
             "date": pd.to_datetime(["2026-11-06", "2026-11-09", "2026-11-10"]),
             "vol_close": [24.5, 23.2, 21.4],
         }
     )
-    pw = IngestResult(few, {"vol_close": 21.4}, "investing_pw:hscei-volatility", True)
+    api = IngestResult(short, {"vol_close": 21.4}, "investing_api:hscei-volatility:1", True)
+    pw = IngestResult(short, {"vol_close": 21.4}, "investing_pw:hscei-volatility", True)
+    monkeypatch.setattr(investing_hk, "fetch_investing_api", lambda *a, **k: api)
     monkeypatch.setattr(investing_hk, "fetch_investing_playwright", lambda *a, **k: pw)
-
-    def boom(*_a, **_k):
-        raise AssertionError("api should not run after the browser already has rows")
-
-    monkeypatch.setattr(investing_hk, "fetch_investing_api", boom)
-    out = investing_hk.fetch_investing_vol_series("hscei-volatility", "2026-11-03")
-    assert out.ok
-    assert len(out.bars) == 3
-    assert out.source.startswith("investing_pw")
+    out = investing_hk.fetch_investing_vol_series("hscei-volatility", "2025-10-28")
+    assert out.ok is False
+    assert out.bars is None or out.bars.empty
+    assert out.error is not None
+    assert "insufficient" in out.error
 
 
-def test_fetch_investing_vol_series_reports_browser_when_api_403(monkeypatch):
+def test_fetch_investing_vol_series_reports_both_errors_when_api_and_browser_fail(
+    monkeypatch,
+):
     from ingest import investing_hk
     from ingest.base import IngestResult
 

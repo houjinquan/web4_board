@@ -1,7 +1,7 @@
 """从 Investing.com（HK/WWW）拉取亚洲波动率指数。
 
-主路径：带页面 cookie 调 historical JSON API。
-兜底：Playwright 渲染历史页，解析表格或下载 CSV。
+主路径：直接调 historical JSON API（不预热历史页）。
+兜底：Playwright 打开可见浏览器，解析表格或下载 CSV。
 """
 from __future__ import annotations
 
@@ -170,21 +170,16 @@ def fetch_investing_api(
     )
     iid = instrument_id or (meta or {}).get("instrument_id", "")
     end_d = end or date.today().isoformat()
+    source = f"investing_api:{slug}:{iid or 'unknown'}"
+    if not iid:
+        return IngestResult(
+            pd.DataFrame(), None, source, False, "instrument_id not found"
+        )
     source = f"investing_api:{slug}:{iid}"
 
     try:
         with httpx.Client(timeout=45.0, follow_redirects=True, headers={"User-Agent": UA}) as client:
-            # warm cookies
-            page_resp = client.get(page)
-            page_resp.raise_for_status()
-            if not iid:
-                iid = extract_instrument_id(page_resp.text) or ""
-            if not iid:
-                return IngestResult(
-                    pd.DataFrame(), None, source, False, "instrument_id not found"
-                )
-
-            # Chunk by ~1 year to reduce 403 risk and cover backfill
+            # 不预热历史页：先 GET 页面易 403，且已知 slug 已有固定 instrument_id。
             start_dt = pd.to_datetime(start)
             end_dt = pd.to_datetime(end_d)
             chunks: list[pd.DataFrame] = []
@@ -483,20 +478,23 @@ def api_bars_sufficient(
 
 
 def fetch_investing_vol_series(slug: str, start: str) -> IngestResult:
-    """先开可见浏览器。httpx 先请求历史页会让紧接着的 Edge 也收到 403。"""
+    """先 API；失败或行数不够再开可见浏览器。两边都不够格则失败，不用半截。"""
+    api = fetch_investing_api(slug, start)
+    if api.ok and api_bars_sufficient(len(api.bars), start):
+        return api
+
     pw = fetch_investing_playwright(slug, start)
     if pw.ok and api_bars_sufficient(len(pw.bars), start):
         return pw
-    # 浏览器已被 403 挡住时，不要再用 httpx 打同一页，否则下一次 Edge 还会被挡住。
-    if pw.error and "403" in pw.error:
-        return pw
-    api = fetch_investing_api(slug, start)
-    if api.ok and (not pw.ok or api_bars_sufficient(len(api.bars), start)):
-        if not pw.ok or len(api.bars) >= len(pw.bars):
-            return api
-    if pw.ok:
-        return pw
-    browser_err = pw.error or "playwright failed"
-    if api.error:
-        browser_err = f"{browser_err}; api: {api.error}"
-    return IngestResult(pd.DataFrame(), None, pw.source, False, browser_err)
+
+    notes: list[str] = []
+    if api.ok and not api_bars_sufficient(len(api.bars), start):
+        notes.append(f"api insufficient rows={len(api.bars)}")
+    elif api.error:
+        notes.append(f"api: {api.error}")
+    if pw.ok and not api_bars_sufficient(len(pw.bars), start):
+        notes.append(f"playwright insufficient rows={len(pw.bars)}")
+    elif pw.error:
+        notes.append(pw.error)
+    err = "; ".join(notes) if notes else "investing api and playwright both failed"
+    return IngestResult(pd.DataFrame(), None, api.source or pw.source, False, err)
