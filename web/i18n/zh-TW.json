@@ -11,8 +11,14 @@
     "light": "淺色",
     "dark": "深色"
   },
+  "tooltipToggle": {
+    "on": "圖表提示：開",
+    "off": "圖表提示：關"
+  },
   "pill": {
-    "dataGapSuffix": "·缺"
+    "dataGapSuffix": "·缺",
+    "dateLagSuffix": "·滯",
+    "dateLagTitle": "實際 {actual} · 預期 {expected}"
   },
   "home": {
     "dataUpdated": "資料更新 {time}",
@@ -389,6 +395,7 @@
       "dash": "—",
       "day": "敘事：{narrative}",
       "dayNone": "敘事：無名",
+      "dayNonePrev": "（{prev}）",
       "pLine": "P: {body}",
       "pMissing": "P: —",
       "pStateLine": "P：statu {body}",
@@ -464,6 +471,7 @@
     "lastSummary": "最近一次刷新（{state}）：成功 {ok} / 失敗 {fail} / 跳過 {skip}",
     "volLastSummary": "波動率 · {time} · {state}",
     "optionsPricesLastSummary": "期權價格 · {time} · {state}",
+    "lastHelp": "最近刷新記錄",
     "volLastDetail": "最近一次波動率刷新（{state} · {time}）：成功 {ok} / 失敗 {fail} / 跳過 {skip}",
     "optionsPricesLastDetail": "最近一次期權價格刷新（{state} · {time}）：成功 {ok} / 失敗 {fail} / 跳過 {skip}",
     "lastMeta": "時間 {started} → {finished} · scope={scope}",

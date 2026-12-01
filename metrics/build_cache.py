@@ -166,29 +166,48 @@ def rebuild_market_cache(
     }
 
 
-def latest_narrative(card: dict, settings: Settings) -> str | None:
-    """取默认区间最后一根日线的叙事；没有序列时为空。"""
+def _narratives_of_range(payload: object) -> list:
+    if not isinstance(payload, dict):
+        return []
+    daily = (payload.get("p_v_link") or {}).get("daily") or {}
+    raw = daily.get("narrative") or []
+    return list(raw) if isinstance(raw, list) else []
+
+
+def _chosen_narratives(card: dict, settings: Settings) -> list:
     by_range = card.get("series_by_range") or {}
     if not isinstance(by_range, dict):
-        return None
-
-    def narratives_of(payload: object) -> list:
-        if not isinstance(payload, dict):
-            return []
-        daily = (payload.get("p_v_link") or {}).get("daily") or {}
-        raw = daily.get("narrative") or []
-        return list(raw) if isinstance(raw, list) else []
-
+        return []
     chosen = by_range.get(settings.default_range)
-    if not narratives_of(chosen):
-        chosen = next((payload for payload in by_range.values() if narratives_of(payload)), None)
-    narratives = narratives_of(chosen)
+    if not _narratives_of_range(chosen):
+        chosen = next(
+            (payload for payload in by_range.values() if _narratives_of_range(payload)),
+            None,
+        )
+    return _narratives_of_range(chosen)
+
+
+def latest_narrative(card: dict, settings: Settings) -> str | None:
+    """取默认区间最后一根日线的叙事；没有序列时为空。"""
+    narratives = _chosen_narratives(card, settings)
     if not narratives:
         return None
     last = narratives[-1]
     if last in (None, ""):
         return "none"
     return str(last)
+
+
+def previous_named_narrative(card: dict, settings: Settings) -> str | None:
+    """从倒数第二根往前找第一个非 none 叙事；没有则空。"""
+    narratives = _chosen_narratives(card, settings)
+    if len(narratives) < 2:
+        return None
+    for raw in reversed(narratives[:-1]):
+        if raw in (None, "", "none"):
+            continue
+        return str(raw)
+    return None
 
 
 def rebuild_summary(data_dir: Path, settings: Settings | None = None) -> dict:
@@ -221,6 +240,7 @@ def rebuild_summary(data_dir: Path, settings: Settings | None = None) -> dict:
                     "stale": card.get("stale", False),
                     "divergence": card.get("divergence"),
                     "narrative": latest_narrative(card, settings),
+                    "narrative_prev": previous_named_narrative(card, settings),
                 }
             )
     now_bj = datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d %H:%M:%S")

@@ -7,6 +7,7 @@ import {
   t, api, authHeaders, parseHash, renderHeader, bindAuthModal, restoreSession,
   detectLang, loadI18n, showToast, parseBjMs, setRefreshUiBusy, syncStickyOffsets,
   renderRefreshMenu, refreshStatusText, skipNames, marketBoard, clearRefreshContinueMode,
+  isAdmin,
 } from "./core.js";
 import { disposeCharts, refitAllLegendCharts } from "./charts.js";
 import { renderMarketDetail, loadSeries } from "./risk.js";
@@ -482,33 +483,38 @@ async function renderRefreshLast() {
   const body = document.getElementById("refresh-last-body");
   if (!box || !summary || !body) return;
   bindRefreshLastHover(box);
+  if (!isAdmin()) {
+    box.hidden = true;
+    box.open = false;
+    return;
+  }
   try {
     const [volLast, pricesLast] = await Promise.all([
       api("/api/refresh/last"),
       api("/api/options/refresh/prices/last"),
     ]);
     const lasts = [
-      ["refresh.volLastSummary", "refresh.volLastDetail", volLast],
-      ["refresh.optionsPricesLastSummary", "refresh.optionsPricesLastDetail", pricesLast],
-    ].filter(([, , last]) => last && last.state);
+      ["refresh.volLastDetail", volLast],
+      ["refresh.optionsPricesLastDetail", pricesLast],
+    ].filter(([, last]) => last && last.state);
     if (!lasts.length) {
       box.hidden = true;
+      box.open = false;
       return;
     }
-    const renderSummary = ([key, , last]) => t(key, {
-      time: refreshLastClock(last),
-      state: last.state,
-    });
-    const renderDetailHead = ([, detailKey, last]) => t(detailKey, {
+    const label = t("refresh.lastHelp");
+    summary.textContent = "?";
+    summary.setAttribute("aria-label", label);
+    summary.title = label;
+    const renderDetailHead = ([detailKey, last]) => t(detailKey, {
       time: refreshLastClock(last),
       state: last.state,
       ok: String((last.succeeded || []).length),
       fail: String((last.failed || []).length),
       skip: String((last.skipped || []).length),
     });
-    summary.textContent = lasts.map(renderSummary).join(" · ");
     body.textContent = lasts.map((item) => {
-      const last = item[2];
+      const last = item[1];
       const failLines = (last.failed || []).map((f) => `${f.id}: ${f.error || ""}`).join("\n");
       return [
         renderDetailHead(item),

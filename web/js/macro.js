@@ -3,7 +3,7 @@ import {
   MACRO_RANGES, RANGE_MONTHS, FAMILY_TAB, LEGACY_TO_FAMILY, appState, saveSessionUi,
 } from "./state.js";
 import {
-  t, api, signedClass, canSeeTooltips, syncStickyOffsets,
+  t, api, signedClass, echartsTooltipsEnabled, syncStickyOffsets,
   scrollMacroChartIntoView, scrollActiveSubtabIntoView,
   currentTheme, parseHash,
 } from "./core.js";
@@ -450,9 +450,13 @@ export function paintLineChart(el, dates, values, opts = {}) {
   chart.setOption({
     backgroundColor: "transparent",
     grid: { left: unit ? 56 : 48, right: 16, top: 20, bottom: 36 },
-    tooltip: canSeeTooltips()
-      ? { trigger: "axis", confine: true, valueFormatter: fmtChartValue }
-      : { show: false },
+    tooltip: {
+      trigger: "axis",
+      confine: true,
+      show: true,
+      showContent: echartsTooltipsEnabled(),
+      valueFormatter: fmtChartValue,
+    },
     dataZoom: detailInsideDataZoom(0, calendarWindowPercent(plotDates, appState.macroSelectedRange)),
     xAxis: { type: "category", data: plotDates, axisLabel: { color: theme.axis } },
     yAxis: {

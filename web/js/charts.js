@@ -1,5 +1,5 @@
 /** ECharts theme, legend fit, tooltip, instance helpers. */
-import { t, currentTheme, canSeeTooltips } from "./core.js";
+import { t, currentTheme, echartsTooltipsEnabled } from "./core.js";
 import { appState, saveSessionUi } from "./state.js";
 
 const echarts = window.echarts;
@@ -593,6 +593,7 @@ export function bindDetailCursorPin({ charts, dates }) {
 }
 
 export function tooltipCommon(th) {
+  const tipsOn = echartsTooltipsEnabled();
   return {
     trigger: "axis",
     confine: true,
@@ -604,7 +605,9 @@ export function tooltipCommon(th) {
     /* ~60% of prior content-width strategy tooltips; allow wrap */
     extraCssText: "max-width: 16.5rem; white-space: normal; word-break: break-word;",
     valueFormatter: fmtChartValue,
-    show: canSeeTooltips(),
+    /* Keep show=true so crosshair + dual-chart showTip sync still work; only hide the box. */
+    show: true,
+    showContent: tipsOn,
     axisPointer: {
       type: "cross",
       crossStyle: { color: th.crosshair, width: 1 },
@@ -655,7 +658,8 @@ export function overviewBarTooltip() {
   return {
     trigger: "axis",
     confine: true,
-    show: canSeeTooltips(),
+    show: true,
+    showContent: echartsTooltipsEnabled(),
     axisPointer: { type: "shadow" },
     valueFormatter: fmtChartValue,
   };

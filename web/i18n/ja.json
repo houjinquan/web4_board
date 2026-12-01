@@ -11,8 +11,14 @@
     "light": "ライト",
     "dark": "ダーク"
   },
+  "tooltipToggle": {
+    "on": "チャートヒント：オン",
+    "off": "チャートヒント：オフ"
+  },
   "pill": {
-    "dataGapSuffix": "·欠"
+    "dataGapSuffix": "·欠",
+    "dateLagSuffix": "·遅",
+    "dateLagTitle": "実際 {actual} · 予想 {expected}"
   },
   "home": {
     "dataUpdated": "データ更新 {time}",
@@ -389,6 +395,7 @@
       "dash": "—",
       "day": "ナラティブ：{narrative}",
       "dayNone": "ナラティブ：無名",
+      "dayNonePrev": "（{prev}）",
       "pLine": "P: {body}",
       "pMissing": "P: —",
       "pStateLine": "P：statu {body}",
@@ -464,6 +471,7 @@
     "lastSummary": "前回の更新（{state}）：成功 {ok} / 失敗 {fail} / スキップ {skip}",
     "volLastSummary": "ボラ · {time} · {state}",
     "optionsPricesLastSummary": "オプション価格 · {time} · {state}",
+    "lastHelp": "直近の更新記録",
     "volLastDetail": "前回のボラティリティ更新（{state} · {time}）：成功 {ok} / 失敗 {fail} / スキップ {skip}",
     "optionsPricesLastDetail": "前回のオプション価格更新（{state} · {time}）：成功 {ok} / 失敗 {fail} / スキップ {skip}",
     "lastMeta": "{started} → {finished} · scope={scope}",

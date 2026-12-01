@@ -11,8 +11,14 @@
     "light": "Light",
     "dark": "Dark"
   },
+  "tooltipToggle": {
+    "on": "Chart tips: on",
+    "off": "Chart tips: off"
+  },
   "pill": {
-    "dataGapSuffix": "·gap"
+    "dataGapSuffix": "·gap",
+    "dateLagSuffix": "·lag",
+    "dateLagTitle": "Actual {actual} · Expected {expected}"
   },
   "home": {
     "dataUpdated": "Data updated {time}",
@@ -389,6 +395,7 @@
       "dash": "—",
       "day": "Narrative: {narrative}",
       "dayNone": "Narrative: Unnamed",
+      "dayNonePrev": " ({prev})",
       "pLine": "P: {body}",
       "pMissing": "P: —",
       "pStateLine": "P：statu {body}",
@@ -464,6 +471,7 @@
     "lastSummary": "Last refresh ({state}): {ok} ok / {fail} failed / {skip} skipped",
     "volLastSummary": "Vol · {time} · {state}",
     "optionsPricesLastSummary": "Option prices · {time} · {state}",
+    "lastHelp": "Last refresh log",
     "volLastDetail": "Last volatility refresh ({state} · {time}): {ok} ok / {fail} failed / {skip} skipped",
     "optionsPricesLastDetail": "Last option-price refresh ({state} · {time}): {ok} ok / {fail} failed / {skip} skipped",
     "lastMeta": "{started} → {finished} · scope={scope}",

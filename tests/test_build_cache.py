@@ -109,6 +109,37 @@ def test_cn_market_cache_includes_margin_overlay(tmp_path):
     assert series["margin_source"] == "ifund"
 
 
+def test_previous_named_narrative_walks_back_past_none():
+    from metrics.build_cache import latest_narrative, previous_named_narrative
+
+    settings = load_settings()
+    card = {
+        "series_by_range": {
+            settings.default_range: {
+                "p_v_link": {
+                    "daily": {"narrative": ["top", "bottom", "none", "none"]},
+                }
+            }
+        }
+    }
+    assert latest_narrative(card, settings) == "none"
+    assert previous_named_narrative(card, settings) == "bottom"
+
+
+def test_previous_named_narrative_none_when_all_unnamed():
+    from metrics.build_cache import previous_named_narrative
+
+    settings = load_settings()
+    card = {
+        "series_by_range": {
+            settings.default_range: {
+                "p_v_link": {"daily": {"narrative": ["none", "none"]}},
+            }
+        }
+    }
+    assert previous_named_narrative(card, settings) is None
+
+
 def test_summary_card_keeps_latest_narrative(tmp_path):
     df = pd.DataFrame(
         {
@@ -121,13 +152,14 @@ def test_summary_card_keeps_latest_narrative(tmp_path):
     upsert_bars("us_spx_vix", df, tmp_path)
     settings = load_settings()
     card = rebuild_market_cache("us_spx_vix", tmp_path, settings)
-    from metrics.build_cache import write_market_cache
+    from metrics.build_cache import previous_named_narrative, write_market_cache
 
     write_market_cache(tmp_path, card)
     narratives = card["series_by_range"][settings.default_range]["p_v_link"]["daily"]["narrative"]
     summary = rebuild_summary(tmp_path, settings)
     row = next(item for item in summary["markets"] if item["id"] == "us_spx_vix")
     assert row["narrative"] == narratives[-1]
+    assert row["narrative_prev"] == previous_named_narrative(card, settings)
 
 
 def test_rebuild_summary_regime_counts_only_index_board(tmp_path):

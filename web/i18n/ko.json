@@ -11,8 +11,14 @@
     "light": "라이트",
     "dark": "다크"
   },
+  "tooltipToggle": {
+    "on": "차트 힌트: 켜짐",
+    "off": "차트 힌트: 꺼짐"
+  },
   "pill": {
-    "dataGapSuffix": "·결"
+    "dataGapSuffix": "·결",
+    "dateLagSuffix": "·지연",
+    "dateLagTitle": "실제 {actual} · 예상 {expected}"
   },
   "home": {
     "dataUpdated": "데이터 업데이트 {time}",
@@ -389,6 +395,7 @@
       "dash": "—",
       "day": "내러티브：{narrative}",
       "dayNone": "내러티브：무명",
+      "dayNonePrev": "（{prev}）",
       "pLine": "P: {body}",
       "pMissing": "P: —",
       "pStateLine": "P：statu {body}",
@@ -464,6 +471,7 @@
     "lastSummary": "최근 새로고침 ({state}): 성공 {ok} / 실패 {fail} / 건너뜀 {skip}",
     "volLastSummary": "변동성 · {time} · {state}",
     "optionsPricesLastSummary": "옵션 가격 · {time} · {state}",
+    "lastHelp": "최근 새로고침 기록",
     "volLastDetail": "최근 변동성 새로고침 ({state} · {time}): 성공 {ok} / 실패 {fail} / 건너뜀 {skip}",
     "optionsPricesLastDetail": "최근 옵션 가격 새로고침 ({state} · {time}): 성공 {ok} / 실패 {fail} / 건너뜀 {skip}",
     "lastMeta": "{started} → {finished} · scope={scope}",

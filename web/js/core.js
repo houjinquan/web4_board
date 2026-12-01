@@ -1,7 +1,7 @@
 /** i18n, API, auth, theme, header chrome. */
 import {
-  LANGS, MACRO_TABS, DEFAULT_MARKET_ID, DEFAULT_OPTION_TICKER, THEME_KEY, TOKEN_KEY,
-  SENTIMENT_BOARDS, DEFAULT_MARKET_BY_BOARD, MARKET_BOARD, BOARD_TAB_HIDDEN_MARKETS,
+  LANGS, MACRO_TABS, DEFAULT_MARKET_ID, DEFAULT_OPTION_TICKER, THEME_KEY, TOOLTIP_PREF_KEY,
+  TOKEN_KEY, SENTIMENT_BOARDS, DEFAULT_MARKET_BY_BOARD, MARKET_BOARD, BOARD_TAB_HIDDEN_MARKETS,
   appState, hub,
 } from "./state.js";
 
@@ -89,6 +89,22 @@ const TOOLTIP_VIEWER_EMAIL = "13127891253@163.com";
 export function canSeeTooltips() {
   const email = appState.currentUser && appState.currentUser.email;
   return typeof email === "string" && email.trim().toLowerCase() === TOOLTIP_VIEWER_EMAIL;
+}
+
+/** Persisted ECharts tooltip preference; default on. HTML title= tips ignore this. */
+export function echartsTooltipsPrefOn() {
+  const stored = localStorage.getItem(TOOLTIP_PREF_KEY);
+  if (stored === null || stored === "") return true;
+  return stored !== "0" && stored !== "false" && stored !== "off";
+}
+
+export function setEchartsTooltipsPref(on) {
+  localStorage.setItem(TOOLTIP_PREF_KEY, on ? "1" : "0");
+}
+
+/** Gate for floating ECharts tooltips (email allowlist ∩ user toggle). */
+export function echartsTooltipsEnabled() {
+  return canSeeTooltips() && echartsTooltipsPrefOn();
 }
 
 export function tooltipTitle(text) {
@@ -516,6 +532,37 @@ export function renderThemeToggle() {
   };
 }
 
+const TOOLTIP_ICON_ON = `<svg class="theme-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M4 5h16v10H8l-4 4V5z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/><path d="M8 9h8M8 12h5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg>`;
+const TOOLTIP_ICON_OFF = `<svg class="theme-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M4 5h16v10H8l-4 4V5z" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/><path d="M5 5l14 14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg>`;
+
+export function renderTooltipToggle() {
+  const el = document.getElementById("tooltip-toggle");
+  if (!el) return;
+  if (!canSeeTooltips()) {
+    el.hidden = true;
+    el.innerHTML = "";
+    return;
+  }
+  el.hidden = false;
+  const on = echartsTooltipsPrefOn();
+  const label = on ? t("tooltipToggle.on") : t("tooltipToggle.off");
+  const safeLabel = label.replace(/"/g, "&quot;");
+  const icon = on ? TOOLTIP_ICON_ON : TOOLTIP_ICON_OFF;
+  el.innerHTML = `<button type="button" class="theme-toggle-btn tooltip-toggle-btn${on ? "" : " is-off"}" aria-pressed="${on ? "true" : "false"}" aria-label="${safeLabel}" title="${safeLabel}">${icon}</button>`;
+  const btn = el.querySelector("button");
+  if (!btn) return;
+  btn.onclick = () => {
+    setEchartsTooltipsPref(!on);
+    renderTooltipToggle();
+    const route = parseHash();
+    if (route.view === "market" && appState.detailCache && typeof hub.loadSeries === "function") {
+      hub.loadSeries();
+    } else if (typeof hub.render === "function") {
+      hub.render();
+    }
+  };
+}
+
 export function renderLangSelect() {
   const sel = document.getElementById("lang-select");
   sel.innerHTML = LANGS.map((item) => (
@@ -858,6 +905,7 @@ export function renderHeader() {
   renderLangSelect();
   renderAccount();
   renderThemeToggle();
+  renderTooltipToggle();
   const route = parseHash();
   renderTabs(route);
   renderRefreshMenu();

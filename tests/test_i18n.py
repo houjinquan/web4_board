@@ -227,6 +227,9 @@ def test_strategy1_day_and_note_use_narrative_placeholder():
         == "{name} · {position} · 叙事：{narrative}"
     )
     assert packs["zh-CN"]["p_v_link"]["pcl"]["dayNone"] == "叙事：无名"
+    assert packs["zh-CN"]["p_v_link"]["pcl"]["dayNonePrev"] == "（{prev}）"
+    for lang, pack in packs.items():
+        assert "{prev}" in pack["p_v_link"]["pcl"]["dayNonePrev"], lang
     assert packs["zh-CN"]["p_v_link"]["narrative"] == {
         "bottom": "经典大底",
         "top": "经典大顶",

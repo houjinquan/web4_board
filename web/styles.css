@@ -447,6 +447,11 @@ body::before {
   border-color: #e6c84a;
   border-width: 1px;
 }
+/* Admin date lag — red edge wins over yellow highlight. */
+.trend-pill.home-card.pill-date-lag {
+  border-color: #dc2626;
+  border-width: 1px;
+}
 /* Mid-series data gap — dim card + name suffix (admin only). */
 .trend-pill.home-card.pill-data-gap {
   opacity: 0.55;
@@ -456,6 +461,16 @@ body::before {
   font-weight: 600;
   color: var(--muted);
   font-size: 0.85em;
+}
+.trend-pill .pill-date-lag-mark {
+  margin-left: 0.2em;
+  font-weight: 700;
+  color: #dc2626;
+  font-size: 0.85em;
+}
+.trend-pill .pill-date.pill-date-stale {
+  color: #dc2626;
+  font-weight: 700;
 }
 .trend-pill .pill-name { font-weight: 700; grid-column: 1 / -1; }
 .trend-pill .pill-date { color: var(--muted); font-size: 0.8rem; }
@@ -1543,6 +1558,7 @@ button.hero-metric.active .value {
 .auth-menu-btn,
 .auth-avatar-btn,
 .theme-toggle-btn,
+.tooltip-toggle-btn,
 .range-pills button,
 .back,
 .auth-submit,
@@ -1556,6 +1572,7 @@ button.hero-metric.active .value {
 .auth-menu-btn:active,
 .auth-avatar-btn:active,
 .theme-toggle-btn:active,
+.tooltip-toggle-btn:active,
 .range-pills button:active,
 .auth-submit:active {
   transform: scale(0.98);
@@ -1579,7 +1596,8 @@ button.hero-metric.active .value {
 }
 .btn-refresh[hidden] { display: none; }
 
-.theme-toggle {
+.theme-toggle,
+.tooltip-toggle {
   display: inline-flex;
   align-items: center;
 }
@@ -1604,7 +1622,12 @@ button.hero-metric.active .value {
 .theme-toggle-btn .theme-icon {
   display: block;
 }
+.tooltip-toggle-btn.is-off {
+  opacity: 0.72;
+  color: var(--muted);
+}
 .theme-toggle-btn:focus-visible,
+.tooltip-toggle-btn:focus-visible,
 #lang-select:focus-visible,
 .btn-refresh:focus-visible,
 .auth-btn:focus-visible,
@@ -1769,25 +1792,38 @@ button.hero-metric.active .value {
 .refresh-last {
   position: relative;
   margin: 0;
-  font-size: 0.75rem;
-  color: var(--muted);
-  max-width: 14rem;
+  display: inline-flex;
+  align-items: center;
 }
 
-.refresh-last summary {
+.refresh-last-summary {
   cursor: pointer;
-  color: var(--accent);
   list-style: none;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  padding: 0.28rem 0.45rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--surface);
-  line-height: 1.2;
+  color: var(--text);
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 1;
+  box-shadow: 0 1px 2px rgba(17, 24, 39, 0.04);
+  transition: background 0.22s ease, border-color 0.22s ease, color 0.22s ease;
+}
+.refresh-last-summary:hover {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--surface) 88%, var(--accent) 12%);
 }
 .refresh-last summary::-webkit-details-marker { display: none; }
+.refresh-last[open] .refresh-last-summary {
+  border-color: var(--accent);
+  color: var(--accent);
+}
 
 .refresh-last-body {
   position: absolute;
@@ -1800,6 +1836,7 @@ button.hero-metric.active .value {
   padding: 0.55rem 0.65rem;
   white-space: pre-wrap;
   line-height: 1.45;
+  font-size: 0.78rem;
   color: var(--text);
   background: var(--surface);
   border: 1px solid var(--border);

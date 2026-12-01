@@ -59,6 +59,7 @@ class MarketSummaryItem(BaseModel):
     stale: bool = False
     divergence: DivergenceModel | None = None
     narrative: str | None = None
+    narrative_prev: str | None = None
 
 
 class SummaryResponse(BaseModel):

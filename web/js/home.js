@@ -1,5 +1,6 @@
 /** Data Board home: index left, options top-right, macro bottom-right. */
 import { api, t, fmtNum, signedClass, parseHash, marketPair, marketShortName, isAdmin } from "./core.js";
+import { expectedAsOf, isAsOfLagging } from "./expectedAsOf.js";
 import {
   HOME_MARKET_IDS, HOME_OPTION_TICKERS, ADMIN_HIGHLIGHT_MARKETS, DATA_GAP_MARKETS, appState,
 } from "./state.js";
@@ -50,9 +51,21 @@ export function indexCardHtml(market) {
   const narrativeKey = `p_v_link.narrative.${code}`;
   const narrativeHit = t(narrativeKey);
   const narrativeText = narrativeHit === narrativeKey ? t("p_v_link.narrative.none") : narrativeHit;
-  const narrativeLine = (code === "none" || !market.narrative)
-    ? t("p_v_link.pcl.dayNone")
-    : t("p_v_link.pcl.day", { narrative: narrativeText });
+  const isNone = code === "none" || !market.narrative;
+  const prevCode = market.narrative_prev;
+  const hasPrev = Boolean(prevCode) && prevCode !== "none";
+  let narrativeHtml;
+  if (isNone && hasPrev) {
+    const prevKey = `p_v_link.narrative.${prevCode}`;
+    const prevHit = t(prevKey);
+    const prevText = prevHit === prevKey ? String(prevCode) : prevHit;
+    narrativeHtml = `<span class="pill-narrative pill-narrative-neutral">${esc(t("p_v_link.pcl.dayNone"))}<span class="${narrativeClass(prevCode)}">${esc(t("p_v_link.pcl.dayNonePrev", { prev: prevText }))}</span></span>`;
+  } else {
+    const narrativeLine = isNone
+      ? t("p_v_link.pcl.dayNone")
+      : t("p_v_link.pcl.day", { narrative: narrativeText });
+    narrativeHtml = `<span class="pill-narrative ${narrativeClass(code)}">${esc(narrativeLine)}</span>`;
+  }
   const undPrice = market.underlying_last;
   const volPrice = market.vol_last;
   const undDelta = signedDeltaText(market.underlying_change_1d, market.underlying_change_1d_pct);
@@ -60,6 +73,8 @@ export function indexCardHtml(market) {
   const admin = isAdmin();
   const highlight = admin && ADMIN_HIGHLIGHT_MARKETS.has(id);
   const dataGap = admin && DATA_GAP_MARKETS.has(id);
+  const expected = expectedAsOf(market);
+  const dateLag = admin && isAsOfLagging(market.as_of, expected);
   const classNames = [
     "trend-pill",
     "home-card",
@@ -67,17 +82,29 @@ export function indexCardHtml(market) {
     "index-card",
     highlight ? "pill-admin-highlight" : "",
     dataGap ? "pill-data-gap" : "",
+    dateLag ? "pill-date-lag" : "",
   ].filter(Boolean).join(" ");
-  const nameHtml = dataGap
-    ? `${esc(name)}<span class="pill-data-gap-mark">${esc(t("pill.dataGapSuffix"))}</span>`
-    : esc(name);
+  let nameHtml = esc(name);
+  if (dataGap) {
+    nameHtml += `<span class="pill-data-gap-mark">${esc(t("pill.dataGapSuffix"))}</span>`;
+  }
+  if (dateLag) {
+    nameHtml += `<span class="pill-date-lag-mark">${esc(t("pill.dateLagSuffix"))}</span>`;
+  }
+  const lagTitle = dateLag
+    ? t("pill.dateLagTitle", { actual: market.as_of || "—", expected })
+    : "";
+  const lagTitleAttr = lagTitle
+    ? ` title="${esc(lagTitle).replace(/"/g, "&quot;")}"`
+    : "";
+  const dateClass = dateLag ? "pill-date pill-date-stale" : "pill-date";
   return `
-    <a class="${classNames}" href="#/m/${encodeURIComponent(id)}" data-market="${esc(id)}">
+    <a class="${classNames}" href="#/m/${encodeURIComponent(id)}" data-market="${esc(id)}"${lagTitleAttr}>
       <span class="pill-head">
         <span class="pill-name">${nameHtml}</span>
-        <span class="pill-date">${esc(market.as_of || "—")}</span>
+        <span class="${dateClass}">${esc(market.as_of || "—")}</span>
       </span>
-      <span class="pill-narrative ${narrativeClass(code)}">${esc(narrativeLine)}</span>
+      ${narrativeHtml}
       <span class="pill-row">
         <span class="pill-price">${undPrice == null ? "—" : esc(fmtNum(undPrice))}</span>
         <span class="pill-change ${signedClass(market.underlying_change_1d)}">${esc(undDelta)}</span>
