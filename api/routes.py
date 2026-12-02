@@ -13,6 +13,7 @@ from api.auth import ingest_enabled, verify_admin
 from api.refresh_service import (
     BOARDS,
     idle_refresh_status,
+    lagging_market_ids,
     plan_vol_steps,
     read_refresh_last,
     read_refresh_status,
@@ -26,10 +27,12 @@ from api.refresh_service import (
     run_rebuild_all,
     run_rebuild_asia,
     run_rebuild_board,
+    run_rebuild_lagging,
     run_rebuild_market,
     run_refresh_all,
     run_refresh_asia,
     run_refresh_board,
+    run_refresh_lagging,
     run_refresh_market,
     skip_keys,
     write_refresh_status,
@@ -478,6 +481,8 @@ def _run_refresh_job(
                 run_rebuild_board(board or "", data_dir, settings, force=force)
             elif scope == "asia":
                 run_rebuild_asia(data_dir, settings)
+            elif scope == "lagging":
+                run_rebuild_lagging(data_dir, settings)
             else:
                 run_rebuild_market(market_id or "", data_dir, settings)
         elif scope == "all":
@@ -486,6 +491,8 @@ def _run_refresh_job(
             run_refresh_board(board or "", data_dir, settings, force=force)
         elif scope == "asia":
             run_refresh_asia(data_dir, settings)
+        elif scope == "lagging":
+            run_refresh_lagging(data_dir, settings)
         else:
             run_refresh_market(market_id or "", data_dir, settings)
     except Exception as exc:
@@ -564,6 +571,7 @@ def refresh_start(
     first_market = markets[0].id if markets else None
     # 亚盘与单标的一样始终强制，忽略客户端 force=false。
     job_force = True if body.scope in {"market", "asia"} else bool(body.force)
+    force_market_ids: set[str] | None = None
     if body.scope == "all":
         scoped = markets_for_daily_refresh(markets)
         include_rates = True
@@ -582,6 +590,17 @@ def refresh_start(
         item_id = scoped[0].id if scoped else None
         page = "asia"
         total = refresh_asia_total(markets)
+    elif body.scope == "lagging":
+        scoped = markets_for_daily_refresh(markets)
+        include_rates = False
+        lagging_ids = lagging_market_ids(scoped, data_dir)
+        if not lagging_ids:
+            lock.release()
+            raise HTTPException(status_code=400, detail="no_lagging")
+        force_market_ids = set(lagging_ids)
+        item_id = lagging_ids[0]
+        page = next((m.board for m in scoped if m.id == lagging_ids[0]), "vol")
+        total = len(scoped)
     else:
         scoped = [m for m in markets if m.id == body.market_id]
         include_rates = False
@@ -589,7 +608,17 @@ def refresh_start(
         page = scoped[0].board if scoped else "vol"
         total = 1
     skipped: list[str] = []
-    if body.scope not in {"market", "asia"} and not job_force:
+    if body.scope == "lagging":
+        skipped = skip_keys(
+            plan_vol_steps(
+                scoped,
+                read_stamps(data_dir),
+                force=False,
+                include_rates=False,
+                force_market_ids=force_market_ids,
+            )
+        )
+    elif body.scope not in {"market", "asia"} and not job_force:
         skipped = skip_keys(
             plan_vol_steps(
                 scoped,

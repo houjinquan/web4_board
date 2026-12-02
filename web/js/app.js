@@ -45,11 +45,12 @@ function settleRefreshBanner(final, announceAllSkipped) {
 }
 
 async function postRefresh(scope, marketId, board, force) {
-  /** 管理员触发全部、单板、亚盘或单市场刷新。指数板的利率由服务端追加。 */
+  /** 管理员触发全部、单板、亚盘、迟滞子集或单市场刷新。指数板的利率由服务端追加。 */
   let body;
   if (scope === "all") body = { scope: "all", force: Boolean(force) };
   else if (scope === "board") body = { scope: "board", board, force: Boolean(force) };
   else if (scope === "asia") body = { scope: "asia", force: true };
+  else if (scope === "lagging") body = { scope: "lagging" };
   else body = { scope: "market", market_id: marketId, force: true };
   const res = await fetch("/api/refresh", {
     method: "POST",
@@ -572,7 +573,8 @@ async function reloadAfterRefresh(scope, marketId, board) {
   }
   const route = parseHash();
   const refreshCurrentMarket = route.view === "market" && route.id && (
-    scope === "all" || scope === "board" || scope === "asia" || route.id === marketId
+    scope === "all" || scope === "board" || scope === "asia" || scope === "lagging"
+    || route.id === marketId
   );
   if (refreshCurrentMarket || route.view === "board-overview" || route.view === "home") {
     appState.detailCache = null;
@@ -594,12 +596,18 @@ async function startRefresh(scope, marketId, {
   appState.refreshFamily = "vol";
   rememberRefreshIntent({ kind: "vol", scope, marketId, opts }, { recordIntent });
   const showBanner = !quietBanner;
+  const bannerPage = scope === "board"
+    ? (board || "vol")
+    : (scope === "asia" ? "asia" : (scope === "lagging" ? "vol" : "vol"));
   setRefreshUiBusy(
     true,
     showBanner ? refreshStatusText(withCarry({
-      page: scope === "board" ? (board || "vol") : (scope === "asia" ? "asia" : "vol"),
-      item_id: scope === "board" || scope === "asia" ? "" : (marketId || ""),
-      progress: { done: 0, total: scope === "all" || scope === "board" || scope === "asia" ? 0 : 1 },
+      page: bannerPage,
+      item_id: scope === "board" || scope === "asia" || scope === "lagging" ? "" : (marketId || ""),
+      progress: {
+        done: 0,
+        total: scope === "all" || scope === "board" || scope === "asia" || scope === "lagging" ? 0 : 1,
+      },
     })) : "",
     { showBanner, mode: "running" },
   );
@@ -622,6 +630,24 @@ async function startRefresh(scope, marketId, {
     appState.refreshPollStartedAt = null;
     appState.refreshFamily = null;
     return { state: "failed", error: "busy" };
+  }
+  if (res.status === 400 && scope === "lagging") {
+    let detail = "";
+    try {
+      const body = await res.json();
+      detail = body && body.detail;
+    } catch (err) {
+      console.error(err);
+    }
+    setRefreshUiBusy(false, "");
+    appState.refreshPollStartedAt = null;
+    appState.refreshFamily = null;
+    if (detail === "no_lagging") {
+      if (!quiet) showToast(t("refresh.noLagging"));
+      return { state: "done", skipped_only: true, scope: "lagging" };
+    }
+    if (!quiet) showToast(t("refresh.failed", { error: res.status }));
+    return { state: "failed", error: String(res.status) };
   }
   if (!res.ok && res.status !== 202) {
     setRefreshUiBusy(false, "");
@@ -693,6 +719,7 @@ function bindRefreshMenu() {
       else if (action === "asia") startRefresh("asia", null, { force: true });
       else if (action === "tab") startCurrentTabRefresh();
       else if (action === "vol") startRefresh("all", null, { force: false });
+      else if (action === "lagging") startRefresh("lagging", null, { force: false });
       else if (action === "options-prices") startOptionsPricesRefresh();
       else if (action === "macro") startMacroRefresh();
       else if (action === "combined") startCombinedRefresh();

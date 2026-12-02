@@ -86,7 +86,7 @@ def test_run_refresh_all_honours_cancel_between_markets(tmp_path, monkeypatch):
     monkeypatch.setattr("api.refresh_service.warn_if_unhealthy", lambda *a, **k: [])
     monkeypatch.setattr(
         "api.refresh_service.plan_vol_steps",
-        lambda markets, stamps, *, force, include_rates: [
+        lambda markets, stamps, *, force, include_rates, force_market_ids=None: [
             type("S", (), {
                 "kind": "market",
                 "skip_key": "",
@@ -392,7 +392,12 @@ def test_run_refresh_board_index_runs_daily_rates(monkeypatch, tmp_path):
     monkeypatch.setattr("api.refresh_service.warn_if_unhealthy", lambda *a, **k: [])
 
     run_refresh_board("index", tmp_path)
-    expected = [m.id for m in load_markets() if m.board == "index" and m.id not in CN_MARKET_IDS]
+    from strategy.spx_follow import order_markets_for_signal_follow
+
+    index_markets = [
+        m for m in load_markets() if m.board == "index" and m.id not in CN_MARKET_IDS
+    ]
+    expected = [m.id for m in order_markets_for_signal_follow(index_markets)]
     assert order[0] == ("brk", "")
     assert [mid for kind, mid in order if kind == "market"] == expected
     assert margin_calls == []

@@ -804,6 +804,8 @@ export function renderRefreshMenu() {
   }
   menu.querySelector('[data-action="combined"]').textContent = t("refresh.combined");
   menu.querySelector('[data-action="vol"]').textContent = t("refresh.vol");
+  const laggingItem = menu.querySelector('[data-action="lagging"]');
+  if (laggingItem) laggingItem.textContent = t("refresh.lagging");
   menu.querySelector('[data-action="options-prices"]').textContent = t("refresh.optionsPrices");
   menu.querySelector('[data-action="macro"]').textContent = t("refresh.macro");
   const asiaItem = menu.querySelector('[data-action="asia"]');

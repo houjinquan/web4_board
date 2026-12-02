@@ -452,6 +452,8 @@
   "refresh": {
     "all": "刷新波動率與利率",
     "vol": "刷新波動率與利率",
+    "lagging": "刷新遲滯資料",
+    "noLagging": "沒有遲滯資料",
     "combined": "一鍵刷新",
     "menu": "刷新",
     "tab": "刷新本 tab",

@@ -452,6 +452,8 @@
   "refresh": {
     "all": "刷新波动率与利率",
     "vol": "刷新波动率与利率",
+    "lagging": "刷新迟滞数据",
+    "noLagging": "没有迟滞数据",
     "combined": "一键刷新",
     "menu": "刷新",
     "tab": "刷新本 tab",

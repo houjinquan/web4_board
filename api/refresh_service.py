@@ -8,6 +8,7 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from api.expected_as_of import expected_as_of, is_as_of_lagging, today_bj_date_string
 from api.refresh_stamps import (
     forget_markets,
     market_is_fresh,
@@ -291,20 +292,58 @@ class _VolStep:
         self.market = market
 
 
+def read_market_as_of(data_dir: Path, market_id: str) -> str | None:
+    """读 market cache 的 as_of；缺文件或坏 JSON 视为无日期。"""
+    path = data_dir / "cache" / "markets" / f"{market_id}.json"
+    if not path.exists():
+        return None
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    if not isinstance(raw, dict):
+        return None
+    value = raw.get("as_of")
+    return str(value) if value else None
+
+
+def lagging_market_ids(
+    markets: list[MarketConfig],
+    data_dir: Path,
+    *,
+    bj_today: str | None = None,
+) -> list[str]:
+    """日度宇宙里 as_of 落后 expected 的 market id（顺序与入参一致）。"""
+    day = bj_today or today_bj_date_string()
+    out: list[str] = []
+    for market in markets:
+        expected = expected_as_of(market, day)
+        if is_as_of_lagging(read_market_as_of(data_dir, market.id), expected):
+            out.append(market.id)
+    return out
+
+
 def plan_vol_steps(
     markets: list[MarketConfig],
     stamps: dict,
     *,
     force: bool,
     include_rates: bool,
+    force_market_ids: set[str] | None = None,
 ) -> list[_VolStep]:
-    """force 时一步都不跳。否则只按单市场盖章跳过；板戳仅作摘要不参与 skip。利率看 rates。"""
+    """force 时一步都不跳。否则只按单市场盖章跳过；板戳仅作摘要不参与 skip。利率看 rates。
+
+    force_market_ids 非空时：只强制这些 id，其余一律 skip（忽略盖章）；用于迟滞刷新。
+    """
     from strategy.spx_follow import order_markets_for_signal_follow
 
     markets = order_markets_for_signal_follow(markets)
     steps: list[_VolStep] = []
     for market in markets:
-        market_skipped = (not force) and market_is_fresh(stamps, market.id)
+        if force_market_ids is not None:
+            market_skipped = market.id not in force_market_ids
+        else:
+            market_skipped = (not force) and market_is_fresh(stamps, market.id)
         key = f"market:{market.id}" if market_skipped else ""
         steps.append(
             _VolStep(
@@ -418,6 +457,7 @@ def _run_vol_scope(
     margin: str,
     audit: bool,
     sync: bool,
+    force_market_ids: set[str] | None = None,
 ) -> None:
     """按计划刷或重建。跳过的步数仍计入分母。单市场失败继续；成功项盖章并写最近一次结果。"""
     steps = plan_vol_steps(
@@ -425,6 +465,7 @@ def _run_vol_scope(
         read_stamps(data_dir),
         force=force,
         include_rates=include_rates,
+        force_market_ids=force_market_ids,
     )
     total = sum(step.weight for step in steps)
     keys = skip_keys(steps)
@@ -659,6 +700,60 @@ def run_refresh_asia(
         margin="never",
         audit=True,
         sync=True,
+    )
+
+
+def run_refresh_lagging(
+    data_dir: Path,
+    settings: Settings | None = None,
+    *,
+    bj_today: str | None = None,
+) -> None:
+    """只强制重刷日度宇宙里 as_of 落后的市场；已对齐的 skip。不刷利率。"""
+    settings = settings or load_settings()
+    universe = markets_for_daily_refresh(load_markets())
+    lagging = set(lagging_market_ids(universe, data_dir, bj_today=bj_today))
+    _run_vol_scope(
+        data_dir,
+        settings,
+        universe,
+        include_rates=False,
+        force=False,
+        scope="lagging",
+        board=None,
+        market_id=None,
+        refresh=True,
+        margin="never",
+        audit=True,
+        sync=True,
+        force_market_ids=lagging,
+    )
+
+
+def run_rebuild_lagging(
+    data_dir: Path,
+    settings: Settings | None = None,
+    *,
+    bj_today: str | None = None,
+) -> None:
+    """无外网 ingest：只对迟滞市场按 parquet 重建 cache。"""
+    settings = settings or load_settings()
+    universe = markets_for_daily_refresh(load_markets())
+    lagging = set(lagging_market_ids(universe, data_dir, bj_today=bj_today))
+    _run_vol_scope(
+        data_dir,
+        settings,
+        universe,
+        include_rates=False,
+        force=False,
+        scope="lagging",
+        board=None,
+        market_id=None,
+        refresh=False,
+        margin="never",
+        audit=False,
+        sync=False,
+        force_market_ids=lagging,
     )
 
 

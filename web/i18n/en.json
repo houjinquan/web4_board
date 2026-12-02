@@ -452,6 +452,8 @@
   "refresh": {
     "all": "Refresh vol & rates",
     "vol": "Refresh vol & rates",
+    "lagging": "Refresh lagging data",
+    "noLagging": "No lagging data",
     "combined": "Refresh all",
     "menu": "Refresh",
     "tab": "Refresh this tab",

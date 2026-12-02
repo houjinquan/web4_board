@@ -250,6 +250,44 @@ def test_refresh_invalid_market_400(tmp_path, monkeypatch):
     assert r.status_code == 400
 
 
+def test_refresh_lagging_empty_returns_400(tmp_path, monkeypatch):
+    _seed(tmp_path)
+    monkeypatch.setattr("api.routes.lagging_market_ids", lambda *a, **k: [])
+    client = TestClient(create_app(data_dir=tmp_path))
+    r = client.post(
+        "/api/refresh",
+        json={"scope": "lagging"},
+        headers=_admin_headers(client, monkeypatch),
+    )
+    assert r.status_code == 400
+    assert r.json()["detail"] == "no_lagging"
+
+
+def test_refresh_lagging_returns_202(tmp_path, monkeypatch):
+    _seed(tmp_path)
+    _stub_board_refresh(monkeypatch)
+    monkeypatch.setattr(
+        "api.routes.lagging_market_ids",
+        lambda markets, data_dir, bj_today=None: ["us_spx_vix"],
+    )
+    monkeypatch.setattr(
+        "api.refresh_service.lagging_market_ids",
+        lambda markets, data_dir, bj_today=None: ["us_spx_vix"],
+    )
+    client = TestClient(create_app(data_dir=tmp_path))
+    r = client.post(
+        "/api/refresh",
+        json={"scope": "lagging"},
+        headers=_admin_headers(client, monkeypatch),
+    )
+    assert r.status_code == 202
+    body = r.json()
+    assert body["state"] == "running"
+    assert body["scope"] == "lagging"
+    assert body["item_id"] == "us_spx_vix"
+    assert "market:us_spx_vix" not in body["skipped"]
+
+
 def _stub_board_refresh(monkeypatch):
     monkeypatch.setattr(
         "api.refresh_service.refresh_market",

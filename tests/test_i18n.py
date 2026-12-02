@@ -470,6 +470,28 @@ def test_asia_refresh_menu_contract():
     assert zh["refresh"]["page"]["asia"] == "亚盘"
 
 
+def test_lagging_refresh_menu_contract():
+    """刷新迟滞数据：紧挨波动率刷新之下；空名单 toast。"""
+    html = (WEB / "index.html").read_text(encoding="utf-8")
+    app = (JS_DIR / "app.js").read_text(encoding="utf-8")
+    core = (JS_DIR / "core.js").read_text(encoding="utf-8")
+    assert 'data-action="lagging"' in html
+    assert html.index('data-action="vol"') < html.index('data-action="lagging"') < html.index(
+        'data-action="options-prices"'
+    )
+    assert 'startRefresh("lagging"' in app
+    assert 'scope === "lagging"' in app
+    assert "refresh.noLagging" in app
+    assert "refresh.lagging" in core
+    for lang in ("zh-CN", "zh-TW", "en", "ja", "ko"):
+        pack = json.loads((WEB / "i18n" / f"{lang}.json").read_text(encoding="utf-8"))
+        assert pack["refresh"]["lagging"]
+        assert pack["refresh"]["noLagging"]
+    zh = json.loads((WEB / "i18n" / "zh-CN.json").read_text(encoding="utf-8"))
+    assert zh["refresh"]["lagging"] == "刷新迟滞数据"
+    assert zh["refresh"]["noLagging"] == "没有迟滞数据"
+
+
 def test_index_board_refresh_reloads_macro_cache():
     """Index-board refresh shares the macro reload path; us_equity does not."""
     app = (JS_DIR / "app.js").read_text(encoding="utf-8")
