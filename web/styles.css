@@ -447,11 +447,6 @@ body::before {
   border-color: #e6c84a;
   border-width: 1px;
 }
-/* Admin date lag — red edge wins over yellow highlight. */
-.trend-pill.home-card.pill-date-lag {
-  border-color: #dc2626;
-  border-width: 1px;
-}
 /* Mid-series data gap — dim card + name suffix (admin only). */
 .trend-pill.home-card.pill-data-gap {
   opacity: 0.55;

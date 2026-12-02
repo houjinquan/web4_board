@@ -23,7 +23,8 @@ def test_i18n_date_lag_and_tooltip_toggle_keys():
 def test_home_pill_wires_date_lag_classes():
     home = (ROOT / "web" / "js" / "home.js").read_text(encoding="utf-8")
     assert 'from "./expectedAsOf.js"' in home
-    assert "pill-date-lag" in home
+    assert "pill-date-lag-mark" in home
+    assert "pill-date-stale" in home
     assert "pill.dateLagSuffix" in home
     assert "isAdmin()" in home
 

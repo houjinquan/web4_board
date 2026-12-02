@@ -82,7 +82,6 @@ export function indexCardHtml(market) {
     "index-card",
     highlight ? "pill-admin-highlight" : "",
     dataGap ? "pill-data-gap" : "",
-    dateLag ? "pill-date-lag" : "",
   ].filter(Boolean).join(" ");
   let nameHtml = esc(name);
   if (dataGap) {
