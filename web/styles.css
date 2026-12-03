@@ -2332,9 +2332,15 @@ button.hero-metric.active .value {
 .chart { width: 100%; height: 352px; padding: 0 0.25rem 0.35rem; }
 .chart.combined { height: 506px; }
 .chart.kline { height: 286px; }
-/* 详情主图 + 标的 K：同一高度（低于原�?460，避免主图过高） */
+/* 期权/宏观等复用 detail-primary；情绪详情由 #chart-u / #chart-v 各自定高 */
 .chart.detail-primary {
   height: var(--detail-primary-chart-h, 360px);
+}
+#chart-u {
+  height: 450px;
+}
+#chart-v {
+  height: 350px;
 }
 
 .range-pills {
