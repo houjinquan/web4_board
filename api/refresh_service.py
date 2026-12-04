@@ -26,7 +26,11 @@ from ingest.macro_orchestrator import (
 )
 from ingest.orchestrator import refresh_market, refresh_margin_overlay
 from metrics.build_cache import rebuild_market_cache, rebuild_summary, write_market_cache, write_summary_cache
-from scripts.sync_to_aliyun import market_refresh_relpaths, maybe_auto_sync
+from scripts.sync_to_aliyun import (
+    market_refresh_relpaths,
+    maybe_auto_sync,
+    vol_scope_refresh_relpaths,
+)
 from storage.file_lock import write_json_atomic
 from storage.ohlc_audit import audit_all, warn_if_unhealthy
 
@@ -526,14 +530,17 @@ def _run_vol_scope(
     done = 0
     executed: set[str] = set()
     failed: list[dict] = []
+    brk_ok = False
     if any(market.board == "index" for market in markets):
         try:
             refresh_brk_price(data_dir, settings)
+            brk_ok = True
         except Exception as exc:
             logger.warning("BRK-B refresh failed: %s", exc)
             failed.append({"id": "brk_b", "error": str(exc)})
     rates_ran = False
     rates_failed = False
+    margin_ran = False
     try:
         raise_if_refresh_cancelled(data_dir)
         if refresh and (
@@ -541,6 +548,7 @@ def _run_vol_scope(
             or (margin == "if_cn" and any(market.id in CN_MARKET_IDS for market in markets))
         ):
             refresh_margin_overlay(data_dir, settings, mode="intraday")
+            margin_ran = True
 
         for step in steps:
             raise_if_refresh_cancelled(data_dir)
@@ -615,8 +623,6 @@ def _run_vol_scope(
         if audit:
             for msg in warn_if_unhealthy(audit_all(data_dir)):
                 logger.warning(msg)
-        if sync:
-            maybe_auto_sync(data_dir)
         _commit_vol_success(data_dir, markets, executed, rates_ran)
 
     final_state = "done_with_errors" if failed else "done"
@@ -647,6 +653,23 @@ def _run_vol_scope(
         rates_succeeded=rates_ran,
         rates_failed=rates_failed,
     )
+    if sync and (executed or rates_ran):
+        rates_ids = (
+            [series.id for series in iter_raw_series(frequencies=MACRO_DAILY_FREQUENCIES)]
+            if rates_ran
+            else None
+        )
+        maybe_auto_sync(
+            data_dir,
+            relpaths=vol_scope_refresh_relpaths(
+                executed,
+                include_brk=brk_ok,
+                include_margin=margin_ran,
+                include_rates=rates_ran,
+                rates_raw_ids=rates_ids,
+                data_dir=data_dir,
+            ),
+        )
 
 
 def refresh_board_total(board: str) -> int:
@@ -811,6 +834,8 @@ def run_refresh_market(market_id: str, data_dir: Path, settings: Settings | None
     if market is None:
         raise ValueError(f"unknown market_id: {market_id}")
     started_at = _now_bj()
+    brk_ok = False
+    margin_ran = False
     write_refresh_status(
         data_dir,
         _preserve_cancel(
@@ -832,11 +857,13 @@ def run_refresh_market(market_id: str, data_dir: Path, settings: Settings | None
         if market.board == "index":
             try:
                 refresh_brk_price(data_dir, settings)
+                brk_ok = True
             except Exception as exc:
                 logger.warning("BRK-B refresh failed: %s", exc)
         raise_if_refresh_cancelled(data_dir)
         if market_id in CN_MARKET_IDS:
             refresh_margin_overlay(data_dir, settings, mode="intraday")
+            margin_ran = True
         raise_if_refresh_cancelled(data_dir)
         outcome = refresh_market(market, data_dir, settings, mode="intraday")
     except RefreshCancelled:
@@ -914,7 +941,8 @@ def run_refresh_market(market_id: str, data_dir: Path, settings: Settings | None
         data_dir,
         relpaths=market_refresh_relpaths(
             market_id,
-            include_margin=market_id in CN_MARKET_IDS,
+            include_margin=margin_ran,
+            include_brk=brk_ok,
         ),
     )
 

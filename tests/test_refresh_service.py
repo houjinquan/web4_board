@@ -139,10 +139,15 @@ def test_run_refresh_market_narrow_sync_passes_relpaths(tmp_path, monkeypatch):
     )
     run_refresh_market("us_spx_vix", tmp_path)
     assert len(sync_calls) == 1
-    assert sync_calls[0]["kwargs"].get("relpaths") == market_refresh_relpaths("us_spx_vix")
+    assert sync_calls[0]["kwargs"].get("relpaths") == market_refresh_relpaths(
+        "us_spx_vix",
+        include_brk=True,
+    )
 
 
-def test_run_refresh_all_full_sync_omits_relpaths(tmp_path, monkeypatch):
+def test_run_refresh_all_narrow_sync_passes_relpaths(tmp_path, monkeypatch):
+    from ingest.macro_orchestrator import MACRO_DAILY_FREQUENCIES, iter_raw_series
+
     _seed(tmp_path)
     sync_calls: list[dict] = []
     monkeypatch.setattr(
@@ -158,8 +163,44 @@ def test_run_refresh_all_full_sync_omits_relpaths(tmp_path, monkeypatch):
         lambda *a, **k: sync_calls.append({"args": a, "kwargs": k}),
     )
     run_refresh_all(tmp_path, force=True)
-    assert sync_calls
-    assert "relpaths" not in sync_calls[0]["kwargs"] or sync_calls[0]["kwargs"].get("relpaths") is None
+    assert len(sync_calls) == 1
+    relpaths = sync_calls[0]["kwargs"].get("relpaths")
+    assert relpaths is not None
+    rates_ids = {s.id for s in iter_raw_series(frequencies=MACRO_DAILY_FREQUENCIES)}
+    assert "cache/refresh_last.json" in relpaths
+    assert "cache/summary.json" in relpaths
+    assert "parquet/brk_b.parquet" in relpaths
+    synced_rates = {
+        Path(r).stem for r in relpaths if r.startswith("parquet/macro/raw/")
+    }
+    assert rates_ids <= synced_rates
+
+
+def test_run_refresh_asia_narrow_sync_only_succeeded(tmp_path, monkeypatch):
+    from api.refresh_service import markets_for_asia_refresh, run_refresh_asia
+
+    _seed(tmp_path)
+    sync_calls: list[dict] = []
+    asia_ids = [m.id for m in markets_for_asia_refresh()]
+
+    def fake_refresh(market, data_dir, settings=None, mode="intraday"):
+        if market.id == asia_ids[0]:
+            return False
+        return True
+
+    monkeypatch.setattr("api.refresh_service.refresh_market", fake_refresh)
+    monkeypatch.setattr(
+        "api.refresh_service.maybe_auto_sync",
+        lambda *a, **k: sync_calls.append({"args": a, "kwargs": k}),
+    )
+    run_refresh_asia(tmp_path)
+    assert len(sync_calls) == 1
+    relpaths = sync_calls[0]["kwargs"]["relpaths"]
+    assert f"parquet/{asia_ids[0]}.parquet" not in relpaths
+    for mid in asia_ids[1:]:
+        assert f"parquet/{mid}.parquet" in relpaths
+    assert "parquet/brk_b.parquet" in relpaths
+    assert not any(r.startswith("parquet/macro/raw/") for r in relpaths)
 
 
 def test_run_rebuild_market_skips_ingest(tmp_path, monkeypatch):

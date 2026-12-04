@@ -18,6 +18,7 @@ from ingest.macro_orchestrator import (
     refresh_macro_tab,
 )
 from metrics.build_macro_cache import rebuild_all_macro_cache, rebuild_macro_tab_cache
+from scripts.sync_to_aliyun import macro_refresh_relpaths, maybe_auto_sync
 from storage.file_lock import write_json_atomic
 
 
@@ -123,6 +124,27 @@ MACRO_TABS = ("rates", "inflation", "labor", "growth")
 CN_TAB = "cn"
 
 
+def _sync_macro_success(
+    data_dir: Path,
+    *,
+    tab: str | None = None,
+    raw_ids: list[str] | None = None,
+    include_cn: bool = False,
+    full_macro_cache: bool = False,
+) -> None:
+    """盖章后窄同步宏观域；每轮 job 只应调用一次。"""
+    maybe_auto_sync(
+        data_dir,
+        relpaths=macro_refresh_relpaths(
+            data_dir,
+            tab=tab,
+            raw_ids=raw_ids,
+            include_cn=include_cn,
+            full_macro_cache=full_macro_cache,
+        ),
+    )
+
+
 def _finish_macro_skipped(data_dir: Path, *, total: int, skipped: list[str], scope: str, tab: str | None) -> None:
     write_macro_refresh_status(
         data_dir,
@@ -169,7 +191,7 @@ def _run_cn_only(data_dir: Path, *, force: bool) -> None:
     )
     try:
         raise_if_macro_cancelled(data_dir)
-        refresh_cn_macro(data_dir)
+        refresh_cn_macro(data_dir, auto_sync=False)
     except MacroRefreshCancelled:
         mark_macro_refresh_cancelled(data_dir)
         return
@@ -194,6 +216,7 @@ def _run_cn_only(data_dir: Path, *, force: bool) -> None:
         },
     )
     remember(data_dir, macro_tabs=[CN_TAB])
+    _sync_macro_success(data_dir, tab=CN_TAB, include_cn=True)
 
 
 def run_macro_refresh(data_dir: Path, *, tab: str | None = None, force: bool = False) -> None:
@@ -245,6 +268,7 @@ def run_macro_refresh(data_dir: Path, *, tab: str | None = None, force: bool = F
                 tab,
                 progress_cb=progress_cb,
                 on_item_start=on_item_start,
+                auto_sync=False,
             )
         except MacroRefreshCancelled:
             mark_macro_refresh_cancelled(data_dir)
@@ -270,6 +294,11 @@ def run_macro_refresh(data_dir: Path, *, tab: str | None = None, force: bool = F
             },
         )
         remember(data_dir, macro_tabs=[tab], rates=tab == "rates")
+        _sync_macro_success(
+            data_dir,
+            tab=tab,
+            raw_ids=[series.id for series in series_list],
+        )
         return
 
     stamps = read_stamps(data_dir)
@@ -328,12 +357,12 @@ def run_macro_refresh(data_dir: Path, *, tab: str | None = None, force: bool = F
             only_ids={series.id for series in series_list},
             progress_offset=skipped_count,
             progress_total=total,
-            auto_sync=cn_fresh,
+            auto_sync=False,
         )
         if not cn_fresh:
             raise_if_macro_cancelled(data_dir)
             _mark_macro(data_dir, item_id="cn_macro", done=total, total=total)
-            refresh_cn_macro(data_dir, auto_sync=True)
+            refresh_cn_macro(data_dir, auto_sync=False)
     except MacroRefreshCancelled:
         mark_macro_refresh_cancelled(data_dir)
         return
@@ -361,6 +390,12 @@ def run_macro_refresh(data_dir: Path, *, tab: str | None = None, force: bool = F
     if not cn_fresh:
         stamped.append(CN_TAB)
     remember(data_dir, macro_tabs=stamped)
+    _sync_macro_success(
+        data_dir,
+        raw_ids=[series.id for series in series_list],
+        include_cn=not cn_fresh,
+        full_macro_cache=True,
+    )
 
 
 def run_macro_rebuild(data_dir: Path, *, tab: str | None = None, force: bool = False) -> None:

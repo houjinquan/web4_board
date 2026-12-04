@@ -63,8 +63,95 @@ def test_market_refresh_relpaths_explicit_allowlist():
     assert "cache/refresh_stamps.json" in rels
     assert "cache/refresh_last.json" in rels
     assert "parquet/cn_margin_buy_to_turnover.parquet" not in rels
+    assert "parquet/brk_b.parquet" not in rels
     with_margin = market_refresh_relpaths("cn_50etf_qvix", include_margin=True)
     assert "parquet/cn_margin_buy_to_turnover.parquet" in with_margin
+    with_brk = market_refresh_relpaths("us_spx_vix", include_brk=True)
+    assert "parquet/brk_b.parquet" in with_brk
+
+
+def test_vol_scope_refresh_relpaths_succeeded_markets_only():
+    from scripts.sync_to_aliyun import vol_scope_refresh_relpaths
+
+    rels = vol_scope_refresh_relpaths(["jp_n225_jniv", "hk_hsi_vhsi"])
+    assert "parquet/jp_n225_jniv.parquet" in rels
+    assert "cache/markets/hk_hsi_vhsi.json" in rels
+    assert "parquet/us_spx_vix.parquet" not in rels
+    assert "cache/summary.json" in rels
+    assert "cache/refresh_stamps.json" in rels
+    assert "cache/refresh_last.json" in rels
+    assert "parquet/brk_b.parquet" not in rels
+
+
+def test_vol_scope_refresh_relpaths_rates_enumerates_macro_cache(tmp_path: Path):
+    from scripts.sync_to_aliyun import vol_scope_refresh_relpaths
+
+    macro = tmp_path / "cache" / "macro"
+    (macro / "families").mkdir(parents=True)
+    (macro / "indicators").mkdir(parents=True)
+    (macro / "summary.json").write_text("{}", encoding="utf-8")
+    (macro / "families" / "rates_yields.json").write_text("{}", encoding="utf-8")
+    (macro / "indicators" / "dgs10.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "cache" / "summary.json").write_text("{}", encoding="utf-8")
+
+    rels = vol_scope_refresh_relpaths(
+        ["us_spx_vix"],
+        include_brk=True,
+        include_rates=True,
+        rates_raw_ids=["dgs10", "dgs2"],
+        data_dir=tmp_path,
+    )
+    assert "parquet/brk_b.parquet" in rels
+    assert "parquet/macro/raw/dgs10.parquet" in rels
+    assert "parquet/macro/raw/dgs2.parquet" in rels
+    assert "cache/macro/summary.json" in rels
+    assert "cache/macro/families/rates_yields.json" in rels
+    assert "cache/macro/indicators/dgs10.json" in rels
+    assert "cache/summary.json" in rels
+
+
+def test_macro_refresh_relpaths_full_excludes_vol_summary(tmp_path: Path):
+    from scripts.sync_to_aliyun import macro_refresh_relpaths
+
+    macro = tmp_path / "cache" / "macro"
+    macro.mkdir(parents=True)
+    (macro / "summary.json").write_text("{}", encoding="utf-8")
+    (macro / "cn.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "cache" / "summary.json").write_text("{}", encoding="utf-8")
+
+    rels = macro_refresh_relpaths(
+        tmp_path,
+        raw_ids=["cpi_u", "unrate"],
+        include_cn=True,
+        full_macro_cache=True,
+    )
+    assert "parquet/macro/raw/cpi_u.parquet" in rels
+    assert "parquet/cn_macro/margin.parquet" in rels
+    assert "parquet/cn_macro/ipo.parquet" in rels
+    assert "parquet/cn_macro/holder.parquet" in rels
+    assert "cache/macro/summary.json" in rels
+    assert "cache/macro/cn.json" in rels
+    assert "cache/refresh_stamps.json" in rels
+    assert "cache/summary.json" not in rels
+    assert "cache/refresh_last.json" not in rels
+
+
+def test_macro_refresh_relpaths_tab_rates_scoped():
+    from scripts.sync_to_aliyun import macro_refresh_relpaths
+
+    rels = macro_refresh_relpaths(
+        Path("."),
+        tab="rates",
+        raw_ids=["dgs10"],
+        full_macro_cache=False,
+    )
+    assert "parquet/macro/raw/dgs10.parquet" in rels
+    assert "cache/macro/summary.json" in rels
+    assert "cache/refresh_stamps.json" in rels
+    assert any(r.startswith("cache/macro/families/") for r in rels)
+    assert any(r.startswith("cache/macro/indicators/") for r in rels)
+    assert "cache/macro/cn.json" not in rels
+    assert "cache/summary.json" not in rels
 
 
 def test_sync_relpaths_uploads_only_listed_files(monkeypatch, tmp_path: Path):

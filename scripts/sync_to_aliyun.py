@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import time
+from collections.abc import Collection, Iterable
 from pathlib import Path
 
 from config import PROJECT_ROOT
@@ -126,18 +127,137 @@ def _prune_remote_data_excludes(host: str, remote_data: str) -> None:
     _run(["ssh", host, script])
 
 
-def market_refresh_relpaths(market_id: str, *, include_margin: bool = False) -> list[str]:
-    """单市场刷成功后待上传的显式清单（相对 data_dir）。"""
-    rels = [
-        f"parquet/{market_id}.parquet",
-        f"cache/markets/{market_id}.json",
-        "cache/summary.json",
-        "cache/refresh_stamps.json",
-        "cache/refresh_last.json",
-    ]
-    if include_margin:
-        rels.append("parquet/cn_margin_buy_to_turnover.parquet")
+VOL_SHARED_RELPATHS = (
+    "cache/summary.json",
+    "cache/refresh_stamps.json",
+    "cache/refresh_last.json",
+)
+MACRO_STAMP_RELPATH = "cache/refresh_stamps.json"
+CN_MACRO_PARQUET_RELPATHS = (
+    "parquet/cn_macro/margin.parquet",
+    "parquet/cn_macro/ipo.parquet",
+    "parquet/cn_macro/holder.parquet",
+)
+BRK_PARQUET_RELPATH = "parquet/brk_b.parquet"
+MARGIN_PARQUET_RELPATH = "parquet/cn_margin_buy_to_turnover.parquet"
+
+
+def _dedupe_preserve(relpaths: Iterable[str]) -> list[str]:
+    seen: set[str] = set()
+    out: list[str] = []
+    for rel in relpaths:
+        if rel in seen:
+            continue
+        seen.add(rel)
+        out.append(rel)
+    return out
+
+
+def iter_folder_sync_relpaths(data_dir: Path, folder: str) -> list[str]:
+    """列出 data_dir 下某子树中可同步文件（相对路径），规则同 iter_sync_relpaths。"""
+    root = data_dir / folder
+    if not root.exists():
+        return []
+    rels: list[str] = []
+    for path in root.rglob("*"):
+        if not path.is_file():
+            continue
+        if path.suffix in EXCLUDE_SUFFIXES:
+            continue
+        if any(part in EXCLUDE_NAMES for part in path.parts):
+            continue
+        if path.name == "auth.sqlite" or path.suffix == ".sqlite":
+            continue
+        if path.name in {"refresh_status.json", "macro_refresh_status.json"}:
+            continue
+        rels.append(path.relative_to(data_dir).as_posix())
+    return sorted(rels)
+
+
+def macro_raw_relpaths(raw_ids: Collection[str]) -> list[str]:
+    """宏观 raw parquet 相对路径。"""
+    return [f"parquet/macro/raw/{raw_id}.parquet" for raw_id in sorted(raw_ids)]
+
+
+def macro_tab_cache_relpaths(tab: str) -> list[str]:
+    """某宏观 tab rebuild 会写到的 cache 路径（按配置，不依赖磁盘）。"""
+    if tab == "cn":
+        return ["cache/macro/cn.json", "cache/macro/summary.json"]
+    from config import load_macro
+
+    cfg = load_macro()
+    rels = ["cache/macro/summary.json"]
+    for family in cfg.families:
+        if family.tab == tab:
+            rels.append(f"cache/macro/families/{family.id}.json")
+    for indicator in cfg.indicators:
+        if indicator.tab == tab:
+            rels.append(f"cache/macro/indicators/{indicator.id}.json")
     return rels
+
+
+def market_refresh_relpaths(
+    market_id: str,
+    *,
+    include_margin: bool = False,
+    include_brk: bool = False,
+) -> list[str]:
+    """单市场刷成功后待上传的显式清单（相对 data_dir）。"""
+    return vol_scope_refresh_relpaths(
+        [market_id],
+        include_brk=include_brk,
+        include_margin=include_margin,
+    )
+
+
+def vol_scope_refresh_relpaths(
+    market_ids: Collection[str],
+    *,
+    include_brk: bool = False,
+    include_margin: bool = False,
+    include_rates: bool = False,
+    rates_raw_ids: Collection[str] | None = None,
+    data_dir: Path | None = None,
+) -> list[str]:
+    """批量波动率刷新：仅本轮成功市场 + 可选 BRK/融资比/利率宏观树 + 共享戳。"""
+    rels: list[str] = []
+    for market_id in sorted(market_ids):
+        rels.append(f"parquet/{market_id}.parquet")
+        rels.append(f"cache/markets/{market_id}.json")
+    rels.extend(VOL_SHARED_RELPATHS)
+    if include_brk:
+        rels.append(BRK_PARQUET_RELPATH)
+    if include_margin:
+        rels.append(MARGIN_PARQUET_RELPATH)
+    if include_rates:
+        ids = rates_raw_ids if rates_raw_ids is not None else ()
+        rels.extend(macro_raw_relpaths(ids))
+        if data_dir is not None:
+            rels.extend(iter_folder_sync_relpaths(data_dir, "cache/macro"))
+    return _dedupe_preserve(rels)
+
+
+def macro_refresh_relpaths(
+    data_dir: Path,
+    *,
+    tab: str | None = None,
+    raw_ids: Collection[str] | None = None,
+    include_cn: bool = False,
+    full_macro_cache: bool = False,
+) -> list[str]:
+    """宏观刷新窄清单：不含波动率 summary / refresh_last。"""
+    rels: list[str] = [MACRO_STAMP_RELPATH]
+    if raw_ids:
+        rels.extend(macro_raw_relpaths(raw_ids))
+    if include_cn:
+        rels.extend(CN_MACRO_PARQUET_RELPATHS)
+    if full_macro_cache:
+        rels.extend(iter_folder_sync_relpaths(data_dir, "cache/macro"))
+    elif tab:
+        rels.extend(macro_tab_cache_relpaths(tab))
+        if tab == "cn" and not include_cn:
+            rels.extend(CN_MACRO_PARQUET_RELPATHS)
+    return _dedupe_preserve(rels)
 
 
 def sync_relpaths(
