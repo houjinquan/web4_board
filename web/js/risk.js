@@ -10,7 +10,7 @@ import {
 import {
   disposeCharts, chartTheme, fmtChartValue, fmtCompactNumber, tooltipCommon, tooltipSeriesValue,
   overviewBarTooltip, barRadiusForValue, axisCommon,
-  chartGrid, fitLegendRowWithHint, registerLegendFit, hintSeriesStub,
+  chartGrid, detailVolumeGrids, fitLegendRowWithHint, registerLegendFit, hintSeriesStub,
   bindLegendHintLock, resizeDetailCharts, footnote, ensureChart,
   syncSplitOverviewCharts, detailInsideDataZoom, bindDetailZoomLink, resetDetailZoom,
   showDetailRange, rangeZoomForSeries, bindDetailCursorPin, clearDetailCursorPin,
@@ -1210,11 +1210,12 @@ export function renderCandles(chart, dates, ohlc, available, name, extra, volume
   const volumeSeries = showVol
     ? volumeSubplotSeries(dates, volume, ohlc, available, th, { asLine: chartType === "line" })
     : [];
-  // Keep overlay markers in legend; omit volume subplot series (副图).
+  // Turtle overlay markers in legend; Donchian has no legend (space → main pane).
+  // Omit volume subplot series from legend.
   const legendData = [];
   if (extra?.chartKind === "turtle") {
     legendData.push(t("detail.legendEntry"), t("detail.legendExit"), t("detail.legendStop"));
-  } else if (donchian.length) legendData.push(t("detail.legendDonchian"));
+  }
   const volAxisLabel = {
     color: th.axis,
     fontSize: 11,
@@ -1232,6 +1233,7 @@ export function renderCandles(chart, dates, ohlc, available, name, extra, volume
     axisLabel: volAxisLabel,
   };
   const yAxis = showVol ? [priceLeft, volAxis] : priceLeft;
+  const chartH = chart.getHeight?.() || chart.getDom()?.clientHeight || 450;
   const option = {
     backgroundColor: th.chartBg,
     legend: legendData.length
@@ -1251,10 +1253,7 @@ export function renderCandles(chart, dates, ohlc, available, name, extra, volume
       : { type: "category", data: dates, ...axisCommon(), splitLine: { show: false } },
     yAxis,
     grid: showVol
-      ? [
-          { top: plotTop, left: 56, right: 56, height: "56%" },
-          { top: "74%", left: 56, right: 56, height: "18%" },
-        ]
+      ? detailVolumeGrids({ chartHeight: chartH, plotTop })
       : { ...chartGrid(), top: plotTop },
     axisPointer: showVol ? { link: [{ xAxisIndex: [0, 1] }] } : undefined,
     series: [...donchian, mainSeries, ...volumeSeries],

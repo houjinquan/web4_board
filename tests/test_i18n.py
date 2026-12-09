@@ -899,12 +899,20 @@ def test_p_state_and_pulse_are_separate_lines():
 
 def test_donchian_channel_contracts():
     risk = (JS_DIR / "risk.js").read_text(encoding="utf-8")
+    charts = (JS_DIR / "charts.js").read_text(encoding="utf-8")
+    options = (JS_DIR / "options.js").read_text(encoding="utf-8")
     assert "detail.legendDonchian" in risk
     assert "donchian_upper" in risk
     assert "rgba(37,99,235" in risk
     assert "holdMarkArea" in risk
     assert "function donchianChannelSeries" in risk
     assert "volume !== undefined ? donchianChannelSeries" in risk
+    # Donchian series keep the name, but legend is omitted so plotTop can shrink.
+    assert 'legendData.push(t("detail.legendDonchian"))' not in risk
+    assert 'legendData.push(t("detail.legendDonchian"))' not in options
+    assert "export function detailVolumeGrids" in charts
+    assert "detailVolumeGrids({ chartHeight:" in risk
+    assert "detailVolumeGrids({ chartHeight:" in options
 
 
 def test_detail_zoom_link_contracts():

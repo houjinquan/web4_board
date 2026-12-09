@@ -729,6 +729,31 @@ export function chartGrid() {
   return { top: 28, left: 52, right: 52, bottom: 32 };
 }
 
+/**
+ * Price + volume dual grids with a fixed px seam.
+ * Vol height ≈ volRatio of chart H at paint time; main pane takes the rest.
+ * Anchor with top/bottom px so resize keeps the gap (main stretches).
+ */
+export function detailVolumeGrids({
+  chartHeight,
+  plotTop,
+  left = 56,
+  right = 56,
+  gap = 8,
+  volRatio = 0.18,
+  bottom = 36,
+} = {}) {
+  const H = Math.max(Number(chartHeight) || 0, 200);
+  const topPx = Math.max(Number(plotTop) || 0, 0);
+  const gapPx = Math.max(Number(gap) || 0, 0);
+  const bottomPx = Math.max(Number(bottom) || 0, 24);
+  const volH = Math.max(Math.round(H * volRatio), 40);
+  return [
+    { top: topPx, left, right, bottom: bottomPx + volH + gapPx },
+    { left, right, height: volH, bottom: bottomPx },
+  ];
+}
+
 export function legendMeasureContext() {
   if (!legendMeasureCtx) {
     const canvas = document.createElement("canvas");

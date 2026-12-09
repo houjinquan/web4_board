@@ -8,7 +8,7 @@ import {
 } from "./core.js";
 import {
   chartTheme, fmtChartValue, fmtCompactNumber, tooltipCommon, tooltipSeriesValue,
-  axisCommon, chartGrid, ensureChart, detailInsideDataZoom, bindDetailZoomLink,
+  axisCommon, chartGrid, detailVolumeGrids, ensureChart, detailInsideDataZoom, bindDetailZoomLink,
   showDetailRange, rangeZoomForSeries, bindDetailCursorPin, clearDetailCursorPin, resetDetailZoom, footnote,
   resizeDetailCharts,
 } from "./charts.js";
@@ -770,12 +770,14 @@ function paintPriceChart(chart, dates, ohlc, available, volume, markers, daily, 
       asLine: appState.optionKlineMode === "line",
     })
     : [];
-  // Overlay markers only; omit volume subplot series from legend.
+  // Turtle overlay markers in legend; Donchian has no legend (space → main pane).
+  // Omit volume subplot series from legend.
   const legendData = [];
   if (extra?.chartKind === "turtle") {
     legendData.push(t("detail.legendEntry"), t("detail.legendExit"), t("detail.legendStop"));
-  } else if (donchian.length) legendData.push(t("detail.legendDonchian"));
+  }
   const plotTop = legendData.length ? 36 : 22;
+  const chartH = chart.getHeight?.() || chart.getDom()?.clientHeight || 396;
   chart.setOption({
     backgroundColor: th.chartBg,
     legend: legendData.length
@@ -803,10 +805,7 @@ function paintPriceChart(chart, dates, ohlc, available, volume, markers, daily, 
         ]
       : { type: "value", scale: true, ...axisCommon() },
     grid: showVol
-      ? [
-          { top: plotTop, left: 56, right: 56, height: "56%" },
-          { top: "74%", left: 56, right: 56, height: "18%" },
-        ]
+      ? detailVolumeGrids({ chartHeight: chartH, plotTop })
       : { ...chartGrid(), top: plotTop },
     axisPointer: showVol ? { link: [{ xAxisIndex: [0, 1] }] } : undefined,
     series: [...donchian, mainSeries, ...volumeSeries],
