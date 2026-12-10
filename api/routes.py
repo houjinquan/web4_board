@@ -36,11 +36,12 @@ from api.search import search_board
 from config import PROJECT_ROOT, load_markets, load_settings
 from metrics.options_cache import option_chip_tickers
 from metrics.series import chart_range_codes
-from metrics.window_return import (
-    build_fill_windows,
-    build_marker_windows,
-    build_stored_equity_windows,
-    window_metrics,
+from metrics.strategy_windows import (
+    B_V_LINK,
+    MARKET_STRATEGY_OVERLAYS,
+    PV_BOOKS,
+    market_window_metrics,
+    pack_market_windows,
 )
 from storage.file_lock import RefreshLock
 
@@ -149,74 +150,8 @@ def markets() -> list[dict]:
     ]
 
 
-_PV_BOOKS = {
-    "p_v_link_os": "short",
-    "p_v_link_ol": "long",
-    "p_v_link_ls": "ls",
-}
-_B_V_LINK = "b_v_link"
-_CHANNEL_OVERLAYS = ("donchian_mid", "donchian_long", "turtle_mid", "turtle_long")
-_SENTIMENT_OVERLAYS = (*_PV_BOOKS, _B_V_LINK, *_CHANNEL_OVERLAYS)
-
-
-def _ohlc_columns(series: dict) -> tuple[list, list, list, list]:
-    ohlc = series.get("underlying_ohlc") or {}
-    return (
-        ohlc.get("open") or [],
-        ohlc.get("high") or [],
-        ohlc.get("low") or [],
-        ohlc.get("close") or [],
-    )
-
-
 def _variant_name(overlay: str) -> str:
     return overlay.split("_", 1)[1]
-
-
-def _strategy_windows_for_series(series: dict, range_code: str) -> dict:
-    """情绪板七条策略的区间收益。唐奇安按 marker，海龟按成交。"""
-    dates = series.get("dates") or []
-    opens, highs, lows, closes = _ohlc_columns(series)
-    bounds = series.get("range_windows") or {}
-    windows: dict = {}
-    blob = series.get("p_v_link") or {}
-    narratives = (blob.get("daily") or {}).get("narrative") or []
-    for overlay, book_key in _PV_BOOKS.items():
-        book = blob.get(book_key) or {}
-        windows[overlay] = build_marker_windows(
-            dates,
-            closes,
-            book.get("markers") or [],
-            bounds,
-            range_code,
-            narratives=narratives,
-        )
-    donchian = series.get("donchian") or {}
-    for name in ("mid", "long"):
-        book = donchian.get(name) or {}
-        windows[f"donchian_{name}"] = build_marker_windows(
-            dates, closes, book.get("markers") or [], bounds, range_code
-        )
-    turtle = series.get("turtle") or {}
-    for name in ("mid", "long"):
-        book = turtle.get(name) or {}
-        windows[f"turtle_{name}"] = build_fill_windows(
-            dates, opens, highs, lows, closes, book.get("fills") or [], bounds, range_code,
-            carried_shares=float(book.get("carried_shares") or 0.0),
-            carried_units=int(book.get("carried_units") or 0),
-        )
-    bv = series.get("b_v_link") or {}
-    if bv.get("equity"):
-        windows[_B_V_LINK] = build_stored_equity_windows(
-            dates,
-            bv.get("equity") or [],
-            bv.get("sleeve") or [],
-            closes,
-            bv.get("trades") or [],
-            bounds,
-            range_code,
-        )
-    return windows
 
 
 def _strategy_chart(series: dict, overlay: str) -> dict:
@@ -240,48 +175,6 @@ def _channel_book(series: dict, overlay: str) -> dict:
     return (series.get(family) or {}).get(_variant_name(overlay)) or {}
 
 
-def _market_window_metrics(payload: dict, overlay: str, range_code: str) -> dict | None:
-    """优先 ALL 序列，否则用该区间自己的切片。账本或序列缺失时返回 None。"""
-    series_by_range = payload.get("series_by_range") or {}
-    series = series_by_range.get("ALL") or series_by_range.get(range_code)
-    if not isinstance(series, dict):
-        return None
-    dates = series.get("dates") or []
-    bounds = series.get("range_windows") or {}
-    if overlay in _PV_BOOKS:
-        book = (series.get("p_v_link") or {}).get(_PV_BOOKS[overlay]) or {}
-        if not book:
-            return None
-        packed = build_marker_windows(dates, (series.get("underlying_ohlc") or {}).get("close") or [], book.get("markers") or [], bounds, range_code)
-    elif overlay == _B_V_LINK:
-        book = series.get("b_v_link") or {}
-        if not book.get("equity"):
-            return None
-        packed = build_stored_equity_windows(
-            dates,
-            book.get("equity") or [],
-            book.get("sleeve") or [],
-            (series.get("underlying_ohlc") or {}).get("close") or [],
-            book.get("trades") or [],
-            bounds,
-            range_code,
-        )
-    else:
-        book = _channel_book(series, overlay)
-        if not book:
-            return None
-        if overlay.startswith("turtle_"):
-            opens, highs, lows, closes = _ohlc_columns(series)
-            packed = build_fill_windows(
-                dates, opens, highs, lows, closes, book.get("fills") or [], bounds, range_code,
-                carried_shares=float(book.get("carried_shares") or 0.0),
-                carried_units=int(book.get("carried_units") or 0),
-            )
-        else:
-            packed = build_marker_windows(dates, (series.get("underlying_ohlc") or {}).get("close") or [], book.get("markers") or [], bounds, range_code)
-    return window_metrics(packed, range_code)
-
-
 @router.get("/boards/{board}/strategy-returns", response_model=StrategyReturnTableResponse)
 def board_strategy_returns(
     board: str,
@@ -292,7 +185,7 @@ def board_strategy_returns(
     """当前情绪板每个子标的在选定策略和区间上的指标。"""
     if board not in BOARDS:
         raise HTTPException(status_code=400, detail="Invalid board")
-    if overlay not in _SENTIMENT_OVERLAYS:
+    if overlay not in MARKET_STRATEGY_OVERLAYS:
         raise HTTPException(status_code=400, detail="Invalid overlay")
     if range not in chart_range_codes(load_settings()):
         raise HTTPException(status_code=400, detail="Invalid range")
@@ -309,7 +202,7 @@ def board_strategy_returns(
             except (OSError, json.JSONDecodeError):
                 payload = None
             if isinstance(payload, dict):
-                metrics = _market_window_metrics(payload, overlay, range)
+                metrics = market_window_metrics(payload, overlay, range)
         rows.append(StrategyReturnRow(id=market.id, metrics=metrics))
     return StrategyReturnTableResponse(
         board=board,
@@ -379,10 +272,10 @@ def market_series(
     pv_status: dict = {}
     pv_daily: dict = {}
     strategy_chart: dict = {}
-    primary = next((tok for tok in tokens if tok in _SENTIMENT_OVERLAYS), "")
-    if primary in _PV_BOOKS:
+    primary = next((tok for tok in tokens if tok in MARKET_STRATEGY_OVERLAYS), "")
+    if primary in PV_BOOKS:
         blob = series.get("p_v_link") or {}
-        book = blob.get(_PV_BOOKS[primary]) or {}
+        book = blob.get(PV_BOOKS[primary]) or {}
         pv_markers = book.get("markers") or []
         pv_holds = book.get("holds") or []
         pv_status = {
@@ -392,7 +285,7 @@ def market_series(
             "warmup": bool(book.get("warmup")),
         }
         pv_daily = blob.get("daily") or {}
-    elif primary == _B_V_LINK:
+    elif primary == B_V_LINK:
         blob = series.get("p_v_link") or {}
         book = series.get("b_v_link") or {}
         pv_markers = book.get("markers") or []
@@ -412,7 +305,7 @@ def market_series(
         strategy_chart = _strategy_chart(series, primary)
     strategy_windows: dict = {}
     if primary:
-        strategy_windows = _strategy_windows_for_series(series, range)
+        strategy_windows = pack_market_windows(series, range)
     return SeriesResponse(
         range=range,
         dates=series["dates"],

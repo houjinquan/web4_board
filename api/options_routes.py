@@ -43,12 +43,13 @@ from metrics.options_cache import (
     option_price_universe_tickers,
 )
 from metrics.series import _empty_donchian, _empty_turtle, chart_range_codes
-from metrics.window_return import (
-    build_fill_windows,
-    build_marker_windows,
-    build_signal_windows,
-    window_metrics,
+from metrics.strategy_windows import (
+    OPTION_CHANNEL_OVERLAYS,
+    OPTION_STRATEGY_OVERLAYS,
+    options_window_metrics,
+    pack_options_windows,
 )
+from metrics.window_return import window_metrics
 from strategy.donchian import compute_donchian
 from strategy.turtle import compute_turtle
 from storage.file_lock import RefreshLock
@@ -163,49 +164,6 @@ def _chart_for(donchian: dict, turtle: dict, profile: str) -> dict:
             "stop": book.get("stop") or [],
         }
     return {}
-
-
-def _options_strategy_windows(series: dict, range_code: str) -> dict[str, Any]:
-    """v1/v2 按信号重放，唐奇安按 marker，海龟按成交。"""
-    dates = series.get("dates") or []
-    ohlc = series.get("ohlc") or {}
-    closes = ohlc.get("close") or []
-    windows = series.get("range_windows") or {}
-    daily = normalize_options_daily(series.get("daily"))
-    out: dict[str, Any] = {}
-    for key in ("p_option_link_v1", "p_option_link_v2"):
-        block = daily.get(key) or {}
-        out[key] = build_signal_windows(
-            dates,
-            closes,
-            block.get("signal") or [],
-            block.get("patterns") or [],
-            block.get("score") or [],
-            block.get("reason_cn") or [],
-            windows,
-            range_code,
-        )
-    donchian, turtle = _channel_books(series)
-    for name in ("mid", "long"):
-        book = donchian.get(name) or {}
-        out[f"donchian_{name}"] = build_marker_windows(
-            dates, closes, book.get("markers") or [], windows, range_code
-        )
-        fills = (turtle.get(name) or {}).get("fills") or []
-        turtle_book = turtle.get(name) or {}
-        out[f"turtle_{name}"] = build_fill_windows(
-            dates,
-            ohlc.get("open") or closes,
-            ohlc.get("high") or closes,
-            ohlc.get("low") or closes,
-            closes,
-            fills,
-            windows,
-            range_code,
-            carried_shares=float(turtle_book.get("carried_shares") or 0.0),
-            carried_units=int(turtle_book.get("carried_units") or 0),
-        )
-    return out
 
 
 def _options_prices_lock(request: Request) -> RefreshLock:
@@ -323,18 +281,6 @@ def options_prices_refresh_start(
     return RefreshStatusResponse(**started)
 
 
-_OPTION_PROFILES = (
-    "p_option_link_v1",
-    "p_option_link_v2",
-    *OAS_PROFILES,
-    "donchian_mid",
-    "donchian_long",
-    "turtle_mid",
-    "turtle_long",
-)
-_CHANNEL_PROFILES = _OPTION_PROFILES[4:]
-
-
 @router.get("/options/oas-snaps", response_model=OptionsOasSnapsResponse)
 def options_oas_snaps(
     tickers: str | None = Query(
@@ -366,7 +312,7 @@ def options_strategy_returns(
     range: str = Query(default="6M", alias="range"),
 ) -> StrategyReturnTableResponse:
     """期权芯片上每个标的在选定策略和区间上的指标。"""
-    if profile not in _OPTION_PROFILES:
+    if profile not in OPTION_STRATEGY_OVERLAYS:
         raise HTTPException(status_code=400, detail="Invalid profile")
     if range not in chart_range_codes(load_settings()):
         raise HTTPException(status_code=400, detail="Invalid range")
@@ -383,13 +329,16 @@ def options_strategy_returns(
             series_by_range = (payload or {}).get("series_by_range") or {}
             series = series_by_range.get("ALL") or series_by_range.get(range)
             if isinstance(series, dict):
-                if profile in _CHANNEL_PROFILES and not _price_present(series):
+                if profile in OPTION_CHANNEL_OVERLAYS and not _price_present(series):
                     metrics = None
-                else:
-                    packed = _options_strategy_windows(series, range)
-                    if profile in OAS_PROFILES:
-                        packed.update(build_oas_overlay(ticker, series, range_code=range)["windows"])
+                elif profile in OAS_PROFILES:
+                    packed = build_oas_overlay(ticker, series, range_code=range)["windows"]
                     metrics = window_metrics(packed.get(profile) or {}, range)
+                else:
+                    donchian, turtle = _channel_books(series)
+                    metrics = options_window_metrics(
+                        series, profile, range, donchian=donchian, turtle=turtle,
+                    )
         rows.append(StrategyReturnRow(id=ticker, metrics=metrics))
     return StrategyReturnTableResponse(
         board="options",
@@ -428,13 +377,13 @@ def options_series(
     if not series:
         raise HTTPException(status_code=404, detail="Series not found")
     donchian, turtle = _channel_books(series)
-    chart = _chart_for(donchian, turtle, profile) if profile in _CHANNEL_PROFILES else {}
+    chart = _chart_for(donchian, turtle, profile) if profile in OPTION_CHANNEL_OVERLAYS else {}
     oas = build_oas_overlay(symbol, series, range_code=range)
     markers = normalize_options_markers(series.get("markers"))
     markers.update(oas["markers"])
     daily = normalize_options_daily(series.get("daily"))
     daily["oas_gates"] = oas["gates"]
-    windows = _options_strategy_windows(series, range)
+    windows = pack_options_windows(series, range, donchian=donchian, turtle=turtle)
     windows.update(oas["windows"])
     return OptionsSeriesResponse(
         ticker=payload.get("ticker") or symbol,

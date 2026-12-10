@@ -6,7 +6,7 @@ import { api, t, fmtNum } from "./core.js";
 import {
   chartTheme, ensureChart, detailInsideDataZoom, fmtChartValue,
 } from "./charts.js";
-import { boldTipLabel, tipChild } from "./risk.js";
+import { boldTipLabel, tipChild } from "./detailBoard.js";
 
 function oasAxisCommon(th) {
   return {

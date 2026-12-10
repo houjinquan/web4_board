@@ -947,9 +947,6 @@ export function setRefreshUiBusy(busy, text, { showBanner = true, mode = null } 
   appState.refreshUiMode = nextMode;
   const running = nextMode === "running";
   const canAbort = running;
-  document.querySelectorAll(".card-refresh, .row-refresh, .tab-refresh, .chart-refresh").forEach((el) => {
-    el.disabled = running;
-  });
   document.querySelectorAll(".refresh-dropdown-item").forEach((el) => {
     el.disabled = running;
   });
@@ -978,7 +975,7 @@ export function clearRefreshContinueMode() {
   if (appState.refreshUiMode !== "continue") return;
   appState.refreshUiMode = "idle";
   appState.refreshIntent = null;
-  appState.refreshFamily = null;
+  appState.refreshLane = null;
   appState.combinedRefreshActive = false;
   setRefreshUiBusy(false, "");
 }

@@ -7,16 +7,26 @@ import {
   fmtNum, fmtPct,
 } from "./core.js";
 import {
-  chartTheme, fmtChartValue, fmtCompactNumber, tooltipCommon, tooltipSeriesValue,
-  axisCommon, chartGrid, detailVolumeGrids, ensureChart, detailInsideDataZoom, bindDetailZoomLink,
-  showDetailRange, rangeZoomForSeries, bindDetailCursorPin, clearDetailCursorPin, resetDetailZoom, footnote,
+  tooltipCommon, tooltipSeriesValue,
+  ensureChart, bindDetailZoomLink,
+  showDetailRange, bindDetailCursorPin, clearDetailCursorPin, resetDetailZoom, footnote,
   resizeDetailCharts,
 } from "./charts.js";
 import {
-  donchianChannelSeries, volumeSubplotSeries, hasEffectiveVolume, closeChangePct, rangePillsHtml,
-  formatCloseWithChange, boldTipLabel, tipChild,   formatPStateLine, formatMove5dLine,
-  formatPPulseLine, formatWLine,
-} from "./risk.js";
+  closeChangePct,
+  formatCloseWithChange,
+  boldTipLabel,
+  tipChild,
+  formatPStateLine,
+  formatMove5dLine,
+  formatPPulseLine,
+  formatWLine,
+  paintDetailCandles,
+  fetchAllSeries,
+  applySeriesZoom,
+  refreshDetailCompare,
+  rangePillsHtml,
+} from "./detailBoard.js";
 import {
   klineModeLabel, strategyReturnSectionHtml, windowSliceDates, paintStrategyReturn,
   optionReturnColumns, channelReturnColumns, marketReturnColumns,
@@ -49,21 +59,6 @@ const FEATURE_KEYS = [
   "CallOI_UpDays3",
   "CallOI_ChgMean3",
 ];
-
-function candleYForIndex(ohlc, available) {
-  return (idx, side) => {
-    if (available && ohlc) {
-      if (side === "long" || side === "buy" || side === "wait") {
-        const prefer = ohlc.low?.[idx];
-        if (prefer != null && Number.isFinite(Number(prefer))) return prefer;
-      } else if (side === "short" || side === "sell") {
-        const prefer = ohlc.high?.[idx];
-        if (prefer != null && Number.isFinite(Number(prefer))) return prefer;
-      }
-    }
-    return ohlc?.close?.[idx];
-  };
-}
 
 export function optionMarkerPoints(dates, yForIndex, markers, th) {
   const waitColor = th.muted || "#9ca3af";
@@ -587,30 +582,17 @@ function paintOptionStrategyReturn(series) {
 async function refreshOptionCompare(series) {
   const s = series || appState.optionsSeriesCache;
   const profile = appState.optionStrategyProfile || "p_option_link_v1";
-  if (!s) {
-    beginCompareRequest();
-    optionCompareRows = null;
-    paintOptionStrategyReturn(s);
-    return;
-  }
-  const token = beginCompareRequest();
-  const peers = optionComparePeers();
-  optionCompareRows = peers.map((row) => ({ ...row, metrics: null }));
-  paintOptionStrategyReturn(s);
-  try {
-    const body = await api(
-      `/api/options/strategy-returns?profile=${encodeURIComponent(profile)}&range=${encodeURIComponent(appState.selectedRange)}`,
-    );
-    if (!isCompareCurrent(token)) return;
-    const byId = new Map((body.rows || []).map((row) => [row.id, row.metrics]));
-    optionCompareRows = peers.map((row) => ({
-      ...row,
-      metrics: byId.has(row.id) ? byId.get(row.id) : null,
-    }));
-    paintOptionStrategyReturn(s);
-  } catch {
-    if (!isCompareCurrent(token)) return;
-  }
+  await refreshDetailCompare({
+    series: s,
+    enabled: !!s,
+    peers: optionComparePeers,
+    url: () => `/api/options/strategy-returns?profile=${encodeURIComponent(profile)}&range=${encodeURIComponent(appState.selectedRange)}`,
+    paint: paintOptionStrategyReturn,
+    setRows: (rows) => { optionCompareRows = rows; },
+    beginCompareRequest,
+    isCompareCurrent,
+    api,
+  });
 }
 
 export async function loadOptionsSeries() {
@@ -621,19 +603,14 @@ export async function loadOptionsSeries() {
   const ticker = (route.ticker || appState.optionsFocusTicker || DEFAULT_OPTION_TICKER).toUpperCase();
   appState.optionsFocusTicker = ticker;
   let s;
-  const cached = appState.optionsSeriesCache;
   try {
-    if (cached && cached.ticker === ticker && cached.range === "ALL") {
-      s = cached;
-    } else {
-      try {
-        s = await api(`/api/options/${ticker}?range=ALL`);
-      } catch (err) {
-        s = await api(`/api/options/${ticker}?range=${encodeURIComponent(appState.selectedRange)}`);
-      }
-      if (s.range === "ALL") appState.optionsSeriesCache = s;
-      else appState.optionsSeriesCache = null;
-    }
+    s = await fetchAllSeries({
+      getCache: () => appState.optionsSeriesCache,
+      cacheOk: (c) => !!(c && c.ticker === ticker && c.range === "ALL"),
+      setCache: (c) => { appState.optionsSeriesCache = c; },
+      fetchAll: () => api(`/api/options/${ticker}?range=ALL`),
+      fetchRange: () => api(`/api/options/${ticker}?range=${encodeURIComponent(appState.selectedRange)}`),
+    });
   } catch (err) {
     console.error(err);
     appState.optionsSeriesCache = null;
@@ -672,7 +649,6 @@ export async function loadOptionsSeries() {
     : Array.isArray(rawMarkers)
       ? rawMarkers
       : (rawMarkers?.[profile] || []);
-  const th = chartTheme();
   const extra = channelFamily
     ? { chartKind: channelFamily, strategy_chart: channelBook, strategyChart: channelBook }
     : {
@@ -684,15 +660,30 @@ export async function loadOptionsSeries() {
 
   const price = ensureChart("opt-chart-price");
 
-  appState.optionsSeriesFull = s.range === "ALL";
-  if (appState.optionsSeriesFull) {
-    rangeZoomForSeries(dates, s.range_windows, appState.selectedRange);
-  } else {
-    appState.detailRangeWindow = { start: 0, end: 100 };
-  }
+  applySeriesZoom(s, { fullFlag: "optionsSeriesFull" });
 
   const optionMissing = s.option_missing || [];
-  paintPriceChart(price, dates, ohlc, available, volume, markers, daily, extra, th, ticker, optionMissing);
+  paintDetailCandles(price, {
+    dates,
+    ohlc,
+    available,
+    name: ticker,
+    extra,
+    volume,
+    chartType: appState.optionKlineMode === "line" ? "line" : "candle",
+    optionMissing,
+    ySideMode: "options",
+    defaultHeight: 396,
+    getMarkExtras: ({ dates: d, yForIndex, th: theme }) => (
+      optionMarkExtras(d, yForIndex, markers, theme)
+    ),
+    getTooltip: (theme) => optionAxisTooltip(
+      theme,
+      dates,
+      daily,
+      candleSeriesFormatter(theme, ohlc, ohlc.close || []),
+    ),
+  });
 
   footnote("fn-opt-price", s.source, s.as_of, !available);
   const priceOnly = available
@@ -719,97 +710,6 @@ function resizeOptCharts() {
     if (inst) inst.resize();
   });
   resizeDetailCharts();
-}
-
-function paintPriceChart(chart, dates, ohlc, available, volume, markers, daily, extra, th, ticker, optionMissing) {
-  if (!chart) return;
-  const asCandle = appState.optionKlineMode !== "line" && available;
-  const marks = optionMarkExtras(dates, candleYForIndex(ohlc, asCandle), markers, th);
-  const showVol = hasEffectiveVolume(volume);
-  const name = ticker;
-  const missing = optionMissing || [];
-  const candleData = asCandle
-    ? dates.map((_, i) => {
-        const row = [ohlc.open?.[i], ohlc.close?.[i], ohlc.low?.[i], ohlc.high?.[i]];
-        if (!missing[i]) return row;
-        const gray = "#8a8a8a";
-        return {
-          value: row,
-          itemStyle: { color: gray, color0: gray, borderColor: gray, borderColor0: gray },
-        };
-      })
-    : (ohlc.close || []);
-  const donchian = donchianChannelSeries(dates, extra, th);
-  const mainSeries = asCandle
-    ? {
-        name,
-        type: "candlestick",
-        data: candleData,
-        itemStyle: {
-          color: th.up,
-          color0: "transparent",
-          borderColor: th.up,
-          borderColor0: th.down,
-          borderWidth: 1.5,
-        },
-        z: 4,
-        ...marks,
-      }
-    : {
-        name,
-        type: "line",
-        data: candleData,
-        showSymbol: false,
-        lineStyle: { color: th.linePrimary, width: th.lineWidthPrimary },
-        itemStyle: { color: th.linePrimary },
-        z: 4,
-        ...marks,
-      };
-  const volumeSeries = showVol
-    ? volumeSubplotSeries(dates, volume, ohlc, available, th, {
-      asLine: appState.optionKlineMode === "line",
-    })
-    : [];
-  // Turtle overlay markers in legend; Donchian has no legend (space → main pane).
-  // Omit volume subplot series from legend.
-  const legendData = [];
-  if (extra?.chartKind === "turtle") {
-    legendData.push(t("detail.legendEntry"), t("detail.legendExit"), t("detail.legendStop"));
-  }
-  const plotTop = legendData.length ? 36 : 22;
-  const chartH = chart.getHeight?.() || chart.getDom()?.clientHeight || 396;
-  chart.setOption({
-    backgroundColor: th.chartBg,
-    legend: legendData.length
-      ? { data: legendData, top: 8, textStyle: { color: th.text, fontSize: 11 } }
-      : undefined,
-    tooltip: optionAxisTooltip(th, dates, daily, candleSeriesFormatter(th, ohlc, ohlc.close || [])),
-    dataZoom: detailInsideDataZoom(showVol ? [0, 1] : 0, appState.detailRangeWindow),
-    xAxis: showVol
-      ? [
-          { type: "category", data: dates, gridIndex: 0, ...axisCommon(), splitLine: { show: false }, axisLabel: { show: false } },
-          { type: "category", data: dates, gridIndex: 1, ...axisCommon(), splitLine: { show: false } },
-        ]
-      : { type: "category", data: dates, ...axisCommon(), splitLine: { show: false } },
-    yAxis: showVol
-      ? [
-          { type: "value", scale: true, gridIndex: 0, ...axisCommon() },
-          {
-            type: "value",
-            scale: true,
-            gridIndex: 1,
-            splitNumber: 2,
-            ...axisCommon(),
-            axisLabel: { color: th.axis, fontSize: 11, formatter: (v) => fmtCompactNumber(v) },
-          },
-        ]
-      : { type: "value", scale: true, ...axisCommon() },
-    grid: showVol
-      ? detailVolumeGrids({ chartHeight: chartH, plotTop })
-      : { ...chartGrid(), top: plotTop },
-    axisPointer: showVol ? { link: [{ xAxisIndex: [0, 1] }] } : undefined,
-    series: [...donchian, mainSeries, ...volumeSeries],
-  }, { notMerge: true });
 }
 
 hub.loadOptionsSeries = loadOptionsSeries;

@@ -228,8 +228,8 @@ def test_series_payload_includes_donchian_and_turtle():
 
 
 def test_sliced_turtle_carries_open_position_into_the_window():
-    from api.routes import _strategy_windows_for_series
     from metrics.series import _slice_turtle
+    from metrics.strategy_windows import pack_market_windows
 
     blank = [None, None, None]
     book = {
@@ -254,7 +254,7 @@ def test_sliced_turtle_carries_open_position_into_the_window():
     assert sliced["mid"]["stop"] == [99.0]
     assert sliced["mid"]["carried_shares"] == pytest.approx(1.5)
     assert sliced["mid"]["carried_units"] == 1
-    windows = _strategy_windows_for_series(
+    windows = pack_market_windows(
         {
             "dates": ["2024-01-03"],
             "underlying_ohlc": {"open": [100.0], "high": [101.0], "low": [99.0], "close": [100.0]},

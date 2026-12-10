@@ -387,7 +387,17 @@ def test_i18n_chart_templates_use_pair_names():
 
 WEB = Path(__file__).resolve().parents[1] / "web"
 JS_DIR = WEB / "js"
-FRONTEND_MODULES = ["state.js", "core.js", "charts.js", "risk.js", "macro.js", "options.js", "app.js"]
+FRONTEND_MODULES = [
+    "state.js",
+    "core.js",
+    "charts.js",
+    "detailBoard.js",
+    "risk.js",
+    "macro.js",
+    "options.js",
+    "refresh.js",
+    "app.js",
+]
 
 
 def _frontend_js():
@@ -413,8 +423,8 @@ def test_frontend_sentiment_board_tabs_contract():
     assert "us_equity" in js and "asset" in js
     risk = (JS_DIR / "risk.js").read_text(encoding="utf-8")
     assert 'hub.startRefresh("all"' not in risk
-    chip_src = risk.split("const marketChips", 1)[1].split("const narrativeRows", 1)[0]
-    assert "marketShortName" in chip_src or "marketNames." in chip_src
+    assert "chart-refresh" not in risk
+    assert "marketShortName" in risk or "marketNames." in risk
     assert "hero-narrative-row" in risk
     assert "macro.summaryTitle" not in risk
     state = (JS_DIR / "state.js").read_text(encoding="utf-8")
@@ -425,6 +435,9 @@ def test_frontend_sentiment_board_tabs_contract():
     assert 'us_equity: "us_aapl_vxapl"' in state
     assert 'asset: "us_gld_gvz"' in state
     assert "HOME_MARKET_IDS" in state
+    assert "refreshLane" in state
+    assert "refreshFamily" not in state
+    assert "startRefresh()" not in state
     core = (JS_DIR / "core.js").read_text(encoding="utf-8")
     assert "function marketBoard" in core
     assert "function defaultMarketForBoard" in core
@@ -432,15 +445,20 @@ def test_frontend_sentiment_board_tabs_contract():
     assert "hubs.home" in core or "renderHubNav" in core
     assert "auth.insufficientPermission" in (JS_DIR / "tune.js").read_text(encoding="utf-8")
     app = (JS_DIR / "app.js").read_text(encoding="utf-8")
-    assert 'startRefresh("all"' in app
+    refresh = (JS_DIR / "refresh.js").read_text(encoding="utf-8")
+    assert 'from "./refresh.js"' in app
+    assert 'scope: "all"' in app
+    assert 'kind: "vol"' in app
     assert 'scope: "board"' in app or 'scope === "board"' in app
     assert "sentiment:" in app
     assert 'data-action="tab"' in (WEB / "index.html").read_text(encoding="utf-8")
     assert 'data-action="symbol"' in (WEB / "index.html").read_text(encoding="utf-8")
-    assert "startCurrentTabRefresh" in app
-    assert "startCurrentSymbolRefresh" in app
-    assert "force: false, recordIntent: false" in app
-    assert 'scope === "market" || scope === "asia" ? true : force' in app
+    assert "intentForCurrentTab" in app
+    assert "intentForCurrentSymbol" in app
+    assert "attachRefresh" in app
+    assert "resumeRunning" in app
+    assert 'scope === "market" || scope === "asia" ? true : force' in refresh
+    assert "export async function start" in refresh
     assert "t(`markets.${d.id}`)" in risk
     assert 'from "./home.js"' in app
     html = (WEB / "index.html").read_text(encoding="utf-8")
@@ -462,8 +480,8 @@ def test_asia_refresh_menu_contract():
         'data-action="tab"'
     )
     assert html.index('data-action="macro"') < html.index('data-action="combined"')
-    assert 'startRefresh("asia"' in app
-    assert 'scope === "asia"' in app
+    assert 'scope: "asia"' in app
+    assert 'scope === "asia"' in (JS_DIR / "refresh.js").read_text(encoding="utf-8")
     assert 'data-action="asia"' in core or "refresh.asia" in core
     zh = json.loads((WEB / "i18n" / "zh-CN.json").read_text(encoding="utf-8"))
     assert zh["refresh"]["asia"] == "刷新亚盘"
@@ -479,9 +497,10 @@ def test_lagging_refresh_menu_contract():
     assert html.index('data-action="vol"') < html.index('data-action="lagging"') < html.index(
         'data-action="options-prices"'
     )
-    assert 'startRefresh("lagging"' in app
-    assert 'scope === "lagging"' in app
-    assert "refresh.noLagging" in app
+    assert 'scope: "lagging"' in app
+    refresh = (JS_DIR / "refresh.js").read_text(encoding="utf-8")
+    assert 'scope === "lagging"' in refresh
+    assert "refresh.noLagging" in refresh
     assert "refresh.lagging" in core
     for lang in ("zh-CN", "zh-TW", "en", "ja", "ko"):
         pack = json.loads((WEB / "i18n" / f"{lang}.json").read_text(encoding="utf-8"))
@@ -514,7 +533,8 @@ def test_index_board_refresh_reloads_macro_cache():
     assert "us_equity" not in body
     assert "asset" not in body
     assert "reloadAfterRefresh(scope, marketId, boardId)" in app
-    assert "reloadAfterRefresh(st.scope, st.market_id, st.board)" in app
+    assert "afterRefreshLane" in app
+    assert "resumeRunning" in app
 
 
 def test_fastapi_serves_frontend_modules(tmp_path):
@@ -537,6 +557,7 @@ def test_fastapi_serves_frontend_modules(tmp_path):
     assert 'from "./risk.js"' in entry.text
     assert 'from "./macro.js"' in entry.text
     assert 'from "./options.js"' in entry.text
+    assert 'from "./refresh.js"' in entry.text
 
 
 def test_app_js_default_range_and_no_stats_table():
@@ -691,9 +712,10 @@ def test_strategy1_align_ui_frontend_contracts():
 
 
 def test_volume_subplot_only_on_underlying_chart():
+    detail = (JS_DIR / "detailBoard.js").read_text(encoding="utf-8")
     risk = (JS_DIR / "risk.js").read_text(encoding="utf-8")
-    assert "function hasEffectiveVolume" in risk
-    assert "detail.legendVolume" in risk
+    assert "function hasEffectiveVolume" in detail
+    assert "detail.legendVolume" in detail
     assert "renderCandles(uChart" in risk
     assert "underlying_volume" in risk
     assert "renderCandles(vChart" in risk
@@ -814,11 +836,11 @@ def test_candle_tooltip_omits_donchian_and_volume_rows():
 
 def test_main_chart_tooltip_includes_underlying_close():
     """主图 tooltip：日期后、序列/PCL 前显示标的收盘(+涨幅)。"""
+    detail = (JS_DIR / "detailBoard.js").read_text(encoding="utf-8")
     risk = (JS_DIR / "risk.js").read_text(encoding="utf-8")
     charts = (JS_DIR / "charts.js").read_text(encoding="utf-8")
-    assert "mainCloseHeader" in risk
-    assert "underlying_ohlc?.close" in risk
-    assert "mainCloseHeader," in risk
+    assert "formatCloseWithChange" in detail
+    assert "detail.candleClose" in risk
     assert re.search(
         r"export function orderedAxisTooltip\(th, seriesOrder, skipNames = \[\], footerHtml, headerHtml\)",
         charts,
@@ -898,21 +920,22 @@ def test_p_state_and_pulse_are_separate_lines():
 
 
 def test_donchian_channel_contracts():
+    detail = (JS_DIR / "detailBoard.js").read_text(encoding="utf-8")
     risk = (JS_DIR / "risk.js").read_text(encoding="utf-8")
     charts = (JS_DIR / "charts.js").read_text(encoding="utf-8")
     options = (JS_DIR / "options.js").read_text(encoding="utf-8")
-    assert "detail.legendDonchian" in risk
+    assert "detail.legendDonchian" in detail
     assert "donchian_upper" in risk
-    assert "rgba(37,99,235" in risk
+    assert "rgba(37,99,235" in detail
     assert "holdMarkArea" in risk
-    assert "function donchianChannelSeries" in risk
-    assert "volume !== undefined ? donchianChannelSeries" in risk
+    assert "function donchianChannelSeries" in detail
+    assert "volume !== undefined ? donchianChannelSeries" in detail
     # Donchian series keep the name, but legend is omitted so plotTop can shrink.
     assert 'legendData.push(t("detail.legendDonchian"))' not in risk
     assert 'legendData.push(t("detail.legendDonchian"))' not in options
     assert "export function detailVolumeGrids" in charts
-    assert "detailVolumeGrids({ chartHeight:" in risk
-    assert "detailVolumeGrids({ chartHeight:" in options
+    assert "detailVolumeGrids({ chartHeight:" in detail
+    assert "paintDetailCandles" in options
 
 
 def test_detail_zoom_link_contracts():
@@ -999,7 +1022,7 @@ def test_options_tab_contracts():
     options = (JS_DIR / "options.js").read_text(encoding="utf-8")
     state = (JS_DIR / "state.js").read_text(encoding="utf-8")
     assert 'parts[0] === "options"' in core
-    assert 'id: "options"' in core
+    assert 'megaRow("options"' in core or 'id: "options"' in core
     assert "DEFAULT_OPTION_TICKER" in state
     assert "renderOptionsBoard" in app
     assert "opt-chart-price" in options
@@ -1011,13 +1034,17 @@ def test_options_tab_contracts():
     assert "optionMarkerPoints" in options
     assert "optionFeatureFooter" in options
     assert "bindDetailCursorPin" in options
-    assert "donchianChannelSeries" in options
+    assert "paintDetailCandles" in options
+    assert 'from "./detailBoard.js"' in options
+    assert 'from "./risk.js"' not in options
+    assert "rangePillsHtml" in options
     assert "options-tab-refresh" not in options
     assert "hero-narrative-row" not in options
-    assert "startOptionsPricesRefresh" in (JS_DIR / "app.js").read_text(encoding="utf-8")
-    assert '"/api/options/refresh/prices"' in (JS_DIR / "app.js").read_text(encoding="utf-8")
-    assert '"/api/options/refresh/history"' not in (JS_DIR / "app.js").read_text(encoding="utf-8")
-    assert "options_prices" in (JS_DIR / "app.js").read_text(encoding="utf-8")
+    refresh = (JS_DIR / "refresh.js").read_text(encoding="utf-8")
+    assert 'kind: "options_prices"' in (JS_DIR / "app.js").read_text(encoding="utf-8")
+    assert '"/api/options/refresh/prices"' in refresh
+    assert '"/api/options/refresh/history"' not in refresh
+    assert "options_prices" in refresh
     assert "CallOI_ChgMean3" in options
     assert 'optionStrategyProfile: "p_option_link_v1"' in state
     assert "option-strategy-select" in options
@@ -1238,8 +1265,8 @@ def test_overlay_menu_stays_open_and_compare_token_leads_fetch():
     load = risk.split("export async function loadSeries()", 1)[1]
     assert load.index("beginCompareRequest()") < load.index("await ")
     refresh = risk.split("async function refreshMarketCompare", 1)[1].split("export async function loadSeries", 1)[0]
-    before_token = refresh.split("const token = beginCompareRequest()", 1)[0]
-    assert "beginCompareRequest()" in before_token
+    assert "refreshDetailCompare" in refresh
+    assert "beginCompareRequest" in refresh
     fallback = load.split("catch (fallbackErr)", 1)[1].split("throw fallbackErr", 1)[0]
     assert "paintStrategyReturn({ pack: null })" in fallback
 
@@ -1247,7 +1274,8 @@ def test_overlay_menu_stays_open_and_compare_token_leads_fetch():
     load_opt = options.split("export async function loadOptionsSeries()", 1)[1].split("function resizeOptCharts", 1)[0]
     assert load_opt.index("beginCompareRequest()") < load_opt.index("await ")
     refresh_opt = options.split("async function refreshOptionCompare", 1)[1].split("export async function loadOptionsSeries", 1)[0]
-    assert "beginCompareRequest()" in refresh_opt.split("const token = beginCompareRequest()", 1)[0]
+    assert "refreshDetailCompare" in refresh_opt
+    assert "beginCompareRequest" in refresh_opt
     caught = load_opt.split("catch (err)", 1)[1].split("if (s.missing)", 1)[0]
     assert "optionsSeriesCache = null" in caught
     assert "paintOptionStrategyReturn(null)" in caught

@@ -232,14 +232,10 @@ export const appState = {
   overlay: "",
   selectedSubplot: "atr",
   charts: [],
-  refreshPollTimer: null,
-  refreshPollStartedAt: null,
-  macroRefreshPollTimer: null,
-  macroRefreshPollStartedAt: null,
   /** idle | running | continue */
   refreshUiMode: "idle",
-  /** vol | options | macro | null */
-  refreshFamily: null,
+  /** Active Refresh lane: vol | options_prices | macro | null */
+  refreshLane: null,
   /** Last refresh intent for 继续 */
   refreshIntent: null,
   combinedRefreshActive: false,
@@ -261,8 +257,6 @@ export const appState = {
   detailZoom: { start: 0, end: 100 },
   optionsSummaryCache: null,
   optionsFocusTicker: DEFAULT_OPTION_TICKER,
-  optionsRefreshPollTimer: null,
-  optionsRefreshPollStartedAt: null,
   optionStrategyProfile: "p_option_link_v1",
   klineMode: "candle",
   optionKlineMode: "candle",
@@ -386,8 +380,4 @@ export const hub = {
   loadSeries() {},
   loadOptionsSeries() {},
   setLang() {},
-  startRefresh() {},
-  startMacroRefresh() {},
-  startOptionsPricesRefresh() {},
-  startCombinedRefresh() {},
 };
