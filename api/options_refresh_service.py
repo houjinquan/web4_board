@@ -1,4 +1,4 @@
-"""期权 tab 刷新：重拉 Yahoo OHLC + 读 option parquet，写 options cache。"""
+"""期权 tab 刷新：Ingest 时重拉 Yahoo OHLC；Rebuild 时只读 parquet 写 options cache。"""
 
 from __future__ import annotations
 
@@ -10,6 +10,8 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 
+from api.refresh_job_status import RefreshJobStatus
+from api.refresh_mode import ingest_enabled
 from api.refresh_stamps import options_prices_is_fresh, read_stamps, remember
 from ingest.yahoo import fetch_yahoo_ohlc  # imported here so tests can patch this name
 from metrics.options_cache import (
@@ -27,12 +29,18 @@ class OptionsPricesRefreshCancelled(Exception):
     """期权刷新在 ticker 边界响应取消。"""
 
 
+_OPTIONS_STATUS = RefreshJobStatus(
+    "options_prices_refresh_status.json",
+    cancelled_exc=OptionsPricesRefreshCancelled,
+)
+
+
 def _now_bj() -> str:
     return datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d %H:%M:%S")
 
 
 def _status_path(data_dir: Path) -> Path:
-    return data_dir / "cache" / "options_prices_refresh_status.json"
+    return _OPTIONS_STATUS.path(data_dir)
 
 
 def _last_path(data_dir: Path) -> Path:
@@ -40,68 +48,31 @@ def _last_path(data_dir: Path) -> Path:
 
 
 def idle_options_prices_refresh_status() -> dict:
-    return {
-        "state": "idle",
-        "scope": None,
-        "market_id": None,
-        "progress": {"done": 0, "total": 0},
-        "started_at_bj": None,
-        "finished_at_bj": None,
-        "error": None,
-        "failed_market": None,
-        "page": None,
-        "item_id": None,
-        "skipped": [],
-        "skipped_only": False,
-        "cancel_requested": False,
-    }
+    return _OPTIONS_STATUS.idle()
 
 
 def request_options_prices_refresh_cancel(data_dir: Path) -> dict:
-    current = read_options_prices_refresh_status(data_dir)
-    if current.get("state") != "running":
-        return current
-    current["cancel_requested"] = True
-    write_options_prices_refresh_status(data_dir, current)
-    return current
+    return _OPTIONS_STATUS.request_cancel(data_dir)
 
 
 def mark_options_prices_refresh_cancelled(data_dir: Path) -> None:
-    current = read_options_prices_refresh_status(data_dir)
-    write_options_prices_refresh_status(
-        data_dir,
-        {
-            **current,
-            "state": "cancelled",
-            "cancel_requested": False,
-            "finished_at_bj": _now_bj(),
-        },
-    )
+    _OPTIONS_STATUS.mark_cancelled(data_dir)
 
 
 def raise_if_options_prices_cancelled(data_dir: Path) -> None:
-    if read_options_prices_refresh_status(data_dir).get("cancel_requested"):
-        raise OptionsPricesRefreshCancelled()
+    _OPTIONS_STATUS.raise_if_cancelled(data_dir)
 
 
 def read_options_prices_refresh_status(data_dir: Path) -> dict:
-    path = _status_path(data_dir)
-    if not path.exists():
-        return idle_options_prices_refresh_status()
-    return json.loads(path.read_text(encoding="utf-8"))
+    return _OPTIONS_STATUS.read(data_dir)
 
 
 def write_options_prices_refresh_status(data_dir: Path, payload: dict) -> None:
-    write_json_atomic(_status_path(data_dir), payload)
+    _OPTIONS_STATUS.write(data_dir, payload)
 
 
 def reconcile_options_prices_refresh_status(data_dir: Path, *, lock_held: bool) -> dict:
-    payload = read_options_prices_refresh_status(data_dir)
-    if payload.get("state") == "running" and not lock_held:
-        idle = idle_options_prices_refresh_status()
-        write_options_prices_refresh_status(data_dir, idle)
-        return idle
-    return payload
+    return _OPTIONS_STATUS.reconcile(data_dir, lock_held=lock_held)
 
 
 def empty_options_prices_refresh_last() -> dict:
@@ -263,10 +234,17 @@ def run_options_prices_rebuild(
     *,
     ticker: str | None = None,
     force: bool = False,
+    ingest: bool | None = None,
 ) -> None:
-    """Refresh Yahoo prices and rebuild board cache over the full universe."""
+    """Options price refresh under RefreshMode.
+
+    * Ingest (default when ``WEB4_BOARD_REFRESH_INGEST`` is not ``0``): Yahoo
+      upsert then board cache.
+    * Rebuild: board cache only from existing ``web4_option`` parquet; no Yahoo.
+    """
     from config import load_settings  # local to avoid import-time side-effects
 
+    do_ingest = ingest_enabled() if ingest is None else ingest
     chip_tickers = option_chip_tickers()
     universe_tickers = option_price_universe_tickers()
     tickers = [ticker.upper()] if ticker else universe_tickers
@@ -326,25 +304,32 @@ def run_options_prices_rebuild(
             current["item_id"] = sym
             current["progress"] = {"done": i, "total": len(tickers)}
             write_options_prices_refresh_status(data_dir, current)
-            price_report = refresh_option_prices(data_dir, option_root, [sym], settings)
-            if sym in price_report["failed"]:
-                failed.append({"id": sym, "error": "price refresh failed"})
-            elif sym in price_report["ok"]:
-                try:
-                    write_options_cache(
-                        data_dir,
-                        tickers=[sym],
-                        option_root=option_root,
-                        settings=settings,
-                        summary_tickers=chip_tickers,
-                    )
-                    succeeded.append(sym)
-                except Exception:  # noqa: BLE001
-                    logger.exception("write_options_cache failed for %s", sym)
-                    failed.append({"id": sym, "error": "cache rebuild failed"})
-            elif sym in price_report["skipped"]:
-                logger.info("Skipped price refresh for: %s", sym)
-                skipped.append(sym)
+            if do_ingest:
+                price_report = refresh_option_prices(
+                    data_dir, option_root, [sym], settings
+                )
+                if sym in price_report["failed"]:
+                    failed.append({"id": sym, "error": "price refresh failed"})
+                    continue
+                if sym in price_report["skipped"]:
+                    logger.info("Skipped price refresh for: %s", sym)
+                    skipped.append(sym)
+                    continue
+                if sym not in price_report["ok"]:
+                    skipped.append(sym)
+                    continue
+            try:
+                write_options_cache(
+                    data_dir,
+                    tickers=[sym],
+                    option_root=option_root,
+                    settings=settings,
+                    summary_tickers=chip_tickers,
+                )
+                succeeded.append(sym)
+            except Exception:  # noqa: BLE001
+                logger.exception("write_options_cache failed for %s", sym)
+                failed.append({"id": sym, "error": "cache rebuild failed"})
 
         final_state = (
             "done_with_errors"

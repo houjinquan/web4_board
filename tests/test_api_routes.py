@@ -252,7 +252,7 @@ def test_refresh_invalid_market_400(tmp_path, monkeypatch):
 
 def test_refresh_lagging_empty_returns_400(tmp_path, monkeypatch):
     _seed(tmp_path)
-    monkeypatch.setattr("api.routes.lagging_market_ids", lambda *a, **k: [])
+    monkeypatch.setattr("api.refresh_service.lagging_market_ids", lambda *a, **k: [])
     client = TestClient(create_app(data_dir=tmp_path))
     r = client.post(
         "/api/refresh",
@@ -266,10 +266,6 @@ def test_refresh_lagging_empty_returns_400(tmp_path, monkeypatch):
 def test_refresh_lagging_returns_202(tmp_path, monkeypatch):
     _seed(tmp_path)
     _stub_board_refresh(monkeypatch)
-    monkeypatch.setattr(
-        "api.routes.lagging_market_ids",
-        lambda markets, data_dir, bj_today=None: ["us_spx_vix"],
-    )
     monkeypatch.setattr(
         "api.refresh_service.lagging_market_ids",
         lambda markets, data_dir, bj_today=None: ["us_spx_vix"],

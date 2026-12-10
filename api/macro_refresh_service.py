@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import json
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from api.refresh_job_status import RefreshJobStatus
 from api.refresh_service import indicator_label_id
 from api.refresh_stamps import macro_tab_is_fresh, read_stamps, remember
 from ingest.cn_macro import refresh_cn_macro
@@ -19,11 +19,16 @@ from ingest.macro_orchestrator import (
 )
 from metrics.build_macro_cache import rebuild_all_macro_cache, rebuild_macro_tab_cache
 from scripts.sync_to_aliyun import macro_refresh_relpaths, maybe_auto_sync
-from storage.file_lock import write_json_atomic
 
 
 class MacroRefreshCancelled(Exception):
     """宏观刷新在序列边界响应取消。"""
+
+
+_MACRO_STATUS = RefreshJobStatus(
+    "macro_refresh_status.json",
+    cancelled_exc=MacroRefreshCancelled,
+)
 
 
 def _now_bj() -> str:
@@ -31,72 +36,35 @@ def _now_bj() -> str:
 
 
 def _status_path(data_dir: Path) -> Path:
-    return data_dir / "cache" / "macro_refresh_status.json"
+    return _MACRO_STATUS.path(data_dir)
 
 
 def idle_macro_refresh_status() -> dict:
-    return {
-        "state": "idle",
-        "scope": None,
-        "market_id": None,
-        "progress": {"done": 0, "total": 0},
-        "started_at_bj": None,
-        "finished_at_bj": None,
-        "error": None,
-        "failed_market": None,
-        "page": None,
-        "item_id": None,
-        "skipped": [],
-        "skipped_only": False,
-        "cancel_requested": False,
-    }
+    return _MACRO_STATUS.idle()
 
 
 def request_macro_refresh_cancel(data_dir: Path) -> dict:
-    current = read_macro_refresh_status(data_dir)
-    if current.get("state") != "running":
-        return current
-    current["cancel_requested"] = True
-    write_macro_refresh_status(data_dir, current)
-    return current
+    return _MACRO_STATUS.request_cancel(data_dir)
 
 
 def mark_macro_refresh_cancelled(data_dir: Path) -> None:
-    current = read_macro_refresh_status(data_dir)
-    write_macro_refresh_status(
-        data_dir,
-        {
-            **current,
-            "state": "cancelled",
-            "cancel_requested": False,
-            "finished_at_bj": _now_bj(),
-        },
-    )
+    _MACRO_STATUS.mark_cancelled(data_dir)
 
 
 def raise_if_macro_cancelled(data_dir: Path) -> None:
-    if read_macro_refresh_status(data_dir).get("cancel_requested"):
-        raise MacroRefreshCancelled()
+    _MACRO_STATUS.raise_if_cancelled(data_dir)
 
 
 def read_macro_refresh_status(data_dir: Path) -> dict:
-    path = _status_path(data_dir)
-    if not path.exists():
-        return idle_macro_refresh_status()
-    return json.loads(path.read_text(encoding="utf-8"))
+    return _MACRO_STATUS.read(data_dir)
 
 
 def write_macro_refresh_status(data_dir: Path, payload: dict) -> None:
-    write_json_atomic(_status_path(data_dir), payload)
+    _MACRO_STATUS.write(data_dir, payload)
 
 
 def reconcile_macro_refresh_status(data_dir: Path, *, lock_held: bool) -> dict:
-    payload = read_macro_refresh_status(data_dir)
-    if payload.get("state") == "running" and not lock_held:
-        idle = idle_macro_refresh_status()
-        write_macro_refresh_status(data_dir, idle)
-        return idle
-    return payload
+    return _MACRO_STATUS.reconcile(data_dir, lock_held=lock_held)
 
 
 def _mark_macro(data_dir: Path, *, item_id: str | None, done: int, total: int) -> None:
@@ -109,9 +77,7 @@ def _mark_macro(data_dir: Path, *, item_id: str | None, done: int, total: int) -
 
 
 def _running_macro_payload(data_dir: Path, payload: dict) -> dict:
-    if read_macro_refresh_status(data_dir).get("cancel_requested"):
-        payload = {**payload, "cancel_requested": True}
-    return payload
+    return _MACRO_STATUS.preserve_cancel(data_dir, payload)
 
 
 def _first_indicator_id(series_list) -> str | None:

@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import json
 import logging
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from api.expected_as_of import expected_as_of, is_as_of_lagging, today_bj_date_string
+from api.refresh_job_status import RefreshJobStatus
+from api.refresh_mode import ingest_enabled
 from api.refresh_stamps import (
     forget_markets,
     market_is_fresh,
@@ -43,12 +46,15 @@ class RefreshCancelled(Exception):
     """任务在市场/步骤边界响应取消。"""
 
 
+_VOL_STATUS = RefreshJobStatus("refresh_status.json", cancelled_exc=RefreshCancelled)
+
+
 def _now_bj() -> str:
     return datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d %H:%M:%S")
 
 
 def _status_path(data_dir: Path) -> Path:
-    return data_dir / "cache" / "refresh_status.json"
+    return _VOL_STATUS.path(data_dir)
 
 
 def _last_path(data_dir: Path) -> Path:
@@ -110,73 +116,35 @@ def write_refresh_last(data_dir: Path, payload: dict) -> None:
 
 def idle_refresh_status() -> dict:
     """空闲状态模板，刷新开始时在此基础上改 state。"""
-    return {
-        "state": "idle",
-        "scope": None,
-        "market_id": None,
-        "board": None,
-        "progress": {"done": 0, "total": 0},
-        "started_at_bj": None,
-        "finished_at_bj": None,
-        "error": None,
-        "failed_market": None,
-        "page": None,
-        "item_id": None,
-        "skipped": [],
-        "skipped_only": False,
-        "cancel_requested": False,
-    }
+    return _VOL_STATUS.idle()
 
 
 def request_refresh_cancel(data_dir: Path) -> dict:
     """请求取消；非 running 时幂等返回当前状态。"""
-    current = read_refresh_status(data_dir)
-    if current.get("state") != "running":
-        return current
-    current["cancel_requested"] = True
-    write_refresh_status(data_dir, current)
-    return current
+    return _VOL_STATUS.request_cancel(data_dir)
 
 
 def mark_refresh_cancelled(data_dir: Path) -> None:
-    current = read_refresh_status(data_dir)
-    write_refresh_status(
-        data_dir,
-        {
-            **current,
-            "state": "cancelled",
-            "cancel_requested": False,
-            "finished_at_bj": _now_bj(),
-        },
-    )
+    _VOL_STATUS.mark_cancelled(data_dir)
 
 
 def raise_if_refresh_cancelled(data_dir: Path) -> None:
-    if read_refresh_status(data_dir).get("cancel_requested"):
-        raise RefreshCancelled()
+    _VOL_STATUS.raise_if_cancelled(data_dir)
 
 
 def read_refresh_status(data_dir: Path) -> dict:
     """读刷新进度；文件不存在视为 idle。"""
-    path = _status_path(data_dir)
-    if not path.exists():
-        return idle_refresh_status()
-    return json.loads(path.read_text(encoding="utf-8"))
+    return _VOL_STATUS.read(data_dir)
 
 
 def write_refresh_status(data_dir: Path, payload: dict) -> None:
     """原子写入进度，避免前端读到半截 JSON。"""
-    write_json_atomic(_status_path(data_dir), payload)
+    _VOL_STATUS.write(data_dir, payload)
 
 
 def reconcile_refresh_status(data_dir: Path, *, lock_held: bool) -> dict:
     """running 但锁已释放：视为空闲并写回，避免前端无限转圈。"""
-    payload = read_refresh_status(data_dir)
-    if payload.get("state") == "running" and not lock_held:
-        idle = idle_refresh_status()
-        write_refresh_status(data_dir, idle)
-        return idle
-    return payload
+    return _VOL_STATUS.reconcile(data_dir, lock_held=lock_held)
 
 
 def indicator_label_id(raw_id: str) -> str:
@@ -206,9 +174,7 @@ def _mark_current(
 
 def _preserve_cancel(data_dir: Path, payload: dict) -> dict:
     """后台任务重写 running 状态时保留已发出的取消请求。"""
-    if read_refresh_status(data_dir).get("cancel_requested"):
-        payload = {**payload, "cancel_requested": True}
-    return payload
+    return _VOL_STATUS.preserve_cancel(data_dir, payload)
 
 
 def markets_for_daily_refresh(markets: list[MarketConfig]) -> list[MarketConfig]:
@@ -244,7 +210,13 @@ def _markets_for_board(board: str) -> list[MarketConfig]:
     return [m for m in load_markets() if m.board == board]
 
 
-def _refresh_daily_rates(data_dir: Path, *, progress_offset: int, progress_total: int) -> None:
+def _refresh_daily_rates(
+    data_dir: Path,
+    *,
+    progress_offset: int,
+    progress_total: int,
+    ingest: bool | None = None,
+) -> None:
     """日度利率接在已完成的市场步数之后，本身不触发同步。"""
 
     def progress_cb(done: int, total: int) -> None:
@@ -264,6 +236,7 @@ def _refresh_daily_rates(data_dir: Path, *, progress_offset: int, progress_total
 
     refresh_all_macro(
         data_dir,
+        ingest=ingest,
         frequencies=MACRO_DAILY_FREQUENCIES,
         auto_sync=False,
         progress_cb=progress_cb,
@@ -385,6 +358,146 @@ def skip_keys(steps: list[_VolStep]) -> list[str]:
     return out
 
 
+class NoLaggingMarkets(Exception):
+    """scope=lagging but no market as_of is behind expected."""
+
+
+@dataclass
+class VolRefreshPlan:
+    """One vol refresh job: universe, side effects, and skip steps.
+
+    Built once for HTTP preview and again (same inputs) for execution so
+    routes no longer invent a parallel flag matrix.
+    """
+
+    scope: str
+    board: str | None
+    market_id: str | None
+    markets: list[MarketConfig]
+    include_rates: bool
+    force: bool
+    force_market_ids: set[str] | None
+    refresh: bool
+    margin: str
+    audit: bool
+    sync: bool
+    steps: list[_VolStep] = field(default_factory=list)
+    page: str | None = None
+    item_id: str | None = None
+
+    @property
+    def progress_total(self) -> int:
+        return sum(step.weight for step in self.steps)
+
+    @property
+    def skipped(self) -> list[str]:
+        return skip_keys(self.steps)
+
+
+def build_vol_refresh_plan(
+    data_dir: Path,
+    *,
+    scope: str,
+    board: str | None = None,
+    market_id: str | None = None,
+    force: bool = False,
+    ingest: bool | None = None,
+    bj_today: str | None = None,
+) -> VolRefreshPlan:
+    """Factory for VolRefreshPlan. Ingest/Rebuild share the same market universe."""
+    do_ingest = ingest_enabled() if ingest is None else ingest
+    all_markets = load_markets()
+    job_force = True if scope in {"market", "asia"} else bool(force)
+    force_market_ids: set[str] | None = None
+    include_rates = False
+    page: str | None
+    item_id: str | None
+
+    if scope == "all":
+        markets = markets_for_daily_refresh(all_markets)
+        include_rates = True
+        page = markets[0].board if markets else "vol"
+        item_id = markets[0].id if markets else None
+    elif scope == "board":
+        if not board or board not in BOARDS:
+            raise ValueError(f"unknown board: {board}")
+        markets = markets_for_daily_refresh([m for m in all_markets if m.board == board])
+        include_rates = board == "index"
+        page = board
+        item_id = markets[0].id if markets else None
+    elif scope == "asia":
+        markets = markets_for_asia_refresh(all_markets)
+        page = "asia"
+        item_id = markets[0].id if markets else None
+    elif scope == "lagging":
+        markets = markets_for_daily_refresh(all_markets)
+        lagging = lagging_market_ids(markets, data_dir, bj_today=bj_today)
+        if not lagging:
+            raise NoLaggingMarkets()
+        force_market_ids = set(lagging)
+        job_force = False
+        page = next((m.board for m in markets if m.id == lagging[0]), "vol")
+        item_id = lagging[0]
+    elif scope == "market":
+        if not market_id:
+            raise ValueError("market_id required")
+        markets = [m for m in all_markets if m.id == market_id]
+        if not markets:
+            raise ValueError(f"unknown market_id: {market_id}")
+        page = markets[0].board
+        item_id = market_id
+    else:
+        raise ValueError(f"unknown scope: {scope}")
+
+    if scope == "market" and do_ingest:
+        margin = "if_cn"
+    elif scope == "board" and do_ingest:
+        margin = "if_cn"
+    else:
+        margin = "never"
+
+    steps = plan_vol_steps(
+        markets,
+        read_stamps(data_dir),
+        force=job_force,
+        include_rates=include_rates,
+        force_market_ids=force_market_ids,
+    )
+    return VolRefreshPlan(
+        scope=scope,
+        board=board,
+        market_id=market_id,
+        markets=markets,
+        include_rates=include_rates,
+        force=job_force,
+        force_market_ids=force_market_ids,
+        refresh=do_ingest,
+        margin=margin,
+        audit=do_ingest,
+        sync=do_ingest,
+        steps=steps,
+        page=page,
+        item_id=item_id,
+    )
+
+
+def execute_vol_refresh_plan(
+    plan: VolRefreshPlan,
+    data_dir: Path,
+    settings: Settings | None = None,
+) -> None:
+    """Run a VolRefreshPlan. Market scope keeps its specialized raise/sync path."""
+    settings = settings or load_settings()
+    if plan.scope == "market":
+        mid = plan.market_id or ""
+        if plan.refresh:
+            run_refresh_market(mid, data_dir, settings)
+        else:
+            run_rebuild_market(mid, data_dir, settings)
+        return
+    _run_vol_scope(data_dir, settings, plan)
+
+
 def _set_progress(data_dir: Path, done: int, total: int) -> None:
     current = read_refresh_status(data_dir)
     current["progress"] = {"done": done, "total": total}
@@ -450,29 +563,21 @@ def _finish_vol_last(
 def _run_vol_scope(
     data_dir: Path,
     settings: Settings,
-    markets: list[MarketConfig],
-    *,
-    include_rates: bool,
-    force: bool,
-    scope: str,
-    board: str | None,
-    market_id: str | None,
-    refresh: bool,
-    margin: str,
-    audit: bool,
-    sync: bool,
-    force_market_ids: set[str] | None = None,
+    plan: VolRefreshPlan,
 ) -> None:
-    """按计划刷或重建。跳过的步数仍计入分母。单市场失败继续；成功项盖章并写最近一次结果。"""
-    steps = plan_vol_steps(
-        markets,
-        read_stamps(data_dir),
-        force=force,
-        include_rates=include_rates,
-        force_market_ids=force_market_ids,
-    )
-    total = sum(step.weight for step in steps)
-    keys = skip_keys(steps)
+    """按 VolRefreshPlan 刷或重建。跳过的步数仍计入分母。单市场失败继续。"""
+    markets = plan.markets
+    steps = plan.steps
+    refresh = plan.refresh
+    margin = plan.margin
+    audit = plan.audit
+    sync = plan.sync
+    force = plan.force
+    scope = plan.scope
+    board = plan.board
+    market_id = plan.market_id
+    total = plan.progress_total
+    keys = plan.skipped
     first_real = next((step for step in steps if not step.skip), None)
     first = first_real or (steps[0] if steps else None)
     started_at = _now_bj()
@@ -486,8 +591,8 @@ def _run_vol_scope(
                 "scope": scope,
                 "market_id": market_id,
                 "board": board,
-                "page": first.page if first else None,
-                "item_id": first.item_id if first else None,
+                "page": first.page if first else plan.page,
+                "item_id": first.item_id if first else plan.item_id,
                 "skipped": keys,
                 "skipped_only": False,
                 "progress": {"done": 0, "total": total},
@@ -583,18 +688,20 @@ def _run_vol_scope(
                 done += 1
                 _set_progress(data_dir, done, total)
                 continue
-            if refresh:
-                try:
-                    _refresh_daily_rates(data_dir, progress_offset=done, progress_total=total)
-                    rates_ran = True
-                except RefreshCancelled:
-                    raise
-                except Exception as exc:
-                    logger.warning("rates refresh failed: %s", exc)
-                    rates_failed = True
-                    failed.append({"id": "rates", "error": str(exc)})
-            else:
+            try:
+                _refresh_daily_rates(
+                    data_dir,
+                    progress_offset=done,
+                    progress_total=total,
+                    ingest=refresh,
+                )
                 rates_ran = True
+            except RefreshCancelled:
+                raise
+            except Exception as exc:
+                logger.warning("rates refresh failed: %s", exc)
+                rates_failed = True
+                failed.append({"id": "rates", "error": str(exc)})
             done += step.weight
             _set_progress(data_dir, done, total)
     except RefreshCancelled:
@@ -688,20 +795,8 @@ def run_refresh_all(
 ) -> None:
     """本机：逐个日度市场 ingest，再日度利率，最后写 summary 并 scp。不刷 50ETF / 300ETF，也不刷融资比。"""
     settings = settings or load_settings()
-    _run_vol_scope(
-        data_dir,
-        settings,
-        markets_for_daily_refresh(load_markets()),
-        include_rates=True,
-        force=force,
-        scope="all",
-        board=None,
-        market_id=None,
-        refresh=True,
-        margin="never",
-        audit=True,
-        sync=True,
-    )
+    plan = build_vol_refresh_plan(data_dir, scope="all", force=force, ingest=True)
+    execute_vol_refresh_plan(plan, data_dir, settings)
 
 
 def run_refresh_asia(
@@ -710,20 +805,8 @@ def run_refresh_asia(
 ) -> None:
     """本机：强制刷亚盘组（日经/恒生/国企等，不含 A 股两只）。不刷利率与融资比；始终 force。"""
     settings = settings or load_settings()
-    _run_vol_scope(
-        data_dir,
-        settings,
-        markets_for_asia_refresh(),
-        include_rates=False,
-        force=True,
-        scope="asia",
-        board=None,
-        market_id=None,
-        refresh=True,
-        margin="never",
-        audit=True,
-        sync=True,
-    )
+    plan = build_vol_refresh_plan(data_dir, scope="asia", ingest=True)
+    execute_vol_refresh_plan(plan, data_dir, settings)
 
 
 def run_refresh_lagging(
@@ -734,23 +817,10 @@ def run_refresh_lagging(
 ) -> None:
     """只强制重刷日度宇宙里 as_of 落后的市场；已对齐的 skip。不刷利率。"""
     settings = settings or load_settings()
-    universe = markets_for_daily_refresh(load_markets())
-    lagging = set(lagging_market_ids(universe, data_dir, bj_today=bj_today))
-    _run_vol_scope(
-        data_dir,
-        settings,
-        universe,
-        include_rates=False,
-        force=False,
-        scope="lagging",
-        board=None,
-        market_id=None,
-        refresh=True,
-        margin="never",
-        audit=True,
-        sync=True,
-        force_market_ids=lagging,
+    plan = build_vol_refresh_plan(
+        data_dir, scope="lagging", ingest=True, bj_today=bj_today
     )
+    execute_vol_refresh_plan(plan, data_dir, settings)
 
 
 def run_rebuild_lagging(
@@ -761,23 +831,10 @@ def run_rebuild_lagging(
 ) -> None:
     """无外网 ingest：只对迟滞市场按 parquet 重建 cache。"""
     settings = settings or load_settings()
-    universe = markets_for_daily_refresh(load_markets())
-    lagging = set(lagging_market_ids(universe, data_dir, bj_today=bj_today))
-    _run_vol_scope(
-        data_dir,
-        settings,
-        universe,
-        include_rates=False,
-        force=False,
-        scope="lagging",
-        board=None,
-        market_id=None,
-        refresh=False,
-        margin="never",
-        audit=False,
-        sync=False,
-        force_market_ids=lagging,
+    plan = build_vol_refresh_plan(
+        data_dir, scope="lagging", ingest=False, bj_today=bj_today
     )
+    execute_vol_refresh_plan(plan, data_dir, settings)
 
 
 def run_rebuild_asia(
@@ -786,20 +843,8 @@ def run_rebuild_asia(
 ) -> None:
     """无外网 ingest 时：强制按 parquet 重建亚盘组 cache。始终 force。"""
     settings = settings or load_settings()
-    _run_vol_scope(
-        data_dir,
-        settings,
-        markets_for_asia_refresh(),
-        include_rates=False,
-        force=True,
-        scope="asia",
-        board=None,
-        market_id=None,
-        refresh=False,
-        margin="never",
-        audit=False,
-        sync=False,
-    )
+    plan = build_vol_refresh_plan(data_dir, scope="asia", ingest=False)
+    execute_vol_refresh_plan(plan, data_dir, settings)
 
 
 def run_refresh_board(
@@ -811,20 +856,10 @@ def run_refresh_board(
 ) -> None:
     """本机：只刷该情绪板的日度市场。指数板随后刷日度利率。50ETF / 300ETF 不在此列，融资比也不刷。"""
     settings = settings or load_settings()
-    _run_vol_scope(
-        data_dir,
-        settings,
-        markets_for_daily_refresh(_markets_for_board(board)),
-        include_rates=board == "index",
-        force=force,
-        scope="board",
-        board=board,
-        market_id=None,
-        refresh=True,
-        margin="if_cn",
-        audit=True,
-        sync=True,
+    plan = build_vol_refresh_plan(
+        data_dir, scope="board", board=board, force=force, ingest=True
     )
+    execute_vol_refresh_plan(plan, data_dir, settings)
 
 
 def run_refresh_market(market_id: str, data_dir: Path, settings: Settings | None = None) -> None:
@@ -953,22 +988,10 @@ def run_rebuild_all(
     *,
     force: bool = False,
 ) -> None:
-    """阿里云路径：不打外网，按已有 parquet 重建全部 cache。"""
+    """阿里云路径：不打外网，按日度宇宙 parquet 重建 cache（含日度利率；不含 CN ETF）。"""
     settings = settings or load_settings()
-    _run_vol_scope(
-        data_dir,
-        settings,
-        load_markets(),
-        include_rates=False,
-        force=force,
-        scope="all",
-        board=None,
-        market_id=None,
-        refresh=False,
-        margin="never",
-        audit=False,
-        sync=False,
-    )
+    plan = build_vol_refresh_plan(data_dir, scope="all", force=force, ingest=False)
+    execute_vol_refresh_plan(plan, data_dir, settings)
 
 
 def run_rebuild_board(
@@ -978,22 +1001,12 @@ def run_rebuild_board(
     *,
     force: bool = False,
 ) -> None:
-    """阿里云路径：不打外网，只按该情绪板已有 parquet 重建 cache。"""
+    """阿里云路径：不打外网，按该板日度宇宙重建 cache（index 含日度利率；不含 CN ETF）。"""
     settings = settings or load_settings()
-    _run_vol_scope(
-        data_dir,
-        settings,
-        _markets_for_board(board),
-        include_rates=False,
-        force=force,
-        scope="board",
-        board=board,
-        market_id=None,
-        refresh=False,
-        margin="never",
-        audit=False,
-        sync=False,
+    plan = build_vol_refresh_plan(
+        data_dir, scope="board", board=board, force=force, ingest=False
     )
+    execute_vol_refresh_plan(plan, data_dir, settings)
 
 
 def run_rebuild_market(market_id: str, data_dir: Path, settings: Settings | None = None) -> None:

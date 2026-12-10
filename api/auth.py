@@ -38,7 +38,9 @@ def expose_reset_token() -> bool:
 
 def ingest_enabled() -> bool:
     """是否打外网。阿里云必须为 0，只按 parquet 重建 cache。"""
-    return os.environ.get("WEB4_BOARD_REFRESH_INGEST", "1") != "0"
+    from api.refresh_mode import ingest_enabled as _ingest_enabled
+
+    return _ingest_enabled()
 
 
 def data_dir_of(request: Request) -> Path:

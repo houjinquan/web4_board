@@ -37,10 +37,10 @@
 | 阿里云 VPS | `WEB4_BOARD_REFRESH_INGEST=0`。不装 iFinD、不打 Yahoo。API 只读 parquet 重建 cache，或直接读已同步的 cache |
 | 浏览器 | 匿名看首页 / 详情；注册登录后管理员可点「刷新」 |
 
-刷新有两种路径（由 `ingest_enabled()` 决定）：
+刷新有两种路径（由 `ingest_enabled()` / **RefreshMode** 决定；波动率、宏观、期权价格共用）。波动率的宇宙与 skip 由 **VolRefreshPlan**（`build_vol_refresh_plan`）统一决定，HTTP 预览与后台执行共用同一套规则：
 
-- **ingest 开**：`refresh_market` 拉外网 → upsert parquet → `rebuild_market_cache` → 写 cache → `maybe_auto_sync`
-- **ingest 关**：只按已有 parquet 跑 `rebuild_market_cache`，不同步外网、不 scp
+- **ingest 开**：`refresh_market` 拉外网 → upsert parquet → `rebuild_market_cache` → 写 cache → `maybe_auto_sync`；期权则 Yahoo upsert → `write_options_cache`
+- **ingest 关**：只按已有 parquet 重建 board cache（波动率日度宇宙 + 日度利率；期权 `write_options_cache`），不打 Yahoo / 外网、不 scp；日度宇宙仍不含 50ETF / 300ETF
 
 并发刷新用文件锁 `data/.refresh.lock`；进行中再请求返回 409。进度写在 `data/cache/refresh_status.json`；最近一次结果在 `data/cache/refresh_last.json`（`GET /api/refresh/last`）。宽刷新按北京自然日跳过已盖章的**单市场**（及 `rates`）；板戳仅摘要。「刷新本 tab」`force=false`；「刷新本标的」为强制单市场（或期权单 ticker）；「刷新亚盘」为强制 `scope=asia`（`job_group=asia` 且非 50/300ETF）。单市场失败不中断，终态 `done_with_errors`，成功盖章、失败撕章。
 

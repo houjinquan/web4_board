@@ -1,6 +1,6 @@
 # Web4 Board — 数据来源与刷新快照（派生）
 
-**最后同步:** 2026-11-23  
+**最后同步:** 2026-12-10  
 **状态:** 派生快照（个人翻阅）；**不是**真源  
 **仓库路径:** `web4_project/web4_board`
 
@@ -16,7 +16,7 @@
 
 **维护:** 行情市场对有增删改，宏观的数据源、频率 overlap 或全量开关变了，期权的价格源或信号重建规则变了，以及上面的窗口数字变了，当天改这一份。`macro.json` 里只是多了一条已有数据源的序列，不改。命令参数以 README 为准。
 
-服务器设了 `WEB4_BOARD_REFRESH_INGEST=0` 时，页面上的刷新只按本地 parquet 重建 cache，不拉外网。
+服务器设了 `WEB4_BOARD_REFRESH_INGEST=0` 时，页面上的刷新（波动率/宏观/**期权价格**）只按本地 parquet 重建 cache，不拉外网；期权 `POST /api/options/refresh/prices` 在此模式下跳过 Yahoo，只跑 `write_options_cache`。
 
 ---
 
@@ -24,7 +24,7 @@
 
 每个市场的标的和波动率按下面的表拉取，写入 `data/parquet/{market_id}.parquet`。页面上的「刷新波动率与利率」、情绪 tab 刷新、「刷新本标的」，以及本机手跑 `asia_refresh` / `us_refresh`，都是增量。全量入口是 `python -m jobs.backfill_all`。日内按间隔自动跑亚盘/美盘**已废弃**（勿再挂 Task Scheduler / systemd timer）。
 
-`cn_50etf_qvix` 与 `cn_300etf_qvix` 仍留在指数板，parquet 和缓存不删。页头刷新、指数情绪 tab 刷新、亚盘分组手跑不拉这两只。单市场强制刷新和 `backfill_all` 仍拉。
+`cn_50etf_qvix` 与 `cn_300etf_qvix` 仍留在指数板，parquet 和缓存不删。页头刷新、指数情绪 tab 刷新、亚盘分组手跑、以及阿里云按日度宇宙的 Rebuild，都不碰这两只。单市场强制刷新和 `backfill_all` 仍拉。
 
 ### 1.1 市场对
 

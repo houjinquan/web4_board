@@ -10,7 +10,7 @@ from pathlib import Path
 import httpx
 import pandas as pd
 
-from api.auth import ingest_enabled
+from api.refresh_mode import ingest_enabled
 from config import MacroRawSeries, load_macro, load_settings
 from ingest.macro_bea import fetch_bea_pce
 from ingest.macro_bls import fetch_bls_series

@@ -677,10 +677,11 @@ def test_single_cn_refresh_still_pulls_margin(monkeypatch, tmp_path):
     assert margin == ["margin"]
 
 
-def test_rebuild_index_still_includes_cn_markets(monkeypatch, tmp_path):
+def test_rebuild_index_excludes_cn_markets_and_runs_rates(monkeypatch, tmp_path):
     from api.refresh_service import run_rebuild_board
 
     seen: list[str] = []
+    rates: list[object] = []
     monkeypatch.setattr(
         "api.refresh_service.rebuild_market_cache",
         lambda market_id, *a, **k: seen.append(market_id) or {"id": market_id},
@@ -691,7 +692,30 @@ def test_rebuild_index_still_includes_cn_markets(monkeypatch, tmp_path):
         lambda *a, **k: {"as_of": "2026-01-01", "markets": []},
     )
     monkeypatch.setattr("api.refresh_service.write_summary_cache", lambda *a, **k: None)
+    monkeypatch.setattr(
+        "api.refresh_service.refresh_all_macro",
+        lambda *a, **k: rates.append(k.get("ingest")),
+    )
 
     run_rebuild_board("index", tmp_path)
-    assert "cn_50etf_qvix" in seen
-    assert "cn_300etf_qvix" in seen
+    assert "cn_50etf_qvix" not in seen
+    assert "cn_300etf_qvix" not in seen
+    assert "hk_hsi_vhsi" in seen
+    assert rates == [False]
+
+
+def test_build_vol_refresh_plan_all_aligns_ingest_and_rebuild(tmp_path):
+    from api.refresh_service import build_vol_refresh_plan
+    from ingest.ifund import CN_MARKET_IDS
+
+    ingest_plan = build_vol_refresh_plan(tmp_path, scope="all", force=True, ingest=True)
+    rebuild_plan = build_vol_refresh_plan(tmp_path, scope="all", force=True, ingest=False)
+
+    assert [m.id for m in ingest_plan.markets] == [m.id for m in rebuild_plan.markets]
+    assert not any(m.id in CN_MARKET_IDS for m in ingest_plan.markets)
+    assert ingest_plan.include_rates is True
+    assert rebuild_plan.include_rates is True
+    assert ingest_plan.refresh is True
+    assert rebuild_plan.refresh is False
+    assert ingest_plan.progress_total == rebuild_plan.progress_total
+    assert ingest_plan.progress_total == sum(s.weight for s in ingest_plan.steps)

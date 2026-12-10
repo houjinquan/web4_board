@@ -405,3 +405,78 @@ def test_full_prices_success_stamps_but_single_ticker_does_not(tmp_path, monkeyp
     last = svc.read_options_prices_refresh_last(tmp_path)
     assert last["state"] == "done"
     assert last["succeeded"] == ["SPY"]
+
+
+def test_rebuild_mode_skips_yahoo_and_only_writes_cache(tmp_path, monkeypatch):
+    """RefreshMode=Rebuild: no Yahoo; write_options_cache only."""
+    from api import options_refresh_service as svc
+    from api.refresh_stamps import options_prices_is_fresh, read_stamps
+
+    refreshed: list[str] = []
+    cached: list[str] = []
+    monkeypatch.setattr(svc, "option_price_universe_tickers", lambda: ["SPY", "QQQ"])
+    monkeypatch.setattr(svc, "option_chip_tickers", lambda: ["QQQ"])
+
+    def fake_refresh(data_dir, option_root, tickers, settings):
+        refreshed.extend(tickers)
+        return {"ok": list(tickers), "failed": [], "skipped": []}
+
+    def fake_cache(data_dir, tickers, **kwargs):
+        cached.extend(tickers)
+
+    monkeypatch.setattr(svc, "refresh_option_prices", fake_refresh)
+    monkeypatch.setattr(svc, "write_options_cache", fake_cache)
+
+    svc.run_options_prices_rebuild(tmp_path, force=True, ingest=False)
+
+    assert refreshed == []
+    assert cached == ["SPY", "QQQ"]
+    assert options_prices_is_fresh(read_stamps(tmp_path))
+    last = svc.read_options_prices_refresh_last(tmp_path)
+    assert last["state"] == "done"
+    assert last["succeeded"] == ["SPY", "QQQ"]
+
+
+def test_rebuild_mode_cache_failure_does_not_stamp(tmp_path, monkeypatch):
+    from api import options_refresh_service as svc
+    from api.refresh_stamps import options_prices_is_fresh, read_stamps
+
+    monkeypatch.setattr(svc, "option_price_universe_tickers", lambda: ["SPY", "QQQ"])
+    monkeypatch.setattr(svc, "option_chip_tickers", lambda: ["QQQ"])
+
+    def fake_cache(data_dir, tickers, **kwargs):
+        if tickers[0] == "QQQ":
+            raise RuntimeError("cache bombed")
+
+    monkeypatch.setattr(
+        svc,
+        "refresh_option_prices",
+        lambda *a, **k: (_ for _ in ()).throw(AssertionError("Yahoo must not run")),
+    )
+    monkeypatch.setattr(svc, "write_options_cache", fake_cache)
+
+    svc.run_options_prices_rebuild(tmp_path, force=True, ingest=False)
+
+    status = svc.read_options_prices_refresh_status(tmp_path)
+    assert status["state"] == "done_with_errors"
+    assert "QQQ" in (status.get("error") or "")
+    assert not options_prices_is_fresh(read_stamps(tmp_path))
+
+
+def test_ingest_none_follows_ingest_enabled(tmp_path, monkeypatch):
+    from api import options_refresh_service as svc
+
+    refreshed: list[str] = []
+    monkeypatch.setattr(svc, "option_price_universe_tickers", lambda: ["SPY"])
+    monkeypatch.setattr(svc, "option_chip_tickers", lambda: ["SPY"])
+
+    def fake_refresh(data_dir, option_root, tickers, settings):
+        refreshed.extend(tickers)
+        return {"ok": list(tickers), "failed": [], "skipped": []}
+
+    monkeypatch.setattr(svc, "refresh_option_prices", fake_refresh)
+    monkeypatch.setattr(svc, "write_options_cache", lambda *a, **k: None)
+    monkeypatch.setenv("WEB4_BOARD_REFRESH_INGEST", "0")
+
+    svc.run_options_prices_rebuild(tmp_path, force=True)
+    assert refreshed == []
