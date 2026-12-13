@@ -85,6 +85,7 @@ def _row_from_full(
         full[book]["positions"],
         full["warmup"],
         fee_bps=cfg.fee_bps,
+        fill_delay_bars=cfg.fill_delay_bars,
     )
     summary = result_to_summary(sim)
     return {
@@ -93,6 +94,7 @@ def _row_from_full(
         "strategy": strategy,
         "book": book,
         "fee_bps": cfg.fee_bps,
+        "fill_delay_bars": cfg.fill_delay_bars,
         **summary,
     }
 
@@ -139,6 +141,7 @@ def _b_v_link_row(
         read_brk(data_dir),
         leader_dates=load_leader_dates(data_dir),
         fee_bps=cfg.fee_bps,
+        fill_delay_bars=cfg.fill_delay_bars,
     )
     dates = list(full["dates"])
     warmup = list(full.get("warmup") or [False] * len(dates))
@@ -183,6 +186,7 @@ def _b_v_link_row(
         "strategy": "b_v_link",
         "book": "b_v_link",
         "fee_bps": cfg.fee_bps,
+        "fill_delay_bars": cfg.fill_delay_bars,
         **summary,
     }
 

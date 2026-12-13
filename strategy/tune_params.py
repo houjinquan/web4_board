@@ -23,7 +23,9 @@ TUNE_KEYS: tuple[str, ...] = (
     "l3_stable_max",
 )
 
-TUNE_RANGES: tuple[str, ...] = ("1M", "3M", "6M", "1Y", "YTD", "3Y", "5Y", "10Y")
+TUNE_RANGES: tuple[str, ...] = ("1M", "3M", "6M", "1Y", "YTD", "3Y", "5Y", "10Y", "OOS")
+REPORT_ONLY_RANGES: tuple[str, ...] = ("OOS",)
+OOS_CALENDAR_YEARS: int = 2
 
 INDEX_DEFAULT_MARKETS: tuple[str, ...] = (
     "us_dji_vxd",

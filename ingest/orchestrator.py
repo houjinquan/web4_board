@@ -31,6 +31,7 @@ from storage.parquet_store import (
     needs_ohlc_backfill,
     read_bars,
     underlying_bad_mask,
+    replace_bars,
     upsert_bars,
 )
 
@@ -462,7 +463,11 @@ def refresh_market(
 
     # 即使 ok=False（缺末日 vol），仍写入已齐全的 P+V 日，并清掉未确认的 vol 克隆日
     confirmed = set(pd.to_datetime(result.bars["date"]).dt.normalize())
-    upsert_bars(market.id, result.bars, data_dir)
+    # Full backfill overwrites parquet so adjusted underliers never mix with raw history.
+    if fetch_mode == "backfill":
+        replace_bars(market.id, result.bars, data_dir)
+    else:
+        upsert_bars(market.id, result.bars, data_dir)
     if fetch_mode != "backfill" and result.ok:
         after = read_bars(market.id, data_dir)
         if _overlap_has_underlying_bad(after, settings):

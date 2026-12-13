@@ -159,3 +159,16 @@
 - 美股时段下一根开盘同时对调，单边 5bp。日经、恒指、国企先平旧腿再开新腿，中间为现金。点标在指数信号日，窗口收益用两条腿权益。
 - `BRK-B` 拆股调整后写入 `data/parquet/brk_b.parquet`。页头日更、指数板刷新和单只指数刷新都会拉它。前端不展示这只股票。50ETF、300ETF、VIX 没有这条账。须重建这 14 只 cache。期权 cache 与阿里云不动。
 
+## 2026-12-11（P_V_LINK 收益真源 + 复权）
+
+- 看板 `p_v_link_*` `strategy_windows` 改与 CLI/`#/tune` 同真源：次日开盘、5bp；窗口为全历史权益切片（带窗前仓）。Donchian / Turtle / MSTR / 期权信号窗不动。
+- `slice_p_v_link` 输出每日本账 `positions` 与顶层 `warmup` 列表，series 从 ALL 打包以保证切片可携带。
+- B_V_LINK：P_V_LINK 热身期内保持现金；BRK 成交 `position=brk`；窗内 buy&hold 可按 sleeve 用 `brk_close`。
+- Yahoo 标的默认 `auto_adjust=True`，波动率路径显式 `False`；全量 backfill 用 `replace_bars` 覆盖，禁止与旧未复权历史混拼。
+- 须 **backfill 重拉** 后再 **rebuild market cache**。见 `docs/adr/0001-pv-link-next-open-adjusted-underlier.md`。
+
+## 2026-12-13（OOS 窗 + 成本压力）
+
+- `#/tune` 增加 **OOS** 区间：样本末日往回 2 个日历年；软约束标注「仅供报告、勿据此保留」。不硬挡 keep。见 ADR `0002`。
+- CLI `python -m backtest --stress` 写出 `stress_summary.json`：基准 5bp、fee 2×/3×、以及 `fill_delay_bars=1`（次日开盘上再晚一根）。`--fill-delay-bars` 可单跑。B_V_LINK 同步进压力。看板默认曲线仍为基准 5bp。
+

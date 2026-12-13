@@ -58,11 +58,17 @@ def simulate_positions(
     warmup: Sequence[bool],
     *,
     fee_bps: float = 5.0,
+    fill_delay_bars: int = 0,
 ) -> SimulateResult:
-    """t 定仓 → t+1 open 成交；反手 turnover=2；缺 open → close。"""
+    """t 定仓 → t+1 open 成交；反手 turnover=2；缺 open → close。
+
+    ``fill_delay_bars`` 在既有次日开盘之上再推迟 N 根（0=现行；1=信号后第二根开盘）。
+    """
     n = len(dates)
     if not (len(opens) == len(closes) == len(positions) == len(warmup) == n):
         raise ValueError("dates/opens/closes/positions/warmup length mismatch")
+    delay = max(0, int(fill_delay_bars))
+    signal_lag = 1 + delay
 
     fee = float(fee_bps) / 10_000.0
     equity = 1.0
@@ -96,8 +102,10 @@ def simulate_positions(
             if prev_c is not None and prev_c > 0 and held != 0:
                 equity *= 1.0 + held * (o / prev_c - 1.0)
 
-        # Rebalance at open to yesterday's signal target
-        target = POS_MAP.get(positions[i - 1], 0) if i > 0 else 0
+        # Rebalance at open to lagged signal target
+        target = (
+            POS_MAP.get(positions[i - signal_lag], 0) if i >= signal_lag else 0
+        )
         if target != held:
             turnover = abs(target - held)
             equity *= 1.0 - turnover * fee

@@ -126,7 +126,8 @@
     "5Y": "5Y",
     "10Y": "10Y",
     "20Y": "20Y",
-    "ALL": "ALL"
+    "ALL": "ALL",
+    "OOS": "OOS"
   },
   "statsWindow": {
     "10Y": "10Y",
@@ -137,7 +138,8 @@
     "3M": "3M",
     "1M": "1M",
     "YTD": "YTD",
-    "ALL": "ALL"
+    "ALL": "ALL",
+    "OOS": "OOS"
   },
   "markets": {
     "us_spx_vix": "S&P 500 / VIX",
@@ -596,7 +598,8 @@
       "l3_stable_max": "안정 상승 L3",
       "l1_stop_suppress_max": "숏스퀴즈 억제 L1",
       "l3_stop_suppress_max": "숏스퀴즈 억제 L3"
-    }
+    },
+    "oosHint": "최근 2년 표본외. 보고용이며 이 창으로 파라미터를 확정하지 마세요"
   },
   "macro": {
     "colName": "지표",

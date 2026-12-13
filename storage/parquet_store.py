@@ -320,6 +320,27 @@ def upsert_bars(market_id: str, df: pd.DataFrame, data_dir: Path) -> None:
     _invalidate_leader_signal_cache(market_id)
 
 
+def replace_bars(market_id: str, df: pd.DataFrame, data_dir: Path) -> None:
+    """整段覆盖写入，不与旧 parquet 合并（复权口径切换 / 全量 backfill）。"""
+    if df.empty:
+        return
+    incoming = df.copy()
+    for col in REQUIRED_COLUMNS:
+        if col not in incoming.columns:
+            raise ValueError(f"Missing column {col}")
+    incoming["date"] = pd.to_datetime(incoming["date"]).dt.normalize()
+    incoming = (
+        _ensure_optional_columns(incoming)
+        .drop_duplicates("date", keep="last")
+        .sort_values("date")
+        .reset_index(drop=True)
+    )
+    path = _parquet_path(data_dir, market_id)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    incoming.to_parquet(path, index=False)
+    _invalidate_leader_signal_cache(market_id)
+
+
 def drop_underlying_bad_rows(market_id: str, data_dir: Path) -> int:
     """删除标的缺 OHLC 的脏行（如 vol 周末外连 invent 的假日），返回删除行数。"""
     df = read_bars(market_id, data_dir)

@@ -41,7 +41,7 @@ def test_us_switch_fills_both_legs_on_the_next_open():
     assert _fills(out["trades"]) == [
         ("2024-08-06", "buy", "long"),
         ("2024-08-08", "sell", "flat"),
-        ("2024-08-08", "buy", "flat"),
+        ("2024-08-08", "buy", "brk"),
     ]
     assert out["sleeve"][-1] == "brk"
 
@@ -68,7 +68,7 @@ def test_nikkei_buy_sells_brk_before_the_next_tokyo_open():
         brk_closes=closes,
     )
     assert _fills(out["trades"]) == [
-        ("2024-08-05", "buy", "flat"),
+        ("2024-08-05", "buy", "brk"),
         ("2024-08-06", "sell", "flat"),
         ("2024-08-07", "buy", "long"),
     ]
@@ -98,7 +98,7 @@ def test_nikkei_sell_buys_brk_at_the_us_open_after_tokyo():
     assert _fills(out["trades"]) == [
         ("2024-08-05", "buy", "long"),
         ("2024-08-06", "sell", "flat"),
-        ("2024-08-06", "buy", "flat"),
+        ("2024-08-06", "buy", "brk"),
     ]
     assert out["sleeve"][-1] == "brk"
 

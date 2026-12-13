@@ -182,6 +182,8 @@ def chart_range_codes(settings: Settings) -> list[str]:
 
 def range_window_bounds(dates: list[str], settings: Settings) -> dict[str, list[int]]:
     """每个区间按钮在完整序列上的闭区间下标，右端为最新一根。"""
+    from strategy.tune_params import OOS_CALENDAR_YEARS
+
     n = len(dates)
     if n == 0:
         return {}
@@ -199,6 +201,13 @@ def range_window_bounds(dates: list[str], settings: Settings) -> dict[str, list[
             break
     bounds["YTD"] = [ytd_start, last]
     bounds[ALL_RANGE] = [0, last]
+    oos_cutoff = last_ts - pd.DateOffset(years=int(OOS_CALENDAR_YEARS))
+    oos_start = 0
+    for i, raw in enumerate(dates):
+        if pd.Timestamp(raw) >= oos_cutoff:
+            oos_start = i
+            break
+    bounds["OOS"] = [oos_start, last]
     return bounds
 
 

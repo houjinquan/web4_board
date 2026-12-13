@@ -145,10 +145,13 @@ def test_series_payload_includes_p_v_link():
     })
     payload = build_series_payload(bars, "3M", load_settings())
     pv = payload["p_v_link"]
-    assert set(pv) == {"short", "long", "ls", "daily"}
+    assert set(pv) == {"short", "long", "ls", "daily", "warmup"}
     assert len(pv["daily"]["cell"]) == len(payload["dates"])
+    assert len(pv["warmup"]) == len(payload["dates"])
     for book in (pv["short"], pv["long"], pv["ls"]):
         assert "markers" in book and "holds" in book
+        assert "positions" in book
+        assert len(book["positions"]) == len(payload["dates"])
         assert book["position"] in {"flat", "long", "short"}
         assert book["cell"] in {"open", "flat", "stop", "hold", "none"}
 

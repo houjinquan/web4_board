@@ -79,6 +79,7 @@ def empty_b_v_link() -> dict[str, Any]:
         "equity": [],
         "sleeve": [],
         "trades": [],
+        "brk_close": [],
     }
 
 
@@ -196,7 +197,7 @@ def simulate_legs(
                 "narrative": pending_narrative,
                 "side": "buy",
                 "action": "open",
-                "position": "long" if event.asset == "index" else "flat",
+                "position": "long" if event.asset == "index" else "brk",
             }
         )
 
@@ -224,13 +225,20 @@ def simulate_legs(
                 equity *= event.price / last_price
                 last_price = event.price
         for event in signals:
-            target = "index" if event.target == "long" else "brk"
+            if event.target == "cash":
+                target = "cash"
+            elif event.target == "long":
+                target = "index"
+            else:
+                target = "brk"
             if target == want:
                 continue
             want = target
             pending_narrative = event.narrative or ""
-            if held is None:
+            if held is None and want != "cash":
                 ready = True
+            elif held is None and want == "cash":
+                ready = False
         snapshots.append((ts, equity, held or "cash"))
 
     equity_out: list[float] = []
@@ -283,6 +291,7 @@ def compute_b_v_link(
     *,
     leader_dates: list[str] | None = None,
     fee_bps: float = FEE_BPS,
+    fill_delay_bars: int = 0,
 ) -> dict[str, Any]:
     """Full-history book. Non-members and empty inputs return an empty book."""
     if market_id not in B_V_LINK_IDS or bars.empty or not pv.get("dates"):
@@ -306,6 +315,14 @@ def compute_b_v_link(
     narratives = list(daily.get("narrative") or ["none"] * len(dates))
     long_ops = list(daily.get("long_op") or ["none"] * len(dates))
     warmup = list(pv.get("warmup") or [True] * len(dates))
+    # During P_V_LINK warmup the long book is flat; stay cash (do not rotate into BRK).
+    targets = [
+        "cash" if (i < len(warmup) and warmup[i]) else pos
+        for i, pos in enumerate(positions)
+    ]
+    delay = max(0, int(fill_delay_bars))
+    if delay:
+        targets = ["cash"] * delay + targets[:-delay]
     brk_dates: list[str] = []
     brk_opens: list[Any] = []
     brk_closes: list[Any] = []
@@ -322,7 +339,7 @@ def compute_b_v_link(
         index_opens=opens,
         index_closes=closes,
         signal_times=_signal_times(market_id, dates, leader_dates or []),
-        targets=positions,
+        targets=targets,
         narratives=narratives,
         brk_dates=brk_dates,
         brk_opens=brk_opens,
@@ -331,6 +348,8 @@ def compute_b_v_link(
     )
     markers = list((pv.get("long") or {}).get("markers") or [])
     sleeve = sim["sleeve"]
+    brk_by_day = {day: _num(px) for day, px in zip(brk_dates, brk_closes)}
+    brk_close = [brk_by_day.get(day) for day in dates]
     return {
         "dates": dates,
         "markers": markers,
@@ -343,6 +362,7 @@ def compute_b_v_link(
         "trades": sim["trades"],
         "long_op": long_ops,
         "warmup_flags": warmup,
+        "brk_close": brk_close,
     }
 
 
@@ -353,15 +373,21 @@ def slice_b_v_link(full: dict[str, Any], dates: list[str]) -> dict[str, Any]:
     lookup = {day: i for i, day in enumerate(full["dates"])}
     equity: list[float] = []
     sleeve: list[str] = []
+    brk_close: list[Any] = []
     last_equity = 1.0
     last_sleeve = "cash"
+    last_brk = None
+    src_brk = full.get("brk_close") or []
     for day in dates:
         idx = lookup.get(day)
         if idx is not None:
             last_equity = float(full["equity"][idx])
             last_sleeve = str(full["sleeve"][idx])
+            if idx < len(src_brk):
+                last_brk = src_brk[idx]
         equity.append(last_equity)
         sleeve.append(last_sleeve)
+        brk_close.append(last_brk)
     date_set = set(dates)
     lo, hi = dates[0], dates[-1]
     markers = [dict(item) for item in full.get("markers") or [] if item.get("date") in date_set]
@@ -393,6 +419,7 @@ def slice_b_v_link(full: dict[str, Any], dates: list[str]) -> dict[str, Any]:
         "equity": equity,
         "sleeve": sleeve,
         "trades": trades,
+        "brk_close": brk_close,
     }
 
 

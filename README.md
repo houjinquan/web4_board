@@ -346,7 +346,7 @@ conda run -n web4_vi python -m scripts.sync_to_aliyun --host aliyun --remote-roo
 
 **门槛（摘要）：**  
 - `bottom`：`price_state==down` +（`price_state_days≥min_trend_days`（默认 5）或 `price_move_5d_atr < -bottom_move_atr_mult`（默认 4））+ 价下一级脉冲 + vol 上一级 + `(L1≥90 ∨ L3≥80)`  
-- `top`：`up` + `price_state_days≥min_trend_days`（默认 5）+ `(close[t]−close[t−5])/ATR[t]>5` + 三日窗内至少两日价上一级（当日必有），且至少一日价上**二级**；不看 vol
+- `top`：`up` + `price_state_days≥min_trend_days`（默认 5）+ `(close[t]−close[t−5])/ATR[t−2]>5` + 三日窗内至少两日价上一级（当日必有），且至少一日价上**二级**；不看 vol
 - `short_slaughter`：`price_state∈{up,down}` + 价/vol 向上最高档均 ≥1 且非恰好 `(1,1)`（至少一边 ≥2），且非 `(L1≤10 ∨ L3≤20)`（suppress 仅挡本叙事；`range`/`None` 不进）  
 - `up_stable`：`up` + `(L1≤70 ∨ L3≤60)`（可配）+ `vol_state∈{range,down}`  
 - `coil_build`：横盘 coil + **非**价上一级 + **非**价下一级 + vol 上一级 + `(L1≤80 ∨ L3≤70)`  
@@ -414,6 +414,12 @@ conda run -n web4_vi python -m scripts.sync_to_aliyun
 ### P_V_LINK 回测对比说明
 
 对 `load_markets()` 全部市场（缺 parquet 的会跳过）、唯一标准 ATR 账、策略 `short` / `long` / `ls`（沿用 settings 的 `ls_reverse_*` 默认）/ `ls_rev_all`（三反手全开）跑合成仓位回测：信号日定仓 → **次日开盘**成交（缺 open 回退 close），`fee_bps=5`，反手扣 2×fee；输出总收益/年化/夏普(rf=0,√252)/权益 MDD 与 buy&hold 对照。命令见上一节。
+
+详情页 `strategy_windows` 的 `p_v_link_*` 与上述回测 / `#/tune` **同一真源**（次日开盘、5bp）。区间按钮是全历史权益上的 **Return window** 切片（带着窗前仓）。`#/tune` 额外有 **OOS**（最近 2 日历年）只作报告、不要用来 keep 参数。Donchian / Turtle / MSTR / 期权信号窗仍用各自原来的模拟器。
+
+成本压力：`conda run -n web4_vi python -m backtest --stress` → `data/backtest/stress_summary.json`（5bp / 10bp / 15bp / 延迟+1）。看板曲线不改。
+
+标的 Yahoo OHLC 默认 **复权**；波动率指数不复权。口径切换后须 **backfill** 重拉（`replace_bars` 整段覆盖），再 `markets_cache_rebuild`。
 
 ## 市场对
 

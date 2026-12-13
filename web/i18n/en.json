@@ -126,7 +126,8 @@
     "5Y": "5Y",
     "10Y": "10Y",
     "20Y": "20Y",
-    "ALL": "ALL"
+    "ALL": "ALL",
+    "OOS": "OOS"
   },
   "statsWindow": {
     "10Y": "10Y",
@@ -137,7 +138,8 @@
     "3M": "3M",
     "1M": "1M",
     "YTD": "YTD",
-    "ALL": "ALL"
+    "ALL": "ALL",
+    "OOS": "OOS"
   },
   "markets": {
     "us_spx_vix": "S&P 500 / VIX",
@@ -596,7 +598,8 @@
       "l3_stable_max": "Up-stable L3",
       "l1_stop_suppress_max": "Slaughter suppress L1",
       "l3_stop_suppress_max": "Slaughter suppress L3"
-    }
+    },
+    "oosHint": "Out-of-sample last 2 years — report only; do not keep params from this window"
   },
   "macro": {
     "colName": "Indicator",

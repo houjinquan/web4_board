@@ -4,7 +4,10 @@ from ingest.yahoo import fetch_yahoo_pair
 
 
 def test_fetch_yahoo_pair_merged(monkeypatch):
+    seen = []
+
     def fake_download(tickers, start, end, progress=False, auto_adjust=False):
+        seen.append((tickers, auto_adjust))
         idx = pd.date_range("2026-08-01", periods=3, freq="B")
         return pd.DataFrame(
             {
@@ -19,6 +22,8 @@ def test_fetch_yahoo_pair_merged(monkeypatch):
     assert result.ok
     assert len(result.bars) == 3
     assert result.latest["vol_close"] == 22.0
+    assert ("^GSPC", True) in seen
+    assert ("^VIX", False) in seen
 
 
 def test_fetch_yahoo_pair_includes_ohlc(monkeypatch):

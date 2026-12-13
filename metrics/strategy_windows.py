@@ -6,8 +6,10 @@ from typing import Any
 
 from metrics.oas_strategy import OAS_PROFILES
 from metrics.window_return import (
+    NEXT_OPEN_FEE_BPS,
     build_fill_windows,
     build_marker_windows,
+    build_position_windows,
     build_signal_windows,
     build_stored_equity_windows,
     window_metrics,
@@ -71,13 +73,20 @@ def _pack_market_overlay(series: dict, overlay: str, range_code: str) -> dict | 
         book = blob.get(PV_BOOKS[overlay]) or {}
         if not book:
             return None
+        positions = book.get("positions") or []
+        if not positions:
+            return None
         narratives = (blob.get("daily") or {}).get("narrative") or []
-        return build_marker_windows(
+        warmup = blob.get("warmup") or [False] * len(dates)
+        return build_position_windows(
             dates,
+            opens,
             closes,
-            book.get("markers") or [],
+            positions,
+            warmup,
             bounds,
             range_code,
+            fee_bps=NEXT_OPEN_FEE_BPS,
             narratives=narratives,
         )
 
@@ -93,6 +102,7 @@ def _pack_market_overlay(series: dict, overlay: str, range_code: str) -> dict | 
             book.get("trades") or [],
             bounds,
             range_code,
+            alt_closes=book.get("brk_close") or [],
         )
 
     if overlay in CHANNEL_OVERLAYS:
@@ -121,14 +131,22 @@ def pack_market_windows(series: dict, range_code: str) -> dict[str, Any]:
 
     blob = series.get("p_v_link") or {}
     narratives = (blob.get("daily") or {}).get("narrative") or []
+    warmup = blob.get("warmup") or [False] * len(dates)
     for overlay, book_key in PV_BOOKS.items():
         book = blob.get(book_key) or {}
-        windows[overlay] = build_marker_windows(
+        positions = book.get("positions") or []
+        if not positions:
+            windows[overlay] = {}
+            continue
+        windows[overlay] = build_position_windows(
             dates,
+            opens,
             closes,
-            book.get("markers") or [],
+            positions,
+            warmup,
             bounds,
             range_code,
+            fee_bps=NEXT_OPEN_FEE_BPS,
             narratives=narratives,
         )
 
@@ -158,6 +176,7 @@ def pack_market_windows(series: dict, range_code: str) -> dict[str, Any]:
             bv.get("trades") or [],
             bounds,
             range_code,
+            alt_closes=bv.get("brk_close") or [],
         )
     return windows
 

@@ -25,7 +25,7 @@ def test_window_rebases_and_matches_total_return():
     assert one_m["metrics"]["n_trades"] == 0
     assert one_m["metrics"]["win_rate"] is None
     assert one_m["metrics"]["buy_hold_total_return"] == pytest.approx(0.0)
-    assert set(windows) == {"1M", "3M", "6M", "1Y", "YTD", "3Y", "5Y", "10Y"}
+    assert set(windows) == {"1M", "3M", "6M", "1Y", "YTD", "3Y", "5Y", "10Y", "OOS"}
 
 
 def test_one_month_ignores_fills_outside_the_window():

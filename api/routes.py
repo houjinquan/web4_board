@@ -305,7 +305,9 @@ def market_series(
         strategy_chart = _strategy_chart(series, primary)
     strategy_windows: dict = {}
     if primary:
-        strategy_windows = pack_market_windows(series, range)
+        # Pack from ALL so P_V_LINK **Return window** slices carry pre-window positions.
+        pack_series = payload.get("series_by_range", {}).get("ALL") or series
+        strategy_windows = pack_market_windows(pack_series, range)
     return SeriesResponse(
         range=range,
         dates=series["dates"],

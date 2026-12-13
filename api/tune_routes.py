@@ -22,7 +22,12 @@ from backtest.tune import (
 from config import PV_LINK_GROUPS, load_donchian, load_p_v_link, load_settings, load_turtle
 from storage.file_lock import RefreshLock
 from storage.parquet_store import read_bars
-from strategy.tune_params import INDEX_DEFAULT_MARKETS, TUNE_RANGES, tune_catalog
+from strategy.tune_params import (
+    INDEX_DEFAULT_MARKETS,
+    REPORT_ONLY_RANGES,
+    TUNE_RANGES,
+    tune_catalog,
+)
 
 router = APIRouter(prefix="/api/tune", tags=["tune"])
 
@@ -126,6 +131,7 @@ def get_catalog(
             "markets": [{"id": market.id, "board": market.board} for market in markets],
             "strategies": list(STRATEGIES),
             "ranges": list(TUNE_RANGES),
+            "report_only_ranges": list(REPORT_ONLY_RANGES),
             "defaults": _defaults(group, market_ids),
         }
     chosen = _variant_or_400(variant)
@@ -149,6 +155,7 @@ def get_catalog(
         "markets": [{"id": market.id, "board": market.board} for market in markets],
         "strategies": ["mid", "long"],
         "ranges": list(TUNE_RANGES),
+        "report_only_ranges": list(REPORT_ONLY_RANGES),
         "defaults": defaults,
     }
 

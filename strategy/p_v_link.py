@@ -945,6 +945,7 @@ def _empty_book() -> dict[str, Any]:
         "position": "flat",
         "cell": "none",
         "warmup": True,
+        "positions": [],
     }
 
 
@@ -968,6 +969,7 @@ def slice_p_v_link(full: dict[str, Any], dates: list[str]) -> dict[str, Any]:
     if not dates:
         empty = {k: _empty_book() for k in BOOKS}
         empty["daily"] = _empty_daily()
+        empty["warmup"] = []
         return empty
     date_set = set(dates)
     lo, hi = dates[0], dates[-1]
@@ -980,6 +982,9 @@ def slice_p_v_link(full: dict[str, Any], dates: list[str]) -> dict[str, Any]:
             a, b = max(h["start"], lo), min(h["end"], hi)
             if a <= b:
                 holds.append({"start": a, "end": b})
+        positions = [
+            book["positions"][lookup[d]] if d in lookup else "flat" for d in dates
+        ]
         idx = lookup.get(hi)
         if idx is None:
             return {
@@ -988,6 +993,7 @@ def slice_p_v_link(full: dict[str, Any], dates: list[str]) -> dict[str, Any]:
                 "position": "flat",
                 "cell": "none",
                 "warmup": True,
+                "positions": positions,
             }
         return {
             "markers": markers,
@@ -995,8 +1001,14 @@ def slice_p_v_link(full: dict[str, Any], dates: list[str]) -> dict[str, Any]:
             "position": book["positions"][idx],
             "cell": full["cells"][idx],
             "warmup": bool(full["warmup"][idx]),
+            "positions": positions,
         }
 
     out = {k: one(full[k]) for k in BOOKS}
     out["daily"] = _slice_daily(full, dates)
+    warm = full.get("warmup") or []
+    out["warmup"] = [
+        bool(warm[lookup[d]]) if d in lookup and lookup[d] < len(warm) else True
+        for d in dates
+    ]
     return out

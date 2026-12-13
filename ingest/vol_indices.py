@@ -85,10 +85,10 @@ def fetch_one_vol(spec: SourceSpec, start: str) -> IngestResult:
     """拉一条波动率 SourceSpec；失败返回 ok=False。"""
     try:
         if spec.provider == "yahoo" and spec.symbol:
-            ohlc = fetch_yahoo_ohlc(spec.symbol, start)
+            ohlc = fetch_yahoo_ohlc(spec.symbol, start, auto_adjust=False)
             if not ohlc.empty:
                 return _ok_vol(rename_ohlc_prefix(ohlc, "vol"), "yahoo")
-            series = fetch_yahoo_series(spec.symbol, start)
+            series = fetch_yahoo_series(spec.symbol, start, auto_adjust=False)
             if not series.empty:
                 df = pd.DataFrame({"date": series.index, "vol_close": series.values})
                 return _ok_vol(df, "yahoo")

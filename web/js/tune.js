@@ -157,7 +157,24 @@ function ensureSelection(catalog) {
   appState.tuneStrategies = strategies.length ? strategies : catalog.defaults.strategies.slice();
   saved.strategies = appState.tuneStrategies.slice();
   if (appState.tuneValuesGroup !== group) loadSavedValues(catalog);
-  if (!RANGES.includes(appState.tuneRange)) appState.tuneRange = "1Y";
+  const ranges = tuneRanges();
+  if (!ranges.includes(appState.tuneRange)) appState.tuneRange = "1Y";
+}
+
+function tuneRanges() {
+  const fromCatalog = appState.tuneCatalog?.ranges;
+  if (Array.isArray(fromCatalog) && fromCatalog.length) return fromCatalog;
+  return RANGES.filter((code) => code !== "ALL");
+}
+
+function reportOnlyRanges() {
+  const fromCatalog = appState.tuneCatalog?.report_only_ranges;
+  if (Array.isArray(fromCatalog)) return fromCatalog;
+  return ["OOS"];
+}
+
+function isReportOnlyRange(range) {
+  return reportOnlyRanges().includes(range);
 }
 
 export function enterTunePage() {
@@ -308,10 +325,16 @@ function dialogHtml() {
 }
 
 function rangeHtml() {
-  const pills = RANGES.map((range) => (
-    `<button type="button" data-range="${range}" class="${range === appState.tuneRange ? "active" : ""}">${esc(t(`range.${range}`))}</button>`
-  )).join("");
-  return `<div class="range-pills chart-range-pills" id="tune-ranges">${pills}</div>`;
+  const pills = tuneRanges().map((range) => {
+    const active = range === appState.tuneRange ? "active" : "";
+    const report = isReportOnlyRange(range) ? " tune-range-oos" : "";
+    const title = isReportOnlyRange(range) ? esc(t("tune.oosHint")) : "";
+    return `<button type="button" data-range="${range}" class="${active}${report}" title="${title}">${esc(t(`range.${range}`))}</button>`;
+  }).join("");
+  const note = isReportOnlyRange(appState.tuneRange)
+    ? `<p class="muted tune-oos-note">${esc(t("tune.oosHint"))}</p>`
+    : "";
+  return `<div class="range-pills chart-range-pills" id="tune-ranges">${pills}</div>${note}`;
 }
 
 function metricHtml(key, labelKey, format, pack, colorDelta) {

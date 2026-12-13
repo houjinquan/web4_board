@@ -43,3 +43,41 @@ _Avoid_: refresh family, refresh page, refresh kind (as the lane name)
 **RefreshJobStatus**:
 The shared progress/cancel/reconcile module for a **Refresh lane**, parameterized by status filename. Each lane keeps its own status file and cancel exception.
 _Avoid_: refresh last (the finished-run summary file), lock file
+
+## Strategy overlays
+
+**P_V_LINK**:
+The price×volatility narrative strategy on a market: six mutually exclusive narratives drive three **Strategy books** (short-only, long-only, and long-short).
+_Avoid_: strategy1, 策略1
+
+**B_V_LINK**:
+The index-board sleeve that stays long the index while the **P_V_LINK** long book is on, and otherwise holds Berkshire B as the alternate sleeve.
+_Avoid_: BRK rotate, index-BRK pair (as the strategy name)
+
+**Strategy book**:
+One ledger of positions for a **Strategy overlay** — for **P_V_LINK**, short-only, long-only, or long-short.
+_Avoid_: account, ATR ledger (retired), overlay token (the UI id)
+
+**Signal day**:
+The bar whose close (and same-bar features) forms the narrative and desired position. Chart markers for **P_V_LINK** / **B_V_LINK** stay on the **Signal day**.
+_Avoid_: trade day, fill day (those name **Execution day**)
+
+**Execution day**:
+The earliest session open at which a position change from a **Signal day** is assumed filled — next open for **P_V_LINK**; per-leg next open for **B_V_LINK**.
+_Avoid_: signal day, marker day
+
+**Return window**:
+A calendar slice of a single full-history equity path used for display metrics. Pre-window positions stay on the path. A plain **Return window** is in-sample unless labeled as an **OOS window**.
+_Avoid_: independent backtest, ALL-range restart
+
+**OOS window**:
+A held-out **Return window** reserved for reporting only — not for choosing **P_V_LINK** tune parameters. First cut: the last two calendar years of the sample.
+_Avoid_: test set (ambiguous with unit tests), validation window (when meaning the tunable slice)
+
+**Cost stress**:
+Replaying the same signals under harsher trading assumptions (higher fees and/or later fills) without changing narratives or books. Board default curves stay on the baseline fee.
+_Avoid_: live risk limit, scenario PnL (as the product name)
+
+**Adjusted underlier**:
+Split- and dividend-adjusted OHLC for the market underlier used by board strategies. Volatility index series are not adjusted this way.
+_Avoid_: raw Yahoo close (as the board underlier default), Adj Close column (implementation detail)

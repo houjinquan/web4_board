@@ -7,9 +7,16 @@ from typing import Any, Sequence
 
 import pandas as pd
 
-from backtest.engine import _annualized_return, _max_drawdown, _sharpe_rf0
+from backtest.engine import (
+    POS_MAP,
+    _annualized_return,
+    _max_drawdown,
+    _sharpe_rf0,
+    simulate_positions,
+)
 
 FEE_BPS = 2.0
+NEXT_OPEN_FEE_BPS = 5.0
 
 
 def _fee_rate(fee_bps: float) -> float:
@@ -632,6 +639,181 @@ def build_marker_windows(
     return packed
 
 
+def _side_action(prev: int, new: int) -> tuple[str, str]:
+    return {
+        (0, 1): ("buy", "open"),
+        (0, -1): ("sell", "open"),
+        (1, 0): ("sell", "close"),
+        (-1, 0): ("buy", "close"),
+        (1, -1): ("sell", "reverse"),
+        (-1, 1): ("buy", "reverse"),
+    }.get((prev, new), ("", ""))
+
+
+def _position_name(held: int) -> str:
+    if held > 0:
+        return "long"
+    if held < 0:
+        return "short"
+    return "flat"
+
+
+def _trades_from_next_open_sim(
+    sim,
+    day_list: list[str],
+    positions: list[str],
+    narratives: list[Any] | None,
+) -> list[dict[str, Any]]:
+    """Fills are on the **Execution day**; narrative comes from the prior **Signal day**."""
+    index_of = {day: i for i, day in enumerate(day_list)}
+    trades: list[dict[str, Any]] = []
+    for fill in sim.fills:
+        day = str(fill.get("date") or "")
+        i = index_of.get(day)
+        if i is None or i <= 0:
+            continue
+        prev = int(sim.positions_held[i - 1]) if i - 1 < len(sim.positions_held) else 0
+        new = POS_MAP.get(positions[i - 1], 0) if i - 1 < len(positions) else 0
+        side, action = _side_action(prev, new)
+        signal_day = day_list[i - 1]
+        narrative = ""
+        if narratives is not None and i - 1 < len(narratives) and narratives[i - 1] is not None:
+            narrative = str(narratives[i - 1])
+        row: dict[str, Any] = {
+            "date": day,
+            "signal_date": signal_day,
+            "narrative": narrative,
+            "side": side,
+            "action": action,
+            "position": _position_name(new),
+        }
+        if fill.get("closed_return") is not None:
+            row["closed_return"] = fill["closed_return"]
+        trades.append(row)
+    return trades
+
+
+def build_position_windows(
+    dates: Sequence[str],
+    opens: Sequence[Any],
+    closes: Sequence[Any],
+    positions: Sequence[Any],
+    warmup: Sequence[Any],
+    range_windows: dict[str, Sequence[int]] | None,
+    range_code: str,
+    *,
+    fee_bps: float = NEXT_OPEN_FEE_BPS,
+    narratives: Sequence[Any] | None = None,
+) -> dict[str, dict[str, Any]]:
+    """P_V_LINK board returns: one next-open sim, then **Return window** slices with carry."""
+    day_list = [str(d) for d in dates]
+    n = len(day_list)
+    open_list = _align(opens, n)
+    close_list = _align(closes, n)
+    pos_list = [
+        p if p in {"flat", "long", "short"} else "flat" for p in _align(positions, n)
+    ]
+    warm_list = [bool(w) if w is not None else False for w in _align(warmup, n)]
+    narr_list = _align(narratives, n) if narratives is not None else None
+    sim = simulate_positions(
+        day_list,
+        open_list,
+        close_list,
+        pos_list,
+        warm_list,
+        fee_bps=fee_bps,
+    )
+    all_trades = _trades_from_next_open_sim(sim, day_list, pos_list, narr_list)
+    packed: dict[str, dict[str, Any]] = {}
+    for key, (start, end) in _window_bounds(n, range_windows, range_code).items():
+        window_dates = day_list[start : end + 1]
+        equity = [float(v) for v in sim.equity[start : end + 1]]
+        origin = equity[0] if equity and equity[0] > 0 else 1.0
+        levels = [v / origin for v in equity] if origin else list(equity)
+        curve = [v - 1.0 for v in levels]
+        held = [float(v) for v in sim.positions_held[start : end + 1]]
+        date_set = set(window_dates)
+        window_trades = [dict(row) for row in all_trades if str(row.get("date")) in date_set]
+        closed = [
+            float(row["closed_return"])
+            for row in window_trades
+            if row.get("closed_return") is not None
+        ]
+        n_trades = sum(
+            int(fill.get("turnover") or 0)
+            for fill in sim.fills
+            if str(fill.get("date")) in date_set
+        )
+        display = [
+            {
+                "date": str(row.get("date") or ""),
+                "signal_date": str(row.get("signal_date") or ""),
+                "narrative": str(row.get("narrative") or ""),
+                "side": str(row.get("side") or ""),
+                "action": str(row.get("action") or ""),
+                "position": str(row.get("position") or ""),
+            }
+            for row in window_trades
+        ]
+        if narr_list is not None:
+            display = merge_narrative_display_rows(
+                display,
+                window_dates,
+                narr_list[start : end + 1],
+                occupied_by="signal_date",
+            )
+        window_closes = close_list[start : end + 1]
+        packed[key] = {
+            "curve": curve,
+            "position": held,
+            "buy_hold_curve": _buy_hold_curve(window_closes),
+            "metrics": _with_trade_stats(
+                _metrics(levels, window_dates),
+                window_closes,
+                window_dates,
+                n_trades,
+                closed,
+            ),
+            "trades": display,
+        }
+    return packed
+
+
+def _sleeve_buy_hold_curve(
+    index_closes: Sequence[Any],
+    brk_closes: Sequence[Any],
+    sleeve: Sequence[Any],
+) -> list[float | None]:
+    """Buy-hold using each day's sleeve asset (index / brk); cash days carry the level."""
+    n = len(sleeve)
+    index_list = _align(index_closes, n)
+    brk_list = _align(brk_closes, n)
+    out: list[float | None] = [None] * n
+    level = 1.0
+    started = False
+    prev_px: float | None = None
+    prev_sleeve: str | None = None
+    for i in range(n):
+        name = str(sleeve[i] or "cash")
+        if name == "index":
+            px = _as_float(index_list[i])
+        elif name == "brk":
+            px = _as_float(brk_list[i])
+        else:
+            px = None
+        if px is not None and prev_px is not None and prev_sleeve == name and prev_px > 0:
+            level *= px / prev_px
+            started = True
+        if px is not None:
+            prev_px = px
+            prev_sleeve = name
+        else:
+            prev_px = None
+            prev_sleeve = name if name == "cash" else prev_sleeve
+        out[i] = (level - 1.0) if started else None
+    return out
+
+
 def build_stored_equity_windows(
     dates: Sequence[str],
     equity: Sequence[Any],
@@ -640,6 +822,8 @@ def build_stored_equity_windows(
     trades: Sequence[dict[str, Any]],
     range_windows: dict[str, Sequence[int]] | None,
     range_code: str,
+    *,
+    alt_closes: Sequence[Any] | None = None,
 ) -> dict[str, dict[str, Any]]:
     """Replay a precomputed two-leg equity curve. Fees are already in the curve."""
     day_list = [str(d) for d in dates]
@@ -647,6 +831,7 @@ def build_stored_equity_windows(
     equity_list = _align(equity, n)
     sleeve_list = _align(sleeve, n)
     close_list = _align(closes, n)
+    brk_list = _align(alt_closes, n) if alt_closes is not None else [None] * n
     packed: dict[str, dict[str, Any]] = {}
     for key, (start, end) in _window_bounds(n, range_windows, range_code).items():
         window_dates = day_list[start : end + 1]
@@ -691,13 +876,31 @@ def build_stored_equity_windows(
             1.0 if sleeve_list[i] == "index" else 0.0
             for i in range(start, end + 1)
         ]
+        window_sleeve = sleeve_list[start : end + 1]
+        window_index = close_list[start : end + 1]
+        window_brk = brk_list[start : end + 1]
+        if any(str(s) == "brk" for s in window_sleeve) and any(
+            _as_float(v) is not None for v in window_brk
+        ):
+            buy_hold_curve = _sleeve_buy_hold_curve(window_index, window_brk, window_sleeve)
+            bh_closes = [
+                _as_float(window_index[i])
+                if str(window_sleeve[i]) == "index"
+                else _as_float(window_brk[i])
+                if str(window_sleeve[i]) == "brk"
+                else None
+                for i in range(len(window_dates))
+            ]
+        else:
+            buy_hold_curve = _buy_hold_curve(window_index)
+            bh_closes = window_index
         packed[key] = {
             "curve": curve,
             "position": position,
-            "buy_hold_curve": _buy_hold_curve(close_list[start : end + 1]),
+            "buy_hold_curve": buy_hold_curve,
             "metrics": _with_trade_stats(
                 _metrics(levels, window_dates),
-                close_list[start : end + 1],
+                bh_closes,
                 window_dates,
                 len(window_trades),
                 closed,

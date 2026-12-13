@@ -14,6 +14,7 @@ if str(ROOT) not in sys.path:
 from backtest.config import BacktestConfig
 from backtest.export_excel import write_excel
 from backtest.runner import run_all_markets
+from backtest.stress import run_cost_stress
 from config import PROJECT_ROOT, load_settings
 
 
@@ -40,6 +41,17 @@ def main(argv: list[str] | None = None) -> int:
         help="one-way fee in basis points (reverse = 2x)",
     )
     parser.add_argument(
+        "--fill-delay-bars",
+        type=int,
+        default=0,
+        help="extra bars after next-open before fill (0 = baseline)",
+    )
+    parser.add_argument(
+        "--stress",
+        action="store_true",
+        help="also write cost stress (fee 2x/3x + delay_1) to stress_summary.json",
+    )
+    parser.add_argument(
         "--out-dir",
         type=Path,
         default=None,
@@ -49,7 +61,7 @@ def main(argv: list[str] | None = None) -> int:
 
     out_dir = args.out_dir or (PROJECT_ROOT / "data" / "backtest")
     out_dir.mkdir(parents=True, exist_ok=True)
-    cfg = BacktestConfig(fee_bps=args.fee_bps)
+    cfg = BacktestConfig(fee_bps=args.fee_bps, fill_delay_bars=args.fill_delay_bars)
     settings = load_settings()
     market_ids = None if args.market == "all" else [args.market]
 
@@ -70,6 +82,20 @@ def main(argv: list[str] | None = None) -> int:
     print(f"wrote {xlsx_path}")
     if payload.get("skipped"):
         print(f"skipped: {payload['skipped']}")
+
+    if args.stress:
+        stress = run_cost_stress(
+            settings=settings,
+            market_ids=market_ids,
+            start=args.start,
+        )
+        stress_path = out_dir / "stress_summary.json"
+        stress_path.write_text(
+            json.dumps(stress, indent=2, ensure_ascii=False, default=str) + "\n",
+            encoding="utf-8",
+        )
+        names = [s["name"] for s in stress.get("scenarios") or []]
+        print(f"wrote cost stress {names} → {stress_path}")
     return 0
 
 
