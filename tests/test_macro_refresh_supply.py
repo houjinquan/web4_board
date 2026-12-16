@@ -1,0 +1,133 @@
+from pathlib import Path
+
+import pandas as pd
+from fastapi.testclient import TestClient
+
+from api.macro_refresh_service import MACRO_TABS, run_macro_rebuild, run_macro_refresh
+from api.main import create_app
+from ingest.company_cash import COMPANY_FAMILY_TICKERS
+
+
+def test_macro_tabs_include_supply():
+    assert "supply" in MACRO_TABS
+
+
+def test_rebuild_mode_does_not_fetch_efa(tmp_path, monkeypatch):
+    called = {"efa": False, "cash": False}
+
+    def mark_efa(*_a, **_k):
+        called["efa"] = True
+        return pd.DataFrame(columns=["date", "value", "source"])
+
+    def mark_cash(*_a, **_k):
+        called["cash"] = True
+        return pd.DataFrame()
+
+    monkeypatch.setattr("ingest.macro_efa.fetch_efa_series", mark_efa)
+    monkeypatch.setattr("ingest.macro_orchestrator.fetch_efa_series", mark_efa)
+    monkeypatch.setattr("ingest.company_cash.refresh_company_cash", mark_cash)
+    monkeypatch.setattr("ingest.macro_orchestrator.refresh_company_cash", mark_cash)
+    monkeypatch.setenv("WEB4_BOARD_REFRESH_INGEST", "0")
+    monkeypatch.setattr("api.macro_refresh_service.maybe_auto_sync", lambda *a, **k: None)
+
+    run_macro_rebuild(tmp_path, tab="supply", force=True)
+
+    assert called["efa"] is False
+    assert called["cash"] is False
+
+
+def test_supply_ingest_refreshes_efa_and_company_cash(tmp_path, monkeypatch):
+    fetched = []
+    cash = []
+
+    def fake_fetch(series, start, data_dir, **kwargs):
+        fetched.append(series.id)
+        return pd.DataFrame()
+
+    def fake_cash(ticker, data_dir):
+        cash.append(ticker)
+        return pd.DataFrame()
+
+    monkeypatch.setattr("ingest.macro_orchestrator.ingest_enabled", lambda: True)
+    monkeypatch.setattr("ingest.macro_orchestrator.maybe_auto_sync", lambda *a, **k: None)
+    monkeypatch.setattr("ingest.macro_orchestrator.fetch_one_raw", fake_fetch)
+    monkeypatch.setattr("ingest.macro_orchestrator.refresh_company_cash", fake_cash)
+    monkeypatch.setattr("api.macro_refresh_service.maybe_auto_sync", lambda *a, **k: None)
+    monkeypatch.setattr("api.macro_refresh_service.refresh_cn_macro", lambda *a, **k: None)
+
+    run_macro_refresh(tmp_path, tab="supply", force=True)
+
+    assert set(fetched) >= {"eq_net", "eq_ipo", "eq_seo"}
+    assert "dgs10" not in fetched
+    assert cash == list(COMPANY_FAMILY_TICKERS)
+
+
+def test_header_macro_refresh_order_includes_company_cash_then_china(tmp_path, monkeypatch):
+    order = []
+
+    def fake_cash(ticker, data_dir):
+        order.append(f"cash:{ticker}")
+        return pd.DataFrame()
+
+    def fake_cn(*_a, **_k):
+        order.append("cn")
+
+    def fake_fetch(series, start, data_dir, **kwargs):
+        if not order or order[-1] != "macro":
+            order.append("macro")
+        return pd.DataFrame()
+
+    monkeypatch.setattr("ingest.macro_orchestrator.ingest_enabled", lambda: True)
+    monkeypatch.setattr("ingest.macro_orchestrator.maybe_auto_sync", lambda *a, **k: None)
+    monkeypatch.setattr("ingest.macro_orchestrator.fetch_one_raw", fake_fetch)
+    monkeypatch.setattr("ingest.macro_orchestrator.refresh_company_cash", fake_cash)
+    monkeypatch.setattr("api.macro_refresh_service.refresh_cn_macro", fake_cn)
+    monkeypatch.setattr("api.macro_refresh_service.maybe_auto_sync", lambda *a, **k: None)
+
+    run_macro_refresh(tmp_path, tab=None, force=True)
+
+    assert "macro" in order
+    cash_start = order.index("macro") + 1
+    assert order[cash_start:cash_start + 9] == [f"cash:{t}" for t in COMPANY_FAMILY_TICKERS]
+    assert order[-1] == "cn"
+
+
+def test_options_prices_job_does_not_import_company_cash():
+    text = Path("api/options_refresh_service.py").read_text(encoding="utf-8")
+    assert "refresh_company_cash" not in text
+    assert "company_cash" not in text
+
+
+def test_rates_tab_refresh_skips_daily_yields(tmp_path, monkeypatch):
+    fetched = []
+    monkeypatch.setattr("ingest.macro_orchestrator.ingest_enabled", lambda: True)
+    monkeypatch.setattr("ingest.macro_orchestrator.maybe_auto_sync", lambda *a, **k: None)
+    monkeypatch.setattr(
+        "ingest.macro_orchestrator.fetch_one_raw",
+        lambda series, start, data_dir, **k: fetched.append(series.id) or __import__("pandas").DataFrame(),
+    )
+    monkeypatch.setattr("api.macro_refresh_service.maybe_auto_sync", lambda *a, **k: None)
+    from api.macro_refresh_service import run_macro_refresh
+    run_macro_refresh(tmp_path, tab="rates", force=True)
+    assert "dgs10" not in fetched
+
+
+def test_macro_refresh_accepts_supply_tab(tmp_path, monkeypatch):
+
+    monkeypatch.setenv("WEB4_BOARD_ADMIN_EMAIL", "boss@example.com")
+    monkeypatch.setattr("api.macro_routes.run_macro_refresh", lambda *a, **k: None)
+    monkeypatch.setattr("api.macro_routes.run_macro_rebuild", lambda *a, **k: None)
+    monkeypatch.setattr("api.macro_routes.ingest_enabled", lambda: True)
+    client = TestClient(create_app(data_dir=tmp_path))
+    token = client.post(
+        "/api/auth/register",
+        json={"email": "boss@example.com", "password": "password1"},
+    ).json()["token"]
+    r = client.post(
+        "/api/macro/refresh",
+        json={"tab": "supply", "force": True},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert r.status_code == 202
+    assert r.json()["state"] == "running"
+    assert r.json()["market_id"] == "supply"

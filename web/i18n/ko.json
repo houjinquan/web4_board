@@ -48,6 +48,7 @@
     "macroSpread": "스프레드 10Y-2Y",
     "macroInflation": "CPI",
     "macroLabor": "비농업 고용",
+    "macroSupply": "주식 순발행",
     "macroUsSubheading": "미국",
     "macroCnSubheading": "중국"
   },
@@ -541,6 +542,7 @@
     "inflation": "인플레이션",
     "labor": "고용",
     "growth": "성장",
+    "supply": "주식 공급",
     "cn": "중국 매크로",
     "tune": "전략 조정",
     "term": "S&P 만기",
@@ -664,7 +666,18 @@
       "us_debt_public": "시중 보유 부채",
       "us_debt_gdp": "연방 부채/GDP",
       "us_fed_treasuries": "연준 국채 보유",
-      "cn_macro": "중국 매크로"
+      "cn_macro": "중국 매크로",
+      "eq_net": "주식 순발행",
+      "eq_gross": "주식 총발행",
+      "eq_retire_gross": "주식 총소각",
+      "eq_buyback": "자사주 매입",
+      "eq_ma": "인수합병 소각",
+      "eq_ipo": "IPO 조달",
+      "eq_seo": "유상증자 조달",
+      "ocf": "영업현금흐름",
+      "capex": "자본지출",
+      "gap": "현금흐름 갭",
+      "net_share_issuance": "주식 순발행액"
     },
     "families": {
       "us_yields": "10Y와 TIPS",
@@ -679,7 +692,8 @@
       "pce_core": "근원 PCE",
       "ppi": "PPI",
       "labor": "고용",
-      "growth": "성장"
+      "growth": "성장",
+      "market": "시장 전체"
     },
     "charts": {
       "leg_long": "장기",
@@ -702,7 +716,19 @@
       "debt_total": "총액",
       "debt_public": "시중 보유",
       "debt_gdp": "부채/GDP",
-      "fed_holdings": "연준 보유"
+      "fed_holdings": "연준 보유",
+      "eq_net": "주식 순발행",
+      "eq_gross": "주식 총발행",
+      "eq_retire_gross": "주식 총소각",
+      "eq_buyback": "자사주 매입",
+      "eq_ma": "인수합병 소각",
+      "eq_ipo": "IPO 조달",
+      "eq_seo": "유상증자 조달",
+      "ocf": "영업현금흐름",
+      "capex": "자본지출",
+      "gap": "현금흐름 갭",
+      "net_share_issuance": "주식 순발행액",
+      "cashFlow": "영업CF / 자본지출 / 현금흐름 갭"
     },
     "overviewThousands": "천명",
     "overviewPercent": "실업률",
@@ -711,7 +737,15 @@
       "pp": "pp",
       "thousands": "천명",
       "index": "pt",
-      "trillions": "조"
+      "trillions": "조",
+      "billions": "십억"
+    },
+    "footnotes": {
+      "efa": "연준 EFA: 미국 비금융기업, eREIT 제외. 분기·월 달러 흐름이며 Acadian 시가총액 비중이 아님.",
+      "eq_net_fred": "순발행은 FRED 연율 대체값을 분기 십억 달러로 환산. 나머지 시장 시리즈는 EFA만 사용.",
+      "company_sec": "SEC companyfacts, 이산 회계분기. 자본지출은 양수 유출로 표시.",
+      "company_yahoo": "Yahoo 대체: 이력이 SEC 공시보다 짧음.",
+      "company_empty": "이 종목에 사용 가능한 현금흐름 또는 발행 시리즈가 없음."
     }
   },
   "options": {

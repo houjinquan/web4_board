@@ -10,12 +10,14 @@ from api.refresh_job_status import RefreshJobStatus
 from api.refresh_service import indicator_label_id
 from api.refresh_stamps import macro_tab_is_fresh, read_stamps, remember
 from ingest.cn_macro import refresh_cn_macro
+from ingest.company_cash import COMPANY_FAMILY_TICKERS
 from ingest.macro_orchestrator import (
     MACRO_NON_DAILY_FREQUENCIES,
     iter_raw_series,
     iter_raw_series_for_tab,
     refresh_all_macro,
     refresh_macro_tab,
+    should_refresh_company_cash,
 )
 from metrics.build_macro_cache import rebuild_all_macro_cache, rebuild_macro_tab_cache
 from scripts.sync_to_aliyun import macro_refresh_relpaths, maybe_auto_sync
@@ -86,7 +88,7 @@ def _first_indicator_id(series_list) -> str | None:
     return indicator_label_id(series_list[0].id)
 
 
-MACRO_TABS = ("rates", "inflation", "labor", "growth")
+MACRO_TABS = ("rates", "inflation", "labor", "growth", "supply")
 CN_TAB = "cn"
 
 
@@ -202,6 +204,8 @@ def run_macro_refresh(data_dir: Path, *, tab: str | None = None, force: bool = F
     if tab:
         series_list = iter_raw_series_for_tab(tab)
         total = len(series_list)
+        if tab == "supply":
+            total += len(COMPANY_FAMILY_TICKERS)
         write_macro_refresh_status(
             data_dir,
             _running_macro_payload(
@@ -220,6 +224,7 @@ def run_macro_refresh(data_dir: Path, *, tab: str | None = None, force: bool = F
         )
 
         def progress_cb(done: int, tot: int) -> None:
+            raise_if_macro_cancelled(data_dir)
             current = read_macro_refresh_status(data_dir)
             current["progress"] = {"done": done, "total": tot}
             write_macro_refresh_status(data_dir, current)
@@ -278,7 +283,12 @@ def run_macro_refresh(data_dir: Path, *, tab: str | None = None, force: bool = F
                 skip_ids.add(series.id)
     series_list = [series for series in non_daily if series.id not in skip_ids]
     total = len(non_daily)
-    skipped_count = total - len(series_list)
+    cash_total = len(COMPANY_FAMILY_TICKERS) if should_refresh_company_cash(
+        frequencies=MACRO_NON_DAILY_FREQUENCIES,
+        only_ids={series.id for series in series_list},
+    ) else 0
+    total += cash_total
+    skipped_count = len(non_daily) - len(series_list)
     skipped = [f"macro:{name}" for name in fresh_tabs]
     if cn_fresh:
         skipped.append(f"macro:{CN_TAB}")
@@ -306,6 +316,7 @@ def run_macro_refresh(data_dir: Path, *, tab: str | None = None, force: bool = F
     )
 
     def progress_cb(done: int, tot: int) -> None:
+        raise_if_macro_cancelled(data_dir)
         current = read_macro_refresh_status(data_dir)
         current["progress"] = {"done": done, "total": tot}
         write_macro_refresh_status(data_dir, current)

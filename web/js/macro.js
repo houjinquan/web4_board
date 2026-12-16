@@ -1,7 +1,8 @@
 /** Macro tabs: rates / inflation / labor / growth. */
 import {
-  MACRO_RANGES, RANGE_MONTHS, FAMILY_TAB, LEGACY_TO_FAMILY, appState, saveSessionUi,
+  MACRO_RANGES, MACRO_TABS, RANGE_MONTHS, FAMILY_TAB, LEGACY_TO_FAMILY, appState, saveSessionUi,
 } from "./state.js";
+import { renderCnMacro } from "./cnMacro.js";
 import {
   t, api, signedClass, echartsTooltipsEnabled, syncStickyOffsets,
   scrollMacroChartIntoView, scrollActiveSubtabIntoView,
@@ -14,6 +15,37 @@ import {
 } from "./charts.js";
 
 const echarts = window.echarts;
+let stackPaintTab = "";
+
+function mid(name) {
+  return stackPaintTab ? `${stackPaintTab}-${name}` : name;
+}
+
+function byId(name) {
+  return document.getElementById(mid(name));
+}
+
+function defaultStackFamily(tab, route) {
+  const families = macroFamilies(tab);
+  if (!families.length) return null;
+  if (route?.tab === tab && route.family && families.some((f) => f.id === route.family)) {
+    return route.family;
+  }
+  if (tab === "supply") {
+    const market = families.find((f) => f.id === "market");
+    if (market) return market.id;
+  }
+  return (families.find((f) => !f.missing) || families[0]).id;
+}
+
+function stackFamilyPills(tab, activeId) {
+  if (tab !== "rates" && tab !== "inflation" && tab !== "supply") return "";
+  const families = macroFamilies(tab);
+  return `<div class="macro-family-pills">${families.map((row) => {
+    const active = row.id === activeId ? " active" : "";
+    return `<a class="board-tab${active}" href="#/macro/${tab}/${row.id}">${familyLabel(row.id)}</a>`;
+  }).join("")}</div>`;
+}
 
 export function macroDelta(row) {
   if (row.missing || row.latest == null || row.previous == null) return null;
@@ -68,7 +100,7 @@ export function redirectMacroDetail(legacyId) {
     return;
   }
   appState.macroFocusId = resolved.familyId;
-  if (resolved.tab === "labor" || resolved.tab === "growth" || resolved.tab === "rates") {
+  if (resolved.tab === "labor" || resolved.tab === "growth" || resolved.tab === "rates" || resolved.tab === "supply") {
     appState.macroScrollSeries = resolved.seriesId;
     appState.macroPendingScroll = true;
   }
@@ -80,7 +112,7 @@ export function fmtMacroNum(v, unit) {
   const n = Number(v);
   if (unit === "thousands") return n.toFixed(0);
   if (unit === "index") return n.toFixed(1);
-  if (unit === "trillions") return n.toFixed(2);
+  if (unit === "trillions" || unit === "billions") return n.toFixed(2);
   return n.toFixed(2);
 }
 
@@ -490,36 +522,199 @@ export function paintLineChart(el, dates, values, opts = {}) {
   bindMacroChartZoom(chart);
 }
 
+const COMPANY_FAMILY_IDS = new Set(["USAR", "MP", "RKLB", "SPCX", "TSLA", "GOOGL", "AAPL", "IBM", "AMZN"]);
+const SIGNED_BAR_SERIES = new Set(["eq_net", "gap", "net_share_issuance"]);
+
+function isCompanyFamily(familyId) {
+  return COMPANY_FAMILY_IDS.has(familyId);
+}
+
+function footnoteHtml(detail) {
+  const keys = detail?.footnote_keys || [];
+  if (!keys.length) return "";
+  return `<p class="footnote macro-footnote">${keys.map((key) => t(key)).join(" · ")}</p>`;
+}
+
+export function paintBarChart(el, dates, values, opts = {}) {
+  if (!el || typeof echarts === "undefined") return;
+  el.textContent = "";
+  const plotDates = dates || [];
+  const plotValues = values || [];
+  if (!plotDates.length) {
+    el.textContent = t("macro.missing");
+    return;
+  }
+  const theme = chartTheme();
+  const chart = echarts.init(el);
+  appState.charts.push(chart);
+  const unit = opts.unit || "";
+  const signed = Boolean(opts.signed);
+  chart.setOption({
+    backgroundColor: "transparent",
+    grid: { left: unit ? 56 : 48, right: 16, top: 20, bottom: 36 },
+    tooltip: {
+      trigger: "axis",
+      confine: true,
+      show: true,
+      showContent: echartsTooltipsEnabled(),
+      valueFormatter: fmtChartValue,
+    },
+    dataZoom: detailInsideDataZoom(0, calendarWindowPercent(plotDates, appState.macroSelectedRange)),
+    xAxis: { type: "category", data: plotDates, axisLabel: { color: theme.axis } },
+    yAxis: {
+      type: "value",
+      name: unit,
+      nameLocation: "middle",
+      nameGap: unit ? 42 : 28,
+      nameTextStyle: { color: theme.axis, fontSize: 11, align: "center" },
+      axisLabel: { color: theme.axis },
+      splitLine: { lineStyle: { color: theme.grid } },
+    },
+    series: [{
+      type: "bar",
+      data: plotValues,
+      itemStyle: {
+        color: (p) => {
+          const v = p.value;
+          if (!signed) return theme.linePrimary;
+          if (v == null || Number.isNaN(Number(v))) return theme.mutedLine;
+          return Number(v) >= 0 ? theme.up : theme.down;
+        },
+        borderRadius: (p) => {
+          const v = p.value;
+          if (v == null || Number.isNaN(Number(v))) return 0;
+          return Number(v) >= 0 ? [3, 3, 0, 0] : [0, 0, 3, 3];
+        },
+      },
+    }],
+  });
+  bindMacroChartZoom(chart);
+}
+
+export function paintGroupedBarChart(el, dates, series, opts = {}) {
+  if (!el || typeof echarts === "undefined") return;
+  el.textContent = "";
+  const plotDates = dates || [];
+  if (!plotDates.length) {
+    el.textContent = t("macro.missing");
+    return;
+  }
+  const theme = chartTheme();
+  const chart = echarts.init(el);
+  appState.charts.push(chart);
+  const unit = opts.unit || "";
+  const palette = [theme.linePrimary, theme.lineSecondary, theme.lineTertiary];
+  chart.setOption({
+    backgroundColor: "transparent",
+    grid: { left: unit ? 56 : 48, right: 16, top: 28, bottom: 36 },
+    legend: { top: 0, textStyle: { color: theme.axis, fontSize: 11 } },
+    tooltip: {
+      trigger: "axis",
+      confine: true,
+      show: true,
+      showContent: echartsTooltipsEnabled(),
+      valueFormatter: fmtChartValue,
+    },
+    dataZoom: detailInsideDataZoom(0, calendarWindowPercent(plotDates, appState.macroSelectedRange)),
+    xAxis: { type: "category", data: plotDates, axisLabel: { color: theme.axis } },
+    yAxis: {
+      type: "value",
+      name: unit,
+      nameLocation: "middle",
+      nameGap: unit ? 42 : 28,
+      nameTextStyle: { color: theme.axis, fontSize: 11, align: "center" },
+      axisLabel: { color: theme.axis },
+      splitLine: { lineStyle: { color: theme.grid } },
+    },
+    series: (series || []).map((row, idx) => ({
+      name: row.name,
+      type: "bar",
+      data: row.values,
+      itemStyle: {
+        color: (p) => {
+          if (!row.signed) return palette[idx % palette.length];
+          const v = p.value;
+          if (v == null || Number.isNaN(Number(v))) return theme.mutedLine;
+          return Number(v) >= 0 ? theme.up : theme.down;
+        },
+      },
+    })),
+  });
+  bindMacroChartZoom(chart);
+}
+
+export function companyFamilyChartsHtml(detail) {
+  const rangeBtns = MACRO_RANGES.map((r) => (
+    `<button type="button" data-range="${r}" class="${r === appState.macroSelectedRange ? "active" : ""}">${t(`range.${r}`)}</button>`
+  )).join("");
+  return `
+    <section class="family-chart-block" id="${mid("fam-block-cash-flow")}" data-series="gap">
+      <div class="wide-chart-head family-chart-head">
+        <div class="range-pills macro-range">${rangeBtns}</div>
+        <h3 class="split-title">${t("macro.charts.cashFlow")}</h3>
+      </div>
+      <div class="chart chart-focus-wide" id="${mid("fam-chart-cash-flow")}"></div>
+    </section>
+    <section class="family-chart-block" id="${mid("fam-block-net_share_issuance")}" data-series="net_share_issuance">
+      <div class="wide-chart-head family-chart-head">
+        <div class="range-pills macro-range">${rangeBtns}</div>
+        <h3 class="split-title">${t("macro.indicators.net_share_issuance")}</h3>
+      </div>
+      <div class="chart chart-focus-wide" id="${mid("fam-chart-net-issuance")}"></div>
+    </section>
+    ${footnoteHtml(detail)}`;
+}
+
+export function paintCompanyCashCharts(detail) {
+  const charts = detail?.charts || [];
+  const byIdMap = Object.fromEntries(charts.map((c) => [c.series_id, c]));
+  const ocf = byIdMap.ocf;
+  const capex = byIdMap.capex;
+  const gap = byIdMap.gap;
+  const issuance = byIdMap.net_share_issuance;
+  const dates = (ocf && ocf.dates) || (issuance && issuance.dates) || [];
+  const unit = unitLabel((ocf && ocf.unit) || "billions");
+  paintGroupedBarChart(byId("fam-chart-cash-flow"), dates, [
+    { name: t("macro.indicators.ocf"), values: ocf?.values || [], signed: false },
+    { name: t("macro.indicators.capex"), values: capex?.values || [], signed: false },
+    { name: t("macro.indicators.gap"), values: gap?.values || [], signed: true },
+  ], { unit });
+  paintBarChart(byId("fam-chart-net-issuance"), issuance?.dates || dates, issuance?.values || [], {
+    unit: unitLabel(issuance?.unit || "billions"),
+    signed: true,
+  });
+}
+
 export function familyChartsHtml(chartRows, opts = {}) {
   const rangeBtns = MACRO_RANGES.map((r) => (
     `<button type="button" data-range="${r}" class="${r === appState.macroSelectedRange ? "active" : ""}">${t(`range.${r}`)}</button>`
   )).join("");
   if (opts.combo && opts.familyId) {
     const familyId = opts.familyId;
-    return `<section class="family-chart-block" id="fam-block-${familyId}" data-family="${familyId}" data-combo="1">
+    return `<section class="family-chart-block" id="${mid(`fam-block-${familyId}`)}" data-family="${familyId}" data-combo="1">
       <div class="wide-chart-head family-chart-head">
         <div class="range-pills macro-range">${rangeBtns}</div>
         <h3 class="split-title">${familyLabel(familyId)}</h3>
       </div>
-      <div class="chart chart-focus-wide" id="fam-chart-combo"></div>
+      <div class="chart chart-focus-wide" id="${mid("fam-chart-combo")}"></div>
     </section>`;
   }
   return (chartRows || []).map((c, idx) => {
     const unit = unitLabel(c.unit);
     const title = `${chartRoleLabel(c.role)} · ${t(`macro.indicators.${c.series_id}`)}${unit ? ` (${unit})` : ""}`;
-    return `<section class="family-chart-block" id="fam-block-${c.series_id}" data-series="${c.series_id}">
+    return `<section class="family-chart-block" id="${mid(`fam-block-${c.series_id}`)}" data-series="${c.series_id}">
       <div class="wide-chart-head family-chart-head">
         <div class="range-pills macro-range">${rangeBtns}</div>
         <h3 class="split-title">${title}</h3>
       </div>
-      <div class="chart chart-focus-wide" id="fam-chart-${idx}" data-unit="${unit || ""}"></div>
+      <div class="chart chart-focus-wide" id="${mid(`fam-chart-${idx}`)}" data-unit="${unit || ""}"></div>
     </section>`;
   }).join("");
 }
 
-export function renderMacroTable(tab, familyId = null) {
-  disposeCharts();
-  const app = document.getElementById("app");
+export function renderMacroTable(tab, familyId = null, options = {}) {
+  if (options.dispose !== false) disposeCharts();
+  const app = options.root || document.getElementById("app");
   if (!appState.macroSummaryCache) {
     app.innerHTML = `<p class="muted">${t("macro.empty")}</p>`;
     return;
@@ -534,7 +729,7 @@ export function renderMacroTable(tab, familyId = null) {
   }
   if (tab === "labor" || tab === "growth") {
     const fam = families.find((f) => f.id === appState.macroFocusId) || families[0];
-    renderMacroStackTab(tab, fam);
+    renderMacroStackTab(tab, fam, options);
     return;
   }
   if (!appState.macroFocusId || !families.some((f) => f.id === appState.macroFocusId)) {
@@ -580,7 +775,7 @@ export function renderMacroTable(tab, familyId = null) {
     : `<div class="split-panel">
         <div class="split-chart">
           <h3 class="split-title">${latestTitle}</h3>
-          <div id="macro-overview-chart" class="chart chart-overview"></div>
+          <div id="${mid("macro-overview-chart")}" class="chart chart-overview"></div>
         </div>
         <div class="split-table">
           <table class="macro-table stats narrow-table">
@@ -599,12 +794,12 @@ export function renderMacroTable(tab, familyId = null) {
     <section class="board-panel macro-panel">
       <div class="subtabs overview-tools${appState.macroChartCollapsed ? " summary-only" : ""}">
         <h2 class="panel-title">${t(`tabs.${tab}`)} · ${t("macro.summaryTitle")}</h2>
-        <button type="button" class="chart-toggle" id="macro-chart-toggle">${collapseLabel}</button>
+        <button type="button" class="chart-toggle" id="${mid("macro-chart-toggle")}">${collapseLabel}</button>
       </div>
       ${overviewBlock}
       <div class="wide-charts">
         <div class="wide-chart-panel">
-          <div id="family-chart-list" class="family-chart-list">${t("macro.loading")}</div>
+          <div id="${mid("family-chart-list")}" class="family-chart-list">${t("macro.loading")}</div>
         </div>
       </div>
     </section>`;
@@ -616,22 +811,22 @@ export function renderMacroTable(tab, familyId = null) {
       location.hash = `#/macro/${tab}/${nextFamilyId}`;
       return;
     }
-    renderMacroTable(tab, nextFamilyId);
+    rerenderMacroView(tab, nextFamilyId);
   };
   app.querySelectorAll(".macro-row[data-family]").forEach((el) => {
     el.onclick = () => selectSeries(el.dataset.family, el.dataset.series);
   });
-  const toggle = document.getElementById("macro-chart-toggle");
+  const toggle = byId("macro-chart-toggle");
   if (toggle) {
     toggle.onclick = () => {
       appState.macroChartCollapsed = !appState.macroChartCollapsed;
       saveSessionUi();
-      renderMacroTable(tab, appState.macroFocusId);
+      rerenderMacroView(tab, routeFamilyForTab(tab));
     };
   }
   if (!appState.macroChartCollapsed) {
     const overviewRows = tableRows.map((r) => ({
-      id: r.series_id || r.id,
+      id: summaryRows ? (r.series_id || r.id) : (r.family_id || r.id),
       series_id: r.series_id || r.id,
       family_id: r.family_id || r.id,
       latest: r.latest,
@@ -642,18 +837,21 @@ export function renderMacroTable(tab, familyId = null) {
       if (!row) return;
       selectSeries(row.family_id, row.series_id);
     }, (row) => {
-      const full = tableRows.find((r) => (r.series_id || r.id) === row.id);
+      const full = tableRows.find((r) => {
+        const oid = summaryRows ? (r.series_id || r.id) : (r.family_id || r.id);
+        return oid === row.id;
+      });
       if (!full) return row.id;
       return summaryRows ? summaryRowLabel(full) : familyLabel(full.id);
     });
   }
-  loadAndPaintMacroFamily(appState.macroFocusId);
+  if (!options.deferPaint) loadAndPaintMacroFamily(appState.macroFocusId, tab);
   syncStickyOffsets();
   scrollActiveSubtabIntoView();
 }
 
-export async function renderMacroStackTab(tab, familyRow) {
-  const app = document.getElementById("app");
+export async function renderMacroStackTab(tab, familyRow, options = {}) {
+  const app = options.root || document.getElementById("app");
   const familyId = familyRow.id;
   appState.macroFocusId = familyId;
   let detail = appState.macroFamilyCache[familyId];
@@ -696,17 +894,17 @@ export async function renderMacroStackTab(tab, familyRow) {
           <div class="labor-overview-charts">
             <div class="labor-ov-pane">
               <h3 class="split-title">${t("macro.overviewThousands")}</h3>
-              <div id="macro-overview-thousands" class="chart chart-overview"></div>
+              <div id="${mid("macro-overview-thousands")}" class="chart chart-overview"></div>
             </div>
             <div class="labor-ov-pane">
               <h3 class="split-title">${t("macro.overviewPercent")}</h3>
-              <div id="macro-overview-pct" class="chart chart-overview"></div>
+              <div id="${mid("macro-overview-pct")}" class="chart chart-overview"></div>
             </div>
           </div>
         </div>`
     : `<div class="split-chart">
           <h3 class="split-title">${t("macro.chartLatest")}</h3>
-          <div id="macro-overview-chart" class="chart chart-overview"></div>
+          <div id="${mid("macro-overview-chart")}" class="chart chart-overview"></div>
         </div>`;
   const overviewBlock = appState.macroChartCollapsed
     ? ""
@@ -729,19 +927,19 @@ export async function renderMacroStackTab(tab, familyRow) {
     <section class="board-panel macro-panel">
       <div class="subtabs overview-tools${appState.macroChartCollapsed ? " summary-only" : ""}">
         <h2 class="panel-title">${t(`tabs.${tab}`)} · ${t("macro.summaryTitle")}</h2>
-        <button type="button" class="chart-toggle" id="macro-chart-toggle">${collapseLabel}</button>
+        <button type="button" class="chart-toggle" id="${mid("macro-chart-toggle")}">${collapseLabel}</button>
       </div>
       ${overviewBlock}
       <div class="wide-charts">
         <div class="wide-chart-panel">
-          <div id="family-chart-list" class="family-chart-list">${familyChartsHtml(tableCharts)}</div>
+          <div id="${mid("family-chart-list")}" class="family-chart-list">${familyChartsHtml(tableCharts)}</div>
         </div>
       </div>
     </section>`;
   app.querySelectorAll(".macro-row[data-series]").forEach((tr) => {
     tr.onclick = () => {
       appState.macroScrollSeries = tr.dataset.series;
-      const block = document.getElementById(`fam-block-${tr.dataset.series}`);
+      const block = byId(`fam-block-${tr.dataset.series}`);
       if (block) {
         document.querySelectorAll(".family-chart-block").forEach((b) => b.classList.remove("highlight"));
         block.classList.add("highlight");
@@ -752,12 +950,12 @@ export async function renderMacroStackTab(tab, familyRow) {
       });
     };
   });
-  const toggle = document.getElementById("macro-chart-toggle");
+  const toggle = byId("macro-chart-toggle");
   if (toggle) {
     toggle.onclick = () => {
       appState.macroChartCollapsed = !appState.macroChartCollapsed;
       saveSessionUi();
-      renderMacroTable(tab, appState.macroFocusId);
+      rerenderMacroView(tab, routeFamilyForTab(tab));
     };
   }
   bindMacroRangePills(tab);
@@ -774,7 +972,7 @@ export async function renderMacroStackTab(tab, familyRow) {
     }
   }
   tableCharts.forEach((c, idx) => {
-    const el = document.getElementById(`fam-chart-${idx}`);
+    const el = byId(`fam-chart-${idx}`);
     if (!el) return;
     if (c.missing || !c.dates || !c.dates.length) {
       el.textContent = t("macro.missing");
@@ -788,7 +986,7 @@ export async function renderMacroStackTab(tab, familyRow) {
     });
   });
   if (appState.macroScrollSeries) {
-    const block = document.getElementById(`fam-block-${appState.macroScrollSeries}`);
+    const block = byId(`fam-block-${appState.macroScrollSeries}`);
     if (block) {
       block.classList.add("highlight");
       setTimeout(() => scrollMacroChartIntoView(block), 50);
@@ -810,13 +1008,13 @@ export function bindMacroRangePills(tab) {
         charts.forEach((c) => zoomMacroChart(c, appState.macroSelectedRange));
         return;
       }
-      renderMacroTable(tab, appState.macroFocusId);
+      rerenderMacroView(tab, routeFamilyForTab(tab));
     };
   });
 }
 
-export async function loadAndPaintMacroFamily(familyId) {
-  const list = document.getElementById("family-chart-list");
+export async function loadAndPaintMacroFamily(familyId, tab = null) {
+  const list = byId("family-chart-list");
   if (!list) return;
   try {
     if (!appState.macroFamilyCache[familyId]) {
@@ -825,12 +1023,12 @@ export async function loadAndPaintMacroFamily(familyId) {
     }
   } catch (err) {
     console.error(err);
-    if (appState.macroFocusId === familyId && document.getElementById("family-chart-list") === list) {
+    if (list.isConnected) {
       list.textContent = t("macro.missing");
     }
     return;
   }
-  if (appState.macroFocusId !== familyId || document.getElementById("family-chart-list") !== list) return;
+  if (!list.isConnected) return;
   const d = appState.macroFamilyCache[familyId];
   const chartRows = d.charts || [];
   if (!chartRows.length) {
@@ -838,18 +1036,33 @@ export async function loadAndPaintMacroFamily(familyId) {
     return;
   }
   const useCombo = !!d.combo_chart && !!resolveComboSlots(chartRows).diff;
-  list.innerHTML = familyChartsHtml(chartRows, useCombo ? { combo: true, familyId } : {});
+  const company = isCompanyFamily(familyId);
+  const marketBars = familyId === "market" || tab === "supply";
+  if (company) {
+    list.innerHTML = companyFamilyChartsHtml(d);
+  } else {
+    list.innerHTML = familyChartsHtml(chartRows, useCombo ? { combo: true, familyId } : {}) + footnoteHtml(d);
+  }
   const route = parseHash();
-  bindMacroRangePills(route.tab || "rates");
-  if (useCombo) {
-    const el = document.getElementById("fam-chart-combo");
+  bindMacroRangePills(tab || route.tab || "rates");
+  if (company) {
+    paintCompanyCashCharts(d);
+  } else if (useCombo) {
+    const el = byId("fam-chart-combo");
     if (el) paintRatesComboChart(el, chartRows, familyId);
   } else {
     chartRows.forEach((c, idx) => {
-      const el = document.getElementById(`fam-chart-${idx}`);
+      const el = byId(`fam-chart-${idx}`);
       if (!el) return;
       if (c.missing || !c.dates || !c.dates.length) {
         el.textContent = t("macro.missing");
+        return;
+      }
+      if (marketBars) {
+        paintBarChart(el, c.dates, c.values, {
+          unit: unitLabel(c.unit),
+          signed: SIGNED_BAR_SERIES.has(c.series_id) || c.series_id === "eq_net",
+        });
         return;
       }
       paintLineChart(el, c.dates, c.values, { unit: unitLabel(c.unit) });
@@ -859,9 +1072,18 @@ export async function loadAndPaintMacroFamily(familyId) {
   appState.macroPendingScroll = false;
 }
 
+function routeFamilyForTab(tab) {
+  const route = parseHash();
+  if (route.tab === tab && route.family) return route.family;
+  return defaultStackFamily(tab, route);
+}
+
 export function highlightMacroSeriesBlock(shouldScroll) {
   if (!appState.macroScrollSeries) return;
-  const comboBlock = document.querySelector(".family-chart-block[data-combo=\"1\"]");
+  const comboRoot = stackPaintTab
+    ? document.getElementById(`macro-section-${stackPaintTab}`)
+    : document;
+  const comboBlock = comboRoot && comboRoot.querySelector(".family-chart-block[data-combo=\"1\"]");
   if (comboBlock) {
     document.querySelectorAll(".family-chart-block").forEach((b) => b.classList.remove("highlight"));
     comboBlock.classList.add("highlight");
@@ -871,7 +1093,12 @@ export function highlightMacroSeriesBlock(shouldScroll) {
     }
     return;
   }
-  const block = document.getElementById(`fam-block-${appState.macroScrollSeries}`);
+  const scrollId = (appState.macroScrollSeries === "ocf"
+    || appState.macroScrollSeries === "capex"
+    || appState.macroScrollSeries === "gap")
+    ? "cash-flow"
+    : appState.macroScrollSeries;
+  const block = byId(`fam-block-${scrollId}`) || byId(`fam-block-${appState.macroScrollSeries}`);
   if (!block) return;
   document.querySelectorAll(".family-chart-block").forEach((b) => b.classList.remove("highlight"));
   block.classList.add("highlight");
@@ -881,7 +1108,7 @@ export function highlightMacroSeriesBlock(shouldScroll) {
 }
 
 export function paintMacroOverviewChart(rows, onSelect, labelFn) {
-  const el = document.getElementById("macro-overview-chart");
+  const el = byId("macro-overview-chart");
   if (!el || typeof echarts === "undefined") return;
   const panel = el.closest(".split-panel");
   const theme = chartTheme();
@@ -941,7 +1168,8 @@ export function paintMacroOverviewChart(rows, onSelect, labelFn) {
 export function paintMacroLaborOverview(rows, onSelect, labelFn) {
   const thousandsIds = new Set(["nfp_change", "claims"]);
   const pctIds = new Set(["unemployment"]);
-  const panel = document.querySelector(".macro-panel .split-panel");
+  const thousandsEl = document.getElementById(mid("macro-overview-thousands"));
+  const panel = thousandsEl ? thousandsEl.closest(".split-panel") : null;
   const paintPane = (elId, subset) => {
     const el = document.getElementById(elId);
     if (!el || typeof echarts === "undefined") return;
@@ -989,12 +1217,86 @@ export function paintMacroLaborOverview(rows, onSelect, labelFn) {
     });
   };
   paintPane(
-    "macro-overview-thousands",
+    mid("macro-overview-thousands"),
     rows.filter((r) => thousandsIds.has(r.id)),
   );
   paintPane(
-    "macro-overview-pct",
+    mid("macro-overview-pct"),
     rows.filter((r) => pctIds.has(r.id)),
   );
   syncSplitOverviewCharts(panel);
+}
+
+function rerenderMacroView(tab, familyId) {
+  const route = parseHash();
+  if (route.view === "macro") {
+    renderMacroFamilyPanel(route);
+    return;
+  }
+  renderMacroTable(tab, familyId);
+}
+
+export async function renderMacroFamilyPanel(route = parseHash()) {
+  disposeCharts();
+  const app = document.getElementById("app");
+  if (!app) return;
+  stackPaintTab = "";
+  const tab = route.tab;
+  const family = route.family;
+  if (!tab || !family) {
+    app.innerHTML = `<p class="muted">${t("macro.empty")}</p>`;
+    return;
+  }
+  appState.macroFocusId = family;
+  if (tab === "cn") {
+    await renderCnMacro(app, family);
+    return;
+  }
+  if (!appState.macroSummaryCache) {
+    app.innerHTML = `<p class="muted">${t("macro.empty")}</p>`;
+    return;
+  }
+  if (tab === "labor" || tab === "growth") {
+    const fam = macroFamilies(tab).find((f) => f.id === family) || { id: family };
+    await renderMacroStackTab(tab, fam);
+    return;
+  }
+  renderMacroTable(tab, family, { dispose: false });
+}
+
+export async function renderMacroStack(route = parseHash()) {
+  disposeCharts();
+  const app = document.getElementById("app");
+  if (!app) return;
+  if (!appState.macroSummaryCache) {
+    app.innerHTML = `<p class="muted">${t("macro.empty")}</p>`;
+    return;
+  }
+  app.innerHTML = MACRO_TABS.map((tab) => (
+    `<section class="macro-stack-section" id="macro-section-${tab}" data-macro-tab="${tab}"></section>`
+  )).join("");
+  for (const tab of MACRO_TABS) {
+    const section = document.getElementById(`macro-section-${tab}`);
+    stackPaintTab = tab;
+    if (tab === "cn") {
+      await renderCnMacro(section);
+      continue;
+    }
+    const familyId = defaultStackFamily(tab, route);
+    if (familyId) appState.macroFocusId = familyId;
+    if (tab === "labor" || tab === "growth") {
+      const fam = macroFamilies(tab).find((f) => f.id === familyId) || macroFamilies(tab)[0];
+      if (fam) await renderMacroStackTab(tab, fam, { root: section });
+      continue;
+    }
+    renderMacroTable(tab, familyId, { root: section, dispose: false, deferPaint: true });
+    await loadAndPaintMacroFamily(familyId, tab);
+  }
+  const scrollTab = route.stackRoot ? "rates" : (route.tab || "rates");
+  const target = document.getElementById(`macro-section-${scrollTab}`);
+  stackPaintTab = "";
+  if (target) target.scrollIntoView({ block: "start" });
+  else window.scrollTo(0, 0);
+  syncStickyOffsets();
+  scrollActiveSubtabIntoView();
 }

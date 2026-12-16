@@ -85,7 +85,14 @@ def test_i18n_files_share_keys():
     assert "tabs.asset" in base
     assert "tabs.risk" not in base
     assert "tabs.options" in base
+    assert "tabs.supply" in base
+    assert "macro.families.market" in base
+    assert "home.macroSupply" in base
     zh = packs["zh-CN"]
+    assert zh["tabs"]["supply"] == "股权供应"
+    assert packs["en"]["tabs"]["supply"] == "Equity supply"
+    assert zh["macro"]["families"]["market"] == "全市场"
+    assert packs["en"]["macro"]["families"]["market"] == "Market"
     assert zh["tabs"]["index"] == "指数情绪"
     assert zh["tabs"]["us_equity"] == "美国个股情绪"
     assert zh["tabs"]["asset"] == "大类资产情绪"

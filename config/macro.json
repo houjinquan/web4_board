@@ -171,6 +171,44 @@
       "id": "ism_services",
       "frequency": "monthly",
       "fallbacks": []
+    },
+    {
+      "id": "eq_net",
+      "frequency": "quarterly",
+      "fallbacks": [
+        {"provider": "efa", "symbol": "eq_net"},
+        {"provider": "fred", "symbol": "BOGZ1FA103164155Q"}
+      ]
+    },
+    {
+      "id": "eq_gross",
+      "frequency": "quarterly",
+      "fallbacks": [{"provider": "efa", "symbol": "eq_gross"}]
+    },
+    {
+      "id": "eq_retire_gross",
+      "frequency": "quarterly",
+      "fallbacks": [{"provider": "efa", "symbol": "eq_retire_gross"}]
+    },
+    {
+      "id": "eq_buyback",
+      "frequency": "quarterly",
+      "fallbacks": [{"provider": "efa", "symbol": "eq_buyback"}]
+    },
+    {
+      "id": "eq_ma",
+      "frequency": "quarterly",
+      "fallbacks": [{"provider": "efa", "symbol": "eq_ma"}]
+    },
+    {
+      "id": "eq_ipo",
+      "frequency": "monthly",
+      "fallbacks": [{"provider": "efa", "symbol": "eq_ipo"}]
+    },
+    {
+      "id": "eq_seo",
+      "frequency": "monthly",
+      "fallbacks": [{"provider": "efa", "symbol": "eq_seo"}]
     }
   ],
   "indicators": [
@@ -475,6 +513,62 @@
       "frequency": "weekly",
       "transform": "level_trillions",
       "raw": "treast"
+    },
+    {
+      "id": "eq_net",
+      "tab": "supply",
+      "unit": "billions",
+      "frequency": "quarterly",
+      "transform": "level",
+      "raw": "eq_net"
+    },
+    {
+      "id": "eq_gross",
+      "tab": "supply",
+      "unit": "billions",
+      "frequency": "quarterly",
+      "transform": "level",
+      "raw": "eq_gross"
+    },
+    {
+      "id": "eq_retire_gross",
+      "tab": "supply",
+      "unit": "billions",
+      "frequency": "quarterly",
+      "transform": "level",
+      "raw": "eq_retire_gross"
+    },
+    {
+      "id": "eq_buyback",
+      "tab": "supply",
+      "unit": "billions",
+      "frequency": "quarterly",
+      "transform": "level",
+      "raw": "eq_buyback"
+    },
+    {
+      "id": "eq_ma",
+      "tab": "supply",
+      "unit": "billions",
+      "frequency": "quarterly",
+      "transform": "level",
+      "raw": "eq_ma"
+    },
+    {
+      "id": "eq_ipo",
+      "tab": "supply",
+      "unit": "billions",
+      "frequency": "monthly",
+      "transform": "level",
+      "raw": "eq_ipo"
+    },
+    {
+      "id": "eq_seo",
+      "tab": "supply",
+      "unit": "billions",
+      "frequency": "monthly",
+      "transform": "level",
+      "raw": "eq_seo"
     }
   ],
   "families": [
@@ -626,6 +720,21 @@
         {"series_id": "retail_mom", "role": "retail"},
         {"series_id": "ism_mfg", "role": "ism_mfg"},
         {"series_id": "ism_services", "role": "ism_services"}
+      ]
+    },
+    {
+      "id": "market",
+      "tab": "supply",
+      "primary": "eq_net",
+      "show_subtabs": true,
+      "charts": [
+        {"series_id": "eq_net", "role": "eq_net"},
+        {"series_id": "eq_gross", "role": "eq_gross"},
+        {"series_id": "eq_retire_gross", "role": "eq_retire_gross"},
+        {"series_id": "eq_buyback", "role": "eq_buyback"},
+        {"series_id": "eq_ma", "role": "eq_ma"},
+        {"series_id": "eq_ipo", "role": "eq_ipo"},
+        {"series_id": "eq_seo", "role": "eq_seo"}
       ]
     }
   ],

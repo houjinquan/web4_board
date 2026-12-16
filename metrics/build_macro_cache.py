@@ -10,12 +10,17 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 
 from config import MacroFamily, MacroIndicator, load_macro, load_settings
+from metrics.build_company_cash_cache import (
+    company_family_ids,
+    company_family_summary_row,
+    rebuild_company_family,
+)
 from metrics.macro_transform import apply_transform, spread_series
 from metrics.build_cn_macro_cache import cn_summary_group, write_cn_cache
 from storage.file_lock import write_json_atomic
 from storage.macro_store import read_macro_series
 
-TAB_ORDER = ("rates", "inflation", "labor", "growth")
+TAB_ORDER = ("rates", "inflation", "labor", "growth", "supply")
 
 
 def _now_bj() -> str:
@@ -108,6 +113,8 @@ def _indicator_by_id(cfg, series_id: str) -> MacroIndicator | None:
 
 def rebuild_macro_family(family_id: str, data_dir: Path) -> dict | None:
     """构建一族详情（含各图全历史）；未知 id 抛 KeyError。"""
+    if family_id in company_family_ids():
+        return rebuild_company_family(family_id, data_dir)
     cfg = load_macro()
     family = next((f for f in cfg.families if f.id == family_id), None)
     if family is None:
@@ -141,7 +148,7 @@ def rebuild_macro_family(family_id: str, data_dir: Path) -> dict | None:
         # hide_if_empty primary（罕见）：整族不写 cache
         return None
 
-    return {
+    payload = {
         "id": family.id,
         "tab": family.tab,
         "primary_series_id": family.primary,
@@ -156,6 +163,12 @@ def rebuild_macro_family(family_id: str, data_dir: Path) -> dict | None:
         "missing": primary_detail["missing"],
         "charts": charts,
     }
+    if family.id == "market":
+        keys = ["macro.footnotes.efa"]
+        if primary_detail.get("source") == "fred":
+            keys.append("macro.footnotes.eq_net_fred")
+        payload["footnote_keys"] = keys
+    return payload
 
 
 def _family_summary_row(family: MacroFamily, data_dir: Path) -> dict | None:
@@ -270,6 +283,9 @@ def rebuild_macro_summary(data_dir: Path) -> dict:
             if row is None:
                 continue
             rows.append(row)
+        if tab == "supply":
+            for ticker in company_family_ids():
+                rows.append(company_family_summary_row(ticker, data_dir))
         group: dict = {"id": tab, "families": rows, "indicators": []}
         if tab == "rates":
             group["summary_rows"] = _rates_summary_rows(data_dir)
@@ -306,6 +322,8 @@ def rebuild_all_macro_cache(data_dir: Path) -> dict:
                 path.unlink()
             continue
         write_macro_family(data_dir, detail)
+    for ticker in company_family_ids():
+        write_macro_family(data_dir, rebuild_company_family(ticker, data_dir))
     for indicator in cfg.indicators:
         detail = rebuild_macro_indicator(indicator.id, data_dir)
         if detail is None:
@@ -345,6 +363,10 @@ def rebuild_macro_tab_cache(tab: str, data_dir: Path) -> dict:
         row = _family_summary_row(family, data_dir)
         if row is not None:
             families_rows.append(row)
+    if tab == "supply":
+        for ticker in company_family_ids():
+            write_macro_family(data_dir, rebuild_company_family(ticker, data_dir))
+            families_rows.append(company_family_summary_row(ticker, data_dir))
 
     for indicator in cfg.indicators:
         if indicator.tab != tab:
@@ -370,7 +392,16 @@ def rebuild_macro_tab_cache(tab: str, data_dir: Path) -> dict:
         new_group: dict = {"id": tab, "families": families_rows, "indicators": []}
         if tab == "rates":
             new_group["summary_rows"] = _rates_summary_rows(data_dir)
-        groups.append(new_group)
+        order = list(TAB_ORDER) + ["cn"]
+        insert_at = len(groups)
+        if tab in order:
+            wanted = order.index(tab)
+            for idx, group in enumerate(groups):
+                gid = group.get("id")
+                if gid in order and order.index(gid) > wanted:
+                    insert_at = idx
+                    break
+        groups.insert(insert_at, new_group)
         summary["groups"] = groups
     summary["generated_at_bj"] = _now_bj()
     write_macro_summary(data_dir, summary)

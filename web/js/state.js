@@ -78,7 +78,8 @@ export const THEME_KEY = "web4_board_theme";
 export const TOOLTIP_PREF_KEY = "web4_board_echarts_tooltips";
 export const TOKEN_KEY = "web4_board_token";
 export const UI_SESSION_KEY = "web4_board_ui_session";
-export const MACRO_TABS = ["rates", "inflation", "labor", "growth", "cn"];
+export const MACRO_TABS = ["rates", "inflation", "labor", "growth", "supply", "cn"];
+export const CN_FAMILIES = ["margin", "ipo", "holder"];
 export const RANGE_MONTHS = { "1M": 1, "3M": 3, "6M": 6, "1Y": 12, "3Y": 36, "5Y": 60, "10Y": 120, "20Y": 240 };
 export const DEFAULT_MARKET_ID = "us_spx_vix";
 export const HOME_MARKET_IDS = [
@@ -201,6 +202,13 @@ export const LEGACY_TO_FAMILY = {
   us_debt_public: "us_debt",
   us_debt_gdp: "us_debt",
   us_fed_treasuries: "us_fed_treasuries",
+  eq_net: "market",
+  eq_gross: "market",
+  eq_retire_gross: "market",
+  eq_buyback: "market",
+  eq_ma: "market",
+  eq_ipo: "market",
+  eq_seo: "market",
 };
 
 export const FAMILY_TAB = {
@@ -217,6 +225,16 @@ export const FAMILY_TAB = {
   ppi: "inflation",
   labor: "labor",
   growth: "growth",
+  market: "supply",
+  USAR: "supply",
+  MP: "supply",
+  RKLB: "supply",
+  SPCX: "supply",
+  TSLA: "supply",
+  GOOGL: "supply",
+  AAPL: "supply",
+  IBM: "supply",
+  AMZN: "supply",
 };
 
 export const appState = {

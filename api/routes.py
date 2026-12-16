@@ -47,6 +47,29 @@ from storage.file_lock import RefreshLock
 
 router = APIRouter(prefix="/api", tags=["api"])
 
+_MACRO_TAB_ALIASES = {
+    "rates": ["rates", "Rates & liquidity", "利率与流动性", "利率與流動性", "金利・流動性", "금리·유동성"],
+    "inflation": ["inflation", "Inflation", "通胀", "通脹", "インフレ", "인플레이션"],
+    "labor": ["就业", "就業", "雇用", "고용", "Labor"],
+    "growth": ["增长", "增長", "成長", "성장", "Growth"],
+    "supply": ["supply", "Equity supply", "股权供应", "股權供應", "株式供給", "주식 공급"],
+    "cn": ["cn", "China", "中国宏观", "中國宏觀", "中国マクロ", "중국 매크로"],
+}
+_CN_FAMILY_ALIASES = {
+    "margin": ["margin", "融资融券", "融資融券", "Margin trading", "信用取引", "신용거래"],
+    "ipo": ["ipo", "IPO"],
+    "holder": ["holder", "股东增减持", "股東增減持", "Shareholder changes", "株主の増減", "주주 지분 변동"],
+}
+
+
+def _exact_macro_tab(needle: str) -> str | None:
+    if not needle:
+        return None
+    for tab, labels in _MACRO_TAB_ALIASES.items():
+        if any(needle == str(label).casefold() for label in labels):
+            return tab
+    return None
+
 
 def _data_dir(request: Request | None = None, override: Path | None = None) -> Path:
     """解析数据根目录：测试覆盖 > app.state.data_dir > 项目 data/。"""
@@ -91,41 +114,73 @@ def search(request: Request, q: str = Query(default="")) -> dict:
                 if not isinstance(ind, dict) or not ind.get("id"):
                     continue
                 series_id = ind.get("series_id") or ind["id"]
+                family = ind.get("family") or ind.get("family_id")
+                href = f"#/macro/{tab}/{family}" if family else f"#/macro/i/{series_id}"
                 macro.append(
                     {
                         "id": series_id,
                         "label": ind.get("title") or ind.get("name") or series_id,
                         "tab": tab,
-                        "family": ind.get("family") or ind.get("family_id"),
-                        "href": f"#/macro/i/{series_id}",
+                        "family": family,
+                        "href": href,
                     }
                 )
             for fam in group.get("families") or []:
                 if not isinstance(fam, dict) or not fam.get("id"):
                     continue
                 primary = fam.get("primary_series_id") or fam["id"]
+                fam_id = str(fam["id"])
+                family_href = f"#/macro/{tab}/{fam_id}"
+                label = fam.get("title") or fam.get("name") or fam_id
+                if tab == "supply" and fam_id == "market":
+                    label = "Market 全市场"
                 macro.append(
                     {
-                        "id": fam["id"],
-                        "label": fam.get("title") or fam.get("name") or fam["id"],
+                        "id": fam_id,
+                        "label": label,
                         "tab": tab,
-                        "family": fam["id"],
-                        "href": f"#/macro/{tab}",
+                        "family": fam_id,
+                        "href": family_href,
                     }
                 )
                 # Also searchable via primary series id when family label is opaque.
-                if primary and primary != fam["id"]:
+                if primary and primary != fam_id:
                     macro.append(
                         {
                             "id": primary,
                             "label": fam.get("title") or fam.get("name") or primary,
                             "tab": tab,
-                            "family": fam["id"],
-                            "href": f"#/macro/i/{primary}",
+                            "family": fam_id,
+                            "href": family_href,
                         }
                     )
+    for tab, labels in _MACRO_TAB_ALIASES.items():
+        macro.append(
+            {
+                "id": tab,
+                "label": " ".join(labels),
+                "tab": tab,
+                "href": f"#/macro/{tab}",
+            }
+        )
+    for family, labels in _CN_FAMILY_ALIASES.items():
+        macro.append(
+            {
+                "id": family,
+                "label": " ".join(labels),
+                "tab": "cn",
+                "family": family,
+                "href": f"#/macro/cn/{family}",
+            }
+        )
     options = [{"id": sym, "label": sym} for sym in option_chip_tickers()]
-    return search_board(q, markets=markets, macro=macro, options=options)
+    result = search_board(q, markets=markets, macro=macro, options=options)
+    needle = q.strip().casefold()
+    tab = _exact_macro_tab(needle)
+    if tab and needle not in {"labor", "growth"}:
+        label = next((item["label"] for item in macro if item.get("href") == f"#/macro/{tab}"), tab)
+        result["macro"] = [{"id": tab, "label": str(label), "href": f"#/macro/{tab}"}]
+    return result
 
 
 @router.get("/summary", response_model=SummaryResponse)

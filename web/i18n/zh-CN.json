@@ -48,6 +48,7 @@
     "macroSpread": "利差 10Y-2Y",
     "macroInflation": "通胀 CPI",
     "macroLabor": "就业 非农",
+    "macroSupply": "股权净发行",
     "macroUsSubheading": "美国",
     "macroCnSubheading": "中国"
   },
@@ -541,6 +542,7 @@
     "inflation": "通胀",
     "labor": "就业",
     "growth": "增长",
+    "supply": "股权供应",
     "cn": "中国宏观",
     "tune": "策略优化",
     "term": "标普期限",
@@ -664,7 +666,18 @@
       "us_debt_public": "公众持有债务",
       "us_debt_gdp": "联邦债务/GDP",
       "us_fed_treasuries": "联储持有国债",
-      "cn_macro": "中国宏观"
+      "cn_macro": "中国宏观",
+      "eq_net": "股权净发行",
+      "eq_gross": "股权总发行",
+      "eq_retire_gross": "股权总注销",
+      "eq_buyback": "股份回购",
+      "eq_ma": "并购注销",
+      "eq_ipo": "IPO募资",
+      "eq_seo": "增发募资",
+      "ocf": "经营现金流",
+      "capex": "资本开支",
+      "gap": "现金流缺口",
+      "net_share_issuance": "股份净发行"
     },
     "families": {
       "us_yields": "10Y与TIPS",
@@ -679,7 +692,8 @@
       "pce_core": "核心PCE",
       "ppi": "PPI",
       "labor": "就业",
-      "growth": "增长"
+      "growth": "增长",
+      "market": "全市场"
     },
     "charts": {
       "leg_long": "长端",
@@ -702,7 +716,19 @@
       "debt_total": "总额",
       "debt_public": "公众持有",
       "debt_gdp": "债务/GDP",
-      "fed_holdings": "联储持仓"
+      "fed_holdings": "联储持仓",
+      "eq_net": "股权净发行",
+      "eq_gross": "股权总发行",
+      "eq_retire_gross": "股权总注销",
+      "eq_buyback": "股份回购",
+      "eq_ma": "并购注销",
+      "eq_ipo": "IPO募资",
+      "eq_seo": "增发募资",
+      "ocf": "经营现金流",
+      "capex": "资本开支",
+      "gap": "现金流缺口",
+      "net_share_issuance": "股份净发行",
+      "cashFlow": "经营现金流 / 资本开支 / 现金流缺口"
     },
     "overviewThousands": "千人",
     "overviewPercent": "失业率",
@@ -711,7 +737,15 @@
       "pp": "百分点",
       "thousands": "千人",
       "index": "点",
-      "trillions": "万亿"
+      "trillions": "万亿",
+      "billions": "十亿"
+    },
+    "footnotes": {
+      "efa": "美联储 EFA：美国非金融企业，不含权益型 REITs。季度/月度美元流量，不是 Acadian 市值占比。",
+      "eq_net_fred": "净发行使用 FRED 年化兜底，已换成季度十亿美元；其余全市场序列仍仅来自 EFA。",
+      "company_sec": "SEC companyfacts，按离散财季。资本开支按正数画出。",
+      "company_yahoo": "Yahoo 兜底：历史窗口短于 SEC 申报。",
+      "company_empty": "该标的暂无可用现金流或股份发行序列。"
     }
   },
   "options": {

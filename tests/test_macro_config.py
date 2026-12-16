@@ -27,6 +27,13 @@ def test_load_macro_has_rates_and_ism_hide():
     assert be.unit == "percent"
 
 
+def test_macro_config_has_supply_market_family():
+    cfg = load_macro()
+    fam = next(f for f in cfg.families if f.id == "market")
+    assert fam.tab == "supply"
+    assert fam.show_subtabs is True
+
+
 def test_families_rates_and_inflation():
     cfg = load_macro()
     ids = {f.id for f in cfg.families}

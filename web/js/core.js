@@ -1,6 +1,6 @@
 /** i18n, API, auth, theme, header chrome. */
 import {
-  LANGS, MACRO_TABS, DEFAULT_MARKET_ID, DEFAULT_OPTION_TICKER, THEME_KEY, TOOLTIP_PREF_KEY,
+  LANGS, MACRO_TABS, CN_FAMILIES, DEFAULT_MARKET_ID, DEFAULT_OPTION_TICKER, THEME_KEY, TOOLTIP_PREF_KEY,
   TOKEN_KEY, SENTIMENT_BOARDS, DEFAULT_MARKET_BY_BOARD, MARKET_BOARD, BOARD_TAB_HIDDEN_MARKETS,
   appState, hub,
 } from "./state.js";
@@ -160,15 +160,15 @@ export function parseHash() {
   }
   if (parts[0] === "tune") return { view: "tune" };
   if (parts[0] === "macro") {
-    if (!parts[1]) return { view: "macro-hub" };
+    if (!parts[1]) return { view: "macro-overview", tab: "rates", overviewRoot: true };
     if (parts[1] === "i" && parts[2]) {
       return { view: "macro-detail", id: parts[2] };
     }
     if (MACRO_TABS.includes(parts[1])) {
-      if (parts[1] === "cn") return { view: "macro-cn", tab: "cn" };
       if (parts[2]) return { view: "macro", tab: parts[1], family: parts[2] };
       return { view: "macro-overview", tab: parts[1] };
     }
+    return { view: "macro-overview", tab: "rates", overviewRoot: true, macroInvalid: true };
   }
   return { view: "home" };
 }
@@ -199,6 +199,7 @@ function isDataCenterRoute(route) {
     || route.view === "macro-overview"
     || route.view === "macro-hub"
     || route.view === "macro-cn"
+    || route.view === "macro-stack"
     || route.view === "macro-detail";
 }
 
@@ -246,11 +247,56 @@ function megaRow(catKey, catHref, linksHtml) {
     </div>`;
 }
 
+function megaMacroFamilyIds(tab) {
+  if (tab === "cn") return CN_FAMILIES;
+  if (tab === "labor" || tab === "growth") return [];
+  const fallback = {
+    rates: ["us_yields", "us_10y3m", "us_10y2y", "us_debt", "us_fed_treasuries"],
+    inflation: ["cpi", "cpi_core", "pce", "pce_core", "ppi"],
+    supply: ["market", "USAR", "MP", "RKLB", "SPCX", "TSLA", "GOOGL", "AAPL", "IBM", "AMZN"],
+  };
+  const group = (appState.macroSummaryCache?.groups || []).find((g) => g.id === tab);
+  const rows = ((group && group.families) || []).filter((f) => !f.ui_hidden).map((f) => f.id);
+  return rows.length ? rows : (fallback[tab] || []);
+}
+
+function megaMacroFamilyLabel(tab, familyId) {
+  if (tab === "cn") {
+    const titles = {
+      margin: t("cnMacro.titleMargin"),
+      ipo: t("cnMacro.titleIpo"),
+      holder: t("cnMacro.titleHolder"),
+    };
+    return titles[familyId] || familyId;
+  }
+  if (tab === "supply" && familyId !== "market") return familyId;
+  return macroFamilyChipLabel(familyId);
+}
+
+function megaMacroLinksHtml() {
+  return MACRO_TABS.map((tab) => {
+    const href = `#/macro/${tab}`;
+    const families = megaMacroFamilyIds(tab);
+    if (!families.length) {
+      return `<a href="${href}">${t(`tabs.${tab}`)}</a>`;
+    }
+    const hrefs = tab === "cn"
+      ? { margin: "#/macro/cn/margin", ipo: "#/macro/cn/ipo", holder: "#/macro/cn/holder" }
+      : {};
+    const links = families.map((familyId) => (
+      `<a href="${hrefs[familyId] || `#/macro/${tab}/${familyId}`}">${megaMacroFamilyLabel(tab, familyId)}</a>`
+    )).join("");
+    return `
+      <div class="hub-mega-board" data-mega-macro="${tab}">
+        <a href="${href}">${t(`tabs.${tab}`)}</a>
+        <div class="hub-mega-markets" role="menu">${links}</div>
+      </div>`;
+  }).join("");
+}
+
 function dataCenterMegaHtml(route) {
   const optionsLinks = `<a href="#/options">${t("tabs.options")}</a>`;
-  const macroLinks = MACRO_TABS.map((tab) => (
-    `<a href="#/macro/${tab}">${t(`tabs.${tab}`)}</a>`
-  )).join("");
+  const macroLinks = megaMacroLinksHtml();
   return `
     <div class="hub-mega" role="menu">
       ${megaRow("sentiment", boardOverviewHref("index"), megaSentimentLinksHtml(route))}
@@ -346,10 +392,48 @@ function renderOptionsSubtabs(nav, route) {
   }).join("");
 }
 
-function renderMacroHubSubtabs(nav, activeTab = "") {
+function renderMacroOverviewChips(nav, route) {
+  const activeTab = (route.overviewRoot || route.stackRoot) ? "rates" : (route.tab || "rates");
   nav.hidden = false;
-  nav.innerHTML = boardTabLink("#/macro", t("tabs.overview"), !activeTab)
-    + MACRO_TABS.map((tab) => boardTabLink(`#/macro/${tab}`, t(`tabs.${tab}`), tab === activeTab)).join("");
+  nav.innerHTML = MACRO_TABS.map((tab) => (
+    boardTabLink(`#/macro/${tab}`, t(`tabs.${tab}`), tab === activeTab)
+  )).join("");
+}
+
+function renderMacroHubSubtabs(nav, activeTab = "") {
+  renderMacroOverviewChips(nav, { tab: activeTab || "rates", overviewRoot: !activeTab });
+}
+
+function macroFamilyChipLabel(familyId) {
+  const key = `macro.families.${familyId}`;
+  const label = t(key);
+  return label === key ? familyId : label;
+}
+
+function renderMacroPanelChips(nav, route) {
+  nav.hidden = false;
+  if (route.tab === "labor" || route.tab === "growth") {
+    nav.innerHTML = MACRO_TABS.map((tab) => (
+      boardTabLink(`#/macro/${tab}`, t(`tabs.${tab}`), tab === route.tab)
+    )).join("");
+    return;
+  }
+  if (route.tab === "cn") {
+    const titles = {
+      margin: t("cnMacro.titleMargin"),
+      ipo: t("cnMacro.titleIpo"),
+      holder: t("cnMacro.titleHolder"),
+    };
+    nav.innerHTML = CN_FAMILIES.map((family) => (
+      boardTabLink(`#/macro/cn/${family}`, titles[family], family === route.family)
+    )).join("");
+    return;
+  }
+  const group = (appState.macroSummaryCache?.groups || []).find((g) => g.id === route.tab);
+  const families = ((group && group.families) || []).filter((f) => !f.ui_hidden);
+  nav.innerHTML = families.map((row) => (
+    boardTabLink(`#/macro/${route.tab}/${row.id}`, macroFamilyChipLabel(row.id), row.id === route.family)
+  )).join("");
 }
 
 function renderMacroSubtabs(nav, route) {
@@ -398,12 +482,16 @@ export function renderTabs(route) {
     return;
   }
   nav.hidden = false;
-  if (route.view === "macro-hub") {
-    renderMacroHubSubtabs(nav);
+  if (route.view === "macro-overview") {
+    renderMacroOverviewChips(nav, route);
     return;
   }
-  if (route.view === "macro-cn") {
-    renderMacroHubSubtabs(nav, "cn");
+  if (route.view === "macro") {
+    renderMacroPanelChips(nav, route);
+    return;
+  }
+  if (route.view === "macro-stack" || route.view === "macro-hub" || route.view === "macro-cn") {
+    renderMacroOverviewChips(nav, route);
     return;
   }
   if (route.view === "market" || route.view === "board-overview") {
@@ -412,10 +500,6 @@ export function renderTabs(route) {
   }
   if (route.view === "options" || route.view === "options-overview") {
     renderOptionsSubtabs(nav, route);
-    return;
-  }
-  if (route.view === "macro" || route.view === "macro-overview") {
-    renderMacroSubtabs(nav, route);
   }
 }
 
@@ -929,7 +1013,8 @@ export function renderPageMeta(route) {
   const onMacro = route.view === "macro"
     || route.view === "macro-overview"
     || route.view === "macro-hub"
-    || route.view === "macro-cn";
+    || route.view === "macro-cn"
+    || route.view === "macro-stack";
   if (onMacro && appState.macroSummaryCache?.generated_at_bj) {
     parts.push(t("macro.cacheGenerated", { time: appState.macroSummaryCache.generated_at_bj }));
   }

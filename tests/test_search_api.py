@@ -75,7 +75,7 @@ def test_search_api_reads_macro_groups(tmp_path):
     client = TestClient(create_app(data_dir=tmp_path))
     data = client.get("/api/search?q=10y").json()
     assert any(x["id"] == "us_10y" for x in data["macro"])
-    assert any(x["href"] == "#/macro/i/us_10y" for x in data["macro"] if x["id"] == "us_10y")
+    assert any(x["href"] == "#/macro/rates/us_yields" for x in data["macro"] if x["id"] == "us_10y")
     fam_hits = client.get("/api/search?q=yields").json()["macro"]
     fam = next(x for x in fam_hits if x["id"] == "us_yields")
-    assert fam["href"] == "#/macro/rates"
+    assert fam["href"] == "#/macro/rates/us_yields"

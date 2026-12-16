@@ -181,12 +181,17 @@ function sectionHtml(id, titleKey) {
     </section>`;
 }
 
-export function cnMacroHtml() {
+const BLOCK_TITLES = {
+  margin: "cnMacro.titleMargin",
+  ipo: "cnMacro.titleIpo",
+  holder: "cnMacro.titleHolder",
+};
+
+export function cnMacroHtml(block) {
+  const id = KEYS[block] ? block : "margin";
   return `
     <section class="board-panel macro-panel">
-      ${sectionHtml("margin", "cnMacro.titleMargin")}
-      ${sectionHtml("ipo", "cnMacro.titleIpo")}
-      ${sectionHtml("holder", "cnMacro.titleHolder")}
+      ${sectionHtml(id, BLOCK_TITLES[id])}
     </section>`;
 }
 
@@ -290,7 +295,9 @@ function paintBlock(id) {
 }
 
 function paintAll() {
-  ["margin", "ipo", "holder"].forEach(paintBlock);
+  ["margin", "ipo", "holder"].forEach((id) => {
+    if (document.getElementById(`cn-chart-${id}`)) paintBlock(id);
+  });
 }
 
 export function bindCnMacro() {
@@ -332,8 +339,8 @@ export function bindCnMacro() {
   });
 }
 
-export async function renderCnMacro() {
-  const app = document.getElementById("app");
+export async function renderCnMacro(root, block) {
+  const app = root || document.getElementById("app");
   if (!app) return;
   if (!appState.cnMacroCache) {
     try {
@@ -342,7 +349,8 @@ export async function renderCnMacro() {
       appState.cnMacroCache = null;
     }
   }
-  app.innerHTML = cnMacroHtml();
+  const id = KEYS[block] ? block : "margin";
+  app.innerHTML = cnMacroHtml(id);
   bindCnMacro();
-  paintAll();
+  paintBlock(id);
 }

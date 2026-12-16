@@ -29,6 +29,7 @@ from api.schemas import (
 )
 from config import PROJECT_ROOT, get_macro_family, load_macro
 from metrics.build_cn_macro_cache import build_cn_payload
+from ingest.company_cash import COMPANY_FAMILY_TICKERS
 from ingest.macro_orchestrator import (
     MACRO_NON_DAILY_FREQUENCIES,
     iter_raw_series,
@@ -152,17 +153,21 @@ def macro_refresh_start(
 
     tab = body.tab if body else None
     force = bool(body.force) if body else False
-    if tab and tab not in {f.tab for f in load_macro().families}:
+    known_tabs = {f.tab for f in load_macro().families} | {"cn", "supply"}
+    if tab and tab not in known_tabs:
         lock.release()
         raise HTTPException(status_code=400, detail=f"Unknown macro tab: {tab}")
 
-    total = (
-        len(iter_raw_series_for_tab(tab))
-        if tab
-        else len(iter_raw_series(frequencies=MACRO_NON_DAILY_FREQUENCIES))
-    )
+    if tab:
+        total = len(iter_raw_series_for_tab(tab))
+        if tab == "supply":
+            total += len(COMPANY_FAMILY_TICKERS)
+    else:
+        total = len(iter_raw_series(frequencies=MACRO_NON_DAILY_FREQUENCIES)) + len(
+            COMPANY_FAMILY_TICKERS
+        )
     stamps = read_stamps(data_dir)
-    macro_tabs = ("rates", "inflation", "labor", "growth")
+    macro_tabs = ("rates", "inflation", "labor", "growth", "supply")
     if force:
         skipped: list[str] = []
     elif tab:

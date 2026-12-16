@@ -227,24 +227,31 @@ function macroCardsHtml(summary) {
   return [
     macroCardHtml({
       title: t("home.macroSpread"),
-      href: "#/macro/rates",
+      href: "#/macro/rates/us_10y2y",
       latest: spread?.latest,
       previous: spread?.previous,
       asOf: spread?.as_of,
     }),
     macroCardHtml({
       title: t("home.macroInflation"),
-      href: "#/macro/inflation",
+      href: "#/macro/inflation/cpi",
       latest: cpi?.latest,
       previous: cpi?.previous,
       asOf: cpi?.as_of,
     }),
     macroCardHtml({
       title: t("home.macroLabor"),
-      href: "#/macro/labor",
+      href: "#/macro/labor/labor",
       latest: labor?.latest,
       previous: labor?.previous,
       asOf: labor?.as_of,
+    }),
+    macroCardHtml({
+      title: t("home.macroSupply"),
+      href: "#/macro/supply/market",
+      latest: findMacroPoint(summary, { seriesId: "eq_net", familyId: "market", tab: "supply" })?.latest,
+      previous: findMacroPoint(summary, { seriesId: "eq_net", familyId: "market", tab: "supply" })?.previous,
+      asOf: findMacroPoint(summary, { seriesId: "eq_net", familyId: "market", tab: "supply" })?.as_of,
     }),
   ].join("");
 }
@@ -282,21 +289,21 @@ function cnMacroCardsHtml(cn) {
   return [
     macroCardHtml({
       title: t("cnMacro.titleMargin"),
-      href: "#/macro/cn",
+      href: "#/macro/cn/margin",
       latest: margin.latest,
       previous: margin.previous,
       asOf: margin.asOf,
     }),
     macroCardHtml({
       title: t("cnMacro.titleIpo"),
-      href: "#/macro/cn",
+      href: "#/macro/cn/ipo",
       latest: ipo.latest,
       previous: ipo.previous,
       asOf: ipo.asOf,
     }),
     macroCardHtml({
       title: t("cnMacro.titleHolder"),
-      href: "#/macro/cn",
+      href: "#/macro/cn/holder",
       latest: holder.latest,
       previous: holder.previous,
       asOf: holder.asOf,

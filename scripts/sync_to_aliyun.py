@@ -190,6 +190,12 @@ def macro_tab_cache_relpaths(tab: str) -> list[str]:
     for family in cfg.families:
         if family.tab == tab:
             rels.append(f"cache/macro/families/{family.id}.json")
+    if tab == "supply":
+        from ingest.company_cash import COMPANY_FAMILY_TICKERS
+
+        for ticker in COMPANY_FAMILY_TICKERS:
+            rels.append(f"cache/macro/families/{ticker}.json")
+            rels.append(f"parquet/company_cash/{ticker}.parquet")
     for indicator in cfg.indicators:
         if indicator.tab == tab:
             rels.append(f"cache/macro/indicators/{indicator.id}.json")
@@ -251,6 +257,11 @@ def macro_refresh_relpaths(
         rels.extend(macro_raw_relpaths(raw_ids))
     if include_cn:
         rels.extend(CN_MACRO_PARQUET_RELPATHS)
+    if full_macro_cache or tab == "supply":
+        from ingest.company_cash import COMPANY_FAMILY_TICKERS
+
+        for ticker in COMPANY_FAMILY_TICKERS:
+            rels.append(f"parquet/company_cash/{ticker}.parquet")
     if full_macro_cache:
         rels.extend(iter_folder_sync_relpaths(data_dir, "cache/macro"))
     elif tab:

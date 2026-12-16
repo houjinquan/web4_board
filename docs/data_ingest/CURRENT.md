@@ -1,6 +1,6 @@
 # Web4 Board — 数据来源与刷新快照（派生）
 
-**最后同步:** 2026-12-10  
+**最后同步:** 2026-12-16  
 **状态:** 派生快照（个人翻阅）；**不是**真源  
 **仓库路径:** `web4_project/web4_board`
 
@@ -11,7 +11,7 @@
 3. `config/settings.json`（`backfill_years`、`ingest_overlap_days`、`ohlc_heal_lookback_days`、`vol_forward_fill_limit`）
 4. `storage/parquet_store.py`（行情全量 / 增量 / heal 起点；正成交量正式日线不被 0 量快照改回；vol 整组按日采用；未确认 vol 克隆日可删）
 5. `storage/macro_store.py`（宏观起点与频次 overlap）
-6. `ingest/orchestrator.py`、`ingest/vol_indices.py`、`ingest/yahoo.py`、`ingest/cboe.py`、`ingest/macro_orchestrator.py`、`api/options_refresh_service.py`、`jobs/options_cache_rebuild.py`
+6. `ingest/orchestrator.py`、`ingest/vol_indices.py`、`ingest/yahoo.py`、`ingest/cboe.py`、`ingest/macro_orchestrator.py`、`ingest/macro_efa.py`、`ingest/company_cash.py`、`api/options_refresh_service.py`、`jobs/options_cache_rebuild.py`
 7. 本文件（冲突时以上面为准）
 
 **维护:** 行情市场对有增删改，宏观的数据源、频率 overlap 或全量开关变了，期权的价格源或信号重建规则变了，以及上面的窗口数字变了，当天改这一份。`macro.json` 里只是多了一条已有数据源的序列，不改。命令参数以 README 为准。
@@ -117,7 +117,7 @@ Cboe 文件是 `https://cdn.cboe.com/api/global/us_indices/daily_prices/{SYMBOL}
 
 ## 2. 宏观
 
-序列清单在 `config/macro.json`。每条有频率和一条 fallback 链，拉到第一条非空结果就写入 `data/parquet/macro/raw/{id}.parquet`。页头「刷新宏观」只刷非日度，某个宏观 tab 里的刷新只拉该 tab 用到的序列，两者都是增量。全量是本机 `python -m jobs.macro_refresh --force-full`（加 `--all` 才包含日度）。
+序列清单在 `config/macro.json`。每条有频率和一条 fallback 链，拉到第一条非空结果就写入 `data/parquet/macro/raw/{id}.parquet`。页头「刷新宏观」刷非日度美国宏观（含股权供应：EFA + 九只跟踪个股现金），并拉中国宏观。宏观综合页没有「刷新本 tab」。family 面板「刷新本 tab」只刷该 tab：美国 tab 不含日度收益率；股权供应刷 EFA 与九只现金；中国面板只刷中国。两者都是增量。日度利率刷新不拉公司现金。全量是本机 `python -m jobs.macro_refresh --force-full`（加 `--all` 才包含日度）。`WEB4_BOARD_REFRESH_INGEST=0` 时只按本地 parquet 重建 cache，不打 EFA / SEC / Yahoo。
 
 ### 2.1 数据源
 
@@ -130,6 +130,10 @@ Cboe 文件是 `https://cdn.cboe.com/api/global/us_indices/daily_prices/{SYMBOL}
 | 零售销售 | monthly | FRED | Census |
 | 初请失业金、美联储持有国债等 | weekly | FRED | 无 |
 | GDP、债务等 | quarterly | FRED | 无 |
+| 股权供应全市场 `eq_*` | quarterly / monthly | Fed EFA CSV | 仅 `eq_net` 再用 FRED `BOGZ1FA103164155Q`，入库前 `value / 4 / 1000` 换成季度十亿美元 |
+| 跟踪个股经营现金流、资本开支、股份净发行 | 离散财季 | SEC companyfacts | Yahoo 基本面；美元发行缺失时用股数变化 × 期末价 |
+
+个股 parquet 在 `data/parquet/company_cash/{TICKER}.parquet`。10-Q 里的年内累计现金流会还原成离散季，不把 Q2/Q3/Q4 的 YTD 直接画成该季柱。资本开支按正数入库。
 
 ### 2.2 全量与增量
 
@@ -147,11 +151,11 @@ Cboe 文件是 `https://cdn.cboe.com/api/global/us_indices/daily_prices/{SYMBOL}
 
 这种增量里，主源返回空表就停，不去碰兜底，避免用另一家的数盖住已有历史。主源抛错仍会试下一条。
 
-日度利率不在页头「刷新宏观」里。它由页头「刷新波动率与利率」、指数情绪 tab 刷新、利率 tab 自己的刷新，或 `python -m jobs.macro_refresh --daily` 拉取。个股板和大类资产板的刷新不拉利率。
+日度利率不在页头「刷新宏观」里，也不在利率 family 面板「刷新本 tab」里。它由页头「刷新波动率与利率」、指数情绪 tab 刷新，或 `python -m jobs.macro_refresh --daily` 拉取。个股板和大类资产板的刷新不拉利率。
 
 ### 2.3 中国宏观
 
-宏观子 tab「中国宏观」。三块都来自东方财富数据中心，落在 `data/parquet/cn_macro/`。页头「刷新宏观」和该 tab 自己的刷新会拉；利率、通胀、就业、增长的刷新不拉。
+中国宏观综合页三张卡，面板是融资融券、IPO、股东增减持。三块都来自东方财富数据中心，落在 `data/parquet/cn_macro/`。页头「刷新宏观」和任一中国 family 面板「刷新本 tab」会拉整份中国 cache；日度利率刷新不拉。
 
 | 块 | 报表 | 写入 |
 | --- | --- | --- |

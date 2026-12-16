@@ -15,6 +15,12 @@ from config import MacroRawSeries, load_macro, load_settings
 from ingest.macro_bea import fetch_bea_pce
 from ingest.macro_bls import fetch_bls_series
 from ingest.macro_census import fetch_census_retail
+from ingest.company_cash import COMPANY_FAMILY_TICKERS, refresh_company_cash
+from ingest.macro_efa import (
+    FRED_NET_ISSUANCE_SAAR,
+    fetch_efa_series,
+    fred_saar_millions_to_quarterly_billions,
+)
 from ingest.macro_fred import fetch_fred_series
 from ingest.macro_treasury import fetch_treasury_tenor
 from ingest.macro_yahoo import fetch_yahoo_tnx
@@ -47,8 +53,8 @@ def iter_raw_series(
     return [s for s in series if s.frequency in allowed]
 
 
-def iter_raw_series_for_tab(tab: str) -> list[MacroRawSeries]:
-    """某宏观 tab 下所有 indicator 依赖的 raw 序列（含 compute_fallback）。"""
+def iter_raw_series_for_tab(tab: str, *, include_daily: bool = False) -> list[MacroRawSeries]:
+    """某宏观 tab 下 indicator 依赖的 raw 序列（含 compute_fallback）。默认不含日度。"""
     cfg = load_macro()
     raw_ids: set[str] = set()
     for ind in cfg.indicators:
@@ -58,7 +64,10 @@ def iter_raw_series_for_tab(tab: str) -> list[MacroRawSeries]:
         if ind.compute_fallback:
             raw_ids.update(ind.compute_fallback)
     by_id = {s.id: s for s in cfg.raw_series}
-    return [by_id[rid] for rid in sorted(raw_ids) if rid in by_id]
+    series = [by_id[rid] for rid in sorted(raw_ids) if rid in by_id]
+    if include_daily:
+        return series
+    return [item for item in series if item.frequency != "daily"]
 
 
 def _ingest_raw_series_list(
@@ -133,8 +142,14 @@ def fetch_one_provider(
     follow year(start) … current year.
     """
     _ = years_back
+    if provider == "efa":
+        return fetch_efa_series(symbol, start, client=client)
     if provider == "fred":
-        return fetch_fred_series(symbol, start, client=client)
+        frame = fetch_fred_series(symbol, start, client=client)
+        if symbol.upper() == FRED_NET_ISSUANCE_SAAR and not frame.empty:
+            frame = frame.copy()
+            frame["value"] = frame["value"].map(fred_saar_millions_to_quarterly_billions)
+        return frame
     if provider == "treasury":
         return fetch_treasury_tenor(
             symbol,
@@ -192,6 +207,48 @@ def fetch_one_raw(
     return pd.DataFrame(columns=["date", "value", "source"])
 
 
+def should_refresh_company_cash(
+    *,
+    frequencies: Collection[str] | None = None,
+    only_ids: Collection[str] | None = None,
+    tab: str | None = None,
+) -> bool:
+    """Company cash rides non-daily / supply refresh, not daily rates."""
+    if tab == "supply":
+        return True
+    if tab:
+        return False
+    if frequencies is not None and not (set(frequencies) & MACRO_NON_DAILY_FREQUENCIES):
+        return False
+    if only_ids is not None and not any(str(item).startswith("eq_") for item in only_ids):
+        return False
+    return True
+
+
+def refresh_company_cash_universe(
+    data_dir: Path,
+    *,
+    ingest: bool | None = None,
+    progress_cb=None,
+    progress_offset: int = 0,
+    progress_total: int | None = None,
+) -> None:
+    do_ingest = ingest_enabled() if ingest is None else ingest
+    n = len(COMPANY_FAMILY_TICKERS)
+    total = progress_total if progress_total is not None else n
+    if not do_ingest:
+        if progress_cb and n:
+            progress_cb(progress_offset + n, total)
+        return
+    for i, ticker in enumerate(COMPANY_FAMILY_TICKERS):
+        try:
+            refresh_company_cash(ticker, data_dir)
+        except Exception as exc:
+            logger.warning("company cash %s failed: %s", ticker, exc)
+        if progress_cb:
+            progress_cb(progress_offset + i + 1, total)
+
+
 def refresh_all_macro(
     data_dir: Path,
     *,
@@ -228,6 +285,14 @@ def refresh_all_macro(
         progress_offset=progress_offset,
         progress_total=total,
     )
+    if should_refresh_company_cash(frequencies=frequencies, only_ids=only_ids):
+        refresh_company_cash_universe(
+            data_dir,
+            ingest=ingest,
+            progress_cb=progress_cb,
+            progress_offset=progress_offset + n,
+            progress_total=total if progress_total is None else progress_total,
+        )
     rebuild_all_macro_cache(data_dir)
     if auto_sync:
         maybe_auto_sync(data_dir)
@@ -260,6 +325,14 @@ def refresh_macro_tab(
         force_full=force_full,
         progress_total=total,
     )
+    if should_refresh_company_cash(tab=tab):
+        refresh_company_cash_universe(
+            data_dir,
+            ingest=ingest,
+            progress_cb=_progress,
+            progress_offset=total,
+            progress_total=total + len(COMPANY_FAMILY_TICKERS),
+        )
     rebuild_macro_tab_cache(tab, data_dir)
     if auto_sync:
         maybe_auto_sync(data_dir)

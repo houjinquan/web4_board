@@ -48,6 +48,7 @@
     "macroSpread": "利回り差 10Y-2Y",
     "macroInflation": "CPI",
     "macroLabor": "非農業部門雇用",
+    "macroSupply": "株式純発行",
     "macroUsSubheading": "米国",
     "macroCnSubheading": "中国"
   },
@@ -541,6 +542,7 @@
     "inflation": "インフレ",
     "labor": "雇用",
     "growth": "成長",
+    "supply": "株式供給",
     "cn": "中国マクロ",
     "tune": "戦略調整",
     "term": "S&P期限",
@@ -664,7 +666,18 @@
       "us_debt_public": "市中保有債務",
       "us_debt_gdp": "連邦債務/GDP",
       "us_fed_treasuries": "FRB国債保有",
-      "cn_macro": "中国マクロ"
+      "cn_macro": "中国マクロ",
+      "eq_net": "株式純発行",
+      "eq_gross": "株式総発行",
+      "eq_retire_gross": "株式総消却",
+      "eq_buyback": "自社株買い",
+      "eq_ma": "M&A消却",
+      "eq_ipo": "IPO調達",
+      "eq_seo": "増資調達",
+      "ocf": "営業キャッシュフロー",
+      "capex": "設備投資",
+      "gap": "キャッシュフローギャップ",
+      "net_share_issuance": "株式純発行額"
     },
     "families": {
       "us_yields": "10YとTIPS",
@@ -679,7 +692,8 @@
       "pce_core": "コアPCE",
       "ppi": "PPI",
       "labor": "雇用",
-      "growth": "成長"
+      "growth": "成長",
+      "market": "市場全体"
     },
     "charts": {
       "leg_long": "長期",
@@ -702,7 +716,19 @@
       "debt_total": "総額",
       "debt_public": "市中保有",
       "debt_gdp": "債務/GDP",
-      "fed_holdings": "FRB保有"
+      "fed_holdings": "FRB保有",
+      "eq_net": "株式純発行",
+      "eq_gross": "株式総発行",
+      "eq_retire_gross": "株式総消却",
+      "eq_buyback": "自社株買い",
+      "eq_ma": "M&A消却",
+      "eq_ipo": "IPO調達",
+      "eq_seo": "増資調達",
+      "ocf": "営業キャッシュフロー",
+      "capex": "設備投資",
+      "gap": "キャッシュフローギャップ",
+      "net_share_issuance": "株式純発行額",
+      "cashFlow": "営業CF / 設備投資 / CFギャップ"
     },
     "overviewThousands": "千人",
     "overviewPercent": "失業率",
@@ -711,7 +737,15 @@
       "pp": "pp",
       "thousands": "千人",
       "index": "pt",
-      "trillions": "兆ドル"
+      "trillions": "兆ドル",
+      "billions": "十億ドル"
+    },
+    "footnotes": {
+      "efa": "FRB EFA：米国非金融企業（eREIT除く）。四半期・月次のドル流量であり、Acadianの時価総額比ではない。",
+      "eq_net_fred": "純発行はFREDの年率換算フォールバックを四半期十億ドルに換算。他の市場系列はEFAのみ。",
+      "company_sec": "SEC companyfacts。離散会計四半期。設備投資は正の流出として描画。",
+      "company_yahoo": "Yahooフォールバック：履歴はSEC提出より短い。",
+      "company_empty": "この銘柄に使えるキャッシュフローまたは発行系列がない。"
     }
   },
   "options": {

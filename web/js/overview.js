@@ -1,7 +1,7 @@
 /** Data-center hub overview pages (sentiment / options / macro). */
 import { t, parseHash, syncStickyOffsets, scrollActiveSubtabIntoView } from "./core.js";
 import {
-  HOME_OPTION_TICKERS, MACRO_TABS, SENTIMENT_BOARDS, BOARD_TAB_HIDDEN_MARKETS,
+  CN_FAMILIES, HOME_OPTION_TICKERS, MACRO_TABS, SENTIMENT_BOARDS, BOARD_TAB_HIDDEN_MARKETS,
   DATA_GAP_MARKETS, OVERVIEW_BOARD_ORDER, appState,
 } from "./state.js";
 import {
@@ -84,6 +84,116 @@ export async function renderOptionsOverview() {
   if (parseHash().view !== "options-overview") return;
   const root = document.getElementById("options-overview-cards");
   if (root) root.innerHTML = snaps.map((snap) => optionCardHtml(snap)).join("");
+}
+
+const OVERVIEW_FAMILIES = {
+  rates: ["us_yields", "us_10y3m", "us_10y2y", "us_debt", "us_fed_treasuries"],
+  inflation: ["cpi", "cpi_core", "pce", "pce_core", "ppi"],
+  labor: ["labor"],
+  growth: ["growth"],
+  supply: ["market", "USAR", "MP", "RKLB", "SPCX", "TSLA", "GOOGL", "AAPL", "IBM", "AMZN"],
+};
+
+function familyCardTitle(tab, familyId) {
+  if (tab === "labor" || tab === "growth") return t(`tabs.${tab}`);
+  if (tab === "supply" && familyId !== "market") return familyId;
+  return familyLabel(familyId);
+}
+
+function overviewFamilies(tab) {
+  const group = (appState.macroSummaryCache?.groups || []).find((g) => g.id === tab);
+  const rows = ((group && group.families) || []).filter((f) => !f.ui_hidden);
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const ids = rows.length
+    ? rows.map((row) => row.id)
+    : (OVERVIEW_FAMILIES[tab] || []);
+  const ordered = [...ids];
+  (OVERVIEW_FAMILIES[tab] || []).forEach((id) => {
+    if (!ordered.includes(id)) ordered.push(id);
+  });
+  return ordered.map((id) => byId.get(id) || { id, latest: null, previous: null, as_of: null });
+}
+
+function cnSeriesPoint(block, seriesId) {
+  const bucket = block?.monthly || block?.weekly || block;
+  const dates = bucket?.dates || [];
+  const values = bucket?.columns?.[seriesId] || [];
+  let latest = null;
+  let previous = null;
+  let asOf = null;
+  for (let i = values.length - 1; i >= 0; i--) {
+    const v = values[i];
+    if (v == null || Number.isNaN(Number(v))) continue;
+    if (latest == null) {
+      latest = Number(v);
+      asOf = dates[i] || null;
+      continue;
+    }
+    previous = Number(v);
+    break;
+  }
+  return { latest, previous, asOf };
+}
+
+function chinaOverviewCards() {
+  const cn = appState.cnMacroCache;
+  const margin = {
+    latest: cn?.margin?.latest ?? null,
+    previous: cn?.margin?.previous ?? null,
+    asOf: cn?.margin?.as_of || null,
+  };
+  const ipo = cnSeriesPoint(cn?.ipo, "total");
+  const holder = cnSeriesPoint(cn?.holder, "buy_count");
+  const titles = {
+    margin: t("cnMacro.titleMargin"),
+    ipo: t("cnMacro.titleIpo"),
+    holder: t("cnMacro.titleHolder"),
+  };
+  const points = { margin, ipo, holder };
+  const hrefs = {
+    margin: "#/macro/cn/margin",
+    ipo: "#/macro/cn/ipo",
+    holder: "#/macro/cn/holder",
+  };
+  return CN_FAMILIES.map((family) => macroCardHtml({
+    title: titles[family],
+    href: hrefs[family],
+    latest: points[family].latest,
+    previous: points[family].previous,
+    asOf: points[family].asOf,
+  })).join("");
+}
+
+function overviewGroupCards(tab) {
+  if (tab === "cn") return chinaOverviewCards();
+  const families = overviewFamilies(tab);
+  if (!families.length) return `<p class="muted">${esc(t("detail.loading"))}</p>`;
+  return families.map((fam) => macroCardHtml({
+    title: familyCardTitle(tab, fam.id),
+    href: `#/macro/${tab}/${fam.id}`,
+    latest: fam.latest,
+    previous: fam.previous,
+    asOf: fam.as_of,
+  })).join("");
+}
+
+export function renderMacroOverview(route) {
+  disposeCharts();
+  const app = document.getElementById("app");
+  if (!app) return;
+  const focus = MACRO_TABS.includes(route?.tab) ? route.tab : "rates";
+  const missing = !appState.macroSummaryCache;
+  const sections = MACRO_TABS.map((tab) => `
+      <section class="sentiment-board-section" id="macro-overview-${tab}">
+        ${sectionHeading(t(`tabs.${tab}`))}
+        <div class="trend-pills home-cards hub-overview-cards">${overviewGroupCards(tab)}</div>
+      </section>`).join("");
+  app.innerHTML = `<section class="board-panel hub-overview">${missing ? `<p class="muted">${esc(t("detail.loading"))}</p>` : ""}${sections}</section>`;
+  syncStickyOffsets();
+  scrollActiveSubtabIntoView();
+  const target = document.getElementById(`macro-overview-${focus}`);
+  if (target) target.scrollIntoView({ block: "start" });
+  else window.scrollTo(0, 0);
 }
 
 export function renderMacroHub() {

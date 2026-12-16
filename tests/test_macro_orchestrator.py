@@ -30,6 +30,7 @@ def test_orchestrator_fallback_and_cache(tmp_path, monkeypatch):
     monkeypatch.setenv("WEB4_FRED_API_KEY", "x")
     monkeypatch.setattr("ingest.macro_orchestrator.ingest_enabled", lambda: True)
     monkeypatch.setattr("ingest.macro_orchestrator.maybe_auto_sync", lambda *a, **k: None)
+    monkeypatch.setattr("ingest.macro_orchestrator.refresh_company_cash", lambda *a, **k: pd.DataFrame())
     orch.refresh_all_macro(tmp_path, ingest=True, force_full=False)
     assert any(c[0] == "fred" and c[1] == "DGS10" for c in calls)
     assert any(c[0] == "treasury" and c[1] == "DGS10" for c in calls)
@@ -47,6 +48,7 @@ def test_refresh_filters_by_frequency(tmp_path, monkeypatch):
     monkeypatch.setattr("ingest.macro_orchestrator.maybe_auto_sync", lambda *a, **k: None)
     monkeypatch.setattr(orch, "fetch_one_raw", fake_fetch)
     monkeypatch.setattr(orch, "rebuild_all_macro_cache", lambda *a, **k: None)
+    monkeypatch.setattr(orch, "refresh_company_cash", lambda *a, **k: pd.DataFrame())
 
     orch.refresh_all_macro(
         tmp_path,
@@ -91,8 +93,10 @@ def test_iter_raw_series_splits_daily():
 def test_iter_raw_series_for_tab_rates():
     rates = orch.iter_raw_series_for_tab("rates")
     ids = {s.id for s in rates}
-    assert "dgs10" in ids and "dgs3mo" in ids and "dgs2" in ids
+    assert "dgs10" not in ids and "dgs3mo" not in ids and "dgs2" not in ids
     assert "cpiaucsl" not in ids
+    daily_ids = {s.id for s in orch.iter_raw_series_for_tab("rates", include_daily=True)}
+    assert "dgs10" in daily_ids and "dgs3mo" in daily_ids and "dgs2" in daily_ids
 
 
 def test_refresh_macro_tab_only_rates_raw(tmp_path, monkeypatch):
@@ -106,6 +110,7 @@ def test_refresh_macro_tab_only_rates_raw(tmp_path, monkeypatch):
     monkeypatch.setattr("ingest.macro_orchestrator.maybe_auto_sync", lambda *a, **k: None)
     monkeypatch.setattr(orch, "fetch_one_raw", fake_fetch)
     monkeypatch.setattr(orch, "rebuild_macro_tab_cache", lambda tab, data_dir: None)
+    monkeypatch.setattr(orch, "refresh_company_cash", lambda *a, **k: pd.DataFrame())
 
     orch.refresh_macro_tab(tmp_path, "rates", ingest=True, auto_sync=False)
     rates_ids = {s.id for s in orch.iter_raw_series_for_tab("rates")}

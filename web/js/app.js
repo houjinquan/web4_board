@@ -1,6 +1,6 @@
 /** Board entry: hash routing, refresh menu intents, boot. */
 import {
-  DEFAULT_MARKET_ID, DEFAULT_OPTION_TICKER, FAMILY_TAB, appState, hub,
+  CN_FAMILIES, DEFAULT_MARKET_ID, DEFAULT_OPTION_TICKER, FAMILY_TAB, appState, hub,
   restoreSessionUi, saveSessionUi,
 } from "./state.js";
 import {
@@ -12,13 +12,12 @@ import { disposeCharts, refitAllLegendCharts } from "./charts.js";
 import { renderMarketDetail, loadSeries } from "./risk.js";
 import { renderHome } from "./home.js";
 import { initGlobalSearch } from "./search.js";
-import { redirectMacroDetail, renderMacroTable } from "./macro.js";
+import { redirectMacroDetail, renderMacroFamilyPanel } from "./macro.js";
 import { renderOptionsBoard, loadOptionsSeries } from "./options.js";
 import {
-  renderBoardOverview, renderOptionsOverview, renderMacroHub, renderMacroTabOverview,
+  renderBoardOverview, renderOptionsOverview, renderMacroOverview,
 } from "./overview.js";
 import { renderTune, leaveTunePage, pollTuneKeep } from "./tune.js";
-import { renderCnMacro } from "./cnMacro.js";
 import {
   attachRefresh, start, abort, resumeRunning, resumeLastIntent, renderRefreshLast,
 } from "./refresh.js";
@@ -86,10 +85,10 @@ function intentForCurrentTab() {
   if (route.view === "options" || route.view === "options-overview") {
     return { kind: "options_prices", force: false };
   }
-  if (route.view === "macro" || route.view === "macro-overview" || route.view === "macro-cn") {
+  if (route.view === "macro") {
     return { kind: "macro", tab: route.tab, force: false };
   }
-  if (route.view === "macro-hub") {
+  if (route.view === "macro-overview" || route.view === "macro-hub" || route.view === "macro-cn") {
     return { kind: "macro", force: false };
   }
   if (route.view === "board-overview") {
@@ -168,6 +167,18 @@ function bindRefreshMenu() {
   });
 }
 
+function allowedMacroFamily(tab, family) {
+  if (!tab || !family) return false;
+  if (tab === "cn") return CN_FAMILIES.includes(family);
+  if (tab === "labor") return family === "labor";
+  if (tab === "growth") return family === "growth";
+  const group = (appState.macroSummaryCache?.groups || []).find((g) => g.id === tab);
+  const families = ((group && group.families) || []).filter((f) => !f.ui_hidden);
+  if (families.length) return families.some((f) => f.id === family);
+  if (family === "us_10y1y") return false;
+  return FAMILY_TAB[family] === tab;
+}
+
 function render() {
   /** 按 hash 画首页、综合页、宏观、期权或市场详情（不重新请求）。 */
   disposeCharts();
@@ -178,10 +189,10 @@ function render() {
   else if (route.view === "market") renderMarketDetail();
   else if (route.view === "options-overview") renderOptionsOverview();
   else if (route.view === "options") renderOptionsBoard(route.ticker);
-  else if (route.view === "macro-hub") renderMacroHub();
-  else if (route.view === "macro-cn") renderCnMacro();
-  else if (route.view === "macro-overview") renderMacroTabOverview(route.tab);
-  else if (route.view === "macro") renderMacroTable(route.tab, route.family);
+  else if (route.view === "macro-overview") renderMacroOverview(route);
+  else if (route.view === "macro") {
+    renderMacroFamilyPanel(route);
+  }
   else if (route.view === "macro-detail") redirectMacroDetail(route.id);
   else if (route.view === "tune") renderTune();
   else renderHome();
@@ -196,10 +207,12 @@ function boardKey(route) {
   if (route.view === "options-overview") return "options:overview";
   if (route.view === "options") return `options:${route.ticker || ""}`;
   if (route.view === "tune") return "tune";
-  if (route.view === "macro-hub") return "macro:hub";
-  if (route.view === "macro-cn") return "macro:cn";
-  if (route.view === "macro-overview") return `macro:${route.tab || ""}:overview`;
-  if (route.view === "macro") return `macro:${route.tab || ""}:${route.family || ""}`;
+  if (route.view === "macro-overview") {
+    return `macro-overview:${route.tab || "rates"}`;
+  }
+  if (route.view === "macro-stack" || route.view === "macro-hub" || route.view === "macro-cn" || route.view === "macro") {
+    return `macro:${route.tab || "rates"}:${route.family || ""}`;
+  }
   return "";
 }
 
@@ -272,6 +285,9 @@ async function routeTo() {
       location.replace("#/m/b/index");
       return;
     }
+  } else if (route.view === "macro-overview" && route.macroInvalid) {
+    location.replace("#/macro");
+    return;
   } else if (route.view === "market") {
     try {
       if (!appState.detailCache || appState.detailCache.id !== route.id) {
@@ -296,18 +312,37 @@ async function routeTo() {
     } catch (err) {
       console.error(err);
     }
-  } else if (route.view === "macro-cn") {
+  } else if (route.view === "macro-cn" || route.view === "macro-stack" || route.view === "macro-hub" || route.view === "macro-overview" || route.view === "macro") {
     appState.detailCache = null;
-    try {
-      appState.cnMacroCache = await api("/api/macro/cn");
-    } catch (err) {
-      console.error(err);
-      appState.cnMacroCache = null;
+    const needsChina = route.view === "macro-overview"
+      || (route.view === "macro" && route.tab === "cn");
+    if (needsChina && !appState.cnMacroCache) {
+      try {
+        appState.cnMacroCache = await api("/api/macro/cn");
+      } catch (err) {
+        console.error(err);
+        appState.cnMacroCache = null;
+      }
     }
-  } else if (route.view === "macro-hub" || route.view === "macro-overview" || route.view === "macro") {
     appState.detailCache = null;
     appState.macroDetailCache = null;
-    if (route.view === "macro" && route.family) {
+    if (!appState.macroSummaryCache) {
+      try {
+        appState.macroSummaryCache = await api("/api/macro/summary");
+      } catch (err) {
+        console.error(err);
+        appState.macroSummaryCache = null;
+      }
+    }
+    if (route.view === "macro") {
+      if (route.tab === "cn" && route.family === "cn") {
+        location.replace("#/macro/cn");
+        return;
+      }
+      if (!allowedMacroFamily(route.tab, route.family)) {
+        location.replace(`#/macro/${route.tab}`);
+        return;
+      }
       appState.macroFocusId = route.family;
     }
     const prevTab = appState.macroFocusId && FAMILY_TAB[appState.macroFocusId];
