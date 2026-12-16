@@ -10,6 +10,7 @@ import pandas as pd
 from config import Settings, load_settings
 
 REQUIRED_COLUMNS = ("date", "value", "source")
+MACRO_HISTORY_START = "1939-01-01"
 
 
 def _parquet_path(data_dir: Path, series_id: str) -> Path:
@@ -56,18 +57,16 @@ def macro_incremental_start(
     force_full: bool = False,
     settings: Settings | None = None,
 ) -> str:
-    """已有 parquet 时 last_date - overlap；空表或 force_full 用 backfill_years 地板。"""
+    """已有 parquet 时 last_date - overlap；空表或 force_full 用 MACRO_HISTORY_START。"""
     settings = settings or load_settings()
-    end = date.today()
-    full_start = end - timedelta(days=365 * settings.backfill_years)
     if force_full:
-        return full_start.isoformat()
+        return MACRO_HISTORY_START
     last = last_macro_date(series_id, data_dir)
     if last is None:
-        return full_start.isoformat()
+        return MACRO_HISTORY_START
     overlap = macro_overlap_days(frequency, settings)
     inc_start = last.date() - timedelta(days=overlap)
-    return max(inc_start, full_start).isoformat()
+    return inc_start.isoformat()
 
 
 def upsert_macro_series(series_id: str, df: pd.DataFrame, data_dir: Path) -> None:

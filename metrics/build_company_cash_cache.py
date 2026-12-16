@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-from datetime import date, timedelta
 from pathlib import Path
 
 import pandas as pd
 
-from config import load_settings
 from ingest.company_cash import COMPANY_FAMILY_TICKERS
 from storage.company_cash_store import read_company_cash
 
@@ -25,14 +23,6 @@ def _opt_float(value) -> float | None:
     if value is None or pd.isna(value):
         return None
     return float(value)
-
-
-def _trim_years(frame: pd.DataFrame, years: int) -> pd.DataFrame:
-    if frame.empty:
-        return frame
-    cutoff = pd.Timestamp(date.today() - timedelta(days=365 * years)).normalize()
-    ends = pd.to_datetime(frame["period_end"])
-    return frame.loc[ends >= cutoff].reset_index(drop=True)
 
 
 def _series_stats(dates: list[str], values: list[float | None], source: str | None) -> dict:
@@ -66,8 +56,7 @@ def _footnote_keys(source: str | None) -> list[str]:
 
 def rebuild_company_family(ticker: str, data_dir: Path) -> dict:
     """构建一只跟踪股票的 company family 详情。"""
-    settings = load_settings()
-    frame = _trim_years(read_company_cash(ticker, data_dir), settings.backfill_years)
+    frame = read_company_cash(ticker, data_dir)
     dates = [str(d) for d in frame["period_end"]] if not frame.empty else []
     source = None
     if not frame.empty and "source" in frame.columns:
@@ -83,20 +72,24 @@ def rebuild_company_family(ticker: str, data_dir: Path) -> dict:
             else []
         )
         stats = _series_stats(dates, values, source)
-        charts.append(
-            {
-                "series_id": series_id,
-                "role": role,
-                "unit": COMPANY_UNIT,
-                "missing": stats["missing"],
-                "latest": stats["latest"],
-                "previous": stats["previous"],
-                "as_of": stats["as_of"],
-                "source": stats["source"],
-                "dates": dates,
-                "values": values,
-            }
-        )
+        chart = {
+            "series_id": series_id,
+            "role": role,
+            "unit": COMPANY_UNIT,
+            "missing": stats["missing"],
+            "latest": stats["latest"],
+            "previous": stats["previous"],
+            "as_of": stats["as_of"],
+            "source": stats["source"],
+            "dates": dates,
+            "values": values,
+        }
+        if series_id == "net_share_issuance" and "issuance_method" in frame.columns:
+            chart["issuance_method"] = [
+                None if v is None or pd.isna(v) else str(v)
+                for v in frame["issuance_method"]
+            ]
+        charts.append(chart)
 
     primary = next(c for c in charts if c["series_id"] == COMPANY_PRIMARY)
     return {

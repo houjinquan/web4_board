@@ -57,8 +57,7 @@ def test_macro_overlap_days_by_frequency():
 
 def test_macro_incremental_start_empty_uses_backfill(tmp_path):
     start = macro_incremental_start("dgs10", tmp_path, frequency="daily")
-    full = date.today() - timedelta(days=365 * load_settings().backfill_years)
-    assert pd.Timestamp(start).normalize() == pd.Timestamp(full.isoformat()).normalize()
+    assert start == "1939-01-01"
 
 
 def test_macro_incremental_start_daily_uses_overlap(tmp_path):
@@ -67,6 +66,7 @@ def test_macro_incremental_start_daily_uses_overlap(tmp_path):
     start = macro_incremental_start("dgs10", tmp_path, frequency="daily")
     expected = (last - timedelta(days=load_settings().ingest_overlap_days)).isoformat()
     assert start == expected
+    assert start != "1939-01-01"
     assert last_macro_date("dgs10", tmp_path) == pd.Timestamp(last).normalize()
 
 
@@ -81,5 +81,4 @@ def test_macro_incremental_start_force_full_ignores_existing(tmp_path):
     last = date.today() - timedelta(days=2)
     upsert_macro_series("dgs10", _one_row(last.isoformat()), tmp_path)
     start = macro_incremental_start("dgs10", tmp_path, frequency="daily", force_full=True)
-    full = date.today() - timedelta(days=365 * load_settings().backfill_years)
-    assert pd.Timestamp(start).normalize() == pd.Timestamp(full.isoformat()).normalize()
+    assert start == "1939-01-01"

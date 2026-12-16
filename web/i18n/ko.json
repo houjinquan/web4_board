@@ -540,7 +540,7 @@
     "options": "미주 옵션",
     "rates": "금리·유동성",
     "inflation": "인플레이션",
-    "labor": "고용",
+    "labor": "고용과 성장",
     "growth": "성장",
     "supply": "주식 공급",
     "cn": "중국 매크로",
@@ -705,6 +705,7 @@
       "sa": "SA 수준",
       "level": "지수 수준",
       "yoy": "전년비",
+      "yoyOf": "{name}전년비",
       "mom": "전월비",
       "nfp": "비농업",
       "unemployment": "실업률",
@@ -728,7 +729,9 @@
       "capex": "자본지출",
       "gap": "현금흐름 갭",
       "net_share_issuance": "주식 순발행액",
-      "cashFlow": "영업CF / 자본지출 / 현금흐름 갭"
+      "cashFlow": "영업CF / 자본지출 / 현금흐름 갭",
+      "issuanceCombo": "주식 발행과 소각",
+      "buybackMaCombo": "자사주 매입과 M&A 소각"
     },
     "overviewThousands": "천명",
     "overviewPercent": "실업률",
@@ -746,6 +749,12 @@
       "company_sec": "SEC companyfacts, 이산 회계분기. 자본지출은 양수 유출로 표시.",
       "company_yahoo": "Yahoo 대체: 이력이 SEC 공시보다 짧음.",
       "company_empty": "이 종목에 사용 가능한 현금흐름 또는 발행 시리즈가 없음."
+    },
+    "issuanceMethod": {
+      "sec_net": "SEC NetCommonStockIssuance",
+      "sec_legs": "발행 수입에서 자사주 매입 지급을 뺀 값",
+      "share_price": "주식 수 변동에 기말 주가를 곱한 값",
+      "yahoo": "Yahoo Net Common Stock Issuance"
     }
   },
   "options": {

@@ -12,10 +12,13 @@ from api.refresh_stamps import macro_tab_is_fresh, read_stamps, remember
 from ingest.cn_macro import refresh_cn_macro
 from ingest.company_cash import COMPANY_FAMILY_TICKERS
 from ingest.macro_orchestrator import (
+    LABOR_GROWTH_PANEL_TABS,
     MACRO_NON_DAILY_FREQUENCIES,
     iter_raw_series,
+    iter_raw_series_for_labor_growth_panels,
     iter_raw_series_for_tab,
     refresh_all_macro,
+    refresh_labor_growth_panels,
     refresh_macro_tab,
     should_refresh_company_cash,
 )
@@ -96,16 +99,21 @@ def _sync_macro_success(
     data_dir: Path,
     *,
     tab: str | None = None,
+    tabs: list[str] | None = None,
     raw_ids: list[str] | None = None,
     include_cn: bool = False,
     full_macro_cache: bool = False,
 ) -> None:
     """盖章后窄同步宏观域；每轮 job 只应调用一次。"""
+    cache_tabs = tabs
+    if cache_tabs is None and tab in LABOR_GROWTH_PANEL_TABS:
+        cache_tabs = list(LABOR_GROWTH_PANEL_TABS)
     maybe_auto_sync(
         data_dir,
         relpaths=macro_refresh_relpaths(
             data_dir,
             tab=tab,
+            tabs=cache_tabs,
             raw_ids=raw_ids,
             include_cn=include_cn,
             full_macro_cache=full_macro_cache,
@@ -192,7 +200,18 @@ def run_macro_refresh(data_dir: Path, *, tab: str | None = None, force: bool = F
     if tab == CN_TAB:
         _run_cn_only(data_dir, force=force)
         return
-    if tab and not force and macro_tab_is_fresh(read_stamps(data_dir), tab):
+    if tab in LABOR_GROWTH_PANEL_TABS and not force:
+        stamps = read_stamps(data_dir)
+        if all(macro_tab_is_fresh(stamps, name) for name in LABOR_GROWTH_PANEL_TABS):
+            _finish_macro_skipped(
+                data_dir,
+                total=len(iter_raw_series_for_labor_growth_panels()),
+                skipped=[f"macro:{name}" for name in LABOR_GROWTH_PANEL_TABS],
+                scope="macro_tab",
+                tab=tab,
+            )
+            return
+    elif tab and not force and macro_tab_is_fresh(read_stamps(data_dir), tab):
         _finish_macro_skipped(
             data_dir,
             total=len(iter_raw_series_for_tab(tab)),
@@ -202,7 +221,11 @@ def run_macro_refresh(data_dir: Path, *, tab: str | None = None, force: bool = F
         )
         return
     if tab:
-        series_list = iter_raw_series_for_tab(tab)
+        series_list = (
+            iter_raw_series_for_labor_growth_panels()
+            if tab in LABOR_GROWTH_PANEL_TABS
+            else iter_raw_series_for_tab(tab)
+        )
         total = len(series_list)
         if tab == "supply":
             total += len(COMPANY_FAMILY_TICKERS)
@@ -234,13 +257,21 @@ def run_macro_refresh(data_dir: Path, *, tab: str | None = None, force: bool = F
 
         try:
             raise_if_macro_cancelled(data_dir)
-            refresh_macro_tab(
-                data_dir,
-                tab,
-                progress_cb=progress_cb,
-                on_item_start=on_item_start,
-                auto_sync=False,
-            )
+            if tab in LABOR_GROWTH_PANEL_TABS:
+                refresh_labor_growth_panels(
+                    data_dir,
+                    progress_cb=progress_cb,
+                    on_item_start=on_item_start,
+                    auto_sync=False,
+                )
+            else:
+                refresh_macro_tab(
+                    data_dir,
+                    tab,
+                    progress_cb=progress_cb,
+                    on_item_start=on_item_start,
+                    auto_sync=False,
+                )
         except MacroRefreshCancelled:
             mark_macro_refresh_cancelled(data_dir)
             return
@@ -264,7 +295,8 @@ def run_macro_refresh(data_dir: Path, *, tab: str | None = None, force: bool = F
                 "finished_at_bj": _now_bj(),
             },
         )
-        remember(data_dir, macro_tabs=[tab], rates=tab == "rates")
+        stamped_tabs = list(LABOR_GROWTH_PANEL_TABS) if tab in LABOR_GROWTH_PANEL_TABS else [tab]
+        remember(data_dir, macro_tabs=stamped_tabs, rates=tab == "rates")
         _sync_macro_success(
             data_dir,
             tab=tab,

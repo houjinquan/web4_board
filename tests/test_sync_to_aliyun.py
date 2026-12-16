@@ -136,6 +136,22 @@ def test_macro_refresh_relpaths_full_excludes_vol_summary(tmp_path: Path):
     assert "cache/refresh_last.json" not in rels
 
 
+def test_macro_refresh_relpaths_labor_panels_include_both_tab_caches():
+    from scripts.sync_to_aliyun import macro_refresh_relpaths
+
+    rels = macro_refresh_relpaths(
+        Path("."),
+        tab="labor",
+        tabs=["labor", "growth"],
+        raw_ids=["payems", "gdpc1"],
+        full_macro_cache=False,
+    )
+    assert "cache/macro/families/labor.json" in rels
+    assert "cache/macro/families/growth.json" in rels
+    assert "cache/macro/indicators/gdp_yoy.json" in rels
+    assert "cache/macro/indicators/nfp_change.json" in rels
+
+
 def test_macro_refresh_relpaths_tab_rates_scoped():
     from scripts.sync_to_aliyun import macro_refresh_relpaths
 

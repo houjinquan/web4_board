@@ -185,7 +185,7 @@ def fetch_sec_company_cash(
     facts: dict[str, Any] | None = None,
 ) -> pd.DataFrame:
     empty = pd.DataFrame(
-        columns=["period_end", "ocf", "capex", "gap", "net_share_issuance", "source"]
+        columns=["period_end", "ocf", "capex", "gap", "net_share_issuance", "source", "issuance_method"]
     )
     payload = facts
     if payload is None:
@@ -209,8 +209,12 @@ def fetch_sec_company_cash(
         capex_v = capex.get(end)
         gap = None if ocf_v is None or capex_v is None else ocf_v - capex_v
         issuance = net.get(end)
-        if issuance is None and (end in issued or end in bought):
+        method = None
+        if issuance is not None:
+            method = "sec_net"
+        elif end in issued or end in bought:
             issuance = issued.get(end, 0.0) - abs(bought.get(end, 0.0))
+            method = "sec_legs"
         rows.append(
             {
                 "period_end": end,
@@ -219,6 +223,7 @@ def fetch_sec_company_cash(
                 "gap": gap,
                 "net_share_issuance": issuance,
                 "source": "sec",
+                "issuance_method": method,
             }
         )
     return pd.DataFrame(rows)
@@ -252,6 +257,8 @@ def fill_issuance_from_share_change(frame: pd.DataFrame) -> pd.DataFrame:
     out = frame.copy().sort_values("period_end").reset_index(drop=True)
     if "net_share_issuance" not in out.columns:
         out["net_share_issuance"] = pd.NA
+    if "issuance_method" not in out.columns:
+        out["issuance_method"] = None
     for i in range(1, len(out)):
         current = out.at[i, "net_share_issuance"]
         if current is not None and not pd.isna(current):
@@ -265,6 +272,7 @@ def fill_issuance_from_share_change(frame: pd.DataFrame) -> pd.DataFrame:
             continue
         delta = float(shares) - float(prev_shares)
         out.at[i, "net_share_issuance"] = delta * float(close) / 1e9
+        out.at[i, "issuance_method"] = "share_price"
     return out
 
 
@@ -279,7 +287,7 @@ def _yahoo_quarter_value(frame: pd.DataFrame, row: str, col) -> float | None:
 
 def fetch_yahoo_company_cash(ticker: str) -> pd.DataFrame:
     empty = pd.DataFrame(
-        columns=["period_end", "ocf", "capex", "gap", "net_share_issuance", "source"]
+        columns=["period_end", "ocf", "capex", "gap", "net_share_issuance", "source", "issuance_method"]
     )
     cash = yf.Ticker(ticker).quarterly_cashflow
     if cash is None or cash.empty:
@@ -299,6 +307,7 @@ def fetch_yahoo_company_cash(ticker: str) -> pd.DataFrame:
                 "gap": gap,
                 "net_share_issuance": issuance,
                 "source": "yahoo",
+                "issuance_method": "yahoo" if issuance is not None else None,
             }
         )
     if not rows:

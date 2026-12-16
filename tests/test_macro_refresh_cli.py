@@ -17,6 +17,20 @@ def test_parse_force_full_flag():
     assert ns.force_full is True
 
 
+def test_force_full_help_mentions_1939_not_backfill_years(capsys):
+    try:
+        job.parse_args(["--help"])
+    except SystemExit as exc:
+        assert exc.code == 0
+    help_text = capsys.readouterr().out
+    assert "1939-01-01" in help_text
+    force_line = next(
+        line for line in help_text.splitlines() if "force-full" in line or "1939-01-01" in line
+    )
+    assert "backfill_years" not in force_line
+    assert "backfill_years" not in help_text.split("--force-full", 1)[1].split("--", 1)[0]
+
+
 def test_parse_daily_and_all():
     assert job.parse_args(["--daily"]).daily is True
     assert job.parse_args(["--all"]).all is True

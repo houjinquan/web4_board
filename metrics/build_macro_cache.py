@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import json
-from datetime import date, datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pandas as pd
 
-from config import MacroFamily, MacroIndicator, load_macro, load_settings
+from config import MacroFamily, MacroIndicator, load_macro
 from metrics.build_company_cash_cache import (
     company_family_ids,
     company_family_summary_row,
@@ -27,15 +27,7 @@ def _now_bj() -> str:
     return datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d %H:%M:%S")
 
 
-def _trim(df: pd.DataFrame, years: int) -> pd.DataFrame:
-    if df.empty:
-        return df
-    cutoff = pd.Timestamp(date.today() - timedelta(days=365 * years)).normalize()
-    out = df[df["date"] >= cutoff].copy()
-    return out.reset_index(drop=True)
-
-
-def _display_frame(indicator: MacroIndicator, data_dir: Path, years: int) -> pd.DataFrame:
+def _display_frame(indicator: MacroIndicator, data_dir: Path) -> pd.DataFrame:
     raw = read_macro_series(indicator.raw, data_dir)
     if raw.empty and indicator.compute_fallback:
         left_id, right_id = indicator.compute_fallback
@@ -54,7 +46,7 @@ def _display_frame(indicator: MacroIndicator, data_dir: Path, years: int) -> pd.
         last_source = str(raw.iloc[-1]["source"]) if "source" in raw.columns else ""
         transformed = transformed.copy()
         transformed["source"] = last_source
-    return _trim(transformed, years)
+    return transformed
 
 
 def _row_payload(indicator: MacroIndicator, display: pd.DataFrame) -> dict:
@@ -89,12 +81,11 @@ def _row_payload(indicator: MacroIndicator, display: pd.DataFrame) -> dict:
 
 def rebuild_macro_indicator(indicator_id: str, data_dir: Path) -> dict | None:
     """构建单指标详情；hide_if_empty 且无点返回 None。"""
-    settings = load_settings()
     cfg = load_macro()
     indicator = next((i for i in cfg.indicators if i.id == indicator_id), None)
     if indicator is None:
         raise KeyError(f"Unknown macro indicator id: {indicator_id}")
-    display = _display_frame(indicator, data_dir, settings.backfill_years)
+    display = _display_frame(indicator, data_dir)
     if display.empty and indicator.hide_if_empty:
         return None
     row = _row_payload(indicator, display)

@@ -86,6 +86,9 @@ function intentForCurrentTab() {
     return { kind: "options_prices", force: false };
   }
   if (route.view === "macro") {
+    if (route.tab === "labor" && (route.family === "labor" || route.family === "growth")) {
+      return { kind: "macro", tab: "labor", force: false };
+    }
     return { kind: "macro", tab: route.tab, force: false };
   }
   if (route.view === "macro-overview" || route.view === "macro-hub" || route.view === "macro-cn") {
@@ -170,8 +173,7 @@ function bindRefreshMenu() {
 function allowedMacroFamily(tab, family) {
   if (!tab || !family) return false;
   if (tab === "cn") return CN_FAMILIES.includes(family);
-  if (tab === "labor") return family === "labor";
-  if (tab === "growth") return family === "growth";
+  if (tab === "labor") return family === "labor" || family === "growth";
   const group = (appState.macroSummaryCache?.groups || []).find((g) => g.id === tab);
   const families = ((group && group.families) || []).filter((f) => !f.ui_hidden);
   if (families.length) return families.some((f) => f.id === family);
@@ -268,10 +270,20 @@ async function watchTuneKeep() {
   }
 }
 
+function canonicalLaborHash(route) {
+  if (route.view === "macro-overview") return "#/macro/labor";
+  if (route.view === "macro" && route.family) return `#/macro/labor/${route.family}`;
+  return "#/macro/labor";
+}
+
 async function routeTo() {
   /** hash 变化时拉详情 cache 再 render。 */
   clearRefreshContinueMode();
   const route = parseHash();
+  if (route.laborAlias) {
+    location.replace(canonicalLaborHash(route));
+    return;
+  }
   const key = boardKey(route);
   if (key && key !== appState.lastBoardKey) {
     if (appState.lastBoardKey && key.startsWith("sentiment:")) {

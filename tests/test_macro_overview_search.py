@@ -26,6 +26,18 @@ def _summary() -> dict:
                 "indicators": [],
             },
             {
+                "id": "growth",
+                "families": [{
+                    "id": "growth",
+                    "title": "增长",
+                    "primary_series_id": "gdp_yoy",
+                    "latest": 2.8,
+                    "previous": 2.5,
+                    "as_of": "2026-10-01",
+                }],
+                "indicators": [],
+            },
+            {
                 "id": "inflation",
                 "families": [{
                     "id": "cpi",
@@ -76,9 +88,61 @@ def test_search_tab_name_and_family_id_split(tmp_path):
     assert any(hit["href"] == "#/macro/inflation/cpi" for hit in cpi)
 
 
+def test_combined_tab_and_family_id_search_split(tmp_path):
+    macro_dir = tmp_path / "cache" / "macro"
+    macro_dir.mkdir(parents=True)
+    (macro_dir / "summary.json").write_text(json.dumps(_summary()), encoding="utf-8")
+    client = TestClient(create_app(data_dir=tmp_path))
+
+    assert all(
+        hit["href"] == "#/macro/labor"
+        for hit in client.get("/api/search", params={"q": "就业"}).json()["macro"]
+    )
+    assert all(
+        hit["href"] == "#/macro/labor"
+        for hit in client.get("/api/search", params={"q": "增长"}).json()["macro"]
+    )
+    assert all(
+        hit["href"] == "#/macro/labor"
+        for hit in client.get("/api/search", params={"q": "Labor & growth"}).json()["macro"]
+    )
+    assert any(
+        hit["href"] == "#/macro/labor/labor"
+        for hit in client.get("/api/search", params={"q": "Labor"}).json()["macro"]
+    )
+    assert any(
+        hit["href"] == "#/macro/labor/growth"
+        for hit in client.get("/api/search", params={"q": "growth"}).json()["macro"]
+    )
+    assert any(
+        hit["href"] == "#/macro/labor/growth"
+        for hit in client.get("/api/search", params={"q": "Growth"}).json()["macro"]
+    )
+    assert any(
+        hit["href"] == "#/macro/labor/labor"
+        for hit in client.get("/api/search", params={"q": "nfp_change"}).json()["macro"]
+    )
+    assert any(
+        hit["href"] == "#/macro/labor/growth"
+        for hit in client.get("/api/search", params={"q": "gdp_yoy"}).json()["macro"]
+    )
+
+
 def test_mega_china_hover_lists_three_families():
     core = (JS_DIR / "core.js").read_text(encoding="utf-8")
     assert "#/macro/cn/margin" in core
     assert "#/macro/cn/ipo" in core
     assert "#/macro/cn/holder" in core
     assert "CN_FAMILIES" in core
+
+
+def test_mega_labor_combined_tab_hover_lists_both_panels():
+    core = (JS_DIR / "core.js").read_text(encoding="utf-8")
+    state = (JS_DIR / "state.js").read_text(encoding="utf-8")
+    mega_fn = core.split("function megaMacroLinksHtml()")[1].split("function dataCenterMegaHtml")[0]
+    assert 'return ["labor", "growth"]' in core
+    assert "#/macro/labor/labor" in core
+    assert "#/macro/labor/growth" in core
+    assert 'data-mega-macro="${tab}"' in mega_fn
+    assert "tabs.growth" not in mega_fn
+    assert 'MACRO_TABS = ["rates", "inflation", "labor", "supply", "cn"]' in state

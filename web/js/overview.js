@@ -89,15 +89,20 @@ export async function renderOptionsOverview() {
 const OVERVIEW_FAMILIES = {
   rates: ["us_yields", "us_10y3m", "us_10y2y", "us_debt", "us_fed_treasuries"],
   inflation: ["cpi", "cpi_core", "pce", "pce_core", "ppi"],
-  labor: ["labor"],
-  growth: ["growth"],
+  labor: ["labor", "growth"],
   supply: ["market", "USAR", "MP", "RKLB", "SPCX", "TSLA", "GOOGL", "AAPL", "IBM", "AMZN"],
 };
 
-function familyCardTitle(tab, familyId) {
-  if (tab === "labor" || tab === "growth") return t(`tabs.${tab}`);
-  if (tab === "supply" && familyId !== "market") return familyId;
+function familyCardTitle(_tab, familyId) {
+  if (familyId === "labor" || familyId === "growth") return familyLabel(familyId);
+  if (_tab === "supply" && familyId !== "market") return familyId;
   return familyLabel(familyId);
+}
+
+function macroFamilyOverviewPoint(cacheTab, familyId) {
+  const fam = macroFamilies(cacheTab).find((f) => f.id === familyId);
+  if (fam) return fam;
+  return { id: familyId, latest: null, previous: null, as_of: null };
 }
 
 function overviewFamilies(tab) {
@@ -164,8 +169,26 @@ function chinaOverviewCards() {
   })).join("");
 }
 
+function laborOverviewCards() {
+  const pairs = [
+    { cacheTab: "labor", familyId: "labor" },
+    { cacheTab: "growth", familyId: "growth" },
+  ];
+  return pairs.map(({ cacheTab, familyId }) => {
+    const fam = macroFamilyOverviewPoint(cacheTab, familyId);
+    return macroCardHtml({
+      title: familyCardTitle("labor", familyId),
+      href: `#/macro/labor/${familyId}`,
+      latest: fam.latest,
+      previous: fam.previous,
+      asOf: fam.as_of,
+    });
+  }).join("");
+}
+
 function overviewGroupCards(tab) {
   if (tab === "cn") return chinaOverviewCards();
+  if (tab === "labor") return laborOverviewCards();
   const families = overviewFamilies(tab);
   if (!families.length) return `<p class="muted">${esc(t("detail.loading"))}</p>`;
   return families.map((fam) => macroCardHtml({
@@ -188,7 +211,7 @@ export function renderMacroOverview(route) {
         ${sectionHeading(t(`tabs.${tab}`))}
         <div class="trend-pills home-cards hub-overview-cards">${overviewGroupCards(tab)}</div>
       </section>`).join("");
-  app.innerHTML = `<section class="board-panel hub-overview">${missing ? `<p class="muted">${esc(t("detail.loading"))}</p>` : ""}${sections}</section>`;
+  app.innerHTML = `<section class="board-panel hub-overview macro-overview">${missing ? `<p class="muted">${esc(t("detail.loading"))}</p>` : ""}${sections}</section>`;
   syncStickyOffsets();
   scrollActiveSubtabIntoView();
   const target = document.getElementById(`macro-overview-${focus}`);

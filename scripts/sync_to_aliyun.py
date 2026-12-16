@@ -247,6 +247,7 @@ def macro_refresh_relpaths(
     data_dir: Path,
     *,
     tab: str | None = None,
+    tabs: Collection[str] | None = None,
     raw_ids: Collection[str] | None = None,
     include_cn: bool = False,
     full_macro_cache: bool = False,
@@ -257,15 +258,17 @@ def macro_refresh_relpaths(
         rels.extend(macro_raw_relpaths(raw_ids))
     if include_cn:
         rels.extend(CN_MACRO_PARQUET_RELPATHS)
-    if full_macro_cache or tab == "supply":
+    cache_tabs = list(tabs) if tabs else ([tab] if tab else [])
+    if full_macro_cache or tab == "supply" or "supply" in cache_tabs:
         from ingest.company_cash import COMPANY_FAMILY_TICKERS
 
         for ticker in COMPANY_FAMILY_TICKERS:
             rels.append(f"parquet/company_cash/{ticker}.parquet")
     if full_macro_cache:
         rels.extend(iter_folder_sync_relpaths(data_dir, "cache/macro"))
-    elif tab:
-        rels.extend(macro_tab_cache_relpaths(tab))
+    elif cache_tabs:
+        for cache_tab in cache_tabs:
+            rels.extend(macro_tab_cache_relpaths(cache_tab))
         if tab == "cn" and not include_cn:
             rels.extend(CN_MACRO_PARQUET_RELPATHS)
     return _dedupe_preserve(rels)

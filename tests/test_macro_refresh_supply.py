@@ -98,6 +98,64 @@ def test_options_prices_job_does_not_import_company_cash():
     assert "company_cash" not in text
 
 
+def test_labor_tab_refresh_fetches_labor_and_growth(tmp_path, monkeypatch):
+    fetched = []
+
+    def fake_fetch(series, start, data_dir, **kwargs):
+        fetched.append(series.id)
+        return pd.DataFrame()
+
+    monkeypatch.setattr("ingest.macro_orchestrator.ingest_enabled", lambda: True)
+    monkeypatch.setattr("ingest.macro_orchestrator.maybe_auto_sync", lambda *a, **k: None)
+    monkeypatch.setattr("ingest.macro_orchestrator.fetch_one_raw", fake_fetch)
+    monkeypatch.setattr("ingest.macro_orchestrator.rebuild_macro_tab_cache", lambda *a, **k: None)
+    monkeypatch.setattr("api.macro_refresh_service.maybe_auto_sync", lambda *a, **k: None)
+
+    run_macro_refresh(tmp_path, tab="labor", force=True)
+
+    assert set(fetched) >= {"payems", "gdpc1"}
+
+
+def test_labor_tab_narrow_sync_includes_growth_cache(tmp_path, monkeypatch):
+    sync_calls = []
+
+    monkeypatch.setattr("ingest.macro_orchestrator.ingest_enabled", lambda: False)
+    monkeypatch.setattr("ingest.macro_orchestrator.maybe_auto_sync", lambda *a, **k: None)
+    monkeypatch.setattr("ingest.macro_orchestrator.rebuild_macro_tab_cache", lambda *a, **k: None)
+    monkeypatch.setattr(
+        "api.macro_refresh_service.maybe_auto_sync",
+        lambda *a, **k: sync_calls.append(k),
+    )
+
+    run_macro_refresh(tmp_path, tab="labor", force=True)
+
+    assert len(sync_calls) == 1
+    rels = sync_calls[0]["relpaths"]
+    assert "cache/macro/families/labor.json" in rels
+    assert "cache/macro/families/growth.json" in rels
+
+
+def test_growth_tab_refresh_stamps_labor_and_growth(tmp_path, monkeypatch):
+    from api.refresh_stamps import read_stamps
+
+    monkeypatch.setattr("ingest.macro_orchestrator.ingest_enabled", lambda: False)
+    monkeypatch.setattr("ingest.macro_orchestrator.maybe_auto_sync", lambda *a, **k: None)
+    monkeypatch.setattr("api.macro_refresh_service.maybe_auto_sync", lambda *a, **k: None)
+
+    def fake_refresh_tab(data_dir, tab, **kwargs):
+        from ingest.macro_orchestrator import rebuild_macro_tab_cache
+        rebuild_macro_tab_cache(tab, data_dir)
+
+    monkeypatch.setattr("api.macro_refresh_service.refresh_macro_tab", fake_refresh_tab)
+    monkeypatch.setenv("WEB4_BOARD_REFRESH_INGEST", "0")
+
+    run_macro_refresh(tmp_path, tab="growth", force=True)
+    stamps = read_stamps(tmp_path)
+    macro_tabs = stamps.get("macro_tabs") or {}
+    assert macro_tabs.get("labor")
+    assert macro_tabs.get("growth")
+
+
 def test_rates_tab_refresh_skips_daily_yields(tmp_path, monkeypatch):
     fetched = []
     monkeypatch.setattr("ingest.macro_orchestrator.ingest_enabled", lambda: True)
@@ -110,6 +168,77 @@ def test_rates_tab_refresh_skips_daily_yields(tmp_path, monkeypatch):
     from api.macro_refresh_service import run_macro_refresh
     run_macro_refresh(tmp_path, tab="rates", force=True)
     assert "dgs10" not in fetched
+
+
+def test_labor_growth_refresh_202_uses_combined_series_count(tmp_path, monkeypatch):
+    from ingest.macro_orchestrator import (
+        iter_raw_series_for_labor_growth_panels,
+        iter_raw_series_for_tab,
+    )
+
+    combined = len(iter_raw_series_for_labor_growth_panels())
+    labor_only = len(iter_raw_series_for_tab("labor"))
+    growth_only = len(iter_raw_series_for_tab("growth"))
+    assert combined > labor_only
+    assert combined > growth_only
+
+    monkeypatch.setenv("WEB4_BOARD_ADMIN_EMAIL", "boss@example.com")
+    monkeypatch.setattr("api.macro_routes.run_macro_refresh", lambda *a, **k: None)
+    monkeypatch.setattr("api.macro_routes.run_macro_rebuild", lambda *a, **k: None)
+    monkeypatch.setattr("api.macro_routes.ingest_enabled", lambda: True)
+    client = TestClient(create_app(data_dir=tmp_path))
+    token = client.post(
+        "/api/auth/register",
+        json={"email": "boss@example.com", "password": "password1"},
+    ).json()["token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    for tab in ("labor", "growth"):
+        r = client.post(
+            "/api/macro/refresh",
+            json={"tab": tab, "force": True},
+            headers=headers,
+        )
+        assert r.status_code == 202, tab
+        assert r.json()["progress"]["total"] == combined
+        assert r.json()["progress"]["total"] != labor_only
+        assert r.json()["skipped"] == []
+
+
+def test_labor_refresh_202_skips_only_when_both_tabs_fresh(tmp_path, monkeypatch):
+    from api.refresh_stamps import remember, today_bj
+    from ingest.macro_orchestrator import LABOR_GROWTH_PANEL_TABS, iter_raw_series_for_labor_growth_panels
+
+    combined = len(iter_raw_series_for_labor_growth_panels())
+    remember(tmp_path, macro_tabs=["labor"])
+    monkeypatch.setenv("WEB4_BOARD_ADMIN_EMAIL", "boss@example.com")
+    monkeypatch.setattr("api.macro_routes.run_macro_refresh", lambda *a, **k: None)
+    monkeypatch.setattr("api.macro_routes.run_macro_rebuild", lambda *a, **k: None)
+    monkeypatch.setattr("api.macro_routes.ingest_enabled", lambda: True)
+    client = TestClient(create_app(data_dir=tmp_path))
+    token = client.post(
+        "/api/auth/register",
+        json={"email": "boss@example.com", "password": "password1"},
+    ).json()["token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    labor_only_fresh = client.post(
+        "/api/macro/refresh",
+        json={"tab": "labor", "force": False},
+        headers=headers,
+    )
+    assert labor_only_fresh.status_code == 202
+    assert labor_only_fresh.json()["progress"]["total"] == combined
+    assert labor_only_fresh.json()["skipped"] == []
+
+    remember(tmp_path, macro_tabs=list(LABOR_GROWTH_PANEL_TABS))
+    assert today_bj()
+    both_fresh = client.post(
+        "/api/macro/refresh",
+        json={"tab": "growth", "force": False},
+        headers=headers,
+    )
+    assert both_fresh.status_code == 202
+    assert both_fresh.json()["progress"]["total"] == combined
+    assert set(both_fresh.json()["skipped"]) == {"macro:labor", "macro:growth"}
 
 
 def test_macro_refresh_accepts_supply_tab(tmp_path, monkeypatch):

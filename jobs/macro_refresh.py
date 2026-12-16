@@ -26,7 +26,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument(
         "--force-full",
         action="store_true",
-        help="Pull full backfill_years window and keep empty→fallback semantics",
+        help="Pull full history from 1939-01-01 and keep empty→fallback semantics",
     )
     scope = p.add_mutually_exclusive_group()
     scope.add_argument(

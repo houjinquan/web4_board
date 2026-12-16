@@ -225,3 +225,18 @@ def test_treasury_years_follow_start(monkeypatch):
     orch.fetch_one_provider("treasury", "DGS10", "2025-06-01", years_back=10)
     assert seen["years"][0] == 2025
     assert seen["years"][-1] >= 2025
+
+
+def test_treasury_years_clamp_pre_1990(monkeypatch):
+    seen = {}
+
+    def fake_treasury(symbol, years, real=False, client=None):
+        seen["years"] = list(years)
+        return pd.DataFrame()
+
+    monkeypatch.setattr(orch, "fetch_treasury_tenor", fake_treasury)
+    orch.fetch_one_provider("treasury", "DGS10", "1939-01-01", years_back=10)
+    assert seen["years"]
+    assert seen["years"][0] == 1990
+    assert all(year >= 1990 for year in seen["years"])
+    assert 1989 not in seen["years"]

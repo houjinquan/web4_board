@@ -540,7 +540,7 @@
     "options": "米株オプション",
     "rates": "金利・流動性",
     "inflation": "インフレ",
-    "labor": "雇用",
+    "labor": "雇用と成長",
     "growth": "成長",
     "supply": "株式供給",
     "cn": "中国マクロ",
@@ -705,6 +705,7 @@
       "sa": "SA水準",
       "level": "指数水準",
       "yoy": "前年比",
+      "yoyOf": "{name}前年比",
       "mom": "前月比",
       "nfp": "非農業",
       "unemployment": "失業率",
@@ -728,7 +729,9 @@
       "capex": "設備投資",
       "gap": "キャッシュフローギャップ",
       "net_share_issuance": "株式純発行額",
-      "cashFlow": "営業CF / 設備投資 / CFギャップ"
+      "cashFlow": "営業CF / 設備投資 / CFギャップ",
+      "issuanceCombo": "株式発行と消却",
+      "buybackMaCombo": "自社株買いとM&A消却"
     },
     "overviewThousands": "千人",
     "overviewPercent": "失業率",
@@ -746,6 +749,12 @@
       "company_sec": "SEC companyfacts。離散会計四半期。設備投資は正の流出として描画。",
       "company_yahoo": "Yahooフォールバック：履歴はSEC提出より短い。",
       "company_empty": "この銘柄に使えるキャッシュフローまたは発行系列がない。"
+    },
+    "issuanceMethod": {
+      "sec_net": "SEC NetCommonStockIssuance",
+      "sec_legs": "発行収入から自社株買い支出を差し引く",
+      "share_price": "株式数の増減に期末株価を乗じる",
+      "yahoo": "Yahoo Net Common Stock Issuance"
     }
   },
   "options": {

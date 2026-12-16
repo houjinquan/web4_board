@@ -540,7 +540,7 @@
     "options": "US options",
     "rates": "Rates & liquidity",
     "inflation": "Inflation",
-    "labor": "Labor",
+    "labor": "Labor & growth",
     "growth": "Growth",
     "supply": "Equity supply",
     "cn": "China",
@@ -705,6 +705,7 @@
       "sa": "SA level",
       "level": "Index level",
       "yoy": "YoY",
+      "yoyOf": "{name} YoY",
       "mom": "MoM",
       "nfp": "NFP",
       "unemployment": "Unemployment",
@@ -728,7 +729,9 @@
       "capex": "Capital expenditure",
       "gap": "Cash-flow gap",
       "net_share_issuance": "Net share issuance",
-      "cashFlow": "OCF / CapEx / cash-flow gap"
+      "cashFlow": "OCF / CapEx / cash-flow gap",
+      "issuanceCombo": "Equity issuance and retirements",
+      "buybackMaCombo": "Buybacks and M&A retirements"
     },
     "overviewThousands": "Thousands",
     "overviewPercent": "Unemployment %",
@@ -746,6 +749,12 @@
       "company_sec": "SEC companyfacts, discrete fiscal quarters. CapEx is plotted as a positive outflow.",
       "company_yahoo": "Yahoo fallback: history is short versus SEC filings.",
       "company_empty": "No usable cash-flow or issuance series for this ticker."
+    },
+    "issuanceMethod": {
+      "sec_net": "SEC NetCommonStockIssuance",
+      "sec_legs": "issuance proceeds minus repurchase payments",
+      "share_price": "share-count change times period-end price",
+      "yahoo": "Yahoo Net Common Stock Issuance"
     }
   },
   "options": {

@@ -50,8 +50,22 @@ router = APIRouter(prefix="/api", tags=["api"])
 _MACRO_TAB_ALIASES = {
     "rates": ["rates", "Rates & liquidity", "利率与流动性", "利率與流動性", "金利・流動性", "금리·유동성"],
     "inflation": ["inflation", "Inflation", "通胀", "通脹", "インフレ", "인플레이션"],
-    "labor": ["就业", "就業", "雇用", "고용", "Labor"],
-    "growth": ["增长", "增長", "成長", "성장", "Growth"],
+    "labor": [
+        "就业",
+        "就業",
+        "雇用",
+        "고용",
+        "增长",
+        "增長",
+        "成長",
+        "성장",
+        "就业和增长",
+        "就業和增長",
+        "Labor & growth",
+        "雇用と成長",
+        "고용과 성장",
+        "Labor",
+    ],
     "supply": ["supply", "Equity supply", "股权供应", "股權供應", "株式供給", "주식 공급"],
     "cn": ["cn", "China", "中国宏观", "中國宏觀", "中国マクロ", "중국 매크로"],
 }
@@ -60,6 +74,10 @@ _CN_FAMILY_ALIASES = {
     "ipo": ["ipo", "IPO"],
     "holder": ["holder", "股东增减持", "股東增減持", "Shareholder changes", "株主の増減", "주주 지분 변동"],
 }
+
+
+def _macro_route_tab(tab: str) -> str:
+    return "labor" if tab == "growth" else tab
 
 
 def _exact_macro_tab(needle: str) -> str | None:
@@ -110,12 +128,17 @@ def search(request: Request, q: str = Query(default="")) -> dict:
             if not isinstance(group, dict):
                 continue
             tab = str(group.get("id") or "rates")
+            route_tab = _macro_route_tab(tab)
             for ind in list(group.get("indicators") or []) + list(group.get("summary_rows") or []):
                 if not isinstance(ind, dict) or not ind.get("id"):
                     continue
                 series_id = ind.get("series_id") or ind["id"]
                 family = ind.get("family") or ind.get("family_id")
-                href = f"#/macro/{tab}/{family}" if family else f"#/macro/i/{series_id}"
+                href = (
+                    f"#/macro/{route_tab}/{family}"
+                    if family
+                    else f"#/macro/i/{series_id}"
+                )
                 macro.append(
                     {
                         "id": series_id,
@@ -130,7 +153,7 @@ def search(request: Request, q: str = Query(default="")) -> dict:
                     continue
                 primary = fam.get("primary_series_id") or fam["id"]
                 fam_id = str(fam["id"])
-                family_href = f"#/macro/{tab}/{fam_id}"
+                family_href = f"#/macro/{route_tab}/{fam_id}"
                 label = fam.get("title") or fam.get("name") or fam_id
                 if tab == "supply" and fam_id == "market":
                     label = "Market 全市场"

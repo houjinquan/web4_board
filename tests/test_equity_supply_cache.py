@@ -2,9 +2,27 @@ import json
 
 import pandas as pd
 
-from metrics.build_macro_cache import rebuild_all_macro_cache, rebuild_macro_tab_cache
+from metrics.build_company_cash_cache import rebuild_company_family
+from metrics.build_macro_cache import rebuild_all_macro_cache, rebuild_macro_family, rebuild_macro_tab_cache
 from storage.company_cash_store import write_company_cash
 from storage.macro_store import upsert_macro_series
+
+
+def test_market_family_keeps_pre_backfill_history(tmp_path):
+    upsert_macro_series(
+        "eq_net",
+        pd.DataFrame(
+            {
+                "date": pd.to_datetime(["1996-12-31", "2025-12-31"]),
+                "value": [-10.0, 151.95],
+                "source": ["efa", "efa"],
+            }
+        ),
+        tmp_path,
+    )
+    fam = rebuild_macro_family("market", tmp_path)
+    chart = next(c for c in fam["charts"] if c["series_id"] == "eq_net")
+    assert chart["dates"][0] == "1996-12-31"
 
 
 def test_supply_summary_group_order_after_growth(tmp_path):
@@ -71,3 +89,24 @@ def test_rebuild_supply_tab_inserts_group_before_cn(tmp_path):
     payload = rebuild_macro_tab_cache("supply", tmp_path)
     ids = [g["id"] for g in payload["groups"]]
     assert ids == ["rates", "inflation", "labor", "growth", "supply", "cn"]
+
+
+def test_company_family_passes_issuance_method(tmp_path):
+    write_company_cash(
+        "GOOGL",
+        pd.DataFrame(
+            {
+                "period_end": ["2026-03-31", "2026-06-30"],
+                "ocf": [45.79, 39.069],
+                "capex": [35.674, 44.924],
+                "gap": [10.116, -5.855],
+                "net_share_issuance": [0.0, 30.499],
+                "source": ["sec", "sec"],
+                "issuance_method": ["sec_net", "sec_legs"],
+            }
+        ),
+        tmp_path,
+    )
+    fam = rebuild_company_family("GOOGL", tmp_path)
+    issuance = next(c for c in fam["charts"] if c["series_id"] == "net_share_issuance")
+    assert issuance["issuance_method"] == ["sec_net", "sec_legs"]

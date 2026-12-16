@@ -13,6 +13,7 @@ COLUMNS = (
     "gap",
     "net_share_issuance",
     "source",
+    "issuance_method",
 )
 
 

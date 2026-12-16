@@ -117,7 +117,7 @@ Cboe 文件是 `https://cdn.cboe.com/api/global/us_indices/daily_prices/{SYMBOL}
 
 ## 2. 宏观
 
-序列清单在 `config/macro.json`。每条有频率和一条 fallback 链，拉到第一条非空结果就写入 `data/parquet/macro/raw/{id}.parquet`。页头「刷新宏观」刷非日度美国宏观（含股权供应：EFA + 九只跟踪个股现金），并拉中国宏观。宏观综合页没有「刷新本 tab」。family 面板「刷新本 tab」只刷该 tab：美国 tab 不含日度收益率；股权供应刷 EFA 与九只现金；中国面板只刷中国。两者都是增量。日度利率刷新不拉公司现金。全量是本机 `python -m jobs.macro_refresh --force-full`（加 `--all` 才包含日度）。`WEB4_BOARD_REFRESH_INGEST=0` 时只按本地 parquet 重建 cache，不打 EFA / SEC / Yahoo。
+序列清单在 `config/macro.json`。每条有频率和一条 fallback 链，拉到第一条非空结果就写入 `data/parquet/macro/raw/{id}.parquet`。页头「刷新宏观」刷非日度美国宏观（含股权供应：EFA + 九只跟踪个股现金），并拉中国宏观。宏观综合页没有「刷新本 tab」。family 面板「刷新本 tab」只刷该 tab：美国 tab 不含日度收益率；股权供应刷 EFA 与九只现金；中国面板只刷中国。日度利率刷新不拉公司现金。已有 parquet 时，页头「刷新宏观」与 family「刷新本 tab」都是按最后日期的增量重叠，**不会**把本地最早日期前推到 1939（重叠表与例外见 **§2.2**）。空库首次 HTTP/面板刷新或本机 `python -m jobs.macro_refresh --force-full` 从宏观全窗地板 `1939-01-01`（按各源可用起点）种子拉取；已种子化本机若要拉长本地历史（含日度利率、供 UI `ALL`）运行 `python -m jobs.macro_refresh --force-full --all`。**§2.2** 是全量地板、增量规则与拉长历史的权威说明。`WEB4_BOARD_REFRESH_INGEST=0` 时只按本地 parquet 重建 cache，不打 EFA / SEC / Yahoo。
 
 ### 2.1 数据源
 
@@ -137,9 +137,9 @@ Cboe 文件是 `https://cdn.cboe.com/api/global/us_indices/daily_prices/{SYMBOL}
 
 ### 2.2 全量与增量
 
-全量地板同样是今天 − `backfill_years`（20 年）。本地没有该序列，或加了 `--force-full`，就从地板拉，主源空了会继续试下一条兜底。
+宏观全量地板为 `1939-01-01`（`storage/macro_store.py` 的 `MACRO_HISTORY_START`），按各数据源可用起点取实际下界，**不再**使用行情共用的今天 − `backfill_years`。本地没有该序列 parquet，或加了 `--force-full`，就从该地板拉；主源空了会继续试下一条兜底。空库首次页头「刷新宏观」或 family「刷新本 tab」与 `--force-full` 种子窗口一致。
 
-已有数据时按频率从最后观测日往前重叠：
+已有 parquet 时（页头「刷新宏观」、family「刷新本 tab」、不带 `--force-full` 的 CLI）按频率从最后观测日往前重叠，**不会**把本地最早日期前推到 1939：
 
 | 频率 | 重叠 |
 | --- | --- |
@@ -149,7 +149,9 @@ Cboe 文件是 `https://cdn.cboe.com/api/global/us_indices/daily_prices/{SYMBOL}
 | quarterly | 400 天 |
 | 未识别 | 按 monthly，93 天 |
 
-这种增量里，主源返回空表就停，不去碰兜底，避免用另一家的数盖住已有历史。主源抛错仍会试下一条。
+在一台**已经**有约 20 年 macro parquet 的机器上若要拉长本地历史（含日度利率，供 UI `ALL`），运行 `python -m jobs.macro_refresh --force-full --all`。`--all` 必选，否则日度利率不会重拉；跑完前 `ALL` 仍只反映当前本地存储窗口。波动率 OHLC 仍用 `settings.json` 的 `backfill_years`（20 年）。
+
+上述增量里，主源返回空表就停，不去碰兜底，避免用另一家的数盖住已有历史。主源抛错仍会试下一条。
 
 日度利率不在页头「刷新宏观」里，也不在利率 family 面板「刷新本 tab」里。它由页头「刷新波动率与利率」、指数情绪 tab 刷新，或 `python -m jobs.macro_refresh --daily` 拉取。个股板和大类资产板的刷新不拉利率。
 

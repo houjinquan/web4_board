@@ -31,8 +31,10 @@ from config import PROJECT_ROOT, get_macro_family, load_macro
 from metrics.build_cn_macro_cache import build_cn_payload
 from ingest.company_cash import COMPANY_FAMILY_TICKERS
 from ingest.macro_orchestrator import (
+    LABOR_GROWTH_PANEL_TABS,
     MACRO_NON_DAILY_FREQUENCIES,
     iter_raw_series,
+    iter_raw_series_for_labor_growth_panels,
     iter_raw_series_for_tab,
 )
 from storage.file_lock import RefreshLock
@@ -158,7 +160,10 @@ def macro_refresh_start(
         lock.release()
         raise HTTPException(status_code=400, detail=f"Unknown macro tab: {tab}")
 
-    if tab:
+    labor_growth = tab in LABOR_GROWTH_PANEL_TABS
+    if labor_growth:
+        total = len(iter_raw_series_for_labor_growth_panels())
+    elif tab:
         total = len(iter_raw_series_for_tab(tab))
         if tab == "supply":
             total += len(COMPANY_FAMILY_TICKERS)
@@ -170,6 +175,12 @@ def macro_refresh_start(
     macro_tabs = ("rates", "inflation", "labor", "growth", "supply")
     if force:
         skipped: list[str] = []
+    elif labor_growth:
+        skipped = (
+            [f"macro:{name}" for name in LABOR_GROWTH_PANEL_TABS]
+            if all(macro_tab_is_fresh(stamps, name) for name in LABOR_GROWTH_PANEL_TABS)
+            else []
+        )
     elif tab:
         skipped = [f"macro:{tab}"] if macro_tab_is_fresh(stamps, tab) else []
     else:

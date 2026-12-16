@@ -53,6 +53,18 @@ def iter_raw_series(
     return [s for s in series if s.frequency in allowed]
 
 
+LABOR_GROWTH_PANEL_TABS = ("labor", "growth")
+
+
+def iter_raw_series_for_labor_growth_panels(*, include_daily: bool = False) -> list[MacroRawSeries]:
+    """Employment + growth overview panels share one refresh scope."""
+    by_id: dict[str, MacroRawSeries] = {}
+    for tab in LABOR_GROWTH_PANEL_TABS:
+        for series in iter_raw_series_for_tab(tab, include_daily=include_daily):
+            by_id[series.id] = series
+    return [by_id[rid] for rid in sorted(by_id)]
+
+
 def iter_raw_series_for_tab(tab: str, *, include_daily: bool = False) -> list[MacroRawSeries]:
     """某宏观 tab 下 indicator 依赖的 raw 序列（含 compute_fallback）。默认不含日度。"""
     cfg = load_macro()
@@ -151,9 +163,12 @@ def fetch_one_provider(
             frame["value"] = frame["value"].map(fred_saar_millions_to_quarterly_billions)
         return frame
     if provider == "treasury":
+        years = [year for year in _years_from_start(start) if year >= 1990]
+        if not years:
+            years = [1990]
         return fetch_treasury_tenor(
             symbol,
-            years=_years_from_start(start),
+            years=years,
             real=symbol.upper().startswith("DFII"),
             client=client,
         )
@@ -298,6 +313,38 @@ def refresh_all_macro(
         maybe_auto_sync(data_dir)
 
 
+def refresh_labor_growth_panels(
+    data_dir: Path,
+    *,
+    ingest: bool | None = None,
+    progress_cb=None,
+    on_item_start=None,
+    force_full: bool = False,
+    auto_sync: bool = True,
+) -> None:
+    """Ingest and rebuild both labor and growth cache groups."""
+    series_list = iter_raw_series_for_labor_growth_panels()
+    total = len(series_list)
+
+    def _progress(done: int, tot: int) -> None:
+        if progress_cb:
+            progress_cb(done, tot)
+
+    _ingest_raw_series_list(
+        series_list,
+        data_dir,
+        ingest=ingest,
+        progress_cb=_progress,
+        on_item_start=on_item_start,
+        force_full=force_full,
+        progress_total=total,
+    )
+    for tab in LABOR_GROWTH_PANEL_TABS:
+        rebuild_macro_tab_cache(tab, data_dir)
+    if auto_sync:
+        maybe_auto_sync(data_dir)
+
+
 def refresh_macro_tab(
     data_dir: Path,
     tab: str,
@@ -309,6 +356,16 @@ def refresh_macro_tab(
     auto_sync: bool = True,
 ) -> None:
     """拉取单 tab 依赖的 raw 序列并重建该 tab 的 macro cache。"""
+    if tab in LABOR_GROWTH_PANEL_TABS:
+        refresh_labor_growth_panels(
+            data_dir,
+            ingest=ingest,
+            progress_cb=progress_cb,
+            on_item_start=on_item_start,
+            force_full=force_full,
+            auto_sync=auto_sync,
+        )
+        return
     series_list = iter_raw_series_for_tab(tab)
     total = len(series_list)
 

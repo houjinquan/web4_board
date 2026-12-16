@@ -67,6 +67,18 @@ def test_panel_top_chips_and_no_body_family_pills():
     assert 'view === "macro"' in render_tabs or 'route.view === "macro"' in core
 
 
+def test_us_macro_panel_has_no_summary_block():
+    macro = (JS_DIR / "macro.js").read_text(encoding="utf-8")
+    panel = macro.split("export async function renderMacroFamilyPanel", 1)[1]
+    assert "macro.summaryTitle" not in panel.split("export ", 1)[0]
+    table = macro.split("export function renderMacroTable", 1)[1].split("export ", 1)[0]
+    stack = macro.split("export async function renderMacroStackTab", 1)[1].split("export ", 1)[0]
+    assert "macro.summaryTitle" not in table
+    assert "macro.summaryTitle" not in stack
+    assert "macro-chart-toggle" not in table
+    assert "split-panel" not in table
+
+
 def test_equity_supply_panel_keeps_company_charts():
     macro = (JS_DIR / "macro.js").read_text(encoding="utf-8")
     assert "paintCompanyCashCharts" in macro
@@ -100,6 +112,67 @@ def test_overview_hides_tab_refresh_and_panel_posts_tab():
     intent = app.split("function intentForCurrentTab", 1)[1].split("function ", 1)[0]
     assert 'kind: "macro"' in intent
     assert "tab:" in intent
+
+
+def test_macro_ranges_include_all():
+    state = (JS_DIR / "state.js").read_text(encoding="utf-8")
+    assert '"ALL"' in state.split("MACRO_RANGES", 1)[1].split("]", 1)[0]
+    assert 'macroSelectedRange: "3Y"' in state
+
+
+def test_slice_macro_by_range_all_returns_full_series():
+    macro = (JS_DIR / "macro.js").read_text(encoding="utf-8")
+    fn = macro.split("export function sliceMacroByRange", 1)[1].split("export function ", 1)[0]
+    assert 'rangeKey === "ALL"' in fn or 'rangeKey == "ALL"' in fn
+    compact = fn.replace(" ", "").replace("\n", "")
+    assert "return{dates,values}" in compact
+
+
+def test_macro_tabs_drop_growth_chip():
+    state = (JS_DIR / "state.js").read_text(encoding="utf-8")
+    assert 'MACRO_TABS = ["rates", "inflation", "labor", "supply", "cn"]' in state
+    assert 'growth: "labor"' in state
+
+
+def test_growth_hashes_alias_to_labor_tab():
+    core = (JS_DIR / "core.js").read_text(encoding="utf-8")
+    parse = core.split("export function parseHash", 1)[1].split("export function ", 1)[0]
+    assert 'parts[1] === "growth"' in parse
+    assert 'family: "growth"' in parse or "family:" in parse
+
+
+def test_labor_panel_chips_are_two_families():
+    core = (JS_DIR / "core.js").read_text(encoding="utf-8")
+    panel = core.split("function renderMacroPanelChips", 1)[1].split("function ", 1)[0]
+    assert "#/macro/labor/labor" in panel
+    assert "#/macro/labor/growth" in panel
+    assert 'route.tab === "labor" || route.tab === "growth"' not in panel
+
+
+def test_macro_overview_cards_use_auto_fill():
+    css = (ROOT / "web" / "styles.css").read_text(encoding="utf-8")
+    assert ".macro-overview .hub-overview-cards" in css
+    block = css.split(".macro-overview .hub-overview-cards", 1)[1].split("}", 1)[0]
+    assert "auto-fill" in block
+    assert "minmax(200px, 1fr)" in block
+    assert ".home-cards" in css
+
+
+def test_labor_tab_rejects_unknown_family():
+    app = (JS_DIR / "app.js").read_text(encoding="utf-8")
+    allowed = app.split("function allowedMacroFamily", 1)[1].split("function ", 1)[0]
+    assert 'family === "labor"' in allowed
+    assert 'family === "growth"' in allowed
+    assert 'family === "cpi"' not in allowed
+
+
+def test_redirect_gdp_yoy_to_labor_growth_panel():
+    state = (JS_DIR / "state.js").read_text(encoding="utf-8")
+    assert 'gdp_yoy: "growth"' in state
+    assert 'growth: "labor"' in state
+    macro = (JS_DIR / "macro.js").read_text(encoding="utf-8")
+    redirect = macro.split("export function redirectMacroDetail", 1)[1].split("export function ", 1)[0]
+    assert "#/macro/${resolved.tab}/${resolved.familyId}" in redirect
 
 
 def test_china_cache_fetch_skips_us_family_panels():

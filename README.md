@@ -1,6 +1,6 @@
 # Web4 Board
 
-全球恐慌 / 风险偏好 Regime 看板：37 对「标的 ↔ 波动率指数」，分五块情绪板（指数 16 / 标普期限 6 / 美国个股 5 / 大类资产 6 / 债券 4），外加期权 tab 与宏观观察（利率 / 通胀 / 就业 / 增长 / 股权供应 / 中国宏观）。`#/macro` 是宏观综合页，默认滚到利率分组。默认落地页仍是**指数情绪** tab（`us_spx_vix`）。
+全球恐慌 / 风险偏好 Regime 看板：37 对「标的 ↔ 波动率指数」，分五块情绪板（指数 16 / 标普期限 6 / 美国个股 5 / 大类资产 6 / 债券 4），外加期权 tab 与宏观观察（利率 / 通胀 / 就业和增长 / 股权供应 / 中国宏观）。`#/macro` 是宏观综合页，默认滚到利率分组。默认落地页仍是**指数情绪** tab（`us_spx_vix`）。
 
 看板匿名可读。右上角可注册 / 登录（邮箱 + JWT）；仅管理员能触发刷新。
 
@@ -46,7 +46,7 @@
 
 ## 顶栏 tab
 
-顶栏情绪与期权 tab：**指数情绪**（默认）/ **标普期限** / **美国个股情绪** / **大类资产情绪** / **债券情绪** / 期权。宏观综合页顶栏芯片为利率与流动性 / 通胀 / 就业 / 增长 / **股权供应** / 中国宏观，点击后滚到对应分组。点分组里的 family 卡片进入该 **Macro family panel**。五个情绪 tab 共用同一套详情页布局（总览分位可切 **5Y/10Y**（默认 5Y）、子 tab 芯片、详情三图、range / overlay）；总览与芯片**只含本 board 的市场**。路由仍 `#/m/{id}`，顶栏 active 由该市场 `board` 决定。标普期限打开落到 `us_spx_vix1d`，债券情绪打开落到 `us_tlt_vxtlt`。全球 Regime 高低计数**仅**指数板；A 股 vs 美股分位对比**仅** 50ETF、300ETF、SPX/VIX、NDX/VXN。
+顶栏情绪与期权 tab：**指数情绪**（默认）/ **标普期限** / **美国个股情绪** / **大类资产情绪** / **债券情绪** / 期权。宏观综合页顶栏芯片为利率与流动性 / 通胀 / **就业和增长** / **股权供应** / 中国宏观（共五枚），点击后滚到对应分组。点分组里的 family 卡片进入该 **Macro family panel**。五个情绪 tab 共用同一套详情页布局（总览分位可切 **5Y/10Y**（默认 5Y）、子 tab 芯片、详情三图、range / overlay）；总览与芯片**只含本 board 的市场**。路由仍 `#/m/{id}`，顶栏 active 由该市场 `board` 决定。标普期限打开落到 `us_spx_vix1d`，债券情绪打开落到 `us_tlt_vxtlt`。全球 Regime 高低计数**仅**指数板；A 股 vs 美股分位对比**仅** 50ETF、300ETF、SPX/VIX、NDX/VXN。
 
 刷新（`POST /api/refresh`）：页头「刷新波动率与利率」→ 除 50ETF、300ETF 外的波动率 **以及日度利率**（`scope=all`）；页头「刷新亚盘」→ 日经/恒生/国企等亚盘组强制刷新（`scope=asia`，不含利率与融资比）；**指数情绪** tab 内刷新 → 该板除这两只外的市场 + 日度利率（`scope=board`, `board=index`）；**标普期限** / **美国个股** / **大类资产** / **债券情绪** tab 内刷新 → 仅该 board 市场，不含日度利率。这两只的卡片和历史保留。「刷新本标的」为 `scope=market`（强制），刷新 50ETF 或 300ETF 时仍会拉融资比。页头与指数板刷新不拉融资比；`backfill_all` 仍拉。日内亚盘/美盘自动调度已废弃。
 
@@ -54,9 +54,9 @@
 
 ## 宏观观察 tab
 
-`#/macro` 与 `#/macro/{tab}` 是 **Macro overview**：利率、通胀、就业、增长、股权供应、中国宏观分组卡片，打开 `#/macro` 滚到利率。点卡片进入 `#/macro/{tab}/{family}`。中国宏观综合页三张卡，面板是 `#/macro/cn/margin`、`#/macro/cn/ipo`、`#/macro/cn/holder`。利率、通胀、股权供应、中国面板顶栏是该 tab 的 family 芯片；就业与增长面板顶栏是六个 tab 芯片，点其他 tab 回到该 tab 综合页。股权供应 family 是 **全市场**，其后是跟踪个股 `USAR MP RKLB SPCX TSLA GOOGL AAPL IBM AMZN`（不含 ETF 与 GS）。全市场图画美联储 EFA 的净发行、总发行、回购、并购注销与月度 IPO/SEO 流量，单位十亿美元；`eq_net` 在 EFA 空时用 FRED `BOGZ1FA103164155Q`，先把年化百万美元换成季度十亿。个股 family 两张图：经营现金流 / 资本开支 / 现金流缺口分组柱，以及股份净发行柱。`GET /api/macro/families/{id}` 一次返回族内序列。旧 `#/macro/i/...` 重定向到所属 tab。宏观图默认窗口 3Y、最长 **20Y**（波动率主图仍最长 10Y，默认 6M）。摘要区可整块折叠；子 tab 仅显示名称。利率另含 **债务规模**（GFDEBTN / FYGFDPUN / 债务·GDP）与 **联储持仓**（TREAST，万亿 USD）；增长含美国实际 GDP 同比；初请失业金以千人入库；族可设 `ui_hidden`（如 10Y−1Y）仅前端隐藏。首页宏观摘要增加净发行卡片，链到 `#/macro/supply/market`。搜索 `GOOGL` 同时返回 `#/macro/supply/GOOGL` 与 `#/options/GOOGL`。期权详情页不展示公司现金图。
+`#/macro` 与 `#/macro/{tab}` 是 **Macro overview**：利率、通胀、就业和增长（一组两张 family 卡：**就业**、**增长**）、股权供应、中国宏观分组卡片；family 卡与指数情绪板同宽（`auto-fill` 网格，末卡不拉伸）。打开 `#/macro` 滚到利率；`#/macro/growth` 与 `#/macro/labor` 同为就业和增长分组。点卡片进入 `#/macro/{tab}/{family}`。中国宏观综合页三张卡，面板是 `#/macro/cn/margin`、`#/macro/cn/ipo`、`#/macro/cn/holder`。利率、通胀、股权供应、中国面板顶栏是该 tab 的 family 芯片；就业与增长面板顶栏是 **就业**、**增长** 两枚芯片，链到 `#/macro/labor/labor` 与 `#/macro/labor/growth`。股权供应 family 是 **全市场**，其后是跟踪个股 `USAR MP RKLB SPCX TSLA GOOGL AAPL IBM AMZN`（不含 ETF 与 GS）。美国宏观与股权供应 **Macro family panel** 从第一张图起展示（无「数据摘要」、最新值条与摘要表）；中国面板仍保留折线与历史表。美国宏观与股权供应时间窗药丸：`1M` `3M` `6M` `1Y` `3Y` `5Y` `10Y` `20Y` `ALL`，默认 `3Y`；`ALL` 为本地已存全序列（波动率主图仍最长 10Y，默认 6M）。全市场股权供应四张组合图：**股权发行与注销**（总发行/总注销线 + 净发行柱）、**股份回购与并购注销**（回购/并购柱 + 同比线）、**IPO募资**、**增发募资**（后两者柱 + 同比线），单位十亿美元；`eq_net` 在 EFA 空时用 FRED `BOGZ1FA103164155Q`，先把年化百万美元换成季度十亿。个股两张图：经营现金流 / 资本开支 / 现金流缺口组合，以及股份净发行柱 + 同比线（年同比仅在基期 &gt; 0 时绘制）。`GET /api/macro/families/{id}` 一次返回族内序列。旧 `#/macro/i/...` 重定向到所属 family；就业序列进 `#/macro/labor/labor`，增长序列进 `#/macro/labor/growth`。利率另含 **债务规模**（GFDEBTN / FYGFDPUN / 债务·GDP）与 **联储持仓**（TREAST，万亿 USD）；增长含美国实际 GDP 同比；初请失业金以千人入库；族可设 `ui_hidden`（如 10Y−1Y）仅前端隐藏。首页宏观摘要净发行卡片链到 `#/macro/supply/market`。搜索 combined tab 名与 就业/增长 等本地化词 → `#/macro/labor`；family id `labor` / `growth`（大小写不敏感）→ 对应面板。搜索 `GOOGL` 同时返回 `#/macro/supply/GOOGL` 与 `#/options/GOOGL`。期权详情页不展示公司现金图。
 
-数据主源 FRED，兜底财政部 CSV / BLS / BEA / Yahoo（仅 10Y）。股权供应全市场主源 Fed EFA CSV；个股主源 SEC companyfacts，失败时 Yahoo 基本面与股数变化兜底。宏观刷新与行情刷新隔离：锁 `data/.macro_refresh.lock`，进度 `data/cache/macro_refresh_status.json`，API `POST /api/macro/refresh`。「刷新宏观」刷月度/季度（及周度初请）等非日度序列，并拉股权供应与中国宏观。宏观综合页不显示「刷新本 tab」。family 面板的「刷新本 tab」只刷该 tab：利率/通胀/就业/增长不含日度收益率；股权供应刷 EFA 与九只现金；任一中国面板刷整份中国 cache。日度利率刷新不拉公司现金。宏观 raw **默认增量拉取**（按系列 `last_date` + 日/周/月/季不同 overlap）；HTTP「刷新宏观」始终增量。本机全量：`python -m jobs.macro_refresh --force-full`。新增 10Y−1Y 利差需本机刷日度利率（页头「刷新波动率与利率」、指数情绪 tab 刷新，或 `python -m jobs.macro_refresh --daily`）。
+数据主源 FRED，兜底财政部 CSV / BLS / BEA / Yahoo（仅 10Y）。股权供应全市场主源 Fed EFA CSV；个股主源 SEC companyfacts，失败时 Yahoo 基本面与股数变化兜底。宏观刷新与行情刷新隔离：锁 `data/.macro_refresh.lock`，进度 `data/cache/macro_refresh_status.json`，API `POST /api/macro/refresh`。「刷新宏观」刷月度/季度（及周度初请）等非日度序列，并拉股权供应与中国宏观。宏观综合页不显示「刷新本 tab」。family 面板的「刷新本 tab」只刷该 tab：利率/通胀不含日度收益率；就业或增长面板会同时刷 labor 与 growth 序列；股权供应刷 EFA 与九只现金；任一中国面板刷整份中国 cache。日度利率刷新不拉公司现金。宏观 raw **默认增量拉取**（按系列 `last_date` + 日/周/月/季不同 overlap）；HTTP「刷新宏观」与已有 parquet 上的面板刷新始终增量，**不会**把本地最早日期前推到 1939。本地**尚无**该序列 parquet 时，首次「刷新宏观」/「刷新本 tab」或本机 `python -m jobs.macro_refresh --force-full` 与空库种子一致，从宏观全窗地板 `1939-01-01`（按各源可用起点）拉取。若要在已种子化的本机**拉长**本地历史（含日度利率，供 `ALL` 展示更长窗口），运行 `python -m jobs.macro_refresh --force-full --all`；未跑完前 `ALL` 仍只覆盖当前本地约 20 年窗。波动率 OHLC 的 `backfill_years`（20 年）不变。新增 10Y−1Y 利差需本机刷日度利率（页头「刷新波动率与利率」、指数情绪 tab 刷新，或 `python -m jobs.macro_refresh --daily`）。
 
 ### 设置 `WEB4_FRED_API_KEY`（本机）
 
@@ -91,7 +91,7 @@ conda run -n web4_vi python -m jobs.macro_refresh
 
 未设置该变量时，利率仍可走财政部 CSV / Yahoo 兜底；通胀、就业、PCE 等多数序列会缺数。可选补充：`WEB4_BLS_API_KEY`、`WEB4_BEA_API_KEY`、`WEB4_CENSUS_API_KEY`。
 
-设计见 `docs/superpowers/specs/2026-08-20-web4-board-macro-tabs-design.md`、`docs/superpowers/specs/2026-08-21-web4-board-ui-optimize-design.md`、`docs/superpowers/specs/2026-08-21-web4-board-ui-polish-design.md` 与 `docs/superpowers/specs/2026-08-21-web4-board-macro-incremental-ingest-design.md`。
+设计见 `docs/superpowers/specs/2026-08-20-web4-board-macro-tabs-design.md`、`docs/superpowers/specs/2026-08-21-web4-board-ui-optimize-design.md`、`docs/superpowers/specs/2026-08-21-web4-board-ui-polish-design.md`、`docs/superpowers/specs/2026-08-21-web4-board-macro-incremental-ingest-design.md` 与 `docs/superpowers/specs/2026-12-16-macro-ui-overview-charts-design.md`。
 
 ## 目录说明
 
@@ -252,7 +252,7 @@ conda run -n web4_vi python -m jobs.asia_refresh   # 亚盘窗口内手跑增量
 conda run -n web4_vi python -m jobs.us_refresh     # 美盘窗口内手跑增量
 conda run -n web4_vi python -m jobs.macro_refresh  # 非日度宏观增量（通胀/就业/增长等）
 conda run -n web4_vi python -m jobs.macro_refresh --daily  # 仅日度利率
-conda run -n web4_vi python -m jobs.macro_refresh --all --force-full  # 全部宏观全量
+conda run -n web4_vi python -m jobs.macro_refresh --force-full --all  # 全部宏观全量（含日度）；已种子化本机拉长历史用此命令
 ```
 
 日常增量也可用网页管理员刷新（「刷新本标的」/「刷新本 tab」/「刷新波动率与利率」等）。成功后会自动同步到服务器（数据 + 有改动的源码）。也可手动：

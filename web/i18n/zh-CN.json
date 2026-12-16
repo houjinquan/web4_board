@@ -540,7 +540,7 @@
     "options": "美股期权",
     "rates": "利率与流动性",
     "inflation": "通胀",
-    "labor": "就业",
+    "labor": "就业和增长",
     "growth": "增长",
     "supply": "股权供应",
     "cn": "中国宏观",
@@ -705,6 +705,7 @@
       "sa": "SA水平",
       "level": "指数水平",
       "yoy": "同比",
+      "yoyOf": "{name}同比",
       "mom": "环比",
       "nfp": "非农",
       "unemployment": "失业率",
@@ -728,7 +729,9 @@
       "capex": "资本开支",
       "gap": "现金流缺口",
       "net_share_issuance": "股份净发行",
-      "cashFlow": "经营现金流 / 资本开支 / 现金流缺口"
+      "cashFlow": "经营现金流 / 资本开支 / 现金流缺口",
+      "issuanceCombo": "股权发行与注销",
+      "buybackMaCombo": "股份回购与并购注销"
     },
     "overviewThousands": "千人",
     "overviewPercent": "失业率",
@@ -746,6 +749,12 @@
       "company_sec": "SEC companyfacts，按离散财季。资本开支按正数画出。",
       "company_yahoo": "Yahoo 兜底：历史窗口短于 SEC 申报。",
       "company_empty": "该标的暂无可用现金流或股份发行序列。"
+    },
+    "issuanceMethod": {
+      "sec_net": "SEC NetCommonStockIssuance",
+      "sec_legs": "发行所得减去回购支出",
+      "share_price": "股本变动乘以期末价格",
+      "yahoo": "Yahoo Net Common Stock Issuance"
     }
   },
   "options": {

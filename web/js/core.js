@@ -164,6 +164,12 @@ export function parseHash() {
     if (parts[1] === "i" && parts[2]) {
       return { view: "macro-detail", id: parts[2] };
     }
+    if (parts[1] === "growth") {
+      if (parts[2]) {
+        return { view: "macro", tab: "labor", family: parts[2], laborAlias: true };
+      }
+      return { view: "macro-overview", tab: "labor", laborAlias: true };
+    }
     if (MACRO_TABS.includes(parts[1])) {
       if (parts[2]) return { view: "macro", tab: parts[1], family: parts[2] };
       return { view: "macro-overview", tab: parts[1] };
@@ -249,7 +255,7 @@ function megaRow(catKey, catHref, linksHtml) {
 
 function megaMacroFamilyIds(tab) {
   if (tab === "cn") return CN_FAMILIES;
-  if (tab === "labor" || tab === "growth") return [];
+  if (tab === "labor") return ["labor", "growth"];
   const fallback = {
     rates: ["us_yields", "us_10y3m", "us_10y2y", "us_debt", "us_fed_treasuries"],
     inflation: ["cpi", "cpi_core", "pce", "pce_core", "ppi"],
@@ -412,9 +418,13 @@ function macroFamilyChipLabel(familyId) {
 
 function renderMacroPanelChips(nav, route) {
   nav.hidden = false;
-  if (route.tab === "labor" || route.tab === "growth") {
-    nav.innerHTML = MACRO_TABS.map((tab) => (
-      boardTabLink(`#/macro/${tab}`, t(`tabs.${tab}`), tab === route.tab)
+  if (route.tab === "labor") {
+    const chips = [
+      { family: "labor", href: "#/macro/labor/labor" },
+      { family: "growth", href: "#/macro/labor/growth" },
+    ];
+    nav.innerHTML = chips.map(({ family, href }) => (
+      boardTabLink(href, macroFamilyChipLabel(family), family === route.family)
     )).join("");
     return;
   }

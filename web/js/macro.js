@@ -100,7 +100,7 @@ export function redirectMacroDetail(legacyId) {
     return;
   }
   appState.macroFocusId = resolved.familyId;
-  if (resolved.tab === "labor" || resolved.tab === "growth" || resolved.tab === "rates" || resolved.tab === "supply") {
+  if (resolved.tab === "labor" || resolved.tab === "rates" || resolved.tab === "supply") {
     appState.macroScrollSeries = resolved.seriesId;
     appState.macroPendingScroll = true;
   }
@@ -116,7 +116,29 @@ export function fmtMacroNum(v, unit) {
   return n.toFixed(2);
 }
 
+export function yoyFromSeries(dates, values, lag) {
+  const srcDates = dates || [];
+  const srcValues = values || [];
+  const nLag = Number(lag) || 0;
+  const out = srcValues.map((current, i) => {
+    if (i < nLag) return null;
+    const ago = srcValues[i - nLag];
+    if (current == null || Number.isNaN(Number(current))) return null;
+    if (ago == null || Number.isNaN(Number(ago)) || Number(ago) <= 0) return null;
+    const nowDate = srcDates[i];
+    const agoDate = srcDates[i - nLag];
+    if (!nowDate || !agoDate) return null;
+    const days = Math.abs(
+      new Date(`${nowDate}T00:00:00`) - new Date(`${agoDate}T00:00:00`),
+    ) / 86400000;
+    if (days < 345 || days > 385) return null;
+    return (Number(current) / Number(ago) - 1) * 100;
+  });
+  return { dates: srcDates, values: out };
+}
+
 export function sliceMacroByRange(dates, values, rangeKey) {
+  if (rangeKey === "ALL") return { dates, values };
   const months = RANGE_MONTHS[rangeKey] || 3;
   if (!dates.length) return { dates: [], values: [] };
   const end = new Date(dates[dates.length - 1] + "T00:00:00");
@@ -524,6 +546,15 @@ export function paintLineChart(el, dates, values, opts = {}) {
 
 const COMPANY_FAMILY_IDS = new Set(["USAR", "MP", "RKLB", "SPCX", "TSLA", "GOOGL", "AAPL", "IBM", "AMZN"]);
 const SIGNED_BAR_SERIES = new Set(["eq_net", "gap", "net_share_issuance"]);
+const MARKET_SERIES_BLOCK = {
+  eq_gross: "issuance",
+  eq_retire_gross: "issuance",
+  eq_net: "issuance",
+  eq_buyback: "buyback-ma",
+  eq_ma: "buyback-ma",
+  eq_ipo: "ipo",
+  eq_seo: "seo",
+};
 
 function isCompanyFamily(familyId) {
   return COMPANY_FAMILY_IDS.has(familyId);
@@ -666,22 +697,127 @@ export function companyFamilyChartsHtml(detail) {
 }
 
 export function paintCompanyCashCharts(detail) {
+  const companyIssuanceTooltip = (theme, seriesOrder, unitByName, methods, source) => {
+    const cfg = comboTooltip(theme, seriesOrder, unitByName);
+    const inner = cfg.formatter;
+    cfg.formatter = (params) => {
+      let html = inner(params);
+      const list = Array.isArray(params) ? params : [params];
+      const idx = list[0]?.dataIndex;
+      if (Array.isArray(methods)) {
+        const method = methods[idx];
+        if (method) html += `<br/>${t(`macro.issuanceMethod.${method}`)}`;
+      } else if (source === "sec" || source === "yahoo") {
+        html += `<br/>${source}`;
+      }
+      return html;
+    };
+    return cfg;
+  };
   const charts = detail?.charts || [];
   const byIdMap = Object.fromEntries(charts.map((c) => [c.series_id, c]));
   const ocf = byIdMap.ocf;
   const capex = byIdMap.capex;
   const gap = byIdMap.gap;
   const issuance = byIdMap.net_share_issuance;
-  const dates = (ocf && ocf.dates) || (issuance && issuance.dates) || [];
-  const unit = unitLabel((ocf && ocf.unit) || "billions");
-  paintGroupedBarChart(byId("fam-chart-cash-flow"), dates, [
-    { name: t("macro.indicators.ocf"), values: ocf?.values || [], signed: false },
-    { name: t("macro.indicators.capex"), values: capex?.values || [], signed: false },
-    { name: t("macro.indicators.gap"), values: gap?.values || [], signed: true },
-  ], { unit });
-  paintBarChart(byId("fam-chart-net-issuance"), issuance?.dates || dates, issuance?.values || [], {
-    unit: unitLabel(issuance?.unit || "billions"),
-    signed: true,
+  const cash = alignMarketCharts([ocf, capex, gap]);
+  const theme = marketComboTheme();
+  const bn = unitLabel((ocf && ocf.unit) || "billions");
+  const pct = unitLabel("percent");
+  const ocfName = t("macro.indicators.ocf");
+  const capexName = t("macro.indicators.capex");
+  const gapName = t("macro.indicators.gap");
+  paintMarketComboChart(byId("fam-chart-cash-flow"), {
+    dates: cash.dates,
+    leftUnit: bn,
+    seriesOrder: [ocfName, capexName, gapName],
+    unitByName: { [ocfName]: bn, [capexName]: bn, [gapName]: bn },
+    series: [
+      {
+        name: gapName,
+        type: "bar",
+        data: signedBarData(cash.valuesFor(gap), theme),
+        z: 1,
+        markLine: {
+          silent: true,
+          symbol: "none",
+          label: { show: false },
+          data: [{ yAxis: 0 }],
+          lineStyle: { color: theme.axis, type: "dashed", width: 1, opacity: 0.85 },
+        },
+      },
+      {
+        name: capexName,
+        type: "line",
+        showSymbol: cash.dates.length < 40,
+        data: cash.valuesFor(capex),
+        lineStyle: { width: theme.lineWidthSecondary, color: theme.lineSecondary },
+        itemStyle: { color: theme.lineSecondary },
+        z: 3,
+      },
+      {
+        name: ocfName,
+        type: "line",
+        showSymbol: cash.dates.length < 40,
+        data: cash.valuesFor(ocf),
+        lineStyle: { width: theme.lineWidthPrimary, color: theme.linePrimary },
+        itemStyle: { color: theme.linePrimary },
+        z: 4,
+      },
+    ],
+  });
+  const issEl = byId("fam-chart-net-issuance");
+  if (!issEl) return;
+  const issDates = issuance?.dates || [];
+  const issVals = issuance?.values || [];
+  if (!issuance || issuance.missing || !issDates.length) {
+    issEl.textContent = t("macro.missing");
+    return;
+  }
+  const issName = t("macro.indicators.net_share_issuance");
+  const yoyName = t("macro.charts.yoy");
+  const yoy = yoyFromSeries(issDates, issVals, 4);
+  const methods = Object.prototype.hasOwnProperty.call(issuance, "issuance_method")
+    ? issuance.issuance_method
+    : null;
+  paintMarketComboChart(issEl, {
+    dates: issDates,
+    leftUnit: bn,
+    rightUnit: pct,
+    seriesOrder: [issName, yoyName],
+    unitByName: { [issName]: bn, [yoyName]: pct },
+    tooltip: companyIssuanceTooltip(
+      theme,
+      [issName, yoyName],
+      { [issName]: bn, [yoyName]: pct },
+      methods,
+      issuance.source,
+    ),
+    series: [
+      {
+        name: issName,
+        type: "bar",
+        data: signedBarData(issVals, theme),
+        z: 1,
+        markLine: {
+          silent: true,
+          symbol: "none",
+          label: { show: false },
+          data: [{ yAxis: 0 }],
+          lineStyle: { color: theme.axis, type: "dashed", width: 1, opacity: 0.85 },
+        },
+      },
+      {
+        name: yoyName,
+        type: "line",
+        yAxisIndex: 1,
+        showSymbol: issDates.length < 40,
+        data: yoy.values,
+        lineStyle: { width: theme.lineWidthTertiary, color: theme.lineTertiary },
+        itemStyle: { color: theme.lineTertiary },
+        z: 3,
+      },
+    ],
   });
 }
 
@@ -736,115 +872,21 @@ export function renderMacroTable(tab, familyId = null, options = {}) {
     appState.macroFocusId = (families.find((f) => !f.missing) || families[0]).id;
   }
   const summaryRows = macroSummaryRows(tab);
-  const tableRows = summaryRows || families.map((f) => ({
-    id: f.id,
-    family_id: f.id,
-    series_id: f.primary_series_id || f.id,
-    unit: f.unit,
-    latest: f.latest,
-    previous: f.previous,
-    as_of: f.as_of,
-    missing: f.missing,
-  }));
-  if (appState.macroScrollSeries && !tableRows.some((r) => (r.series_id || r.id) === appState.macroScrollSeries)) {
+  const knownSeries = summaryRows
+    ? summaryRows.map((r) => r.series_id || r.id)
+    : families.map((f) => f.primary_series_id || f.id);
+  if (appState.macroScrollSeries && !knownSeries.includes(appState.macroScrollSeries)) {
     appState.macroScrollSeries = null;
     appState.macroPendingScroll = false;
   }
-  const body = tableRows.map((row) => {
-    const seriesId = row.series_id || row.id;
-    const latest = row.missing ? "—" : fmtMacroNum(row.latest, row.unit);
-    const prev = row.missing ? "—" : fmtMacroNum(row.previous, row.unit);
-    const delta = fmtMacroDelta(row);
-    const d = macroDelta(row);
-    const active = seriesId === appState.macroScrollSeries ? " active" : "";
-    const name = summaryRows ? summaryRowLabel(row) : familyLabel(row.id);
-    return `<tr class="macro-row${active}" data-family="${row.family_id || row.id}" data-series="${seriesId}">
-      <td>${name}</td>
-      <td class="num">${latest}</td>
-      <td class="num">${prev}</td>
-      <td class="num ${signedClass(d)}">${delta}</td>
-      <td>${row.as_of || "—"}</td>
-    </tr>`;
-  }).join("");
-  const latestTitle = tab === "inflation" ? t("macro.chartLatestYoy") : t("macro.chartLatest");
-  const colLatest = tab === "inflation" ? t("macro.colLatestYoy") : t("macro.colLatest");
-  const colPrevious = tab === "inflation" ? t("macro.colPreviousYoy") : t("macro.colPrevious");
-  const collapseLabel = appState.macroChartCollapsed ? t("ui.expandSummary") : t("ui.collapseSummary");
-  const overviewBlock = appState.macroChartCollapsed
-    ? ""
-    : `<div class="split-panel">
-        <div class="split-chart">
-          <h3 class="split-title">${latestTitle}</h3>
-          <div id="${mid("macro-overview-chart")}" class="chart chart-overview"></div>
-        </div>
-        <div class="split-table">
-          <table class="macro-table stats narrow-table">
-            <thead><tr>
-              <th>${t("macro.colName")}</th>
-              <th>${colLatest}</th>
-              <th>${colPrevious}</th>
-              <th>${t("macro.colChange")}</th>
-              <th>${t("macro.colAsOf")}</th>
-            </tr></thead>
-            <tbody>${body}</tbody>
-          </table>
-        </div>
-      </div>`;
   app.innerHTML = `
     <section class="board-panel macro-panel">
-      <div class="subtabs overview-tools${appState.macroChartCollapsed ? " summary-only" : ""}">
-        <h2 class="panel-title">${t(`tabs.${tab}`)} · ${t("macro.summaryTitle")}</h2>
-        <button type="button" class="chart-toggle" id="${mid("macro-chart-toggle")}">${collapseLabel}</button>
-      </div>
-      ${overviewBlock}
       <div class="wide-charts">
         <div class="wide-chart-panel">
           <div id="${mid("family-chart-list")}" class="family-chart-list">${t("macro.loading")}</div>
         </div>
       </div>
     </section>`;
-  const selectSeries = (nextFamilyId, seriesId) => {
-    appState.macroFocusId = nextFamilyId;
-    appState.macroScrollSeries = seriesId;
-    appState.macroPendingScroll = true;
-    if (location.hash !== `#/macro/${tab}/${nextFamilyId}`) {
-      location.hash = `#/macro/${tab}/${nextFamilyId}`;
-      return;
-    }
-    rerenderMacroView(tab, nextFamilyId);
-  };
-  app.querySelectorAll(".macro-row[data-family]").forEach((el) => {
-    el.onclick = () => selectSeries(el.dataset.family, el.dataset.series);
-  });
-  const toggle = byId("macro-chart-toggle");
-  if (toggle) {
-    toggle.onclick = () => {
-      appState.macroChartCollapsed = !appState.macroChartCollapsed;
-      saveSessionUi();
-      rerenderMacroView(tab, routeFamilyForTab(tab));
-    };
-  }
-  if (!appState.macroChartCollapsed) {
-    const overviewRows = tableRows.map((r) => ({
-      id: summaryRows ? (r.series_id || r.id) : (r.family_id || r.id),
-      series_id: r.series_id || r.id,
-      family_id: r.family_id || r.id,
-      latest: r.latest,
-      missing: r.missing,
-    }));
-    paintMacroOverviewChart(overviewRows, (id) => {
-      const row = overviewRows.find((r) => r.id === id);
-      if (!row) return;
-      selectSeries(row.family_id, row.series_id);
-    }, (row) => {
-      const full = tableRows.find((r) => {
-        const oid = summaryRows ? (r.series_id || r.id) : (r.family_id || r.id);
-        return oid === row.id;
-      });
-      if (!full) return row.id;
-      return summaryRows ? summaryRowLabel(full) : familyLabel(full.id);
-    });
-  }
   if (!options.deferPaint) loadAndPaintMacroFamily(appState.macroFocusId, tab);
   syncStickyOffsets();
   scrollActiveSubtabIntoView();
@@ -867,110 +909,19 @@ export async function renderMacroStackTab(tab, familyRow, options = {}) {
     }
   }
   const tableCharts = detail.charts || [];
-  const body = tableCharts.map((c) => {
-    const latest = c.missing ? "—" : fmtMacroNum(c.latest, c.unit);
-    const prev = c.missing ? "—" : fmtMacroNum(c.previous, c.unit);
-    const delta = fmtMacroDelta(c);
-    const d = macroDelta(c);
-    const unit = unitLabel(c.unit);
-    const name = `${t(`macro.indicators.${c.series_id}`)}${unit ? ` (${unit})` : ""}`;
-    const active = appState.macroScrollSeries === c.series_id ? " active" : "";
-    return `<tr class="macro-row${active}" data-series="${c.series_id}">
-      <td>${name}</td>
-      <td class="num">${latest}</td>
-      <td class="num">${prev}</td>
-      <td class="num ${signedClass(d)}">${delta}</td>
-      <td>${c.as_of || "—"}</td>
-    </tr>`;
-  }).join("");
-  const collapseLabel = appState.macroChartCollapsed ? t("ui.expandSummary") : t("ui.collapseSummary");
-  const overviewRows = tableCharts.map((c) => ({
-    id: c.series_id,
-    latest: c.latest,
-    missing: c.missing,
-  }));
-  const laborOverview = tab === "labor"
-    ? `<div class="split-chart">
-          <div class="labor-overview-charts">
-            <div class="labor-ov-pane">
-              <h3 class="split-title">${t("macro.overviewThousands")}</h3>
-              <div id="${mid("macro-overview-thousands")}" class="chart chart-overview"></div>
-            </div>
-            <div class="labor-ov-pane">
-              <h3 class="split-title">${t("macro.overviewPercent")}</h3>
-              <div id="${mid("macro-overview-pct")}" class="chart chart-overview"></div>
-            </div>
-          </div>
-        </div>`
-    : `<div class="split-chart">
-          <h3 class="split-title">${t("macro.chartLatest")}</h3>
-          <div id="${mid("macro-overview-chart")}" class="chart chart-overview"></div>
-        </div>`;
-  const overviewBlock = appState.macroChartCollapsed
-    ? ""
-    : `<div class="split-panel">
-        ${laborOverview}
-        <div class="split-table">
-          <table class="macro-table stats narrow-table">
-            <thead><tr>
-              <th>${t("macro.colName")}</th>
-              <th>${t("macro.colLatest")}</th>
-              <th>${t("macro.colPrevious")}</th>
-              <th>${t("macro.colChange")}</th>
-              <th>${t("macro.colAsOf")}</th>
-            </tr></thead>
-            <tbody>${body || `<tr><td colspan="5" class="muted">${t("macro.empty")}</td></tr>`}</tbody>
-          </table>
-        </div>
-      </div>`;
+  if (appState.macroScrollSeries && !tableCharts.some((c) => c.series_id === appState.macroScrollSeries)) {
+    appState.macroScrollSeries = null;
+    appState.macroPendingScroll = false;
+  }
   app.innerHTML = `
     <section class="board-panel macro-panel">
-      <div class="subtabs overview-tools${appState.macroChartCollapsed ? " summary-only" : ""}">
-        <h2 class="panel-title">${t(`tabs.${tab}`)} · ${t("macro.summaryTitle")}</h2>
-        <button type="button" class="chart-toggle" id="${mid("macro-chart-toggle")}">${collapseLabel}</button>
-      </div>
-      ${overviewBlock}
       <div class="wide-charts">
         <div class="wide-chart-panel">
           <div id="${mid("family-chart-list")}" class="family-chart-list">${familyChartsHtml(tableCharts)}</div>
         </div>
       </div>
     </section>`;
-  app.querySelectorAll(".macro-row[data-series]").forEach((tr) => {
-    tr.onclick = () => {
-      appState.macroScrollSeries = tr.dataset.series;
-      const block = byId(`fam-block-${tr.dataset.series}`);
-      if (block) {
-        document.querySelectorAll(".family-chart-block").forEach((b) => b.classList.remove("highlight"));
-        block.classList.add("highlight");
-        scrollMacroChartIntoView(block);
-      }
-      app.querySelectorAll(".macro-row").forEach((r) => {
-        r.classList.toggle("active", r.dataset.series === tr.dataset.series);
-      });
-    };
-  });
-  const toggle = byId("macro-chart-toggle");
-  if (toggle) {
-    toggle.onclick = () => {
-      appState.macroChartCollapsed = !appState.macroChartCollapsed;
-      saveSessionUi();
-      rerenderMacroView(tab, routeFamilyForTab(tab));
-    };
-  }
   bindMacroRangePills(tab);
-  if (!appState.macroChartCollapsed) {
-    const onSelect = (id) => {
-      const row = app.querySelector(`.macro-row[data-series="${id}"]`);
-      if (row) row.click();
-    };
-    const labelFn = (row) => t(`macro.indicators.${row.id}`);
-    if (tab === "labor") {
-      paintMacroLaborOverview(overviewRows, onSelect, labelFn);
-    } else {
-      paintMacroOverviewChart(overviewRows, onSelect, labelFn);
-    }
-  }
   tableCharts.forEach((c, idx) => {
     const el = byId(`fam-chart-${idx}`);
     if (!el) return;
@@ -1037,9 +988,11 @@ export async function loadAndPaintMacroFamily(familyId, tab = null) {
   }
   const useCombo = !!d.combo_chart && !!resolveComboSlots(chartRows).diff;
   const company = isCompanyFamily(familyId);
-  const marketBars = familyId === "market" || tab === "supply";
+  const isMarket = familyId === "market";
   if (company) {
     list.innerHTML = companyFamilyChartsHtml(d);
+  } else if (isMarket) {
+    list.innerHTML = marketFamilyChartsHtml(d);
   } else {
     list.innerHTML = familyChartsHtml(chartRows, useCombo ? { combo: true, familyId } : {}) + footnoteHtml(d);
   }
@@ -1047,6 +1000,8 @@ export async function loadAndPaintMacroFamily(familyId, tab = null) {
   bindMacroRangePills(tab || route.tab || "rates");
   if (company) {
     paintCompanyCashCharts(d);
+  } else if (isMarket) {
+    paintMarketFamilyCharts(d);
   } else if (useCombo) {
     const el = byId("fam-chart-combo");
     if (el) paintRatesComboChart(el, chartRows, familyId);
@@ -1058,18 +1013,304 @@ export async function loadAndPaintMacroFamily(familyId, tab = null) {
         el.textContent = t("macro.missing");
         return;
       }
-      if (marketBars) {
-        paintBarChart(el, c.dates, c.values, {
-          unit: unitLabel(c.unit),
-          signed: SIGNED_BAR_SERIES.has(c.series_id) || c.series_id === "eq_net",
-        });
-        return;
-      }
       paintLineChart(el, c.dates, c.values, { unit: unitLabel(c.unit) });
     });
   }
   highlightMacroSeriesBlock(appState.macroPendingScroll);
   appState.macroPendingScroll = false;
+}
+
+function marketComboTheme() {
+  const theme = chartTheme();
+  if (currentTheme() !== "light") return theme;
+  return {
+    ...theme,
+    linePrimary: "#1d4ed8",
+    lineSecondary: "#b45309",
+    lineTertiary: "#0f766e",
+    up: "#15803d",
+    down: "#b91c1c",
+  };
+}
+
+function marketChartById(charts, seriesId) {
+  return (charts || []).find((c) => c && c.series_id === seriesId) || null;
+}
+
+function alignMarketCharts(rows) {
+  const parts = (rows || []).filter((c) => c && Array.isArray(c.dates));
+  const dateSet = new Set();
+  parts.forEach((c) => (c.dates || []).forEach((d) => dateSet.add(d)));
+  const dates = Array.from(dateSet).sort();
+  const valuesFor = (c) => {
+    if (!c || !c.dates) return dates.map(() => null);
+    const m = new Map();
+    c.dates.forEach((d, i) => m.set(d, (c.values || [])[i]));
+    return dates.map((d) => (m.has(d) ? m.get(d) : null));
+  };
+  return { dates, valuesFor };
+}
+
+function signedBarData(values, theme) {
+  return (values || []).map((v) => {
+    if (v == null || Number.isNaN(Number(v))) return null;
+    const n = Number(v);
+    return {
+      value: n,
+      itemStyle: { color: n >= 0 ? theme.up : theme.down },
+    };
+  });
+}
+
+function paintMarketComboChart(el, spec) {
+  if (!el || typeof echarts === "undefined") return;
+  el.textContent = "";
+  const dates = spec.dates || [];
+  if (!dates.length) {
+    el.textContent = t("macro.missing");
+    return;
+  }
+  const theme = marketComboTheme();
+  const leftUnit = spec.leftUnit || "";
+  const rightUnit = spec.rightUnit || "";
+  const seriesOrder = spec.seriesOrder || spec.series.map((s) => s.name);
+  const unitByName = spec.unitByName || {};
+  const leftAxis = {
+    type: "value",
+    name: leftUnit,
+    nameLocation: "middle",
+    nameGap: leftUnit ? 42 : 28,
+    nameTextStyle: { color: theme.axis, fontSize: 11 },
+    scale: false,
+    axisLabel: { color: theme.axis },
+    splitLine: { lineStyle: { color: theme.grid } },
+    axisLine: { show: false },
+  };
+  const yAxis = [leftAxis];
+  if (spec.rightUnit != null || spec.series.some((s) => s.yAxisIndex === 1)) {
+    yAxis.push({
+      type: "value",
+      name: rightUnit,
+      nameLocation: "middle",
+      nameGap: rightUnit ? 42 : 28,
+      nameTextStyle: { color: theme.axis, fontSize: 11 },
+      scale: true,
+      axisLabel: { color: theme.axis },
+      splitLine: { show: false },
+      axisLine: { show: false },
+    });
+  }
+  const option = {
+    backgroundColor: "transparent",
+    legend: {
+      top: 0,
+      left: "center",
+      data: seriesOrder,
+      textStyle: { color: theme.text, fontSize: 11 },
+      inactiveColor: theme.muted,
+    },
+    grid: {
+      left: leftUnit ? 56 : 48,
+      right: yAxis.length > 1 ? (rightUnit ? 56 : 48) : 16,
+      top: 36,
+      bottom: 36,
+    },
+    tooltip: spec.tooltip || comboTooltip(theme, seriesOrder, unitByName),
+    dataZoom: detailInsideDataZoom(0, calendarWindowPercent(dates, appState.macroSelectedRange)),
+    xAxis: {
+      type: "category",
+      data: dates,
+      axisLabel: { color: theme.axis },
+      axisLine: { lineStyle: { color: theme.axis } },
+    },
+    yAxis,
+    series: spec.series,
+  };
+  const existing = echarts.getInstanceByDom(el);
+  if (existing) {
+    existing.dispose();
+    appState.charts = appState.charts.filter((c) => c !== existing);
+  }
+  const chart = echarts.init(el);
+  appState.charts.push(chart);
+  chart.setOption(option);
+  bindMacroChartZoom(chart);
+}
+
+function yoySeriesName(seriesId) {
+  return t("macro.charts.yoyOf", { name: indicatorLabel(seriesId) });
+}
+
+function marketFamilyChartsHtml(detail) {
+  const rangeBtns = MACRO_RANGES.map((r) => (
+    `<button type="button" data-range="${r}" class="${r === appState.macroSelectedRange ? "active" : ""}">${t(`range.${r}`)}</button>`
+  )).join("");
+  const block = (id, title) => `<section class="family-chart-block" id="${mid(`fam-block-${id}`)}" data-series="${id}">
+      <div class="wide-chart-head family-chart-head">
+        <div class="range-pills macro-range">${rangeBtns}</div>
+        <h3 class="split-title">${title}</h3>
+      </div>
+      <div class="chart chart-focus-wide" id="${mid(`fam-chart-${id}`)}"></div>
+    </section>`;
+  return [
+    block("issuance", t("macro.charts.issuanceCombo")),
+    block("buyback-ma", t("macro.charts.buybackMaCombo")),
+    block("ipo", t("macro.charts.eq_ipo")),
+    block("seo", t("macro.charts.eq_seo")),
+    footnoteHtml(detail),
+  ].join("");
+}
+
+function paintMarketFamilyCharts(detail) {
+  const charts = detail?.charts || [];
+  const theme = marketComboTheme();
+  const bn = unitLabel("billions");
+  const pct = unitLabel("percent");
+  const gross = marketChartById(charts, "eq_gross");
+  const retire = marketChartById(charts, "eq_retire_gross");
+  const net = marketChartById(charts, "eq_net");
+  const buyback = marketChartById(charts, "eq_buyback");
+  const ma = marketChartById(charts, "eq_ma");
+  const ipo = marketChartById(charts, "eq_ipo");
+  const seo = marketChartById(charts, "eq_seo");
+
+  const issuance = alignMarketCharts([gross, retire, net]);
+  const grossName = indicatorLabel("eq_gross");
+  const retireName = indicatorLabel("eq_retire_gross");
+  const netName = indicatorLabel("eq_net");
+  paintMarketComboChart(byId("fam-chart-issuance"), {
+    dates: issuance.dates,
+    leftUnit: bn,
+    seriesOrder: [grossName, retireName, netName],
+    unitByName: { [grossName]: bn, [retireName]: bn, [netName]: bn },
+    series: [
+      {
+        name: netName,
+        type: "bar",
+        data: signedBarData(issuance.valuesFor(net), theme),
+        z: 1,
+        markLine: {
+          silent: true,
+          symbol: "none",
+          label: { show: false },
+          data: [{ yAxis: 0 }],
+          lineStyle: { color: theme.axis, type: "dashed", width: 1, opacity: 0.85 },
+        },
+      },
+      {
+        name: retireName,
+        type: "line",
+        showSymbol: issuance.dates.length < 40,
+        data: issuance.valuesFor(retire),
+        lineStyle: { width: theme.lineWidthSecondary, color: theme.lineSecondary },
+        itemStyle: { color: theme.lineSecondary },
+        z: 3,
+      },
+      {
+        name: grossName,
+        type: "line",
+        showSymbol: issuance.dates.length < 40,
+        data: issuance.valuesFor(gross),
+        lineStyle: { width: theme.lineWidthPrimary, color: theme.linePrimary },
+        itemStyle: { color: theme.linePrimary },
+        z: 4,
+      },
+    ],
+  });
+
+  const buy = alignMarketCharts([buyback, ma]);
+  const buyName = indicatorLabel("eq_buyback");
+  const maName = indicatorLabel("eq_ma");
+  const buyYoyName = yoySeriesName("eq_buyback");
+  const maYoyName = yoySeriesName("eq_ma");
+  const buyVals = buy.valuesFor(buyback);
+  const maVals = buy.valuesFor(ma);
+  const buyYoy = yoyFromSeries(buy.dates, buyVals, 4);
+  const maYoy = yoyFromSeries(buy.dates, maVals, 4);
+  paintMarketComboChart(byId("fam-chart-buyback-ma"), {
+    dates: buy.dates,
+    leftUnit: bn,
+    rightUnit: pct,
+    seriesOrder: [buyName, maName, buyYoyName, maYoyName],
+    unitByName: {
+      [buyName]: bn,
+      [maName]: bn,
+      [buyYoyName]: pct,
+      [maYoyName]: pct,
+    },
+    series: [
+      {
+        name: buyName,
+        type: "bar",
+        data: buyVals,
+        itemStyle: { color: theme.linePrimary },
+        z: 1,
+      },
+      {
+        name: maName,
+        type: "bar",
+        data: maVals,
+        itemStyle: { color: theme.lineSecondary },
+        z: 1,
+      },
+      {
+        name: buyYoyName,
+        type: "line",
+        yAxisIndex: 1,
+        showSymbol: buy.dates.length < 40,
+        data: buyYoy.values,
+        lineStyle: { width: theme.lineWidthPrimary, color: theme.linePrimary },
+        itemStyle: { color: theme.linePrimary },
+        z: 3,
+      },
+      {
+        name: maYoyName,
+        type: "line",
+        yAxisIndex: 1,
+        showSymbol: buy.dates.length < 40,
+        data: maYoy.values,
+        lineStyle: { width: theme.lineWidthSecondary, color: theme.lineSecondary },
+        itemStyle: { color: theme.lineSecondary },
+        z: 3,
+      },
+    ],
+  });
+
+  const paintFlow = (elId, row, lag) => {
+    const name = indicatorLabel(row?.series_id || "");
+    const yoyName = t("macro.charts.yoy");
+    const dates = row?.dates || [];
+    const values = row?.values || [];
+    const yoy = yoyFromSeries(dates, values, lag);
+    paintMarketComboChart(byId(elId), {
+      dates,
+      leftUnit: bn,
+      rightUnit: pct,
+      seriesOrder: [name, yoyName],
+      unitByName: { [name]: bn, [yoyName]: pct },
+      series: [
+        {
+          name,
+          type: "bar",
+          data: values,
+          itemStyle: { color: theme.linePrimary },
+          z: 1,
+        },
+        {
+          name: yoyName,
+          type: "line",
+          yAxisIndex: 1,
+          showSymbol: dates.length < 40,
+          data: yoy.values,
+          lineStyle: { width: theme.lineWidthSecondary, color: theme.lineSecondary },
+          itemStyle: { color: theme.lineSecondary },
+          z: 3,
+        },
+      ],
+    });
+  };
+  paintFlow("fam-chart-ipo", ipo, 12);
+  paintFlow("fam-chart-seo", seo, 12);
 }
 
 function routeFamilyForTab(tab) {
@@ -1093,11 +1334,13 @@ export function highlightMacroSeriesBlock(shouldScroll) {
     }
     return;
   }
-  const scrollId = (appState.macroScrollSeries === "ocf"
-    || appState.macroScrollSeries === "capex"
-    || appState.macroScrollSeries === "gap")
-    ? "cash-flow"
-    : appState.macroScrollSeries;
+  const marketBlock = MARKET_SERIES_BLOCK[appState.macroScrollSeries];
+  const scrollId = marketBlock
+    || ((appState.macroScrollSeries === "ocf"
+      || appState.macroScrollSeries === "capex"
+      || appState.macroScrollSeries === "gap")
+      ? "cash-flow"
+      : appState.macroScrollSeries);
   const block = byId(`fam-block-${scrollId}`) || byId(`fam-block-${appState.macroScrollSeries}`);
   if (!block) return;
   document.querySelectorAll(".family-chart-block").forEach((b) => b.classList.remove("highlight"));
@@ -1256,9 +1499,10 @@ export async function renderMacroFamilyPanel(route = parseHash()) {
     app.innerHTML = `<p class="muted">${t("macro.empty")}</p>`;
     return;
   }
-  if (tab === "labor" || tab === "growth") {
-    const fam = macroFamilies(tab).find((f) => f.id === family) || { id: family };
-    await renderMacroStackTab(tab, fam);
+  if (tab === "labor" && (family === "labor" || family === "growth")) {
+    const cacheTab = family;
+    const fam = macroFamilies(cacheTab).find((f) => f.id === family) || { id: family };
+    await renderMacroStackTab(cacheTab, fam);
     return;
   }
   renderMacroTable(tab, family, { dispose: false });

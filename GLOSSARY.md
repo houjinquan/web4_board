@@ -85,7 +85,7 @@ _Avoid_: raw Yahoo close (as the board underlier default), Adj Close column (imp
 ## Macro observation
 
 **Equity supply**:
-The US macro tab for equity issuance. It is a peer of rates, inflation, labor, and growth. Its **Macro overview** group lists the market family, then one family per tracked nonfinancial stock.
+The US macro tab for equity issuance. It is a peer of rates, inflation, the combined employment-and-growth tab, and China macro. Its **Macro overview** group lists the market family, then one family per tracked nonfinancial stock.
 _Avoid_: 股票供应 (as the tab name), Acadian net-issuance share-of-cap
 
 **Equity supply market family**:
@@ -97,12 +97,12 @@ An **Equity supply** family for one tracked stock: discrete-quarter **Operating 
 _Avoid_: options Detail board cash panel, fundamentals
 
 **Macro overview**:
-The data-center macro landing. Tab chips scroll among groups, and each group lists that tab’s family cards. Charts open on a **Macro family panel**, not on this landing.
+The data-center macro landing. Tab chips scroll among groups, and each group lists that tab’s family cards. Employment and growth share one group with two family cards. Charts open on a **Macro family panel**, not on this landing.
 _Avoid_: Macro stack, macro hub, stacked macro page
 
 **Macro family panel**:
-The macro chart view for one family. Rates, inflation, **Equity supply**, and China macro switch sibling families from the top chips. Labor and growth each open as a single panel.
-_Avoid_: Detail board, stacked macro section, in-panel family pill row
+The macro chart view for one family. Rates, inflation, employment and growth, **Equity supply**, and China macro switch sibling families from the top chips. The panel body is the family charts; US macro no longer opens with a summary table.
+_Avoid_: Detail board, stacked macro section, in-panel family pill row, data summary
 
 ## Company cash and issuance
 
@@ -119,5 +119,5 @@ _Avoid_: investing cash flow (broader), capex guidance / analyst estimates
 _Avoid_: free cash flow (when the product name is the gap), surplus cash
 
 **Net share issuance**:
-Dollar value of a company's equity issued minus equity retired in a reporting period. Positive means the company is a net seller of shares to the market.
+Dollar value of a company's equity issued minus equity retired in a reporting period. Positive means the company is a net seller of shares to the market. It is reconstructed, in order, from the SEC net-issuance fact, issuance proceeds minus repurchase payments, then share-count change times period-end price.
 _Avoid_: share-count change alone (that is only the fallback when dollar issuance is missing), dividends

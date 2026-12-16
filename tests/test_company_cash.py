@@ -4,6 +4,7 @@ from ingest.company_cash import (
     YtdPoint,
     capex_from_facts,
     discrete_quarters_from_ytd,
+    fetch_sec_company_cash,
     fill_issuance_from_share_change,
 )
 
@@ -85,3 +86,58 @@ def test_share_count_fallback_skips_split_like_share_jumps():
     )
     out = fill_issuance_from_share_change(frame)
     assert pd.isna(out.loc[1, "net_share_issuance"])
+
+
+def test_sec_net_method_recorded():
+    facts = {"us-gaap": {"NetCommonStockIssuance": {"units": {"USD": [{
+        "start": "2026-01-01", "end": "2026-03-31", "val": 1_000_000_000,
+        "form": "10-Q", "filed": "2026-04-20",
+    }]}}}}
+    frame = fetch_sec_company_cash("TEST", facts=facts)
+    assert frame.iloc[0]["issuance_method"] == "sec_net"
+
+
+def test_sec_legs_method_recorded():
+    facts = {
+        "us-gaap": {
+            "ProceedsFromIssuanceOfCommonStock": {
+                "units": {
+                    "USD": [{
+                        "start": "2026-01-01",
+                        "end": "2026-03-31",
+                        "val": 2_000_000_000,
+                        "form": "10-Q",
+                        "filed": "2026-04-20",
+                    }]
+                }
+            },
+            "PaymentsForRepurchaseOfCommonStock": {
+                "units": {
+                    "USD": [{
+                        "start": "2026-01-01",
+                        "end": "2026-03-31",
+                        "val": 500_000_000,
+                        "form": "10-Q",
+                        "filed": "2026-04-20",
+                    }]
+                }
+            },
+        }
+    }
+    frame = fetch_sec_company_cash("TEST", facts=facts)
+    assert frame.iloc[0]["issuance_method"] == "sec_legs"
+    assert frame.iloc[0]["net_share_issuance"] == 1.5
+
+
+def test_share_price_method_recorded_on_fallback():
+    frame = pd.DataFrame(
+        {
+            "period_end": ["2026-03-31", "2026-06-30"],
+            "shares": [10_000_000_000, 10_200_000_000],
+            "close": [100.0, 110.0],
+            "net_share_issuance": [None, None],
+        }
+    )
+    out = fill_issuance_from_share_change(frame)
+    assert out.loc[1, "net_share_issuance"] == 22.0
+    assert out.loc[1, "issuance_method"] == "share_price"

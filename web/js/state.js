@@ -72,13 +72,13 @@ export const OVERVIEW_BOARD_ORDER = {
     "us_uso_ovx",
   ],
 };
-export const MACRO_RANGES = ["1M", "3M", "6M", "1Y", "3Y", "5Y", "10Y", "20Y"];
+export const MACRO_RANGES = ["1M", "3M", "6M", "1Y", "3Y", "5Y", "10Y", "20Y", "ALL"];
 export const REFRESH_STALE_MS = 60 * 60 * 1000;
 export const THEME_KEY = "web4_board_theme";
 export const TOOLTIP_PREF_KEY = "web4_board_echarts_tooltips";
 export const TOKEN_KEY = "web4_board_token";
 export const UI_SESSION_KEY = "web4_board_ui_session";
-export const MACRO_TABS = ["rates", "inflation", "labor", "growth", "supply", "cn"];
+export const MACRO_TABS = ["rates", "inflation", "labor", "supply", "cn"];
 export const CN_FAMILIES = ["margin", "ipo", "holder"];
 export const RANGE_MONTHS = { "1M": 1, "3M": 3, "6M": 6, "1Y": 12, "3Y": 36, "5Y": 60, "10Y": 120, "20Y": 240 };
 export const DEFAULT_MARKET_ID = "us_spx_vix";
@@ -224,7 +224,7 @@ export const FAMILY_TAB = {
   pce_core: "inflation",
   ppi: "inflation",
   labor: "labor",
-  growth: "growth",
+  growth: "labor",
   market: "supply",
   USAR: "supply",
   MP: "supply",
