@@ -11,6 +11,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 
 from api.auth import ingest_enabled, verify_admin
 from api.macro_refresh_service import (
+    MACRO_TABS,
     idle_macro_refresh_status,
     read_macro_refresh_status,
     reconcile_macro_refresh_status,
@@ -29,7 +30,7 @@ from api.schemas import (
 )
 from config import PROJECT_ROOT, get_macro_family, load_macro
 from metrics.build_cn_macro_cache import build_cn_payload
-from ingest.company_cash import COMPANY_FAMILY_TICKERS
+from ingest.company_cash import CAPEX_TAB_TICKERS, COMPANY_FAMILY_TICKERS
 from ingest.macro_orchestrator import (
     LABOR_GROWTH_PANEL_TABS,
     MACRO_NON_DAILY_FREQUENCIES,
@@ -155,7 +156,7 @@ def macro_refresh_start(
 
     tab = body.tab if body else None
     force = bool(body.force) if body else False
-    known_tabs = {f.tab for f in load_macro().families} | {"cn", "supply"}
+    known_tabs = {f.tab for f in load_macro().families} | {"cn", "supply", "capex"}
     if tab and tab not in known_tabs:
         lock.release()
         raise HTTPException(status_code=400, detail=f"Unknown macro tab: {tab}")
@@ -167,12 +168,14 @@ def macro_refresh_start(
         total = len(iter_raw_series_for_tab(tab))
         if tab == "supply":
             total += len(COMPANY_FAMILY_TICKERS)
+        elif tab == "capex":
+            total += len(CAPEX_TAB_TICKERS)
     else:
         total = len(iter_raw_series(frequencies=MACRO_NON_DAILY_FREQUENCIES)) + len(
             COMPANY_FAMILY_TICKERS
         )
     stamps = read_stamps(data_dir)
-    macro_tabs = ("rates", "inflation", "labor", "growth", "supply")
+    macro_tabs = MACRO_TABS
     if force:
         skipped: list[str] = []
     elif labor_growth:
@@ -181,6 +184,8 @@ def macro_refresh_start(
             if all(macro_tab_is_fresh(stamps, name) for name in LABOR_GROWTH_PANEL_TABS)
             else []
         )
+    elif tab == "capex":
+        skipped = []
     elif tab:
         skipped = [f"macro:{tab}"] if macro_tab_is_fresh(stamps, tab) else []
     else:

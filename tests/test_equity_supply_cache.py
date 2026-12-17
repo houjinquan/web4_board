@@ -53,7 +53,7 @@ def test_supply_summary_group_order_after_growth(tmp_path):
     )
     payload = rebuild_all_macro_cache(tmp_path)
     ids = [g["id"] for g in payload["groups"] if g["id"] != "cn"]
-    assert ids == ["rates", "inflation", "labor", "growth", "supply"]
+    assert ids == ["rates", "inflation", "labor", "growth", "supply", "capex"]
     supply = next(g for g in payload["groups"] if g["id"] == "supply")
     fam_ids = [f["id"] for f in supply["families"]]
     assert fam_ids[0] == "market"
@@ -88,7 +88,7 @@ def test_rebuild_supply_tab_inserts_group_before_cn(tmp_path):
     )
     payload = rebuild_macro_tab_cache("supply", tmp_path)
     ids = [g["id"] for g in payload["groups"]]
-    assert ids == ["rates", "inflation", "labor", "growth", "supply", "cn"]
+    assert ids == ["rates", "inflation", "labor", "growth", "supply", "capex", "cn"]
 
 
 def test_company_family_passes_issuance_method(tmp_path):

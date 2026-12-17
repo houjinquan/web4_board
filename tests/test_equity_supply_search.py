@@ -33,7 +33,20 @@ def _supply_summary() -> dict:
                     },
                 ],
                 "indicators": [],
-            }
+            },
+            {
+                "id": "capex",
+                "families": [
+                    {
+                        "id": "GOOGL",
+                        "primary_series_id": "capex",
+                        "latest": 44.0,
+                        "previous": 35.0,
+                        "as_of": "2026-06-30",
+                    },
+                ],
+                "indicators": [],
+            },
         ],
     }
 
@@ -46,6 +59,7 @@ def test_search_googl_returns_macro_and_options(tmp_path):
     body = client.get("/api/search", params={"q": "GOOGL"}).json()
     hrefs = [hit["href"] for hit in body.get("macro", []) + body.get("options", [])]
     assert "#/macro/supply/GOOGL" in hrefs
+    assert "#/macro/capex/GOOGL" in hrefs
     assert "#/options/GOOGL" in hrefs
 
 

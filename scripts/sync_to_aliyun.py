@@ -191,11 +191,22 @@ def macro_tab_cache_relpaths(tab: str) -> list[str]:
         if family.tab == tab:
             rels.append(f"cache/macro/families/{family.id}.json")
     if tab == "supply":
-        from ingest.company_cash import COMPANY_FAMILY_TICKERS
+        from ingest.company_cash import CAPEX_TAB_TICKERS, COMPANY_FAMILY_TICKERS, capex_cache_id
 
         for ticker in COMPANY_FAMILY_TICKERS:
             rels.append(f"cache/macro/families/{ticker}.json")
             rels.append(f"parquet/company_cash/{ticker}.parquet")
+        for ticker in CAPEX_TAB_TICKERS:
+            rels.append(f"cache/macro/families/{capex_cache_id(ticker)}.json")
+        rels.append("cache/macro/families/six.json")
+    if tab == "capex":
+        from ingest.company_cash import CAPEX_TAB_TICKERS, capex_cache_id
+
+        for ticker in CAPEX_TAB_TICKERS:
+            rels.append(f"parquet/company_cash/{ticker}.parquet")
+            rels.append(f"cache/macro/families/{ticker}.json")
+            rels.append(f"cache/macro/families/{capex_cache_id(ticker)}.json")
+        rels.append("cache/macro/families/six.json")
     for indicator in cfg.indicators:
         if indicator.tab == tab:
             rels.append(f"cache/macro/indicators/{indicator.id}.json")

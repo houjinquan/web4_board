@@ -86,11 +86,34 @@ def test_i18n_files_share_keys():
     assert "tabs.risk" not in base
     assert "tabs.options" in base
     assert "tabs.supply" in base
+    assert "tabs.capex" in base
     assert "macro.families.market" in base
+    assert "macro.families.six" in base
+    assert "macro.charts.capexActual" in base
+    assert "macro.charts.capexRemainder" in base
+    assert "macro.charts.capexForecast" in base
+    assert "macro.charts.capexCompare" in base
+    assert "macro.charts.capexAnnual" in base
+    assert "macro.footnotes.orclFyCompare" in base
+    assert "macro.footnotes.spcxQuarterGuide" in base
+    assert "macro.footnotes.capexForecastSource" in base
+    assert "macro.footnotes.capexMidpointExceeded" in base
     assert "home.macroSupply" in base
     zh = packs["zh-CN"]
     assert zh["tabs"]["supply"] == "股权供应"
     assert packs["en"]["tabs"]["supply"] == "Equity supply"
+    assert zh["tabs"]["capex"] == "资本开支"
+    assert packs["en"]["tabs"]["capex"] == "Capex"
+    assert packs["zh-TW"]["tabs"]["capex"] == "資本開支"
+    assert packs["ja"]["tabs"]["capex"] == "設備投資"
+    assert packs["ko"]["tabs"]["capex"] == "자본지출"
+    assert zh["macro"]["families"]["six"] == "六家"
+    assert packs["en"]["macro"]["families"]["six"] == "Six"
+    assert "{date}" in zh["macro"]["footnotes"]["capexForecastSource"]
+    assert "预测" in zh["macro"]["charts"]["capexForecast"]
+    assert "指引" not in zh["macro"]["charts"]["capexForecast"]
+    assert "guidance" not in packs["en"]["macro"]["charts"]["capexForecast"].lower()
+    assert "forecast" in packs["en"]["macro"]["charts"]["capexForecast"].lower()
     assert zh["macro"]["families"]["market"] == "全市场"
     assert packs["en"]["macro"]["families"]["market"] == "Market"
     assert zh["tabs"]["index"] == "指数情绪"
@@ -215,6 +238,16 @@ def test_p_state_line_copy():
         assert "{l1}" in pack["p_v_link"]["pcl"]["lLine"]
         assert "{l3}" in pack["p_v_link"]["pcl"]["lLine"]
     assert packs["ko"]["p_v_link"]["pcl"]["pStateDays"] == "{n}일"
+
+
+def test_i18n_capex_tab_and_six_family():
+    zh = json.loads((I18N / "zh-CN.json").read_text(encoding="utf-8"))
+    en = json.loads((I18N / "en.json").read_text(encoding="utf-8"))
+    assert zh["tabs"]["capex"] == "资本开支"
+    assert en["tabs"]["capex"] == "Capex"
+    assert zh["macro"]["families"]["six"] == "六家"
+    assert en["macro"]["families"]["six"] == "Six"
+
 
 def test_strategy1_day_and_note_use_narrative_placeholder():
     packs = {

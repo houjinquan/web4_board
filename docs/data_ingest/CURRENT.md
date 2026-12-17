@@ -117,7 +117,7 @@ Cboe 文件是 `https://cdn.cboe.com/api/global/us_indices/daily_prices/{SYMBOL}
 
 ## 2. 宏观
 
-序列清单在 `config/macro.json`。每条有频率和一条 fallback 链，拉到第一条非空结果就写入 `data/parquet/macro/raw/{id}.parquet`。页头「刷新宏观」刷非日度美国宏观（含股权供应：EFA + 九只跟踪个股现金），并拉中国宏观。宏观综合页没有「刷新本 tab」。family 面板「刷新本 tab」只刷该 tab：美国 tab 不含日度收益率；股权供应刷 EFA 与九只现金；中国面板只刷中国。日度利率刷新不拉公司现金。已有 parquet 时，页头「刷新宏观」与 family「刷新本 tab」都是按最后日期的增量重叠，**不会**把本地最早日期前推到 1939（重叠表与例外见 **§2.2**）。空库首次 HTTP/面板刷新或本机 `python -m jobs.macro_refresh --force-full` 从宏观全窗地板 `1939-01-01`（按各源可用起点）种子拉取；已种子化本机若要拉长本地历史（含日度利率、供 UI `ALL`）运行 `python -m jobs.macro_refresh --force-full --all`。**§2.2** 是全量地板、增量规则与拉长历史的权威说明。`WEB4_BOARD_REFRESH_INGEST=0` 时只按本地 parquet 重建 cache，不打 EFA / SEC / Yahoo。
+序列清单在 `config/macro.json`。每条有频率和一条 fallback 链，拉到第一条非空结果就写入 `data/parquet/macro/raw/{id}.parquet`。页头「刷新宏观」刷非日度美国宏观（含股权供应：EFA + 十二只跟踪个股现金 `USAR MP RKLB SPCX TSLA GOOGL AAPL IBM AMZN META MSFT ORCL`），并拉资本开支与中国宏观。宏观综合页没有「刷新本 tab」。family 面板「刷新本 tab」只刷该 tab：美国 tab 不含日度收益率；股权供应刷 EFA 与十二只现金；资本开支刷六只现金（`AMZN GOOGL META MSFT ORCL SPCX`）并重载手工表 `config/capex_guidance.json` 与 `config/capex_forecast.json`（同日戳也会重载表）；中国面板只刷中国。日度利率刷新不拉公司现金。已有 parquet 时，页头「刷新宏观」与 family「刷新本 tab」都是按最后日期的增量重叠，**不会**把本地最早日期前推到 1939（重叠表与例外见 **§2.2**）。空库首次 HTTP/面板刷新或本机 `python -m jobs.macro_refresh --force-full` 从宏观全窗地板 `1939-01-01`（按各源可用起点）种子拉取；已种子化本机若要拉长本地历史（含日度利率、供 UI `ALL`）运行 `python -m jobs.macro_refresh --force-full --all`。**§2.2** 是全量地板、增量规则与拉长历史的权威说明。`WEB4_BOARD_REFRESH_INGEST=0` 时只按本地 parquet 重建 cache，不打 EFA / SEC / Yahoo。
 
 ### 2.1 数据源
 
@@ -133,7 +133,7 @@ Cboe 文件是 `https://cdn.cboe.com/api/global/us_indices/daily_prices/{SYMBOL}
 | 股权供应全市场 `eq_*` | quarterly / monthly | Fed EFA CSV | 仅 `eq_net` 再用 FRED `BOGZ1FA103164155Q`，入库前 `value / 4 / 1000` 换成季度十亿美元 |
 | 跟踪个股经营现金流、资本开支、股份净发行 | 离散财季 | SEC companyfacts | Yahoo 基本面；美元发行缺失时用股数变化 × 期末价 |
 
-个股 parquet 在 `data/parquet/company_cash/{TICKER}.parquet`。10-Q 里的年内累计现金流会还原成离散季，不把 Q2/Q3/Q4 的 YTD 直接画成该季柱。资本开支按正数入库。
+个股 parquet 在 `data/parquet/company_cash/{TICKER}.parquet`。10-Q 里的年内累计现金流会还原成离散季，不把 Q2/Q3/Q4 的 YTD 直接画成该季柱。资本开支按正数入库。资本开支 tab 的公司指引与 S&P 预测来自手工表 `config/capex_guidance.json` 与 `config/capex_forecast.json`，不走 SEC；资本开支 tab 刷新即使跳过同日现金拉取也会重载这两份表。`WEB4_BOARD_REFRESH_INGEST=0` 的 Rebuild 只读本地 parquet 与这两份表，不打 SEC / Yahoo / 远程预测。
 
 ### 2.2 全量与增量
 

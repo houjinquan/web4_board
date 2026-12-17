@@ -1,6 +1,6 @@
 /** Board entry: hash routing, refresh menu intents, boot. */
 import {
-  CN_FAMILIES, DEFAULT_MARKET_ID, DEFAULT_OPTION_TICKER, FAMILY_TAB, appState, hub,
+  CAPEX_FAMILIES, CN_FAMILIES, DEFAULT_MARKET_ID, DEFAULT_OPTION_TICKER, FAMILY_TAB, appState, hub,
   restoreSessionUi, saveSessionUi,
 } from "./state.js";
 import {
@@ -174,6 +174,12 @@ function allowedMacroFamily(tab, family) {
   if (!tab || !family) return false;
   if (tab === "cn") return CN_FAMILIES.includes(family);
   if (tab === "labor") return family === "labor" || family === "growth";
+  if (tab === "capex") {
+    const group = (appState.macroSummaryCache?.groups || []).find((g) => g.id === tab);
+    const families = ((group && group.families) || []).filter((f) => !f.ui_hidden);
+    if (families.length) return families.some((f) => f.id === family);
+    return CAPEX_FAMILIES.includes(family);
+  }
   const group = (appState.macroSummaryCache?.groups || []).find((g) => g.id === tab);
   const families = ((group && group.families) || []).filter((f) => !f.ui_hidden);
   if (families.length) return families.some((f) => f.id === family);
@@ -357,7 +363,12 @@ async function routeTo() {
       }
       appState.macroFocusId = route.family;
     }
-    const prevTab = appState.macroFocusId && FAMILY_TAB[appState.macroFocusId];
+    const focusId = appState.macroFocusId;
+    const prevTab = focusId && (
+      (route.tab === "capex" && CAPEX_FAMILIES.includes(focusId))
+        ? "capex"
+        : FAMILY_TAB[focusId]
+    );
     if (route.tab && prevTab && prevTab !== route.tab) {
       if (route.view !== "macro" || !route.family) {
         appState.macroFocusId = null;

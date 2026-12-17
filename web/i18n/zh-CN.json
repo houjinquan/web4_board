@@ -543,6 +543,7 @@
     "labor": "就业和增长",
     "growth": "增长",
     "supply": "股权供应",
+    "capex": "资本开支",
     "cn": "中国宏观",
     "tune": "策略优化",
     "term": "标普期限",
@@ -693,7 +694,8 @@
       "ppi": "PPI",
       "labor": "就业",
       "growth": "增长",
-      "market": "全市场"
+      "market": "全市场",
+      "six": "六家"
     },
     "charts": {
       "leg_long": "长端",
@@ -731,7 +733,16 @@
       "net_share_issuance": "股份净发行",
       "cashFlow": "经营现金流 / 资本开支 / 现金流缺口",
       "issuanceCombo": "股权发行与注销",
-      "buybackMaCombo": "股份回购与并购注销"
+      "buybackMaCombo": "股份回购与并购注销",
+      "capexActual": "已发生",
+      "capexRemainder": "指引余量",
+      "capexForecast": "预测",
+      "capexCompare": "六家资本开支对比",
+      "capexAnnual": "年度资本开支",
+      "capexCalendarYear": "{year}年",
+      "capexFiscalYear": "{year}财年",
+      "capexQuarter": "{year}年Q{q}",
+      "capexQuarterGuideMark": "{period}指引 {range}"
     },
     "overviewThousands": "千人",
     "overviewPercent": "失业率",
@@ -748,7 +759,16 @@
       "eq_net_fred": "净发行使用 FRED 年化兜底，已换成季度十亿美元；其余全市场序列仍仅来自 EFA。",
       "company_sec": "SEC companyfacts，按离散财季。资本开支按正数画出。",
       "company_yahoo": "Yahoo 兜底：历史窗口短于 SEC 申报。",
-      "company_empty": "该标的暂无可用现金流或股份发行序列。"
+      "company_empty": "该标的暂无可用现金流或股份发行序列。",
+      "orclFyCompare": "{ticker} 指引为财年口径（{period}：{range}），未拆入日历对比柱；其当年段只含已发生。",
+      "spcxQuarterGuide": "{ticker} 仅有季度美元指引（{period}：{range}），不按全年余量处理。",
+      "capexForecastSource": "S&P Global Ratings 估计，{date}；不是公司指引。",
+      "capexMidpointExceeded": "已发生金额已超过指引中值，余量记为 0；上方保留原始区间。",
+      "capexMissingActuals": "缺失的已发生数据不画，也不用 S&P 补：{list}。",
+      "capexStackOrder": "堆叠顺序（自下而上）：{list}。",
+      "capexGuideRange": "{period}指引：{low}–{high} {unit}，中值 {mid} {unit}；口径：{basis}。",
+      "capexGuidePoint": "{period}指引：约 {mid} {unit}；口径：{basis}。",
+      "capexNoGuide": "当前期间没有美元指引；柱子只显示截至目前的已发生。"
     },
     "issuanceMethod": {
       "sec_net": "SEC NetCommonStockIssuance",

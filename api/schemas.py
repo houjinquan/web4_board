@@ -150,7 +150,7 @@ class RefreshRequest(BaseModel):
 
 class MacroRefreshRequest(BaseModel):
     """POST /api/macro/refresh：全量非日度宏观，或指定 tab。"""
-    tab: Literal["rates", "inflation", "labor", "growth", "supply", "cn"] | None = None
+    tab: Literal["rates", "inflation", "labor", "growth", "supply", "capex", "cn"] | None = None
     force: bool = False
 
 
@@ -284,6 +284,7 @@ class MacroFamilyChartDetail(BaseModel):
 
 class MacroFamilyDetailResponse(BaseModel):
     id: str
+    cache_id: str = ""
     tab: str = ""
     primary_series_id: str
     unit: str
@@ -297,6 +298,7 @@ class MacroFamilyDetailResponse(BaseModel):
     combo_chart: bool = False
     charts: list[MacroFamilyChartDetail] = Field(default_factory=list)
     footnote_keys: list[str] = Field(default_factory=list)
+    capex_panel: dict | None = None
 
 
 def _normalize_email(value: str) -> str:

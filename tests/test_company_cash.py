@@ -1,7 +1,10 @@
 import pandas as pd
 
 from ingest.company_cash import (
+    CAPEX_TAB_TICKERS,
+    COMPANY_FAMILY_TICKERS,
     YtdPoint,
+    capex_cache_id,
     capex_from_facts,
     discrete_quarters_from_ytd,
     fetch_sec_company_cash,
@@ -141,3 +144,11 @@ def test_share_price_method_recorded_on_fallback():
     out = fill_issuance_from_share_change(frame)
     assert out.loc[1, "net_share_issuance"] == 22.0
     assert out.loc[1, "issuance_method"] == "share_price"
+
+
+def test_supply_and_capex_universes():
+    assert COMPANY_FAMILY_TICKERS[-3:] == ("META", "MSFT", "ORCL")
+    assert len(COMPANY_FAMILY_TICKERS) == 12
+    assert CAPEX_TAB_TICKERS == ("AMZN", "GOOGL", "META", "MSFT", "ORCL", "SPCX")
+    assert capex_cache_id("six") == "six"
+    assert capex_cache_id("AMZN") == "capex_AMZN"

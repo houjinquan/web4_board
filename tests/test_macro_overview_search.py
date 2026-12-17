@@ -145,4 +145,4 @@ def test_mega_labor_combined_tab_hover_lists_both_panels():
     assert "#/macro/labor/growth" in core
     assert 'data-mega-macro="${tab}"' in mega_fn
     assert "tabs.growth" not in mega_fn
-    assert 'MACRO_TABS = ["rates", "inflation", "labor", "supply", "cn"]' in state
+    assert 'MACRO_TABS = ["rates", "inflation", "labor", "supply", "capex", "cn"]' in state

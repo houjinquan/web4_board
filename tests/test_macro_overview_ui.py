@@ -130,7 +130,7 @@ def test_slice_macro_by_range_all_returns_full_series():
 
 def test_macro_tabs_drop_growth_chip():
     state = (JS_DIR / "state.js").read_text(encoding="utf-8")
-    assert 'MACRO_TABS = ["rates", "inflation", "labor", "supply", "cn"]' in state
+    assert 'MACRO_TABS = ["rates", "inflation", "labor", "supply", "capex", "cn"]' in state
     assert 'growth: "labor"' in state
 
 

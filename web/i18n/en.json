@@ -543,6 +543,7 @@
     "labor": "Labor & growth",
     "growth": "Growth",
     "supply": "Equity supply",
+    "capex": "Capex",
     "cn": "China",
     "tune": "Strategy tune",
     "term": "S&P tenors",
@@ -693,7 +694,8 @@
       "ppi": "PPI",
       "labor": "Labor",
       "growth": "Growth",
-      "market": "Market"
+      "market": "Market",
+      "six": "Six"
     },
     "charts": {
       "leg_long": "Long leg",
@@ -731,7 +733,16 @@
       "net_share_issuance": "Net share issuance",
       "cashFlow": "OCF / CapEx / cash-flow gap",
       "issuanceCombo": "Equity issuance and retirements",
-      "buybackMaCombo": "Buybacks and M&A retirements"
+      "buybackMaCombo": "Buybacks and M&A retirements",
+      "capexActual": "Actual",
+      "capexRemainder": "Guidance remainder",
+      "capexForecast": "Forecast",
+      "capexCompare": "Six-company capex",
+      "capexAnnual": "Annual capex",
+      "capexCalendarYear": "{year}",
+      "capexFiscalYear": "FY{year}",
+      "capexQuarter": "{year} Q{q}",
+      "capexQuarterGuideMark": "{period} guide {range}"
     },
     "overviewThousands": "Thousands",
     "overviewPercent": "Unemployment %",
@@ -748,7 +759,16 @@
       "eq_net_fred": "Net issuance is FRED SAAR fallback converted to quarterly billions; other market series remain EFA-only.",
       "company_sec": "SEC companyfacts, discrete fiscal quarters. CapEx is plotted as a positive outflow.",
       "company_yahoo": "Yahoo fallback: history is short versus SEC filings.",
-      "company_empty": "No usable cash-flow or issuance series for this ticker."
+      "company_empty": "No usable cash-flow or issuance series for this ticker.",
+      "orclFyCompare": "{ticker} guidance is fiscal-year ({period}: {range}) and is not split onto the calendar compare bar; its current-year segment is actual only.",
+      "spcxQuarterGuide": "{ticker} has only a quarterly dollar guide ({period}: {range}); it is not treated as a full-year remainder.",
+      "capexForecastSource": "S&P Global Ratings estimates, {date}; not company guidance.",
+      "capexMidpointExceeded": "Actual spend already exceeds the guidance midpoint, so the remainder is 0; the original range is kept above.",
+      "capexMissingActuals": "Missing actuals are omitted, not filled from S&P: {list}.",
+      "capexStackOrder": "Stack order, bottom to top: {list}.",
+      "capexGuideRange": "{period} guidance: {low}–{high} {unit}, midpoint {mid} {unit}; basis: {basis}.",
+      "capexGuidePoint": "{period} guidance: about {mid} {unit}; basis: {basis}.",
+      "capexNoGuide": "No dollar guidance for the current period; the bar shows actual spend to date."
     },
     "issuanceMethod": {
       "sec_net": "SEC NetCommonStockIssuance",

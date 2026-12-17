@@ -213,8 +213,30 @@ export function calendarWindowPercent(dates, rangeKey) {
   return { start: (i0 / last) * 100, end: 100 };
 }
 
+export function capexAnnualZoomWindow(years, rangeKey, anchorYear) {
+  const n = (years || []).length;
+  if (!n) return { startValue: 0, endValue: 0 };
+  const last = n - 1;
+  const months = RANGE_MONTHS[rangeKey];
+  if (!months) return { startValue: 0, endValue: last };
+  const span = Math.max(1, Math.ceil(months / 12));
+  let anchor = years.findIndex((y) => Number(y) >= Number(anchorYear));
+  if (anchor < 0) anchor = last;
+  const anchorValue = Number(years[anchor]);
+  let start = years.findIndex((y) => Number(y) > anchorValue - span);
+  if (start < 0 || start > anchor) start = anchor;
+  return { startValue: start, endValue: last };
+}
+
+const capexZoomers = new WeakMap();
+
 function zoomMacroChart(chart, rangeKey) {
   if (!chart || chart.isDisposed?.()) return;
+  const capexZoom = capexZoomers.get(chart);
+  if (capexZoom) {
+    capexZoom(rangeKey);
+    return;
+  }
   const x = chart.getOption?.()?.xAxis?.[0];
   const dates = x && x.type === "category" ? x.data : null;
   if (!Array.isArray(dates) || !dates.length || !/^\d{4}-\d{2}-\d{2}/.test(String(dates[0]))) return;
@@ -222,10 +244,10 @@ function zoomMacroChart(chart, rangeKey) {
   chart.dispatchAction({ type: "dataZoom", start: z.start, end: z.end });
 }
 
-function bindMacroChartZoom(chart) {
+function bindMacroChartZoom(chart, rangeKeyName = "macroSelectedRange") {
   const zr = chart.getZr();
   zr.off("dblclick");
-  zr.on("dblclick", () => zoomMacroChart(chart, appState.macroSelectedRange));
+  zr.on("dblclick", () => zoomMacroChart(chart, appState[rangeKeyName]));
 }
 
 export function alignMacroComboSeries(slots, rangeKey) {
@@ -544,7 +566,8 @@ export function paintLineChart(el, dates, values, opts = {}) {
   bindMacroChartZoom(chart);
 }
 
-const COMPANY_FAMILY_IDS = new Set(["USAR", "MP", "RKLB", "SPCX", "TSLA", "GOOGL", "AAPL", "IBM", "AMZN"]);
+const COMPANY_FAMILY_IDS = new Set(["USAR", "MP", "RKLB", "SPCX", "TSLA", "GOOGL", "AAPL", "IBM", "AMZN", "META", "MSFT", "ORCL"]);
+const CAPEX_TICKERS = ["AMZN", "GOOGL", "META", "MSFT", "ORCL", "SPCX"];
 const SIGNED_BAR_SERIES = new Set(["eq_net", "gap", "net_share_issuance"]);
 const MARKET_SERIES_BLOCK = {
   eq_gross: "issuance",
@@ -696,6 +719,10 @@ export function companyFamilyChartsHtml(detail) {
     ${footnoteHtml(detail)}`;
 }
 
+export function capexCacheId(familyId) {
+  return familyId === "six" ? "six" : `capex_${familyId}`;
+}
+
 export function paintCompanyCashCharts(detail) {
   const companyIssuanceTooltip = (theme, seriesOrder, unitByName, methods, source) => {
     const cfg = comboTooltip(theme, seriesOrder, unitByName);
@@ -730,6 +757,7 @@ export function paintCompanyCashCharts(detail) {
   paintMarketComboChart(byId("fam-chart-cash-flow"), {
     dates: cash.dates,
     leftUnit: bn,
+    rangeKeyName: "macroSelectedRange",
     seriesOrder: [ocfName, capexName, gapName],
     unitByName: { [ocfName]: bn, [capexName]: bn, [gapName]: bn },
     series: [
@@ -784,6 +812,7 @@ export function paintCompanyCashCharts(detail) {
     dates: issDates,
     leftUnit: bn,
     rightUnit: pct,
+    rangeKeyName: "macroSelectedRange",
     seriesOrder: [issName, yoyName],
     unitByName: { [issName]: bn, [yoyName]: pct },
     tooltip: companyIssuanceTooltip(
@@ -819,6 +848,366 @@ export function paintCompanyCashCharts(detail) {
       },
     ],
   });
+}
+
+export function paintCapexCompareChart(detail) {
+  const panel = detail?.capex_panel;
+  const el = byId("fam-chart-capex-compare");
+  if (!el) return;
+  if (!panel || panel.kind !== "compare" || !(panel.years || []).length) {
+    el.textContent = t("macro.missing");
+    return;
+  }
+  const years = panel.years.map(String);
+  const tickers = panel.tickers || CAPEX_TICKERS;
+  const actualName = t("macro.charts.capexActual");
+  const remainderName = t("macro.charts.capexRemainder");
+  const forecastName = t("macro.charts.capexForecast");
+  const border = chartTheme().chartBg;
+  const series = [];
+  tickers.forEach((ticker, idx) => {
+    const segment = (name, values, base) => ({
+      name,
+      type: "bar",
+      stack: "capex",
+      data: (values || []).map((v) => capexStackPoint(v, ticker)),
+      itemStyle: { color: capexShade(base, idx, tickers.length), borderColor: border, borderWidth: 1 },
+    });
+    series.push(segment(actualName, panel.actual?.[ticker], "#1d4ed8"));
+    series.push(segment(remainderName, panel.remainder?.[ticker], "#b45309"));
+    series.push(segment(forecastName, panel.forecast?.[ticker], "#0f766e"));
+  });
+  initCapexBarChart(el, years, series, {
+    years,
+    anchorYear: panel.current_year,
+    legend: [actualName, remainderName, forecastName],
+    tooltip: {
+      trigger: "axis",
+      confine: true,
+      show: true,
+      showContent: echartsTooltipsEnabled(),
+      formatter: (params) => {
+        const list = Array.isArray(params) ? params : [params];
+        const axis = String(list[0]?.axisValueLabel || list[0]?.axisValue || "");
+        const rows = list.filter((p) => p.data != null && p.data.value != null).map((p) => {
+          const ticker = p.data.ticker || "";
+          return `${p.marker} ${ticker} ${p.seriesName}&nbsp;&nbsp;<b>${fmtChartValue(p.data.value)}</b>`;
+        });
+        return `<div>${axis}</div>${rows.join("<br/>")}`;
+      },
+    },
+  });
+  const note = byId("fam-capex-compare-footnote");
+  if (note) {
+    const unit = unitLabel("billions");
+    const bits = [];
+    (panel.guide_notes || []).forEach((g) => {
+      const params = {
+        ticker: g.ticker,
+        period: capexPeriodLabel(g.kind, g.period_year, g.period_quarter),
+        range: capexRangeText(g, unit),
+      };
+      if (g.kind === "fiscal") bits.push(t("macro.footnotes.orclFyCompare", params));
+      else if (g.kind === "quarter") bits.push(t("macro.footnotes.spcxQuarterGuide", params));
+    });
+    const gaps = Object.entries(panel.missing || {})
+      .filter(([, list]) => (list || []).length)
+      .map(([ticker, list]) => `${ticker} ${capexYearRanges(list.map(Number), String)}`);
+    if (gaps.length) {
+      bits.push(t("macro.footnotes.capexMissingActuals", { list: gaps.join("; ") }));
+    }
+    bits.push(t("macro.footnotes.capexStackOrder", { list: tickers.join(", ") }));
+    if (panel.source_date) {
+      bits.push(t("macro.footnotes.capexForecastSource", { date: panel.source_date }));
+    }
+    note.textContent = bits.join(" · ");
+  }
+}
+
+export function paintCapexCompanyAnnualChart(detail) {
+  const panel = detail?.capex_panel;
+  const el = byId("fam-chart-capex-annual");
+  if (!el) return;
+  const periods = panel?.periods || [];
+  if (!panel || panel.kind !== "company_annual" || !periods.length) {
+    el.textContent = t("macro.missing");
+    return;
+  }
+  const labels = periods.map((p) => capexPeriodLabel(p.period_kind, p.period_year));
+  const years = periods.map((p) => String(p.period_year));
+  const actualName = t("macro.charts.capexActual");
+  const remainderName = t("macro.charts.capexRemainder");
+  const ticker = panel.ticker;
+  const unit = unitLabel("billions");
+  const guide = panel.guide;
+  const current = periods.find((p) => p.current);
+  const quarterMark = guide && guide.kind === "quarter"
+    ? t("macro.charts.capexQuarterGuideMark", {
+      period: capexPeriodLabel("quarter", guide.period_year, guide.period_quarter),
+      range: capexRangeText(guide, unit),
+    })
+    : "";
+  const actualData = periods.map((p) => {
+    const point = capexStackPoint(p.actual, ticker);
+    if (point && p.current && quarterMark) {
+      point.label = { show: true, position: "top", formatter: quarterMark, fontSize: 11 };
+    }
+    return point;
+  });
+  const series = [
+    {
+      name: actualName,
+      type: "bar",
+      stack: "capex",
+      data: actualData,
+      itemStyle: { color: "#1d4ed8" },
+    },
+    {
+      name: remainderName,
+      type: "bar",
+      stack: "capex",
+      data: periods.map((p) => capexStackPoint(p.remainder, ticker)),
+      itemStyle: { color: "#b45309" },
+    },
+  ];
+  initCapexBarChart(el, labels, series, {
+    years,
+    anchorYear: current ? current.period_year : years[years.length - 1],
+    legend: [actualName, remainderName],
+  });
+  const note = byId("fam-capex-annual-footnote");
+  if (note) {
+    const bits = [];
+    if (guide) {
+      const params = {
+        period: capexPeriodLabel(guide.kind, guide.period_year, guide.period_quarter),
+        low: capexNum(guide.low),
+        high: capexNum(guide.high),
+        mid: capexNum(guide.midpoint),
+        basis: guide.basis || "",
+        unit,
+      };
+      bits.push(guide.low != null && guide.high != null
+        ? t("macro.footnotes.capexGuideRange", params)
+        : t("macro.footnotes.capexGuidePoint", params));
+      if (guide.kind === "quarter") {
+        bits.push(t("macro.footnotes.spcxQuarterGuide", {
+          ticker, period: params.period, range: capexRangeText(guide, unit),
+        }));
+      }
+      if (guide.exceeded) bits.push(t("macro.footnotes.capexMidpointExceeded"));
+    } else if (current) {
+      bits.push(t("macro.footnotes.capexNoGuide"));
+    }
+    const gaps = panel.missing || [];
+    if (gaps.length) {
+      const kind = gaps[0].period_kind;
+      const list = capexYearRanges(gaps.map((g) => Number(g.period_year)), (y) => capexPeriodLabel(kind, y));
+      bits.push(t("macro.footnotes.capexMissingActuals", { list }));
+    }
+    note.textContent = bits.join(" · ");
+  }
+}
+
+function capexStackPoint(value, ticker) {
+  if (value == null || Number.isNaN(Number(value))) return null;
+  return { value: Number(value), ticker };
+}
+
+function capexPeriodLabel(kind, year, quarter) {
+  if (kind === "fiscal") return t("macro.charts.capexFiscalYear", { year });
+  if (kind === "quarter") return t("macro.charts.capexQuarter", { year, q: quarter });
+  return t("macro.charts.capexCalendarYear", { year });
+}
+
+function capexNum(value) {
+  if (value == null || Number.isNaN(Number(value))) return "—";
+  return Number(value).toFixed(1).replace(/\.0$/, "");
+}
+
+function capexRangeText(guide, unit) {
+  const body = guide.low != null && guide.high != null
+    ? `${capexNum(guide.low)}–${capexNum(guide.high)}`
+    : capexNum(guide.point ?? guide.midpoint);
+  return unit ? `${body} ${unit}` : body;
+}
+
+function capexYearRanges(years, fmt) {
+  const sorted = Array.from(new Set(years)).filter((y) => Number.isFinite(y)).sort((a, b) => a - b);
+  const parts = [];
+  let i = 0;
+  while (i < sorted.length) {
+    let j = i;
+    while (j + 1 < sorted.length && sorted[j + 1] === sorted[j] + 1) j += 1;
+    parts.push(j > i ? `${fmt(sorted[i])}–${fmt(sorted[j])}` : fmt(sorted[i]));
+    i = j + 1;
+  }
+  return parts.join(", ");
+}
+
+function capexShade(hex, idx, count) {
+  const mix = count > 1 ? (idx / (count - 1)) * 0.55 : 0;
+  const rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  return `#${rgb.map((v) => Math.round(v + (255 - v) * mix).toString(16).padStart(2, "0")).join("")}`;
+}
+
+function capexRangeButtonsHtml() {
+  const selected = appState.capexSelectedRange;
+  return MACRO_RANGES.map((r) => (
+    `<button type="button" data-range="${r}" class="${r === selected ? "active" : ""}">${t(`range.${r}`)}</button>`
+  )).join("");
+}
+
+function initCapexBarChart(el, categories, series, extra = {}) {
+  if (!el || typeof echarts === "undefined") return;
+  el.textContent = "";
+  if (!categories.length) {
+    el.textContent = t("macro.missing");
+    return;
+  }
+  const theme = chartTheme();
+  const unit = extra.unit || unitLabel("billions");
+  const years = extra.years || categories;
+  const windowFor = (rangeKey) => capexAnnualZoomWindow(years, rangeKey, extra.anchorYear);
+  const initial = windowFor(appState.capexSelectedRange);
+  const zoom = {
+    ...detailInsideDataZoom(0)[0],
+    minValueSpan: 0,
+    startValue: initial.startValue,
+    endValue: initial.endValue,
+  };
+  delete zoom.start;
+  delete zoom.end;
+  const chart = echarts.init(el);
+  appState.charts.push(chart);
+  chart.setOption({
+    backgroundColor: "transparent",
+    legend: {
+      top: 0,
+      left: "center",
+      data: extra.legend || [],
+      textStyle: { color: theme.text, fontSize: 11 },
+      inactiveColor: theme.muted,
+    },
+    grid: { left: unit ? 56 : 48, right: 16, top: 36, bottom: 36 },
+    tooltip: extra.tooltip || {
+      trigger: "axis",
+      confine: true,
+      show: true,
+      showContent: echartsTooltipsEnabled(),
+      valueFormatter: fmtChartValue,
+    },
+    dataZoom: [zoom],
+    xAxis: {
+      type: "category",
+      data: categories,
+      axisLabel: { color: theme.axis },
+      axisLine: { lineStyle: { color: theme.axis } },
+    },
+    yAxis: {
+      type: "value",
+      name: unit,
+      nameLocation: "middle",
+      nameGap: unit ? 42 : 28,
+      nameTextStyle: { color: theme.axis, fontSize: 11, align: "center" },
+      axisLabel: { color: theme.axis },
+      splitLine: { lineStyle: { color: theme.grid } },
+    },
+    series,
+  });
+  capexZoomers.set(chart, (rangeKey) => {
+    const w = windowFor(rangeKey);
+    chart.dispatchAction({ type: "dataZoom", startValue: w.startValue, endValue: w.endValue });
+  });
+  bindMacroChartZoom(chart, "capexSelectedRange");
+}
+
+function paintCapexCompanyCashCombo(detail) {
+  const charts = detail?.charts || [];
+  const byIdMap = Object.fromEntries(charts.map((c) => [c.series_id, c]));
+  const ocf = byIdMap.ocf;
+  const capex = byIdMap.capex;
+  const gap = byIdMap.gap;
+  const cash = alignMarketCharts([ocf, capex, gap]);
+  const theme = marketComboTheme();
+  const bn = unitLabel((ocf && ocf.unit) || "billions");
+  const ocfName = t("macro.indicators.ocf");
+  const capexName = t("macro.indicators.capex");
+  const gapName = t("macro.indicators.gap");
+  paintMarketComboChart(byId("fam-chart-cash-flow"), {
+    dates: cash.dates,
+    leftUnit: bn,
+    rangeKeyName: "capexSelectedRange",
+    seriesOrder: [ocfName, capexName, gapName],
+    unitByName: { [ocfName]: bn, [capexName]: bn, [gapName]: bn },
+    series: [
+      {
+        name: gapName,
+        type: "bar",
+        data: signedBarData(cash.valuesFor(gap), theme),
+        z: 1,
+        markLine: {
+          silent: true,
+          symbol: "none",
+          label: { show: false },
+          data: [{ yAxis: 0 }],
+          lineStyle: { color: theme.axis, type: "dashed", width: 1, opacity: 0.85 },
+        },
+      },
+      {
+        name: capexName,
+        type: "line",
+        showSymbol: cash.dates.length < 40,
+        data: cash.valuesFor(capex),
+        lineStyle: { width: theme.lineWidthSecondary, color: theme.lineSecondary },
+        itemStyle: { color: theme.lineSecondary },
+        z: 3,
+      },
+      {
+        name: ocfName,
+        type: "line",
+        showSymbol: cash.dates.length < 40,
+        data: cash.valuesFor(ocf),
+        lineStyle: { width: theme.lineWidthPrimary, color: theme.linePrimary },
+        itemStyle: { color: theme.linePrimary },
+        z: 4,
+      },
+    ],
+  });
+}
+
+function capexCompareChartsHtml() {
+  const rangeBtns = capexRangeButtonsHtml();
+  return `
+    <section class="family-chart-block" id="${mid("fam-block-capex-compare")}" data-series="capex">
+      <div class="wide-chart-head family-chart-head">
+        <div class="range-pills macro-range">${rangeBtns}</div>
+        <h3 class="split-title">${t("macro.charts.capexCompare")}</h3>
+      </div>
+      <div class="chart chart-focus-wide" id="${mid("fam-chart-capex-compare")}"></div>
+      <p class="footnote macro-footnote" id="${mid("fam-capex-compare-footnote")}"></p>
+    </section>`;
+}
+
+function capexCompanyChartsHtml(detail) {
+  const rangeBtns = capexRangeButtonsHtml();
+  return `
+    <section class="family-chart-block" id="${mid("fam-block-cash-flow")}" data-series="gap">
+      <div class="wide-chart-head family-chart-head">
+        <div class="range-pills macro-range">${rangeBtns}</div>
+        <h3 class="split-title">${t("macro.charts.cashFlow")}</h3>
+      </div>
+      <div class="chart chart-focus-wide" id="${mid("fam-chart-cash-flow")}"></div>
+    </section>
+    <section class="family-chart-block" id="${mid("fam-block-capex-annual")}" data-series="capex">
+      <div class="wide-chart-head family-chart-head">
+        <div class="range-pills macro-range">${rangeBtns}</div>
+        <h3 class="split-title">${t("macro.charts.capexAnnual")}</h3>
+      </div>
+      <div class="chart chart-focus-wide" id="${mid("fam-chart-capex-annual")}"></div>
+      <p class="footnote macro-footnote" id="${mid("fam-capex-annual-footnote")}"></p>
+    </section>
+    ${footnoteHtml(detail)}`;
 }
 
 export function familyChartsHtml(chartRows, opts = {}) {
@@ -947,16 +1336,17 @@ export async function renderMacroStackTab(tab, familyRow, options = {}) {
 }
 
 export function bindMacroRangePills(tab) {
+  const rangeKeyName = tab === "capex" ? "capexSelectedRange" : "macroSelectedRange";
   document.querySelectorAll(".macro-range button").forEach((btn) => {
     btn.onclick = () => {
-      appState.macroSelectedRange = btn.dataset.range;
+      appState[rangeKeyName] = btn.dataset.range;
       saveSessionUi();
       document.querySelectorAll(".macro-range button").forEach((el) => {
-        el.classList.toggle("active", el.dataset.range === appState.macroSelectedRange);
+        el.classList.toggle("active", el.dataset.range === appState[rangeKeyName]);
       });
       const charts = (appState.charts || []).filter((c) => c && !c.isDisposed?.());
       if (charts.length) {
-        charts.forEach((c) => zoomMacroChart(c, appState.macroSelectedRange));
+        charts.forEach((c) => zoomMacroChart(c, appState[rangeKeyName]));
         return;
       }
       rerenderMacroView(tab, routeFamilyForTab(tab));
@@ -967,10 +1357,13 @@ export function bindMacroRangePills(tab) {
 export async function loadAndPaintMacroFamily(familyId, tab = null) {
   const list = byId("family-chart-list");
   if (!list) return;
+  const route = parseHash();
+  const resolvedTab = tab || route.tab || "rates";
+  const cacheId = resolvedTab === "capex" ? capexCacheId(familyId) : familyId;
   try {
-    if (!appState.macroFamilyCache[familyId]) {
+    if (!appState.macroFamilyCache[cacheId]) {
       list.textContent = t("macro.loading");
-      appState.macroFamilyCache[familyId] = await api(`/api/macro/families/${familyId}`);
+      appState.macroFamilyCache[cacheId] = await api(`/api/macro/families/${cacheId}`);
     }
   } catch (err) {
     console.error(err);
@@ -980,15 +1373,34 @@ export async function loadAndPaintMacroFamily(familyId, tab = null) {
     return;
   }
   if (!list.isConnected) return;
-  const d = appState.macroFamilyCache[familyId];
+  const d = appState.macroFamilyCache[cacheId];
   const chartRows = d.charts || [];
-  if (!chartRows.length) {
+  const capexPanel = d.capex_panel;
+  if (!chartRows.length && !(resolvedTab === "capex" && capexPanel)) {
     list.textContent = t("macro.missing");
     return;
   }
   const useCombo = !!d.combo_chart && !!resolveComboSlots(chartRows).diff;
   const company = isCompanyFamily(familyId);
   const isMarket = familyId === "market";
+  const isCapex = resolvedTab === "capex";
+  if (isCapex && (familyId === "six" || capexPanel?.kind === "compare")) {
+    list.innerHTML = capexCompareChartsHtml();
+    bindMacroRangePills(resolvedTab);
+    paintCapexCompareChart(d);
+    highlightMacroSeriesBlock(appState.macroPendingScroll);
+    appState.macroPendingScroll = false;
+    return;
+  }
+  if (isCapex && company) {
+    list.innerHTML = capexCompanyChartsHtml(d);
+    bindMacroRangePills(resolvedTab);
+    paintCapexCompanyCashCombo(d);
+    paintCapexCompanyAnnualChart(d);
+    highlightMacroSeriesBlock(appState.macroPendingScroll);
+    appState.macroPendingScroll = false;
+    return;
+  }
   if (company) {
     list.innerHTML = companyFamilyChartsHtml(d);
   } else if (isMarket) {
@@ -996,8 +1408,7 @@ export async function loadAndPaintMacroFamily(familyId, tab = null) {
   } else {
     list.innerHTML = familyChartsHtml(chartRows, useCombo ? { combo: true, familyId } : {}) + footnoteHtml(d);
   }
-  const route = parseHash();
-  bindMacroRangePills(tab || route.tab || "rates");
+  bindMacroRangePills(resolvedTab);
   if (company) {
     paintCompanyCashCharts(d);
   } else if (isMarket) {
@@ -1116,7 +1527,7 @@ function paintMarketComboChart(el, spec) {
       bottom: 36,
     },
     tooltip: spec.tooltip || comboTooltip(theme, seriesOrder, unitByName),
-    dataZoom: detailInsideDataZoom(0, calendarWindowPercent(dates, appState.macroSelectedRange)),
+    dataZoom: detailInsideDataZoom(0, calendarWindowPercent(dates, appState[spec.rangeKeyName || "macroSelectedRange"])),
     xAxis: {
       type: "category",
       data: dates,
@@ -1134,7 +1545,7 @@ function paintMarketComboChart(el, spec) {
   const chart = echarts.init(el);
   appState.charts.push(chart);
   chart.setOption(option);
-  bindMacroChartZoom(chart);
+  bindMacroChartZoom(chart, spec.rangeKeyName || "macroSelectedRange");
 }
 
 function yoySeriesName(seriesId) {

@@ -90,12 +90,14 @@ const OVERVIEW_FAMILIES = {
   rates: ["us_yields", "us_10y3m", "us_10y2y", "us_debt", "us_fed_treasuries"],
   inflation: ["cpi", "cpi_core", "pce", "pce_core", "ppi"],
   labor: ["labor", "growth"],
-  supply: ["market", "USAR", "MP", "RKLB", "SPCX", "TSLA", "GOOGL", "AAPL", "IBM", "AMZN"],
+  supply: ["market", "USAR", "MP", "RKLB", "SPCX", "TSLA", "GOOGL", "AAPL", "IBM", "AMZN", "META", "MSFT", "ORCL"],
+  capex: ["six", "AMZN", "GOOGL", "META", "MSFT", "ORCL", "SPCX"],
 };
 
 function familyCardTitle(_tab, familyId) {
   if (familyId === "labor" || familyId === "growth") return familyLabel(familyId);
   if (_tab === "supply" && familyId !== "market") return familyId;
+  if (_tab === "capex" && familyId !== "six") return familyId;
   return familyLabel(familyId);
 }
 

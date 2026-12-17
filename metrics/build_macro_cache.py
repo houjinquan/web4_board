@@ -10,6 +10,14 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 
 from config import MacroFamily, MacroIndicator, load_macro
+from metrics.build_capex_cache import (
+    capex_family_ids,
+    capex_family_summary_row,
+    rebuild_capex_family,
+    try_capex_summary_rows,
+    try_write_all_capex_families,
+    write_all_capex_families,
+)
 from metrics.build_company_cash_cache import (
     company_family_ids,
     company_family_summary_row,
@@ -20,7 +28,7 @@ from metrics.build_cn_macro_cache import cn_summary_group, write_cn_cache
 from storage.file_lock import write_json_atomic
 from storage.macro_store import read_macro_series
 
-TAB_ORDER = ("rates", "inflation", "labor", "growth", "supply")
+TAB_ORDER = ("rates", "inflation", "labor", "growth", "supply", "capex")
 
 
 def _now_bj() -> str:
@@ -104,6 +112,8 @@ def _indicator_by_id(cfg, series_id: str) -> MacroIndicator | None:
 
 def rebuild_macro_family(family_id: str, data_dir: Path) -> dict | None:
     """构建一族详情（含各图全历史）；未知 id 抛 KeyError。"""
+    if family_id in capex_family_ids():
+        return rebuild_capex_family(family_id, data_dir)
     if family_id in company_family_ids():
         return rebuild_company_family(family_id, data_dir)
     cfg = load_macro()
@@ -261,6 +271,18 @@ def _rates_summary_rows(data_dir: Path) -> list[dict]:
     return rows
 
 
+def _previous_capex_rows(data_dir: Path, summary: dict | None = None) -> list[dict]:
+    """Capex rows from the last written summary, kept when the manual tables are bad."""
+    if summary is None:
+        path = data_dir / "cache" / "macro" / "summary.json"
+        try:
+            summary = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return []
+    group = next((g for g in summary.get("groups") or [] if g.get("id") == "capex"), None)
+    return list(group.get("families") or []) if group else []
+
+
 def rebuild_macro_summary(data_dir: Path) -> dict:
     """四组 family 表 summary；利率另附 summary_rows。"""
     cfg = load_macro()
@@ -277,6 +299,8 @@ def rebuild_macro_summary(data_dir: Path) -> dict:
         if tab == "supply":
             for ticker in company_family_ids():
                 rows.append(company_family_summary_row(ticker, data_dir))
+        if tab == "capex":
+            rows.extend(try_capex_summary_rows(data_dir, _previous_capex_rows(data_dir)))
         group: dict = {"id": tab, "families": rows, "indicators": []}
         if tab == "rates":
             group["summary_rows"] = _rates_summary_rows(data_dir)
@@ -296,7 +320,8 @@ def write_macro_indicator(data_dir: Path, payload: dict) -> None:
 
 
 def write_macro_family(data_dir: Path, payload: dict) -> None:
-    path = data_dir / "cache" / "macro" / "families" / f"{payload['id']}.json"
+    cache_key = payload.get("cache_id") or payload["id"]
+    path = data_dir / "cache" / "macro" / "families" / f"{cache_key}.json"
     write_json_atomic(path, payload)
 
 
@@ -315,6 +340,7 @@ def rebuild_all_macro_cache(data_dir: Path) -> dict:
         write_macro_family(data_dir, detail)
     for ticker in company_family_ids():
         write_macro_family(data_dir, rebuild_company_family(ticker, data_dir))
+    try_write_all_capex_families(data_dir)
     for indicator in cfg.indicators:
         detail = rebuild_macro_indicator(indicator.id, data_dir)
         if detail is None:
@@ -325,6 +351,34 @@ def rebuild_all_macro_cache(data_dir: Path) -> dict:
         write_macro_indicator(data_dir, detail)
     write_cn_cache(data_dir)
     return summary
+
+
+def _rebuild_supply_and_capex_family_files(data_dir: Path, *, strict_capex: bool) -> None:
+    """Shared cash parquet feeds both tabs; only the capex lane fails on bad capex tables."""
+    for ticker in company_family_ids():
+        write_macro_family(data_dir, rebuild_company_family(ticker, data_dir))
+    if strict_capex:
+        write_all_capex_families(data_dir)
+    else:
+        try_write_all_capex_families(data_dir)
+
+
+def _upsert_summary_group(groups: list[dict], group_id: str, families_rows: list[dict]) -> None:
+    for group in groups:
+        if group.get("id") == group_id:
+            group["families"] = families_rows
+            return
+    new_group: dict = {"id": group_id, "families": families_rows, "indicators": []}
+    order = list(TAB_ORDER) + ["cn"]
+    insert_at = len(groups)
+    if group_id in order:
+        wanted = order.index(group_id)
+        for idx, group in enumerate(groups):
+            gid = group.get("id")
+            if gid in order and order.index(gid) > wanted:
+                insert_at = idx
+                break
+    groups.insert(insert_at, new_group)
 
 
 def rebuild_macro_tab_cache(tab: str, data_dir: Path) -> dict:
@@ -355,9 +409,14 @@ def rebuild_macro_tab_cache(tab: str, data_dir: Path) -> dict:
         if row is not None:
             families_rows.append(row)
     if tab == "supply":
+        _rebuild_supply_and_capex_family_files(data_dir, strict_capex=False)
         for ticker in company_family_ids():
-            write_macro_family(data_dir, rebuild_company_family(ticker, data_dir))
             families_rows.append(company_family_summary_row(ticker, data_dir))
+
+    if tab == "capex":
+        _rebuild_supply_and_capex_family_files(data_dir, strict_capex=True)
+        for family_id in capex_family_ids():
+            families_rows.append(capex_family_summary_row(family_id, data_dir))
 
     for indicator in cfg.indicators:
         if indicator.tab != tab:
@@ -371,29 +430,49 @@ def rebuild_macro_tab_cache(tab: str, data_dir: Path) -> dict:
         write_macro_indicator(data_dir, detail)
 
     groups = summary.get("groups") or []
-    updated = False
-    for group in groups:
-        if group.get("id") == tab:
-            group["families"] = families_rows
-            if tab == "rates":
-                group["summary_rows"] = _rates_summary_rows(data_dir)
-            updated = True
-            break
-    if not updated:
-        new_group: dict = {"id": tab, "families": families_rows, "indicators": []}
-        if tab == "rates":
-            new_group["summary_rows"] = _rates_summary_rows(data_dir)
-        order = list(TAB_ORDER) + ["cn"]
-        insert_at = len(groups)
-        if tab in order:
-            wanted = order.index(tab)
-            for idx, group in enumerate(groups):
-                gid = group.get("id")
-                if gid in order and order.index(gid) > wanted:
-                    insert_at = idx
-                    break
-        groups.insert(insert_at, new_group)
+    if tab in {"supply", "capex"}:
+        if tab == "supply":
+            supply_rows = families_rows
+            capex_rows = try_capex_summary_rows(data_dir, _previous_capex_rows(data_dir, summary))
+        else:
+            capex_rows = families_rows
+            company_ids = set(company_family_ids())
+            existing = next((g for g in groups if g.get("id") == "supply"), None)
+            supply_rows = [
+                row
+                for row in (existing.get("families") or [] if existing else [])
+                if row.get("id") not in company_ids
+            ]
+            supply_rows.extend(
+                company_family_summary_row(ticker, data_dir) for ticker in company_family_ids()
+            )
+        _upsert_summary_group(groups, "supply", supply_rows)
+        _upsert_summary_group(groups, "capex", capex_rows)
         summary["groups"] = groups
+    else:
+        updated = False
+        for group in groups:
+            if group.get("id") == tab:
+                group["families"] = families_rows
+                if tab == "rates":
+                    group["summary_rows"] = _rates_summary_rows(data_dir)
+                updated = True
+                break
+        if not updated:
+            new_group: dict = {"id": tab, "families": families_rows, "indicators": []}
+            if tab == "rates":
+                new_group["summary_rows"] = _rates_summary_rows(data_dir)
+            order = list(TAB_ORDER) + ["cn"]
+            insert_at = len(groups)
+            if tab in order:
+                wanted = order.index(tab)
+                for idx, group in enumerate(groups):
+                    gid = group.get("id")
+                    if gid in order and order.index(gid) > wanted:
+                        insert_at = idx
+                        break
+            groups.insert(insert_at, new_group)
+            summary["groups"] = groups
     summary["generated_at_bj"] = _now_bj()
     write_macro_summary(data_dir, summary)
     return summary

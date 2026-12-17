@@ -543,6 +543,7 @@
     "labor": "雇用と成長",
     "growth": "成長",
     "supply": "株式供給",
+    "capex": "設備投資",
     "cn": "中国マクロ",
     "tune": "戦略調整",
     "term": "S&P期限",
@@ -693,7 +694,8 @@
       "ppi": "PPI",
       "labor": "雇用",
       "growth": "成長",
-      "market": "市場全体"
+      "market": "市場全体",
+      "six": "6社"
     },
     "charts": {
       "leg_long": "長期",
@@ -731,7 +733,16 @@
       "net_share_issuance": "株式純発行額",
       "cashFlow": "営業CF / 設備投資 / CFギャップ",
       "issuanceCombo": "株式発行と消却",
-      "buybackMaCombo": "自社株買いとM&A消却"
+      "buybackMaCombo": "自社株買いとM&A消却",
+      "capexActual": "実績",
+      "capexRemainder": "ガイダンス残",
+      "capexForecast": "予測",
+      "capexCompare": "6社設備投資比較",
+      "capexAnnual": "年間設備投資",
+      "capexCalendarYear": "{year}年",
+      "capexFiscalYear": "{year}年度",
+      "capexQuarter": "{year}年Q{q}",
+      "capexQuarterGuideMark": "{period}ガイダンス {range}"
     },
     "overviewThousands": "千人",
     "overviewPercent": "失業率",
@@ -748,7 +759,16 @@
       "eq_net_fred": "純発行はFREDの年率換算フォールバックを四半期十億ドルに換算。他の市場系列はEFAのみ。",
       "company_sec": "SEC companyfacts。離散会計四半期。設備投資は正の流出として描画。",
       "company_yahoo": "Yahooフォールバック：履歴はSEC提出より短い。",
-      "company_empty": "この銘柄に使えるキャッシュフローまたは発行系列がない。"
+      "company_empty": "この銘柄に使えるキャッシュフローまたは発行系列がない。",
+      "orclFyCompare": "{ticker}のガイダンスは会計年度（{period}：{range}）であり、暦年比較棒には按分しない。当年分は実績のみ。",
+      "spcxQuarterGuide": "{ticker}は四半期のドルガイダンスのみ（{period}：{range}）。通年の残額としては扱わない。",
+      "capexForecastSource": "S&P Global Ratingsの推計、{date}。会社ガイダンスではない。",
+      "capexMidpointExceeded": "実績がガイダンス中央値をすでに上回っているため残額は0。元のレンジは上に残す。",
+      "capexMissingActuals": "欠けている実績は描かず、S&Pでも補わない：{list}。",
+      "capexStackOrder": "積み上げ順（下から上）：{list}。",
+      "capexGuideRange": "{period}ガイダンス：{low}–{high} {unit}、中央値 {mid} {unit}。基準：{basis}。",
+      "capexGuidePoint": "{period}ガイダンス：約 {mid} {unit}。基準：{basis}。",
+      "capexNoGuide": "当期のドルガイダンスはない。棒は現時点までの実績のみ。"
     },
     "issuanceMethod": {
       "sec_net": "SEC NetCommonStockIssuance",

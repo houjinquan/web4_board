@@ -9,6 +9,11 @@ I18N = ROOT / "web" / "i18n"
 LANGS = ["zh-CN", "zh-TW", "en", "ja", "ko"]
 
 
+def test_supply_company_ids_include_meta_msft_orcl():
+    overview = (JS_DIR / "overview.js").read_text(encoding="utf-8")
+    assert '"META"' in overview and '"MSFT"' in overview and '"ORCL"' in overview
+
+
 def test_company_family_renderer_mentions_two_charts():
     macro = (JS_DIR / "macro.js").read_text(encoding="utf-8")
     assert "net_share_issuance" in macro

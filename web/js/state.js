@@ -78,8 +78,9 @@ export const THEME_KEY = "web4_board_theme";
 export const TOOLTIP_PREF_KEY = "web4_board_echarts_tooltips";
 export const TOKEN_KEY = "web4_board_token";
 export const UI_SESSION_KEY = "web4_board_ui_session";
-export const MACRO_TABS = ["rates", "inflation", "labor", "supply", "cn"];
+export const MACRO_TABS = ["rates", "inflation", "labor", "supply", "capex", "cn"];
 export const CN_FAMILIES = ["margin", "ipo", "holder"];
+export const CAPEX_FAMILIES = ["six", "AMZN", "GOOGL", "META", "MSFT", "ORCL", "SPCX"];
 export const RANGE_MONTHS = { "1M": 1, "3M": 3, "6M": 6, "1Y": 12, "3Y": 36, "5Y": 60, "10Y": 120, "20Y": 240 };
 export const DEFAULT_MARKET_ID = "us_spx_vix";
 export const HOME_MARKET_IDS = [
@@ -235,6 +236,9 @@ export const FAMILY_TAB = {
   AAPL: "supply",
   IBM: "supply",
   AMZN: "supply",
+  META: "supply",
+  MSFT: "supply",
+  ORCL: "supply",
 };
 
 export const appState = {
@@ -247,6 +251,7 @@ export const appState = {
   macroDetailCache: null,
   selectedRange: "1Y",
   macroSelectedRange: "3Y",
+  capexSelectedRange: "10Y",
   overlay: "",
   selectedSubplot: "atr",
   charts: [],
@@ -306,6 +311,7 @@ export function saveSessionUi() {
     const payload = {
       selectedRange: appState.selectedRange,
       macroSelectedRange: appState.macroSelectedRange,
+      capexSelectedRange: appState.capexSelectedRange,
       overlay: appState.overlay,
       selectedSubplot: appState.selectedSubplot,
       riskChartCollapsed: !!appState.riskChartCollapsed,
@@ -337,6 +343,9 @@ export function restoreSessionUi() {
   if (RANGES.includes(saved.selectedRange)) appState.selectedRange = saved.selectedRange;
   if (MACRO_RANGES.includes(saved.macroSelectedRange)) {
     appState.macroSelectedRange = saved.macroSelectedRange;
+  }
+  if (MACRO_RANGES.includes(saved.capexSelectedRange)) {
+    appState.capexSelectedRange = saved.capexSelectedRange;
   }
   if (
     saved.overlay === "divergence"

@@ -6,4 +6,4 @@ JS_DIR = ROOT / "web" / "js"
 
 def test_macro_tabs_js_order():
     state = (JS_DIR / "state.js").read_text(encoding="utf-8")
-    assert 'MACRO_TABS = ["rates", "inflation", "labor", "supply", "cn"]' in state
+    assert 'MACRO_TABS = ["rates", "inflation", "labor", "supply", "capex", "cn"]' in state

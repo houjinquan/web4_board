@@ -85,23 +85,27 @@ _Avoid_: raw Yahoo close (as the board underlier default), Adj Close column (imp
 ## Macro observation
 
 **Equity supply**:
-The US macro tab for equity issuance. It is a peer of rates, inflation, the combined employment-and-growth tab, and China macro. Its **Macro overview** group lists the market family, then one family per tracked nonfinancial stock.
-_Avoid_: 股票供应 (as the tab name), Acadian net-issuance share-of-cap
+The US macro tab for equity issuance. It is a peer of rates, inflation, the combined employment-and-growth tab, **Capital expenditure tab**, and China macro. Its **Macro overview** group lists the market family, then one family per tracked nonfinancial stock.
+_Avoid_: 股票供应 (as the tab name), Acadian net-issuance share-of-cap, **Capex guidance** / **Capex forecast** charts
 
 **Equity supply market family**:
 The default **Equity supply** family: US nonfinancial-corporate net issuance, gross issuance, buybacks, M&A retirements, and monthly IPO/SEO flows.
 _Avoid_: all-market public equity supply, Acadian share-of-cap
 
 **Equity supply company family**:
-An **Equity supply** family for one tracked stock: discrete-quarter **Operating cash flow**, **Capital expenditure**, **Cash-flow gap**, and **Net share issuance**. The tracked set is the options chips minus ETFs and GS.
-_Avoid_: options Detail board cash panel, fundamentals
+An **Equity supply** family for one tracked stock: discrete-quarter **Operating cash flow**, **Capital expenditure**, **Cash-flow gap**, and **Net share issuance**. The tracked set is the options chips minus ETFs and GS, plus META, MSFT, and ORCL. These families keep the historical cash and issuance charts; they do not carry **Capex guidance** or **Capex forecast** charts.
+_Avoid_: options Detail board cash panel, fundamentals, capex-tab forecast panel
+
+**Capital expenditure tab**:
+The US macro tab for company **Capital expenditure**, including completed spend, **Capex guidance**, and **Capex forecast**. It is a peer of **Equity supply**. Its families are a six-company compare family, then AMZN, GOOGL, META, MSFT, ORCL, and SPCX.
+_Avoid_: drawing these charts on **Equity supply**, hyperscaler capex as an equity-supply family
 
 **Macro overview**:
 The data-center macro landing. Tab chips scroll among groups, and each group lists that tab’s family cards. Employment and growth share one group with two family cards. Charts open on a **Macro family panel**, not on this landing.
 _Avoid_: Macro stack, macro hub, stacked macro page
 
 **Macro family panel**:
-The macro chart view for one family. Rates, inflation, employment and growth, **Equity supply**, and China macro switch sibling families from the top chips. The panel body is the family charts; US macro no longer opens with a summary table.
+The macro chart view for one family. Rates, inflation, employment and growth, **Equity supply**, the **Capital expenditure tab**, and China macro switch sibling families from the top chips. The panel body is the family charts; US macro no longer opens with a summary table.
 _Avoid_: Detail board, stacked macro section, in-panel family pill row, data summary
 
 ## Company cash and issuance
@@ -112,7 +116,15 @@ _Avoid_: 自有现金流, free cash flow (that is after **Capital expenditure**)
 
 **Capital expenditure**:
 Cash spent on property, plant, equipment, and similar productive assets in a reporting period.
-_Avoid_: investing cash flow (broader), capex guidance / analyst estimates
+_Avoid_: investing cash flow (broader), **Capex guidance**, **Capex forecast**
+
+**Capex guidance**:
+A dollar **Capital expenditure** outlook the company itself has published for a named period. It is not completed spend and not an outside estimate.
+_Avoid_: 2030 plan, consensus, analyst estimate, **Capex forecast**
+
+**Capex forecast**:
+An external, sourced estimate of future **Capital expenditure**, including multi-year paths such as public 2030 charts. Distinct from **Capex guidance**.
+_Avoid_: company guidance, actual **Capital expenditure**
 
 **Cash-flow gap**:
 **Operating cash flow** minus **Capital expenditure** for the same period. Negative means operations did not cover capital spending.

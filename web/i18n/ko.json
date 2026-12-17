@@ -543,6 +543,7 @@
     "labor": "고용과 성장",
     "growth": "성장",
     "supply": "주식 공급",
+    "capex": "자본지출",
     "cn": "중국 매크로",
     "tune": "전략 조정",
     "term": "S&P 만기",
@@ -693,7 +694,8 @@
       "ppi": "PPI",
       "labor": "고용",
       "growth": "성장",
-      "market": "시장 전체"
+      "market": "시장 전체",
+      "six": "6사"
     },
     "charts": {
       "leg_long": "장기",
@@ -731,7 +733,16 @@
       "net_share_issuance": "주식 순발행액",
       "cashFlow": "영업CF / 자본지출 / 현금흐름 갭",
       "issuanceCombo": "주식 발행과 소각",
-      "buybackMaCombo": "자사주 매입과 M&A 소각"
+      "buybackMaCombo": "자사주 매입과 M&A 소각",
+      "capexActual": "실적",
+      "capexRemainder": "가이던스 잔여",
+      "capexForecast": "예측",
+      "capexCompare": "6사 자본지출 비교",
+      "capexAnnual": "연간 자본지출",
+      "capexCalendarYear": "{year}년",
+      "capexFiscalYear": "FY{year}",
+      "capexQuarter": "{year}년 Q{q}",
+      "capexQuarterGuideMark": "{period} 가이던스 {range}"
     },
     "overviewThousands": "천명",
     "overviewPercent": "실업률",
@@ -748,7 +759,16 @@
       "eq_net_fred": "순발행은 FRED 연율 대체값을 분기 십억 달러로 환산. 나머지 시장 시리즈는 EFA만 사용.",
       "company_sec": "SEC companyfacts, 이산 회계분기. 자본지출은 양수 유출로 표시.",
       "company_yahoo": "Yahoo 대체: 이력이 SEC 공시보다 짧음.",
-      "company_empty": "이 종목에 사용 가능한 현금흐름 또는 발행 시리즈가 없음."
+      "company_empty": "이 종목에 사용 가능한 현금흐름 또는 발행 시리즈가 없음.",
+      "orclFyCompare": "{ticker} 가이던스는 회계연도 기준({period}: {range})이며 달력 비교 막대에 나누지 않는다. 당해 구간은 실적만 표시한다.",
+      "spcxQuarterGuide": "{ticker}는 분기 달러 가이던스만 있으며({period}: {range}) 연간 잔여로 다루지 않는다.",
+      "capexForecastSource": "S&P Global Ratings 추정치, {date}; 회사 가이던스가 아님.",
+      "capexMidpointExceeded": "실적이 가이던스 중간값을 이미 초과해 잔여는 0이다. 원래 범위는 위에 남긴다.",
+      "capexMissingActuals": "누락된 실적은 그리지 않으며 S&P로 채우지 않는다: {list}.",
+      "capexStackOrder": "쌓는 순서(아래에서 위로): {list}.",
+      "capexGuideRange": "{period} 가이던스: {low}–{high} {unit}, 중간값 {mid} {unit}; 기준: {basis}.",
+      "capexGuidePoint": "{period} 가이던스: 약 {mid} {unit}; 기준: {basis}.",
+      "capexNoGuide": "현재 기간의 달러 가이던스가 없다. 막대는 현재까지의 실적만 보여 준다."
     },
     "issuanceMethod": {
       "sec_net": "SEC NetCommonStockIssuance",

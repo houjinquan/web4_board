@@ -24,7 +24,18 @@ COMPANY_FAMILY_TICKERS = (
     "AAPL",
     "IBM",
     "AMZN",
+    "META",
+    "MSFT",
+    "ORCL",
 )
+
+CAPEX_TAB_TICKERS = ("AMZN", "GOOGL", "META", "MSFT", "ORCL", "SPCX")
+
+
+def capex_cache_id(family_id: str) -> str:
+    if family_id == "six":
+        return "six"
+    return f"capex_{family_id}"
 
 SEC_TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
 SEC_FACTS_URL = "https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json"

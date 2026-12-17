@@ -259,7 +259,8 @@ function megaMacroFamilyIds(tab) {
   const fallback = {
     rates: ["us_yields", "us_10y3m", "us_10y2y", "us_debt", "us_fed_treasuries"],
     inflation: ["cpi", "cpi_core", "pce", "pce_core", "ppi"],
-    supply: ["market", "USAR", "MP", "RKLB", "SPCX", "TSLA", "GOOGL", "AAPL", "IBM", "AMZN"],
+    supply: ["market", "USAR", "MP", "RKLB", "SPCX", "TSLA", "GOOGL", "AAPL", "IBM", "AMZN", "META", "MSFT", "ORCL"],
+    capex: ["six", "AMZN", "GOOGL", "META", "MSFT", "ORCL", "SPCX"],
   };
   const group = (appState.macroSummaryCache?.groups || []).find((g) => g.id === tab);
   const rows = ((group && group.families) || []).filter((f) => !f.ui_hidden).map((f) => f.id);
@@ -276,6 +277,7 @@ function megaMacroFamilyLabel(tab, familyId) {
     return titles[familyId] || familyId;
   }
   if (tab === "supply" && familyId !== "market") return familyId;
+  if (tab === "capex" && familyId !== "six") return familyId;
   return macroFamilyChipLabel(familyId);
 }
 

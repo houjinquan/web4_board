@@ -1,0 +1,40 @@
+{
+  "source": "S&P Global Ratings",
+  "source_url": "https://www.spglobal.com/en/research-insights/articles/ai-and-the-new-economics-of-innovation",
+  "source_date": "2026-12-03",
+  "unit": "billions",
+  "years": {
+    "2027": {
+      "GOOGL": 352.0,
+      "AMZN": 318.4,
+      "META": 225.3,
+      "MSFT": 222.6,
+      "ORCL": 97.5,
+      "SPCX": 245.2
+    },
+    "2028": {
+      "GOOGL": 386.0,
+      "AMZN": 340.7,
+      "META": 252.8,
+      "MSFT": 256.1,
+      "ORCL": 95.0,
+      "SPCX": 396.9
+    },
+    "2029": {
+      "GOOGL": 429.3,
+      "AMZN": 342.7,
+      "META": 280.9,
+      "MSFT": 287.8,
+      "ORCL": 85.0,
+      "SPCX": 296.2
+    },
+    "2030": {
+      "GOOGL": 476.2,
+      "AMZN": 347.8,
+      "META": 297.9,
+      "MSFT": 316.6,
+      "ORCL": 80.0,
+      "SPCX": 271.6
+    }
+  }
+}

@@ -10,6 +10,7 @@ from ingest.company_cash import COMPANY_FAMILY_TICKERS
 
 def test_macro_tabs_include_supply():
     assert "supply" in MACRO_TABS
+    assert MACRO_TABS[MACRO_TABS.index("supply") + 1] == "capex"
 
 
 def test_rebuild_mode_does_not_fetch_efa(tmp_path, monkeypatch):
@@ -36,7 +37,7 @@ def test_rebuild_mode_does_not_fetch_efa(tmp_path, monkeypatch):
     assert called["cash"] is False
 
 
-def test_supply_ingest_refreshes_efa_and_company_cash(tmp_path, monkeypatch):
+def test_supply_refresh_walks_twelve_cash_tickers(tmp_path, monkeypatch):
     fetched = []
     cash = []
 
@@ -60,9 +61,10 @@ def test_supply_ingest_refreshes_efa_and_company_cash(tmp_path, monkeypatch):
     assert set(fetched) >= {"eq_net", "eq_ipo", "eq_seo"}
     assert "dgs10" not in fetched
     assert cash == list(COMPANY_FAMILY_TICKERS)
+    assert len(cash) == 12
 
 
-def test_header_macro_refresh_order_includes_company_cash_then_china(tmp_path, monkeypatch):
+def test_header_macro_refresh_walks_twelve_then_china(tmp_path, monkeypatch):
     order = []
 
     def fake_cash(ticker, data_dir):
@@ -88,7 +90,7 @@ def test_header_macro_refresh_order_includes_company_cash_then_china(tmp_path, m
 
     assert "macro" in order
     cash_start = order.index("macro") + 1
-    assert order[cash_start:cash_start + 9] == [f"cash:{t}" for t in COMPANY_FAMILY_TICKERS]
+    assert order[cash_start:cash_start + 12] == [f"cash:{t}" for t in COMPANY_FAMILY_TICKERS]
     assert order[-1] == "cn"
 
 

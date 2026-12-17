@@ -67,6 +67,16 @@ _MACRO_TAB_ALIASES = {
         "Labor",
     ],
     "supply": ["supply", "Equity supply", "股权供应", "股權供應", "株式供給", "주식 공급"],
+    "capex": [
+        "capex",
+        "Capex",
+        "Capital expenditure",
+        "资本开支",
+        "資本開支",
+        "設備投資",
+        "자본지출",
+        "자본 지출",
+    ],
     "cn": ["cn", "China", "中国宏观", "中國宏觀", "中国マクロ", "중국 매크로"],
 }
 _CN_FAMILY_ALIASES = {

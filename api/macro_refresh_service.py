@@ -9,8 +9,9 @@ from zoneinfo import ZoneInfo
 from api.refresh_job_status import RefreshJobStatus
 from api.refresh_service import indicator_label_id
 from api.refresh_stamps import macro_tab_is_fresh, read_stamps, remember
+from ingest.capex_tables import CapexTableError
 from ingest.cn_macro import refresh_cn_macro
-from ingest.company_cash import COMPANY_FAMILY_TICKERS
+from ingest.company_cash import CAPEX_TAB_TICKERS, COMPANY_FAMILY_TICKERS
 from ingest.macro_orchestrator import (
     LABOR_GROWTH_PANEL_TABS,
     MACRO_NON_DAILY_FREQUENCIES,
@@ -91,7 +92,7 @@ def _first_indicator_id(series_list) -> str | None:
     return indicator_label_id(series_list[0].id)
 
 
-MACRO_TABS = ("rates", "inflation", "labor", "growth", "supply")
+MACRO_TABS = ("rates", "inflation", "labor", "growth", "supply", "capex")
 CN_TAB = "cn"
 
 
@@ -211,7 +212,7 @@ def run_macro_refresh(data_dir: Path, *, tab: str | None = None, force: bool = F
                 tab=tab,
             )
             return
-    elif tab and not force and macro_tab_is_fresh(read_stamps(data_dir), tab):
+    elif tab and tab != "capex" and not force and macro_tab_is_fresh(read_stamps(data_dir), tab):
         _finish_macro_skipped(
             data_dir,
             total=len(iter_raw_series_for_tab(tab)),
@@ -229,6 +230,13 @@ def run_macro_refresh(data_dir: Path, *, tab: str | None = None, force: bool = F
         total = len(series_list)
         if tab == "supply":
             total += len(COMPANY_FAMILY_TICKERS)
+        elif tab == "capex":
+            total += len(CAPEX_TAB_TICKERS)
+        capex_tables_only = (
+            tab == "capex"
+            and not force
+            and macro_tab_is_fresh(read_stamps(data_dir), tab)
+        )
         write_macro_refresh_status(
             data_dir,
             _running_macro_payload(
@@ -264,6 +272,8 @@ def run_macro_refresh(data_dir: Path, *, tab: str | None = None, force: bool = F
                     on_item_start=on_item_start,
                     auto_sync=False,
                 )
+            elif capex_tables_only:
+                rebuild_macro_tab_cache("capex", data_dir)
             else:
                 refresh_macro_tab(
                     data_dir,
@@ -419,7 +429,7 @@ def run_macro_rebuild(data_dir: Path, *, tab: str | None = None, force: bool = F
             tab=CN_TAB,
         )
         return
-    if tab and not force and macro_tab_is_fresh(stamps, tab):
+    if tab and tab != "capex" and not force and macro_tab_is_fresh(stamps, tab):
         _finish_macro_skipped(
             data_dir,
             total=1,
@@ -457,6 +467,7 @@ def run_macro_rebuild(data_dir: Path, *, tab: str | None = None, force: bool = F
     ran_tabs = [tab] if tab else [name for name in MACRO_TABS if name not in fresh_tabs]
     if not tab and not cn_fresh:
         ran_tabs.append(CN_TAB)
+    warnings: list[str] = []
     try:
         raise_if_macro_cancelled(data_dir)
         if tab:
@@ -464,7 +475,12 @@ def run_macro_rebuild(data_dir: Path, *, tab: str | None = None, force: bool = F
         elif fresh_tabs:
             for name in ran_tabs:
                 raise_if_macro_cancelled(data_dir)
-                rebuild_macro_tab_cache(name, data_dir)
+                try:
+                    rebuild_macro_tab_cache(name, data_dir)
+                except CapexTableError as exc:
+                    if name != "capex":
+                        raise
+                    warnings.append(str(exc))
         else:
             rebuild_all_macro_cache(data_dir)
     except MacroRefreshCancelled:
@@ -488,10 +504,11 @@ def run_macro_rebuild(data_dir: Path, *, tab: str | None = None, force: bool = F
             "state": "done",
             "progress": {"done": 1, "total": 1},
             "finished_at_bj": _now_bj(),
+            **({"warnings": warnings} if warnings else {}),
         },
     )
     remember(
         data_dir,
-        macro_tabs=[name for name in ran_tabs if name],
+        macro_tabs=[name for name in ran_tabs if name and not (warnings and name == "capex")],
         rates=tab == "rates",
     )

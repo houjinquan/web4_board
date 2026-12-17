@@ -15,7 +15,7 @@ from config import MacroRawSeries, load_macro, load_settings
 from ingest.macro_bea import fetch_bea_pce
 from ingest.macro_bls import fetch_bls_series
 from ingest.macro_census import fetch_census_retail
-from ingest.company_cash import COMPANY_FAMILY_TICKERS, refresh_company_cash
+from ingest.company_cash import CAPEX_TAB_TICKERS, COMPANY_FAMILY_TICKERS, refresh_company_cash
 from ingest.macro_efa import (
     FRED_NET_ISSUANCE_SAAR,
     fetch_efa_series,
@@ -228,8 +228,8 @@ def should_refresh_company_cash(
     only_ids: Collection[str] | None = None,
     tab: str | None = None,
 ) -> bool:
-    """Company cash rides non-daily / supply refresh, not daily rates."""
-    if tab == "supply":
+    """Company cash rides non-daily / supply / capex refresh, not daily rates."""
+    if tab in {"supply", "capex"}:
         return True
     if tab:
         return False
@@ -247,15 +247,17 @@ def refresh_company_cash_universe(
     progress_cb=None,
     progress_offset: int = 0,
     progress_total: int | None = None,
+    tickers: tuple[str, ...] | None = None,
 ) -> None:
+    universe = tickers if tickers is not None else COMPANY_FAMILY_TICKERS
     do_ingest = ingest_enabled() if ingest is None else ingest
-    n = len(COMPANY_FAMILY_TICKERS)
+    n = len(universe)
     total = progress_total if progress_total is not None else n
     if not do_ingest:
         if progress_cb and n:
             progress_cb(progress_offset + n, total)
         return
-    for i, ticker in enumerate(COMPANY_FAMILY_TICKERS):
+    for i, ticker in enumerate(universe):
         try:
             refresh_company_cash(ticker, data_dir)
         except Exception as exc:
@@ -383,12 +385,14 @@ def refresh_macro_tab(
         progress_total=total,
     )
     if should_refresh_company_cash(tab=tab):
+        cash_tickers = CAPEX_TAB_TICKERS if tab == "capex" else COMPANY_FAMILY_TICKERS
         refresh_company_cash_universe(
             data_dir,
             ingest=ingest,
             progress_cb=_progress,
             progress_offset=total,
-            progress_total=total + len(COMPANY_FAMILY_TICKERS),
+            progress_total=total + len(cash_tickers),
+            tickers=cash_tickers,
         )
     rebuild_macro_tab_cache(tab, data_dir)
     if auto_sync:
