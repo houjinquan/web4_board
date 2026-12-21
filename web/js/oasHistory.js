@@ -510,7 +510,7 @@ export function oasHistorySectionHtml() {
   const activeRange = normalizeOasRange(appState.selectedRange || "1Y");
   // Use data-range so options bindOptRangePills keeps OAS in the shared window.
   const pills = RANGES.map((code) => (
-    `<button type="button" class="${activeRange === code ? "active" : ""}" data-range="${code}">${code}</button>`
+    `<button type="button" class="${activeRange === code ? "active" : ""}" data-range="${code}">${t(`range.${code}`)}</button>`
   )).join("");
   return `
     <div class="chart-wrap oas-history-wrap">

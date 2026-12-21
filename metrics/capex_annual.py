@@ -338,7 +338,17 @@ def _default_current_year(frame, basis: _Basis, wall_year: int) -> int | None:
 
 
 def _period_row(
-    basis: _Basis, year: int, start: str, end: str, *, current: bool, actual, remainder, guidance
+    basis: _Basis,
+    year: int,
+    start: str,
+    end: str,
+    *,
+    current: bool,
+    actual,
+    remainder,
+    guidance,
+    base=None,
+    forecast=None,
 ) -> dict[str, Any]:
     label = f"FY{year}" if basis.kind == "fiscal" else str(year)
     return {
@@ -351,7 +361,54 @@ def _period_row(
         "actual": actual,
         "remainder": remainder,
         "guidance": guidance,
+        # ``base`` is the stacked total (actual + guidance remainder, or the
+        # forecast) that year-over-year growth is measured on.
+        "base": base,
+        "forecast": forecast,
+        "yoy_pct": None,
     }
+
+
+def _stack_total(actual, remainder) -> float | None:
+    if actual is None:
+        return None
+    return float(actual) + float(remainder or 0.0)
+
+
+def _attach_yoy(periods: list[dict[str, Any]]) -> None:
+    """Fill ``yoy_pct`` against the prior year on the same basis only.
+
+    A break in the basis (for example a fiscal guide followed by calendar
+    forecasts) or a missing prior year leaves the growth point empty.
+    """
+    bases = {(p["period_kind"], p["period_year"]): p["base"] for p in periods}
+    for p in periods:
+        base = p["base"]
+        prev = bases.get((p["period_kind"], p["period_year"] - 1))
+        if base is None or prev is None or float(prev) <= 0:
+            continue
+        p["yoy_pct"] = round((float(base) / float(prev) - 1.0) * 100.0, 6)
+
+
+def quarter_yoy(frame) -> tuple[float | None, float | None]:
+    """Latest disclosed quarter against the same quarter a year earlier.
+
+    Returns ``(delta, pct)`` in the company's billions unit, or ``(None, None)``
+    when the year-earlier quarter is not disclosed.
+    """
+    rows = _disclosed(frame).sort_values("period_end")
+    if rows.empty:
+        return None, None
+    latest_end = rows["period_end"].iloc[-1]
+    latest = float(rows["capex"].iloc[-1])
+    target = latest_end - pd.DateOffset(years=1)
+    near = rows.loc[(rows["period_end"] - target).abs() <= pd.Timedelta(days=10)]
+    if near.empty:
+        return None, None
+    base = float(near["capex"].iloc[-1])
+    if base <= 0:
+        return None, None
+    return round(latest - base, 6), round((latest / base - 1.0) * 100.0, 6)
 
 
 def build_company_annual_panel(
@@ -360,11 +417,14 @@ def build_company_annual_panel(
     guidance: list[dict],
     *,
     current_year: int,
+    forecast_by_year: dict[int, float | None] | None = None,
 ) -> dict[str, Any]:
     """Single-company annual capex bars plus the current guidance period.
 
     History follows the company's guidance basis (fiscal years for a fiscal
     guide, calendar years otherwise) so no quarter is dropped or counted twice.
+    ``forecast_by_year`` adds calendar-year forecast bars after the current
+    period; years that overlap the current guidance period are skipped.
     """
     rows = _guidance_for_ticker(guidance, ticker)
     basis = _company_basis(rows)
@@ -390,6 +450,7 @@ def build_company_annual_panel(
         if cur_start is not None and end >= cur_start:
             continue
         if period_complete(frame, start, end):
+            value = sum_capex_in_period(frame, start, end)
             periods.append(
                 _period_row(
                     basis,
@@ -397,9 +458,10 @@ def build_company_annual_panel(
                     start,
                     end,
                     current=False,
-                    actual=sum_capex_in_period(frame, start, end),
+                    actual=value,
                     remainder=None,
                     guidance=None,
+                    base=value,
                 )
             )
         else:
@@ -419,6 +481,13 @@ def build_company_annual_panel(
             )
             guide_note = guidance_summary(guide, guide_actual)
         if actual is not None or guide is not None:
+            if guide is not None and kind in {"calendar", "fiscal"}:
+                base = _stack_total(actual, remainder)
+            elif guide is not None:
+                # A single-quarter guide does not give a full-year stack.
+                base = None
+            else:
+                base = actual if period_complete(frame, cur_start, cur_end) else None
             periods.append(
                 _period_row(
                     basis,
@@ -429,9 +498,34 @@ def build_company_annual_panel(
                     actual=actual,
                     remainder=remainder,
                     guidance=guide,
+                    base=base,
                 )
             )
 
+    if forecast_by_year:
+        for year in sorted(forecast_by_year):
+            value = forecast_by_year[year]
+            if value is None:
+                continue
+            start, end = f"{year}-01-01", f"{year}-12-31"
+            if cur_end is not None and start <= cur_end:
+                continue
+            periods.append(
+                _period_row(
+                    _Basis("calendar"),
+                    year,
+                    start,
+                    end,
+                    current=False,
+                    actual=None,
+                    remainder=None,
+                    guidance=None,
+                    base=float(value),
+                    forecast=float(value),
+                )
+            )
+
+    _attach_yoy(periods)
     return {
         "kind": "company_annual",
         "ticker": ticker,

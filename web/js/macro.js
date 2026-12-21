@@ -937,8 +937,13 @@ export function paintCapexCompanyAnnualChart(detail) {
   const years = periods.map((p) => String(p.period_year));
   const actualName = t("macro.charts.capexActual");
   const remainderName = t("macro.charts.capexRemainder");
+  const forecastName = t("macro.charts.capexForecast");
+  const yoyName = t("macro.charts.yoy");
+  const hasForecast = periods.some((p) => p.forecast != null);
+  const hasYoy = periods.some((p) => p.yoy_pct != null);
   const ticker = panel.ticker;
   const unit = unitLabel("billions");
+  const pct = unitLabel("percent");
   const guide = panel.guide;
   const current = periods.find((p) => p.current);
   const quarterMark = guide && guide.kind === "quarter"
@@ -970,10 +975,41 @@ export function paintCapexCompanyAnnualChart(detail) {
       itemStyle: { color: "#b45309" },
     },
   ];
+  const legend = [actualName, remainderName];
+  const unitByName = { [actualName]: unit, [remainderName]: unit };
+  if (hasForecast) {
+    series.push({
+      name: forecastName,
+      type: "bar",
+      stack: "capex",
+      data: periods.map((p) => (p.forecast != null ? capexStackPoint(p.forecast, ticker) : null)),
+      itemStyle: { color: "#0f766e" },
+    });
+    legend.push(forecastName);
+    unitByName[forecastName] = unit;
+  }
+  if (hasYoy) {
+    series.push({
+      name: yoyName,
+      type: "line",
+      yAxisIndex: 1,
+      connectNulls: false,
+      showSymbol: periods.length < 40,
+      data: periods.map((p) => (p.yoy_pct != null ? Number(p.yoy_pct) : null)),
+      lineStyle: { width: 2, color: "#7c3aed" },
+      itemStyle: { color: "#7c3aed" },
+      z: 3,
+    });
+    legend.push(yoyName);
+    unitByName[yoyName] = pct;
+  }
+  const seriesOrder = legend;
   initCapexBarChart(el, labels, series, {
     years,
     anchorYear: current ? current.period_year : years[years.length - 1],
-    legend: [actualName, remainderName],
+    legend,
+    rightUnit: hasYoy ? pct : "",
+    tooltip: hasYoy ? comboTooltip(marketComboTheme(), seriesOrder, unitByName) : undefined,
   });
   const note = byId("fam-capex-annual-footnote");
   if (note) {
@@ -1004,6 +1040,15 @@ export function paintCapexCompanyAnnualChart(detail) {
       const kind = gaps[0].period_kind;
       const list = capexYearRanges(gaps.map((g) => Number(g.period_year)), (y) => capexPeriodLabel(kind, y));
       bits.push(t("macro.footnotes.capexMissingActuals", { list }));
+    }
+    if (hasForecast && panel.forecast_source_date) {
+      bits.push(t("macro.footnotes.capexForecastSource", { date: panel.forecast_source_date }));
+    }
+    if (hasForecast && guide && guide.kind === "fiscal") {
+      bits.push(t("macro.footnotes.capexForecastBasisSwitch"));
+    }
+    if (hasYoy) {
+      bits.push(t("macro.footnotes.capexYoyNote"));
     }
     note.textContent = bits.join(" · ");
   }
@@ -1052,10 +1097,19 @@ function capexShade(hex, idx, count) {
 }
 
 function capexRangeButtonsHtml() {
-  const selected = appState.capexSelectedRange;
-  return MACRO_RANGES.map((r) => (
-    `<button type="button" data-range="${r}" class="${r === selected ? "active" : ""}">${t(`range.${r}`)}</button>`
-  )).join("");
+  return macroRangeButtonsHtml("capexSelectedRange");
+}
+
+function capexLeftYAxis(unit, theme) {
+  return {
+    type: "value",
+    name: unit,
+    nameLocation: "middle",
+    nameGap: unit ? 42 : 28,
+    nameTextStyle: { color: theme.axis, fontSize: 11, align: "center" },
+    axisLabel: { color: theme.axis },
+    splitLine: { lineStyle: { color: theme.grid } },
+  };
 }
 
 function initCapexBarChart(el, categories, series, extra = {}) {
@@ -1067,6 +1121,7 @@ function initCapexBarChart(el, categories, series, extra = {}) {
   }
   const theme = chartTheme();
   const unit = extra.unit || unitLabel("billions");
+  const rightUnit = extra.rightUnit || "";
   const years = extra.years || categories;
   const windowFor = (rangeKey) => capexAnnualZoomWindow(years, rangeKey, extra.anchorYear);
   const initial = windowFor(appState.capexSelectedRange);
@@ -1089,7 +1144,7 @@ function initCapexBarChart(el, categories, series, extra = {}) {
       textStyle: { color: theme.text, fontSize: 11 },
       inactiveColor: theme.muted,
     },
-    grid: { left: unit ? 56 : 48, right: 16, top: 36, bottom: 36 },
+    grid: { left: unit ? 56 : 48, right: rightUnit ? 56 : 16, top: 36, bottom: 36 },
     tooltip: extra.tooltip || {
       trigger: "axis",
       confine: true,
@@ -1104,15 +1159,22 @@ function initCapexBarChart(el, categories, series, extra = {}) {
       axisLabel: { color: theme.axis },
       axisLine: { lineStyle: { color: theme.axis } },
     },
-    yAxis: {
-      type: "value",
-      name: unit,
-      nameLocation: "middle",
-      nameGap: unit ? 42 : 28,
-      nameTextStyle: { color: theme.axis, fontSize: 11, align: "center" },
-      axisLabel: { color: theme.axis },
-      splitLine: { lineStyle: { color: theme.grid } },
-    },
+    yAxis: rightUnit
+      ? [
+        capexLeftYAxis(unit, theme),
+        {
+          type: "value",
+          name: rightUnit,
+          nameLocation: "middle",
+          nameGap: 42,
+          nameTextStyle: { color: theme.axis, fontSize: 11 },
+          scale: true,
+          axisLabel: { color: theme.axis },
+          splitLine: { show: false },
+          axisLine: { show: false },
+        },
+      ]
+      : capexLeftYAxis(unit, theme),
     series,
   });
   capexZoomers.set(chart, (rangeKey) => {
@@ -1310,7 +1372,7 @@ export async function renderMacroStackTab(tab, familyRow, options = {}) {
         </div>
       </div>
     </section>`;
-  bindMacroRangePills(tab);
+  bindMacroRangePills(tab, familyId);
   tableCharts.forEach((c, idx) => {
     const el = byId(`fam-chart-${idx}`);
     if (!el) return;
@@ -1335,8 +1397,22 @@ export async function renderMacroStackTab(tab, familyRow, options = {}) {
   syncStickyOffsets();
 }
 
-export function bindMacroRangePills(tab) {
-  const rangeKeyName = tab === "capex" ? "capexSelectedRange" : "macroSelectedRange";
+/** Which appState key a macro range pill row drives (each page keeps its own window). */
+export function macroRangeKeyName(tab, familyId = null) {
+  if (tab === "capex") return "capexSelectedRange";
+  if (tab === "supply" && familyId === "market") return "supplyMarketSelectedRange";
+  return "macroSelectedRange";
+}
+
+function macroRangeButtonsHtml(rangeKeyName) {
+  const selected = appState[rangeKeyName];
+  return MACRO_RANGES.map((r) => (
+    `<button type="button" data-range="${r}" class="${r === selected ? "active" : ""}">${t(`range.${r}`)}</button>`
+  )).join("");
+}
+
+export function bindMacroRangePills(tab, familyId = null) {
+  const rangeKeyName = macroRangeKeyName(tab, familyId);
   document.querySelectorAll(".macro-range button").forEach((btn) => {
     btn.onclick = () => {
       appState[rangeKeyName] = btn.dataset.range;
@@ -1386,7 +1462,7 @@ export async function loadAndPaintMacroFamily(familyId, tab = null) {
   const isCapex = resolvedTab === "capex";
   if (isCapex && (familyId === "six" || capexPanel?.kind === "compare")) {
     list.innerHTML = capexCompareChartsHtml();
-    bindMacroRangePills(resolvedTab);
+    bindMacroRangePills(resolvedTab, familyId);
     paintCapexCompareChart(d);
     highlightMacroSeriesBlock(appState.macroPendingScroll);
     appState.macroPendingScroll = false;
@@ -1394,7 +1470,7 @@ export async function loadAndPaintMacroFamily(familyId, tab = null) {
   }
   if (isCapex && company) {
     list.innerHTML = capexCompanyChartsHtml(d);
-    bindMacroRangePills(resolvedTab);
+    bindMacroRangePills(resolvedTab, familyId);
     paintCapexCompanyCashCombo(d);
     paintCapexCompanyAnnualChart(d);
     highlightMacroSeriesBlock(appState.macroPendingScroll);
@@ -1408,7 +1484,7 @@ export async function loadAndPaintMacroFamily(familyId, tab = null) {
   } else {
     list.innerHTML = familyChartsHtml(chartRows, useCombo ? { combo: true, familyId } : {}) + footnoteHtml(d);
   }
-  bindMacroRangePills(resolvedTab);
+  bindMacroRangePills(resolvedTab, familyId);
   if (company) {
     paintCompanyCashCharts(d);
   } else if (isMarket) {
@@ -1553,9 +1629,7 @@ function yoySeriesName(seriesId) {
 }
 
 function marketFamilyChartsHtml(detail) {
-  const rangeBtns = MACRO_RANGES.map((r) => (
-    `<button type="button" data-range="${r}" class="${r === appState.macroSelectedRange ? "active" : ""}">${t(`range.${r}`)}</button>`
-  )).join("");
+  const rangeBtns = macroRangeButtonsHtml("supplyMarketSelectedRange");
   const block = (id, title) => `<section class="family-chart-block" id="${mid(`fam-block-${id}`)}" data-series="${id}">
       <div class="wide-chart-head family-chart-head">
         <div class="range-pills macro-range">${rangeBtns}</div>
@@ -1592,6 +1666,7 @@ function paintMarketFamilyCharts(detail) {
   paintMarketComboChart(byId("fam-chart-issuance"), {
     dates: issuance.dates,
     leftUnit: bn,
+    rangeKeyName: "supplyMarketSelectedRange",
     seriesOrder: [grossName, retireName, netName],
     unitByName: { [grossName]: bn, [retireName]: bn, [netName]: bn },
     series: [
@@ -1641,6 +1716,7 @@ function paintMarketFamilyCharts(detail) {
   paintMarketComboChart(byId("fam-chart-buyback-ma"), {
     dates: buy.dates,
     leftUnit: bn,
+    rangeKeyName: "supplyMarketSelectedRange",
     rightUnit: pct,
     seriesOrder: [buyName, maName, buyYoyName, maYoyName],
     unitByName: {
@@ -1696,6 +1772,7 @@ function paintMarketFamilyCharts(detail) {
     paintMarketComboChart(byId(elId), {
       dates,
       leftUnit: bn,
+      rangeKeyName: "supplyMarketSelectedRange",
       rightUnit: pct,
       seriesOrder: [name, yoyName],
       unitByName: { [name]: bn, [yoyName]: pct },

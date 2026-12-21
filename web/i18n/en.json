@@ -763,6 +763,8 @@
       "orclFyCompare": "{ticker} guidance is fiscal-year ({period}: {range}) and is not split onto the calendar compare bar; its current-year segment is actual only.",
       "spcxQuarterGuide": "{ticker} has only a quarterly dollar guide ({period}: {range}); it is not treated as a full-year remainder.",
       "capexForecastSource": "S&P Global Ratings estimates, {date}; not company guidance.",
+      "capexForecastBasisSwitch": "Forecasts use calendar years while guidance is fiscal; YoY is not computed across bases.",
+      "capexYoyNote": "YoY compares the stacked annual total (actual + guidance remainder) with the prior year on the same basis.",
       "capexMidpointExceeded": "Actual spend already exceeds the guidance midpoint, so the remainder is 0; the original range is kept above.",
       "capexMissingActuals": "Missing actuals are omitted, not filled from S&P: {list}.",
       "capexStackOrder": "Stack order, bottom to top: {list}.",

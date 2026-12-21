@@ -160,7 +160,7 @@ function freqHtml(id) {
 function rangeHtml(id) {
   const active = loadRange(id);
   const pills = CN_RANGES.map((code) => (
-    `<button type="button" class="${active === code ? "active" : ""}" data-cn-range="${code}" data-cn-block="${id}">${code}</button>`
+    `<button type="button" class="${active === code ? "active" : ""}" data-cn-range="${code}" data-cn-block="${id}">${t(`range.${code}`)}</button>`
   )).join("");
   return `<div class="range-pills chart-range-pills cn-chart-ranges" data-cn-ranges="${id}">${pills}</div>`;
 }

@@ -763,6 +763,8 @@
       "orclFyCompare": "{ticker} 가이던스는 회계연도 기준({period}: {range})이며 달력 비교 막대에 나누지 않는다. 당해 구간은 실적만 표시한다.",
       "spcxQuarterGuide": "{ticker}는 분기 달러 가이던스만 있으며({period}: {range}) 연간 잔여로 다루지 않는다.",
       "capexForecastSource": "S&P Global Ratings 추정치, {date}; 회사 가이던스가 아님.",
+      "capexForecastBasisSwitch": "예측은 달력연도 기준이고 가이던스는 회계연도 기준이라 기준이 다른 전년비는 계산하지 않음.",
+      "capexYoyNote": "전년비는 같은 기준의 전년과 연간 누적 합계(실적 + 가이던스 잔여)를 비교한 값.",
       "capexMidpointExceeded": "실적이 가이던스 중간값을 이미 초과해 잔여는 0이다. 원래 범위는 위에 남긴다.",
       "capexMissingActuals": "누락된 실적은 그리지 않으며 S&P로 채우지 않는다: {list}.",
       "capexStackOrder": "쌓는 순서(아래에서 위로): {list}.",

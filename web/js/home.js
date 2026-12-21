@@ -149,12 +149,21 @@ export function optionCardHtml(snap) {
     </a>`;
 }
 
-export function macroCardHtml({ title, href, latest, previous, asOf }) {
-  const delta = latest == null || previous == null ? null : Number(latest) - Number(previous);
+/**
+ * `change` / `pct` override the default latest-minus-previous delta, for cards whose
+ * change is a YoY comparison (`pct` is then appended as `(+X%)`).
+ */
+export function macroCardHtml({ title, href, latest, previous, asOf, change, pct }) {
+  const hasOverride = change !== undefined;
+  const delta = hasOverride
+    ? (change == null ? null : Number(change))
+    : (latest == null || previous == null ? null : Number(latest) - Number(previous));
   const latestText = latest == null || Number.isNaN(Number(latest)) ? "—" : fmtNum(latest);
-  const chgText = delta == null || Number.isNaN(delta)
-    ? "—"
-    : `${delta >= 0 ? "+" : ""}${fmtNum(delta)}`;
+  const chgText = hasOverride
+    ? signedDeltaText(change, pct)
+    : (delta == null || Number.isNaN(delta)
+      ? "—"
+      : `${delta >= 0 ? "+" : ""}${fmtNum(delta)}`);
   return `
     <a class="trend-pill home-card pill-stack macro-card" href="${href}">
       <span class="pill-head">

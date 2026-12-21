@@ -15,6 +15,7 @@ from metrics.capex_annual import (
     build_company_annual_panel,
     build_compare_panel,
     calendar_year_complete,
+    quarter_yoy,
     sum_capex_in_period,
 )
 from metrics.build_company_cash_cache import (
@@ -156,6 +157,12 @@ def rebuild_capex_family(
         )
         latest_year, latest, previous = _six_latest_previous(frames, year)
         as_of = f"{latest_year}-12-31" if latest_year is not None else None
+        yoy_delta = None
+        yoy_pct = None
+        if latest is not None and previous is not None:
+            yoy_delta = round(latest - previous, 6)
+            if previous > 0:
+                yoy_pct = round((latest / previous - 1.0) * 100.0, 6)
         return {
             "id": "six",
             "cache_id": capex_cache_id("six"),
@@ -170,6 +177,8 @@ def rebuild_capex_family(
             "as_of": as_of,
             "source": forecast.get("source"),
             "missing": latest is None,
+            "yoy_delta": yoy_delta,
+            "yoy_pct": yoy_pct,
             "charts": [],
             "footnote_keys": [],
             "capex_panel": panel,
@@ -178,7 +187,15 @@ def rebuild_capex_family(
     frame = frames.get(family_id, pd.DataFrame())
     charts, source = _company_charts(frame)
     primary = next(c for c in charts if c["series_id"] == CAPEX_PRIMARY)
-    panel = build_company_annual_panel(family_id, frame, guidance, current_year=year)
+    forecast_by_year = {
+        int(y): (cells or {}).get(family_id)
+        for y, cells in (forecast.get("years") or {}).items()
+    }
+    panel = build_company_annual_panel(
+        family_id, frame, guidance, current_year=year, forecast_by_year=forecast_by_year
+    )
+    panel["forecast_source_date"] = forecast.get("source_date")
+    yoy_delta, yoy_pct = quarter_yoy(frame)
     return {
         "id": family_id,
         "cache_id": capex_cache_id(family_id),
@@ -194,6 +211,8 @@ def rebuild_capex_family(
         "source": source,
         "missing": primary["missing"],
         "charts": charts,
+        "yoy_delta": yoy_delta,
+        "yoy_pct": yoy_pct,
         "footnote_keys": _footnote_keys(source),
         "capex_panel": panel,
     }
@@ -216,6 +235,8 @@ def capex_family_summary_row(
         "as_of": detail["as_of"],
         "source": detail["source"],
         "missing": detail["missing"],
+        "yoy_delta": detail.get("yoy_delta"),
+        "yoy_pct": detail.get("yoy_pct"),
         "charts": [
             {
                 "series_id": c["series_id"],

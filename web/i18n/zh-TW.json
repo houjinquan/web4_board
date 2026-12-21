@@ -763,6 +763,8 @@
       "orclFyCompare": "{ticker} 指引為財年口徑（{period}：{range}），未拆入日曆對比柱；其當年段只含已發生。",
       "spcxQuarterGuide": "{ticker} 僅有季度美元指引（{period}：{range}），不按全年餘量處理。",
       "capexForecastSource": "S&P Global Ratings 估計，{date}；不是公司指引。",
+      "capexForecastBasisSwitch": "預測為自然年口徑，與財年指引不同，跨口徑不計同比。",
+      "capexYoyNote": "同比按年度堆疊總額（實際 + 指引餘量）計算，僅與同口徑的上一年比較。",
       "capexMidpointExceeded": "已發生金額已超過指引中值，餘量記為 0；上方保留原始區間。",
       "capexMissingActuals": "缺失的已發生資料不畫，也不用 S&P 補：{list}。",
       "capexStackOrder": "堆疊順序（自下而上）：{list}。",

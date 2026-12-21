@@ -199,6 +199,10 @@ function overviewGroupCards(tab) {
     latest: fam.latest,
     previous: fam.previous,
     asOf: fam.as_of,
+    // Capex cards show YoY: six = annual diff, companies = same quarter a year earlier.
+    ...(tab === "capex"
+      ? { change: fam.yoy_delta ?? null, pct: fam.yoy_pct ?? null }
+      : {}),
   })).join("");
 }
 

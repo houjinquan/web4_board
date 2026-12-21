@@ -252,6 +252,7 @@ export const appState = {
   selectedRange: "1Y",
   macroSelectedRange: "3Y",
   capexSelectedRange: "10Y",
+  supplyMarketSelectedRange: "5Y",
   overlay: "",
   selectedSubplot: "atr",
   charts: [],
@@ -312,6 +313,7 @@ export function saveSessionUi() {
       selectedRange: appState.selectedRange,
       macroSelectedRange: appState.macroSelectedRange,
       capexSelectedRange: appState.capexSelectedRange,
+      supplyMarketSelectedRange: appState.supplyMarketSelectedRange,
       overlay: appState.overlay,
       selectedSubplot: appState.selectedSubplot,
       riskChartCollapsed: !!appState.riskChartCollapsed,
@@ -346,6 +348,9 @@ export function restoreSessionUi() {
   }
   if (MACRO_RANGES.includes(saved.capexSelectedRange)) {
     appState.capexSelectedRange = saved.capexSelectedRange;
+  }
+  if (MACRO_RANGES.includes(saved.supplyMarketSelectedRange)) {
+    appState.supplyMarketSelectedRange = saved.supplyMarketSelectedRange;
   }
   if (
     saved.overlay === "divergence"

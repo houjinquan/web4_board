@@ -763,6 +763,8 @@
       "orclFyCompare": "{ticker}のガイダンスは会計年度（{period}：{range}）であり、暦年比較棒には按分しない。当年分は実績のみ。",
       "spcxQuarterGuide": "{ticker}は四半期のドルガイダンスのみ（{period}：{range}）。通年の残額としては扱わない。",
       "capexForecastSource": "S&P Global Ratingsの推計、{date}。会社ガイダンスではない。",
+      "capexForecastBasisSwitch": "予測は暦年ベース、ガイダンスは会計年度ベースのため、異なる基準をまたぐ前年比は計算しない。",
+      "capexYoyNote": "前年比は同じ基準の前年と、年度の積み上げ合計（実績 + ガイダンス残額）を比較したもの。",
       "capexMidpointExceeded": "実績がガイダンス中央値をすでに上回っているため残額は0。元のレンジは上に残す。",
       "capexMissingActuals": "欠けている実績は描かず、S&Pでも補わない：{list}。",
       "capexStackOrder": "積み上げ順（下から上）：{list}。",

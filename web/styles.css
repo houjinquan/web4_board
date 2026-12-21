@@ -1024,7 +1024,7 @@ a.subtab { display: inline-block; }
   text-align: center;
 }
 .range-pills.overview-pct { position: relative; z-index: 2; }
-.macro-range { margin: 0; }
+.macro-range { margin: 0; zoom: 0.8; }
 .focus-link {
   margin: 0.35rem 0 0;
   font-size: 0.8rem;
@@ -2085,7 +2085,7 @@ button.hero-metric.active .value {
   zoom: 0.8;
 }
 .chart-toolbar .cn-chart-ranges {
-  zoom: 1;
+  zoom: 0.8;
 }
 .chart-toolbar-title {
   flex: 1 1 auto;
