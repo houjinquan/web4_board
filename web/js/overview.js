@@ -274,6 +274,9 @@ export function renderMacroTabOverview(tab) {
       latest: fam.latest,
       previous: fam.previous,
       asOf: fam.as_of,
+      ...(tab === "capex"
+        ? { change: fam.yoy_delta ?? null, pct: fam.yoy_pct ?? null }
+        : {}),
     })).join("");
   }
   app.innerHTML = `

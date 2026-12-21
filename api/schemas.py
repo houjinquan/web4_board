@@ -220,6 +220,8 @@ class MacroFamilyRow(BaseModel):
     unit: str
     latest: float | None = None
     previous: float | None = None
+    yoy_delta: float | None = None
+    yoy_pct: float | None = None
     as_of: str | None = None
     source: str | None = None
     missing: bool = False
@@ -290,6 +292,8 @@ class MacroFamilyDetailResponse(BaseModel):
     unit: str
     latest: float | None = None
     previous: float | None = None
+    yoy_delta: float | None = None
+    yoy_pct: float | None = None
     as_of: str | None = None
     source: str | None = None
     missing: bool = False
