@@ -9,6 +9,7 @@ import {
 } from "./core.js";
 import { disposeCharts, refitAllLegendCharts } from "./charts.js";
 import { renderMarketDetail, loadSeries } from "./risk.js";
+import { prefetchMarket, clearMarketCache } from "./marketCache.js";
 import { renderHome } from "./home.js";
 import { initGlobalSearch } from "./search.js";
 import { redirectMacroDetail, renderMacroFamilyPanel } from "./macro.js";
@@ -25,6 +26,7 @@ import {
 async function reloadAfterRefresh(scope, marketId) {
   /** 刷新成功后强制重拉 summary/详情并重绘当前路由，避免还要硬刷新。 */
   appState.summaryCache = await api("/api/summary");
+  clearMarketCache();
   const reloadMacro = scope === "all";
   if (reloadMacro) {
     try {
@@ -222,9 +224,11 @@ async function routeTo() {
     location.replace("#/macro");
     return;
   } else if (route.view === "market") {
+    // 详情与 ALL 序列并行发起；序列随后由 loadSeries 复用同一请求或内存副本。
+    const prefetched = prefetchMarket(route.id, appState.overlay);
     try {
       if (!appState.detailCache || appState.detailCache.id !== route.id) {
-        appState.detailCache = await api(`/api/markets/${route.id}`);
+        appState.detailCache = await prefetched.detail;
       }
     } catch (err) {
       console.error(err);

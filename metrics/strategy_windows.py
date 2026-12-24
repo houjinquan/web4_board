@@ -121,6 +121,30 @@ def pack_market_one(series: dict, overlay: str, range_code: str) -> dict | None:
     return _pack_market_overlay(series, overlay, range_code)
 
 
+def market_strategy_metrics(payload: dict, range_codes: list[str]) -> dict[str, dict[str, dict | None]]:
+    """Every market Strategy overlay x range compare metrics, for the summary cache.
+
+    One pack per overlay from the ALL series already covers every range in
+    ``range_windows``, so this costs 4 packs per market instead of 4 x ranges.
+    Results match ``market_window_metrics`` for each (overlay, range) pair.
+    """
+    by_range = payload.get("series_by_range") or {}
+    all_series = by_range.get("ALL")
+    out: dict[str, dict[str, dict | None]] = {}
+    for overlay in MARKET_STRATEGY_OVERLAYS:
+        packed_all = pack_market_one(all_series, overlay, "ALL") if isinstance(all_series, dict) else None
+        row: dict[str, dict | None] = {}
+        for range_code in range_codes:
+            if isinstance(all_series, dict):
+                packed = packed_all
+            else:
+                series = by_range.get(range_code)
+                packed = pack_market_one(series, overlay, range_code) if isinstance(series, dict) else None
+            row[range_code] = window_metrics(packed, range_code) if packed is not None else None
+        out[overlay] = row
+    return out
+
+
 def market_window_metrics(payload: dict, overlay: str, range_code: str) -> dict | None:
     """Prefer ALL series, else the range slice; missing book/series → None."""
     series_by_range = payload.get("series_by_range") or {}

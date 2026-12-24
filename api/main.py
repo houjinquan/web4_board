@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from api.auth import bootstrap_auth
@@ -30,6 +31,9 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         if path.startswith("/api/") or path.startswith("/js/") or path.endswith((".css", ".html")) or path in {"", "/"}:
             response.headers["Cache-Control"] = "no-store"
         return response
+
+    # 叠加序列可达 9MB+，gzip 后传输量明显下降；小响应压缩收益可忽略。
+    app.add_middleware(GZipMiddleware, minimum_size=1024)
 
     app.include_router(auth_router)
     app.include_router(router)

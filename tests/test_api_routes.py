@@ -192,6 +192,58 @@ def test_board_strategy_returns_keeps_missing_markets(tmp_path):
     ).status_code == 400
 
 
+def test_board_strategy_returns_summary_metrics_match_full_compute(tmp_path):
+    """summary.json 预存的对比指标必须与逐市场重算的结果逐项一致。"""
+    from config import load_settings
+    from metrics.series import chart_range_codes
+    from metrics.strategy_windows import MARKET_STRATEGY_OVERLAYS, market_window_metrics
+
+    _seed(tmp_path)
+    settings = load_settings()
+    client = TestClient(create_app(data_dir=tmp_path))
+    payload = json.loads((tmp_path / "cache" / "markets" / "us_spx_vix.json").read_text(encoding="utf-8"))
+    summary = json.loads((tmp_path / "cache" / "summary.json").read_text(encoding="utf-8"))
+    card = next(c for c in summary["markets"] if c["id"] == "us_spx_vix")
+    assert set(card["strategy_metrics"]) == set(MARKET_STRATEGY_OVERLAYS)
+    for overlay in MARKET_STRATEGY_OVERLAYS:
+        for range_code in chart_range_codes(settings):
+            expected = market_window_metrics(payload, overlay, range_code)
+            assert card["strategy_metrics"][overlay][range_code] == expected
+            body = client.get(
+                f"/api/boards/index/strategy-returns?overlay={overlay}&range={range_code}"
+            ).json()
+            row = next(r for r in body["rows"] if r["id"] == "us_spx_vix")
+            assert row["metrics"] == expected
+
+
+def test_board_strategy_returns_falls_back_without_summary_metrics(tmp_path):
+    """旧版 summary.json 没有 strategy_metrics 时，仍按市场 cache 逐个计算。"""
+    _seed(tmp_path)
+    summary_path = tmp_path / "cache" / "summary.json"
+    summary = json.loads(summary_path.read_text(encoding="utf-8"))
+    for card in summary["markets"]:
+        card.pop("strategy_metrics", None)
+    summary_path.write_text(json.dumps(summary), encoding="utf-8")
+    client = TestClient(create_app(data_dir=tmp_path))
+    body = client.get("/api/boards/index/strategy-returns?overlay=p_v_link_ol&range=3M").json()
+    by_id = {row["id"]: row["metrics"] for row in body["rows"]}
+    assert by_id["us_spx_vix"] is not None
+    assert by_id["us_ndx_vxn"] is None
+
+
+def test_large_responses_are_gzip_compressed(tmp_path):
+    _seed(tmp_path)
+    client = TestClient(create_app(data_dir=tmp_path))
+    r = client.get(
+        "/api/markets/us_spx_vix/series?range=ALL&overlays=p_v_link_ls",
+        headers={"Accept-Encoding": "gzip"},
+    )
+    assert r.status_code == 200
+    assert r.headers.get("content-encoding") == "gzip"
+    assert r.headers.get("cache-control") == "no-store"
+    assert r.json()["range"] == "ALL"
+
+
 def test_detail_has_stats(tmp_path):
     _seed(tmp_path)
     client = TestClient(create_app(data_dir=tmp_path))

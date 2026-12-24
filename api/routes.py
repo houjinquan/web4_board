@@ -232,6 +232,23 @@ def markets() -> list[dict]:
     ]
 
 
+def _summary_cards_by_id(data_dir: Path) -> dict[str, dict]:
+    """summary.json 里的市场卡片按 id 索引；文件缺失或损坏时返回空。"""
+    path = data_dir / "cache" / "summary.json"
+    if not path.is_file():
+        return {}
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    cards = payload.get("markets") if isinstance(payload, dict) else None
+    return {
+        str(card["id"]): card
+        for card in cards or []
+        if isinstance(card, dict) and card.get("id")
+    }
+
+
 @router.get("/boards/{board}/strategy-returns", response_model=StrategyReturnTableResponse)
 def board_strategy_returns(
     board: str,
@@ -248,18 +265,25 @@ def board_strategy_returns(
         raise HTTPException(status_code=400, detail="Invalid range")
     rows: list[StrategyReturnRow] = []
     data_dir = _data_dir(request)
+    summary_cards = _summary_cards_by_id(data_dir)
     for market in load_markets():
         if market.board != board:
             continue
         metrics = None
-        path = data_dir / "cache" / "markets" / f"{market.id}.json"
-        if path.is_file():
-            try:
-                payload = json.loads(path.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError):
-                payload = None
-            if isinstance(payload, dict):
-                metrics = market_window_metrics(payload, overlay, range)
+        card = summary_cards.get(market.id)
+        stored = card.get("strategy_metrics") if card is not None else None
+        if isinstance(stored, dict):
+            # 新版 summary.json 已带各 overlay × range 指标，无需再解析市场 cache。
+            metrics = (stored.get(overlay) or {}).get(range)
+        else:
+            path = data_dir / "cache" / "markets" / f"{market.id}.json"
+            if path.is_file():
+                try:
+                    payload = json.loads(path.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError):
+                    payload = None
+                if isinstance(payload, dict):
+                    metrics = market_window_metrics(payload, overlay, range)
         rows.append(StrategyReturnRow(id=market.id, metrics=metrics))
     return StrategyReturnTableResponse(
         board=board,

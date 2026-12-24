@@ -39,6 +39,7 @@ import {
   fmtTermPctNum,
   renderTermRatioChart,
 } from "./termBoard.js";
+import { fetchMarketSeriesAll } from "./marketCache.js";
 import {
   candleOhlc,
   paintDetailCandles,
@@ -666,7 +667,7 @@ export async function loadSeries() {
           appState.detailSeriesKey = "";
         }
       },
-      fetchAll: () => api(`/api/markets/${marketId}/series?range=ALL${qs}${bust}`),
+      fetchAll: () => fetchMarketSeriesAll(marketId, appState.overlay),
       fetchRange: () => api(`/api/markets/${marketId}/series?range=${appState.selectedRange}${qs}${bust}`),
     });
   } catch (fallbackErr) {

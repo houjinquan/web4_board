@@ -1268,6 +1268,23 @@ def test_return_panel_copy_and_layout():
     assert "paintStrategyReturn({ pack: null })" in risk
 
 
+def test_market_cache_prefetches_detail_and_series_in_parallel():
+    cache = (JS_DIR / "marketCache.js").read_text(encoding="utf-8")
+    assert "MARKET_CACHE_SIZE = 2" in cache
+    assert "overlays=${key}" in cache
+    assert "series?range=ALL" in cache
+    assert "entry.detailP" in cache and "entry.seriesP" in cache
+    app = (JS_DIR / "app.js").read_text(encoding="utf-8")
+    route = app.split('} else if (route.view === "market") {', 1)[1].split("} else if", 1)[0]
+    prefetch_at = route.index("prefetchMarket(route.id")
+    await_at = route.index("await prefetched.detail")
+    assert prefetch_at < await_at
+    assert "clearMarketCache();" in app.split("async function reloadAfterRefresh", 1)[1].split("const route", 1)[0]
+    risk = (JS_DIR / "risk.js").read_text(encoding="utf-8")
+    assert "fetchMarketSeriesAll(marketId, appState.overlay)" in risk
+    assert "/api/markets/${marketId}/series?range=ALL${qs}${bust}" not in risk
+
+
 def test_overlay_menu_stays_open_and_compare_token_leads_fetch():
     panel = (JS_DIR / "strategyReturn.js").read_text(encoding="utf-8")
     menu = panel.split("function renderOverlayMenu", 1)[1].split("function overlaySeries", 1)[0]

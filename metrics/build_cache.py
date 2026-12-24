@@ -27,6 +27,7 @@ from metrics.series import (
     precompute_market_strategies,
     slice_bars_by_range,
 )
+from metrics.strategy_windows import market_strategy_metrics
 from metrics.term_ratio import TERM_BASE_ID, TERM_BOARD, add_term_ratio, join_term_base
 from metrics.window_stats import build_stats_by_window
 from storage.file_lock import write_json_atomic
@@ -283,6 +284,8 @@ def rebuild_summary(data_dir: Path, settings: Settings | None = None) -> dict:
                     "divergence": card.get("divergence"),
                     "narrative": latest_narrative(card, settings),
                     "narrative_prev": previous_named_narrative(card, settings),
+                    # 板块策略对比表直接读这里，避免每次请求解析整板的市场 cache。
+                    "strategy_metrics": market_strategy_metrics(card, chart_range_codes(settings)),
                 }
             )
     now_bj = datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d %H:%M:%S")
