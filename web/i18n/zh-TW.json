@@ -135,7 +135,9 @@
     "errorMissing": "市場資料不可用，請返回首頁。",
     "loading": "載入中…",
     "chartCandle": "K線",
-    "chartLine": "折線"
+    "chartLine": "折線",
+    "axisLinear": "線性",
+    "axisLog": "對數"
   },
   "range": {
     "1M": "1M",

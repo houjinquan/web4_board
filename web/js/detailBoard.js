@@ -339,25 +339,41 @@ export function volumeSubplotSeries(dates, volume, ohlc, available, th, { asLine
   ];
 }
 
-function channelBand(dates, upperArr, lowerArr, name, stack, lineColor, fillColor) {
+function toLog10(value) {
+  if (value == null) return null;
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? Math.log10(n) : null;
+}
+
+function fmtLogPriceTick(logVal) {
+  const raw = 10 ** Number(logVal);
+  if (!Number.isFinite(raw)) return "";
+  if (raw >= 1000) return Math.round(raw).toLocaleString("en-US");
+  if (raw >= 100) return raw.toFixed(1).replace(/\.0$/, "");
+  if (raw >= 1) return raw.toFixed(2).replace(/\.?0+$/, "");
+  return raw.toPrecision(3);
+}
+
+function channelBand(dates, upperArr, lowerArr, name, stack, lineColor, fillColor, isLog = false) {
   if (!upperArr || !lowerArr) return [];
+  const mapVal = (v) => (isLog ? toLog10(v) : (v == null ? null : Number(v)));
   const lower = dates.map((_, i) => {
-    const u = upperArr[i];
-    const lo = lowerArr[i];
+    const u = mapVal(upperArr[i]);
+    const lo = mapVal(lowerArr[i]);
     if (u == null || lo == null) return null;
-    return Number(lo);
+    return lo;
   });
   const band = dates.map((_, i) => {
-    const u = upperArr[i];
-    const lo = lowerArr[i];
+    const u = mapVal(upperArr[i]);
+    const lo = mapVal(lowerArr[i]);
     if (u == null || lo == null) return null;
-    return Number(u) - Number(lo);
+    return Math.max(0, u - lo);
   });
   const upper = dates.map((_, i) => {
-    const u = upperArr[i];
-    const lo = lowerArr[i];
+    const u = mapVal(upperArr[i]);
+    const lo = mapVal(lowerArr[i]);
     if (u == null || lo == null) return null;
-    return Number(u);
+    return u;
   });
   return [
     {
@@ -417,12 +433,12 @@ function stopLineSeries(dates, values) {
   };
 }
 
-export function donchianChannelSeries(dates, extra, th) {
+export function donchianChannelSeries(dates, extra, th, isLog = false) {
   const upper = extra?.daily?.donchian_upper;
   const lower = extra?.daily?.donchian_lower;
   return channelBand(
     dates, upper, lower, t("detail.legendDonchian"), "donchian",
-    "rgba(37,99,235,0.55)", "rgba(37,99,235,0.08)",
+    "rgba(37,99,235,0.28)", "rgba(37,99,235,0.035)", isLog,
   );
 }
 
@@ -462,6 +478,7 @@ export function paintDetailCandles(chart, opts) {
     extra = null,
     volume,
     chartType = "candle",
+    yScale = "linear",
     overlay = null,
     optionMissing = null,
     ySideMode = "market",
@@ -471,8 +488,13 @@ export function paintDetailCandles(chart, opts) {
   } = opts;
 
   const th = chartTheme();
+  const isLog = yScale === "log";
+  const mapPrice = (v) => (isLog ? toLog10(v) : v);
   const asCandle = chartType !== "line" && available && ohlc;
-  const yForIndex = candleYForIndex(ohlc, asCandle, ySideMode);
+  const rawYForIndex = candleYForIndex(ohlc, asCandle, ySideMode);
+  const yForIndex = isLog
+    ? (idx, side) => toLog10(rawYForIndex(idx, side))
+    : rawYForIndex;
   const marks = getMarkExtras
     ? getMarkExtras({ dates, yForIndex, extra, th, ohlc, available })
     : {};
@@ -480,7 +502,12 @@ export function paintDetailCandles(chart, opts) {
   const missing = optionMissing || [];
   const candleData = asCandle
     ? dates.map((_, i) => {
-        const row = [ohlc.open?.[i], ohlc.close?.[i], ohlc.low?.[i], ohlc.high?.[i]];
+        const row = [
+          mapPrice(ohlc.open?.[i]),
+          mapPrice(ohlc.close?.[i]),
+          mapPrice(ohlc.low?.[i]),
+          mapPrice(ohlc.high?.[i]),
+        ];
         if (!missing[i]) return row;
         const gray = "#8a8a8a";
         return {
@@ -488,8 +515,8 @@ export function paintDetailCandles(chart, opts) {
           itemStyle: { color: gray, color0: gray, borderColor: gray, borderColor0: gray },
         };
       })
-    : (ohlc?.close || []);
-  const donchian = volume !== undefined ? donchianChannelSeries(dates, extra, th) : [];
+    : (ohlc?.close || []).map((v) => mapPrice(v));
+  const donchian = volume !== undefined ? donchianChannelSeries(dates, extra, th, isLog) : [];
   const mainSeries = asCandle
     ? {
         name,
@@ -524,7 +551,7 @@ export function paintDetailCandles(chart, opts) {
     ? [{
       name: overlay.name,
       type: "line",
-      data: overlay.values,
+      data: isLog ? overlay.values.map((v) => toLog10(v)) : overlay.values,
       yAxisIndex: 0,
       showSymbol: false,
       lineStyle: { color: th.lineSecondary, width: th.lineWidthSecondary, type: "dashed" },
@@ -541,7 +568,19 @@ export function paintDetailCandles(chart, opts) {
   };
   const legendTop = 8;
   const plotTop = legendData.length ? 36 : 22;
-  const priceLeft = { type: "value", scale: true, gridIndex: 0, ...axisCommon() };
+  const priceLeft = {
+    type: "value",
+    scale: true,
+    gridIndex: 0,
+    ...axisCommon(),
+    ...(isLog ? {
+      axisLabel: {
+        color: th.axis,
+        fontSize: 11,
+        formatter: (v) => fmtLogPriceTick(v),
+      },
+    } : {}),
+  };
   const volAxis = {
     type: "value",
     scale: true,

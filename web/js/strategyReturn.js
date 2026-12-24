@@ -28,13 +28,20 @@ export function klineModeLabel(mode) {
   return mode === "line" ? t("detail.chartLine") : t("detail.chartCandle");
 }
 
+export function yScaleLabel(scale) {
+  return scale === "log" ? t("detail.axisLog") : t("detail.axisLinear");
+}
+
 export function strategyReturnSectionHtml({ leading = "", trailing = "", afterChart = "" } = {}) {
+  const yScale = appState.returnYScale === "log" ? "log" : "linear";
+  const yScaleBtn = `<button type="button" id="return-y-scale-toggle" class="chart-toggle${yScale === "log" ? " active" : ""}">${yScaleLabel(yScale)}</button>`;
   return `<section class="strategy-return" id="strategy-return" hidden>
     <div class="chart-wrap">
       <div class="chart-toolbar">
         ${leading}
         <div class="chart-toolbar-title" id="strategy-return-title">${t("returns.title")}</div>
         ${trailing}
+        ${yScaleBtn}
         <div class="return-overlay" id="return-overlay"></div>
       </div>
       <div id="chart-return" class="chart chart-return"></div>
@@ -156,15 +163,30 @@ function lineStyleFor(th, color, dashed, primary) {
   };
 }
 
+function toReturnPlotY(value, isLog) {
+  if (value == null || !Number.isFinite(Number(value))) return null;
+  const n = Number(value);
+  if (!isLog) return n;
+  const equity = 1 + n;
+  return equity > 0 ? Math.log10(equity) : null;
+}
+
+function fromReturnPlotY(value, isLog) {
+  if (value == null || !Number.isFinite(Number(value))) return null;
+  const n = Number(value);
+  return isLog ? (10 ** n) - 1 : n;
+}
+
 function paintCurve(dates, primaryLabel, curve, extras, markers) {
   const el = document.getElementById("chart-return");
   if (!el) return;
   const chart = ensureChart("chart-return");
   if (!chart) return;
   const th = chartTheme();
+  const isLog = appState.returnYScale === "log";
   const n = Math.min(dates.length, (curve || []).length);
   const xs = dates.slice(0, n);
-  const ys = (curve || []).slice(0, n);
+  const ys = (curve || []).slice(0, n).map((v) => toReturnPlotY(v, isLog));
   const markData = returnMarkerPoints(xs, ys, markers, th);
   const tipByDate = new Map(markData.map((p) => [p.date, p.tip]));
   const lines = [{
@@ -175,7 +197,7 @@ function paintCurve(dates, primaryLabel, curve, extras, markers) {
     primary: true,
   }];
   for (const extra of extras || []) {
-    const data = (extra.data || []).slice(0, n);
+    const data = (extra.data || []).slice(0, n).map((v) => toReturnPlotY(v, isLog));
     if (!data.some((v) => v != null && Number.isFinite(Number(v)))) continue;
     lines.push({
       name: extra.name,
@@ -221,7 +243,8 @@ function paintCurve(dates, primaryLabel, curve, extras, markers) {
         const date = rows[0].axisValueLabel ?? rows[0].axisValue ?? "";
         const linesOut = [`${date}`];
         for (const row of rows) {
-          linesOut.push(`${row.marker}${row.seriesName}: ${fmtReturnPct(row.value)}`);
+          const retVal = fromReturnPlotY(row.value, isLog);
+          linesOut.push(`${row.marker}${row.seriesName}: ${fmtReturnPct(retVal)}`);
         }
         const tip = tipByDate.get(date);
         if (tip) linesOut.push(tip);
@@ -241,7 +264,10 @@ function paintCurve(dates, primaryLabel, curve, extras, markers) {
       axisLabel: {
         color: th.axis,
         fontSize: 11,
-        formatter: (v) => `${(Number(v) * 100).toFixed(1)}%`,
+        formatter: (v) => {
+          const ret = fromReturnPlotY(v, isLog);
+          return ret == null ? "" : `${(ret * 100).toFixed(1)}%`;
+        },
       },
     },
     series,
@@ -455,13 +481,30 @@ export function paintStrategyReturn({
   if (titleEl) titleEl.textContent = title || t("returns.title");
   bindReturnTradesToggle();
   renderOverlayMenu({ familyIds, primaryId, overlayLabels, onOverlaysChange });
-  paintCurve(
+  const extras = overlaySeries(pack, packsById, familyIds, primaryId, overlayLabels);
+  const paint = () => paintCurve(
     dates || [],
     primaryLabel,
     pack.curve || [],
-    overlaySeries(pack, packsById, familyIds, primaryId, overlayLabels),
+    extras,
     markers || [],
   );
+  const scaleBtn = document.getElementById("return-y-scale-toggle");
+  if (scaleBtn) {
+    const syncScaleBtn = () => {
+      const mode = appState.returnYScale === "log" ? "log" : "linear";
+      scaleBtn.textContent = yScaleLabel(mode);
+      scaleBtn.classList.toggle("active", mode === "log");
+    };
+    syncScaleBtn();
+    scaleBtn.onclick = () => {
+      appState.returnYScale = appState.returnYScale === "log" ? "linear" : "log";
+      saveSessionUi();
+      syncScaleBtn();
+      paint();
+    };
+  }
+  paint();
   renderTradeTable(pack.trades || [], columns, formatCell);
   renderCompareTable(compareRows, primaryLabel);
   bindReturnTradesHeightSync();

@@ -442,9 +442,9 @@ body::before {
   color: var(--text);
   background: var(--surface);
 }
-/* Admin focus pool — thin yellow edge (color depth of prior 2px style). */
+/* Admin focus pool — thin amber-orange edge (1px). */
 .trend-pill.home-card.pill-admin-highlight {
-  border-color: #e6c84a;
+  border-color: #f59e0b;
   border-width: 1px;
 }
 /* Mid-series data gap — dim card + name suffix (admin only). */
@@ -1194,6 +1194,7 @@ a.subtab { display: inline-block; }
   margin-bottom: 0.75rem;
 }
 .hub-overview-cards {
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
   margin-bottom: 1.25rem;
 }
 .macro-overview .hub-overview-cards {

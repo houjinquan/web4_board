@@ -135,7 +135,9 @@
     "errorMissing": "시장 데이터를 사용할 수 없습니다. 홈으로 돌아가세요.",
     "loading": "불러오는 중…",
     "chartCandle": "캔들",
-    "chartLine": "꺾은선"
+    "chartLine": "꺾은선",
+    "axisLinear": "선형",
+    "axisLog": "로그"
   },
   "range": {
     "1M": "1M",

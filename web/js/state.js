@@ -294,6 +294,8 @@ export const appState = {
   optionStrategyProfile: "p_option_link_v1",
   klineMode: "candle",
   optionKlineMode: "candle",
+  priceYScale: "linear",
+  returnYScale: "linear",
   tuneCatalog: null,
   tuneCatalogs: {},
   tuneSession: false,
@@ -332,6 +334,8 @@ export function saveSessionUi() {
       optionStrategyProfile: appState.optionStrategyProfile,
       klineMode: appState.klineMode === "line" ? "line" : "candle",
       optionKlineMode: appState.optionKlineMode === "line" ? "line" : "candle",
+      priceYScale: appState.priceYScale === "log" ? "log" : "linear",
+      returnYScale: appState.returnYScale === "log" ? "log" : "linear",
       returnOverlays: appState.returnOverlays,
       returnTradesCollapsed: !!appState.returnTradesCollapsed,
       hash: location.hash || "",
@@ -392,6 +396,8 @@ export function restoreSessionUi() {
   }
   appState.klineMode = saved.klineMode === "line" ? "line" : "candle";
   appState.optionKlineMode = saved.optionKlineMode === "line" ? "line" : "candle";
+  appState.priceYScale = saved.priceYScale === "log" ? "log" : "linear";
+  appState.returnYScale = saved.returnYScale === "log" ? "log" : "linear";
   if (typeof saved.riskChartCollapsed === "boolean") {
     appState.riskChartCollapsed = saved.riskChartCollapsed;
   }

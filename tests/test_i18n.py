@@ -613,7 +613,7 @@ def test_app_js_default_range_and_no_stats_table():
     assert 'value="p_v_link_os_a"' not in text
     assert 'value="atr_close"' not in text
     assert "function isStrategyOverlay" in text
-    assert "rgba(128,128,128,0.16)" in text
+    assert "rgba(128,128,128,0.08)" in text
     assert "renderOverlayNote" in text
     assert "chart-margin" in text
     assert "p_v_link.signal." in text
@@ -1370,10 +1370,10 @@ def test_unified_sentiment_overview_and_vol_without_indicators():
     assert "DATA_GAP_MARKETS" in home
 
     styles_text = (WEB / "styles.css").read_text(encoding="utf-8")
-    assert "#e6c84a" in styles_text
+    assert "#f59e0b" in styles_text
     highlight = styles_text.split(".pill-admin-highlight", 1)[1].split("}", 1)[0]
     assert "1px" in highlight
-    assert "#e6c84a" in highlight
+    assert "#f59e0b" in highlight
 
     app = (JS_DIR / "app.js").read_text(encoding="utf-8")
     assert 'renderBoardOverview(route.board || "")' in app
@@ -1409,4 +1409,65 @@ def test_options_price_only_footnote_branch():
     assert 't("options.priceOnly")' in load_opt
     assert load_opt.index('footnote("fn-opt-price"') < load_opt.index('t("options.priceOnly")')
     assert 't("options.chipMissing")' not in load_opt.split('footnote("fn-opt-price"', 1)[1].split("refreshOptionCompare", 1)[0]
+
+
+def test_hub_overview_cards_use_auto_fill():
+    """Sentiment and options hub overview cards keep fixed track width via auto-fill."""
+    css = (WEB / "styles.css").read_text(encoding="utf-8")
+    assert "\n.hub-overview-cards {" in css
+    block = css.split("\n.hub-overview-cards {", 1)[1].split("}", 1)[0]
+    assert "auto-fill" in block
+    assert "minmax(200px, 1fr)" in block
+    assert css.index(".home-cards {") < css.index("\n.hub-overview-cards {")
+
+
+def test_price_and_return_y_axis_log_toggle_contracts():
+    """Price and strategy return charts have independent linear/log Y-axis toggles; hold shade is 0.08; admin border is #f59e0b."""
+    for lang in LANGS:
+        pack = json.loads((I18N / f"{lang}.json").read_text(encoding="utf-8"))
+        assert pack["detail"]["axisLinear"]
+        assert pack["detail"]["axisLog"]
+    zh = json.loads((I18N / "zh-CN.json").read_text(encoding="utf-8"))
+    assert zh["detail"]["axisLinear"] == "线性"
+    assert zh["detail"]["axisLog"] == "对数"
+
+    state = (JS_DIR / "state.js").read_text(encoding="utf-8")
+    assert 'priceYScale: "linear"' in state
+    assert 'returnYScale: "linear"' in state
+
+    detail_board = (JS_DIR / "detailBoard.js").read_text(encoding="utf-8")
+    assert "function toLog10(" in detail_board
+    assert "function fmtLogPriceTick(" in detail_board
+    assert '"rgba(37,99,235,0.28)", "rgba(37,99,235,0.035)"' in detail_board
+
+    strategy_return = (JS_DIR / "strategyReturn.js").read_text(encoding="utf-8")
+    assert 'id="return-y-scale-toggle"' in strategy_return
+    assert "function toReturnPlotY(" in strategy_return
+    assert "function fromReturnPlotY(" in strategy_return
+    assert "Math.log10(equity)" in strategy_return
+    assert "(10 ** n) - 1" in strategy_return
+
+    risk = (JS_DIR / "risk.js").read_text(encoding="utf-8")
+    assert "rgba(128,128,128,0.08)" in risk
+    assert "rgba(128,128,128,0.16)" not in risk
+    assert "price-y-scale-toggle" in risk
+    detail = risk.split("export function marketDetailChartsHtml", 1)[1].split(
+        "export function bindMarketDetailCharts", 1
+    )[0]
+    vol_toolbar = detail.split('id="chart-v"', 1)[0]
+    price_toolbar = detail.split('id="chart-v"', 1)[1].split('id="chart-u"', 1)[0]
+    assert "yScale: true" not in vol_toolbar
+    assert "yScale: true" in price_toolbar
+
+    options = (JS_DIR / "options.js").read_text(encoding="utf-8")
+    assert 'id="option-y-scale-toggle"' in options
+    assert "yScale: true" in options
+    assert 'yScale: appState.priceYScale === "log" ? "log" : "linear"' in options
+
+    css = (WEB / "styles.css").read_text(encoding="utf-8")
+    highlight = css.split(".pill-admin-highlight", 1)[1].split("}", 1)[0]
+    assert "#f59e0b" in highlight
+    assert "border-width: 1px" in highlight
+
+
 

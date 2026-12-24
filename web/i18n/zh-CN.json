@@ -135,7 +135,9 @@
     "errorMissing": "市场数据不可用，请返回首页。",
     "loading": "加载中…",
     "chartCandle": "K线",
-    "chartLine": "折线"
+    "chartLine": "折线",
+    "axisLinear": "线性",
+    "axisLog": "对数"
   },
   "range": {
     "1M": "1M",

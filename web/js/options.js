@@ -28,7 +28,7 @@ import {
   rangePillsHtml,
 } from "./detailBoard.js";
 import {
-  klineModeLabel, strategyReturnSectionHtml, windowSliceDates, paintStrategyReturn,
+  klineModeLabel, yScaleLabel, strategyReturnSectionHtml, windowSliceDates, paintStrategyReturn,
   optionReturnColumns, marketReturnColumns,
   formatOptionTrade, formatMarketTrade,
 } from "./strategyReturn.js";
@@ -438,12 +438,16 @@ function optionStrategySelectHtml() {
     </select></label>`;
 }
 
-function optionsToolbarHtml(title, { kline = false } = {}) {
+function optionsToolbarHtml(title, { kline = false, yScale = false } = {}) {
   const mode = appState.optionKlineMode === "line" ? "line" : "candle";
   const toggle = kline
     ? `<button type="button" id="option-kline-mode-toggle" class="chart-toggle${mode === "line" ? " active" : ""}">${klineModeLabel(mode)}</button>`
     : "";
-  return `<div class="chart-toolbar">${rangePillsHtml()}<div class="chart-toolbar-title">${title}</div>${optionStrategySelectHtml()}${toggle}</div>`;
+  const scale = appState.priceYScale === "log" ? "log" : "linear";
+  const scaleToggle = yScale
+    ? `<button type="button" id="option-y-scale-toggle" class="chart-toggle${scale === "log" ? " active" : ""}">${yScaleLabel(scale)}</button>`
+    : "";
+  return `<div class="chart-toolbar">${rangePillsHtml()}<div class="chart-toolbar-title">${title}</div>${optionStrategySelectHtml()}${toggle}${scaleToggle}</div>`;
 }
 
 export function renderOptionsBoard(ticker) {
@@ -455,7 +459,7 @@ export function renderOptionsBoard(ticker) {
       <div class="detail-inline">
         <section class="chart-section wide-charts">
           <div class="chart-wrap">
-            ${optionsToolbarHtml(t("options.chartPrice", { ticker: focus }), { kline: true })}
+            ${optionsToolbarHtml(t("options.chartPrice", { ticker: focus }), { kline: true, yScale: true })}
             <div id="opt-chart-price" class="chart kline detail-primary"></div>
           </div>
           <p class="footnote" id="fn-opt-price"></p>
@@ -472,6 +476,7 @@ export function renderOptionsBoard(ticker) {
   bindOptRangePills();
   bindOptionStrategySelect();
   bindOptionKlineToggle();
+  bindOptionYScaleToggle();
   bindOasHistoryControls(() => {
     loadAndPaintOasHistory(appState.optionsFocusTicker || focus).then(() => {
       linkOptionsDetailCharts(appState.optionsSeriesCache?.dates || []);
@@ -505,6 +510,18 @@ function bindOptionKlineToggle() {
     saveSessionUi();
     btn.textContent = klineModeLabel(appState.optionKlineMode);
     btn.classList.toggle("active", appState.optionKlineMode === "line");
+    loadOptionsSeries();
+  };
+}
+
+function bindOptionYScaleToggle() {
+  const btn = document.getElementById("option-y-scale-toggle");
+  if (!btn) return;
+  btn.onclick = () => {
+    appState.priceYScale = appState.priceYScale === "log" ? "linear" : "log";
+    saveSessionUi();
+    btn.textContent = yScaleLabel(appState.priceYScale);
+    btn.classList.toggle("active", appState.priceYScale === "log");
     loadOptionsSeries();
   };
 }
@@ -643,6 +660,7 @@ export async function loadOptionsSeries() {
     extra,
     volume,
     chartType: appState.optionKlineMode === "line" ? "line" : "candle",
+    yScale: appState.priceYScale === "log" ? "log" : "linear",
     optionMissing,
     ySideMode: "options",
     defaultHeight: 396,

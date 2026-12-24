@@ -17,7 +17,7 @@ import {
   showDetailRange, rangeZoomForSeries, bindDetailCursorPin, clearDetailCursorPin,
 } from "./charts.js";
 import {
-  klineModeLabel, strategyReturnSectionHtml, windowSliceDates, paintStrategyReturn,
+  klineModeLabel, yScaleLabel, strategyReturnSectionHtml, windowSliceDates, paintStrategyReturn,
   marketReturnColumns, formatMarketTrade,
 } from "./strategyReturn.js";
 import {
@@ -500,6 +500,7 @@ export function marketDetailChartsHtml(marketId) {
             range: true,
             showOverlay: true,
             kline: true,
+            yScale: true,
             title: marketUnderlyingChartTitle(d.id),
           })}
           <div id="chart-u" class="chart kline detail-primary"></div>
@@ -520,6 +521,7 @@ export function bindMarketDetailCharts(marketId) {
   bindSubplotSelects();
   bindRangePills();
   bindKlineModeToggle();
+  bindPriceYScaleToggle();
   loadSeries();
 }
 
@@ -532,6 +534,21 @@ function bindKlineModeToggle() {
       buttons.forEach((item) => {
         item.textContent = klineModeLabel(appState.klineMode);
         item.classList.toggle("active", appState.klineMode === "line");
+      });
+      loadSeries();
+    };
+  });
+}
+
+function bindPriceYScaleToggle() {
+  const buttons = [...document.querySelectorAll(".price-y-scale-toggle")];
+  buttons.forEach((btn) => {
+    btn.onclick = () => {
+      appState.priceYScale = appState.priceYScale === "log" ? "linear" : "log";
+      saveSessionUi();
+      buttons.forEach((item) => {
+        item.textContent = yScaleLabel(appState.priceYScale);
+        item.classList.toggle("active", appState.priceYScale === "log");
       });
       loadSeries();
     };
@@ -618,11 +635,17 @@ function klineToggleHtml() {
   return `<button type="button" class="chart-toggle kline-mode-toggle${mode === "line" ? " active" : ""}">${klineModeLabel(mode)}</button>`;
 }
 
+function yScaleToggleHtml() {
+  const scale = appState.priceYScale === "log" ? "log" : "linear";
+  return `<button type="button" class="chart-toggle price-y-scale-toggle${scale === "log" ? " active" : ""}">${yScaleLabel(scale)}</button>`;
+}
+
 export function chartToolbarHtml({
   range = false,
   showOverlay = true,
   subplot = false,
   kline = false,
+  yScale = false,
   title = "",
 } = {}) {
   const pills = range ? rangePillsHtml() : "";
@@ -636,9 +659,10 @@ export function chartToolbarHtml({
       <option value="rv">${t("detail.legendRealizedVol")}</option>
     </select></label>` : "";
   const toggle = kline ? klineToggleHtml() : "";
+  const scaleToggle = yScale ? yScaleToggleHtml() : "";
   const selects = subplot
     ? `<div class="toolbar-selects">${ov}${sub}</div>`
-    : `${ov}${toggle}`;
+    : `${ov}${toggle}${scaleToggle}`;
   return `<div class="chart-toolbar">${pills}${titleHtml}${selects}</div>`;
 }
 
@@ -701,7 +725,7 @@ export function isStrategyOverlay(ov) {
 }
 
 export function holdMarkArea(holds) {
-  const shade = "rgba(128,128,128,0.16)";
+  const shade = "rgba(128,128,128,0.08)";
   return (holds || []).map((h) => [
     { xAxis: h.start, itemStyle: { color: shade } },
     { xAxis: h.end },
@@ -849,15 +873,15 @@ export function candleAxisTooltip(th, extra, closes, dates, overlay = null) {
     const i = (dates || extra?.dates || []).indexOf(date);
     const candle = list.find((x) => x.seriesType === "candlestick");
     let closeValue = null;
-    if (candle) {
+    if (i >= 0) {
+      const fromSeries = closes?.[i];
+      if (fromSeries != null && Number.isFinite(Number(fromSeries))) closeValue = fromSeries;
+    }
+    if (closeValue == null && candle) {
       const ohlc = candleOhlc(candle);
       if (ohlc && ohlc.close != null && Number.isFinite(Number(ohlc.close))) {
         closeValue = ohlc.close;
       }
-    }
-    if (closeValue == null && i >= 0) {
-      const fromSeries = closes?.[i];
-      if (fromSeries != null && Number.isFinite(Number(fromSeries))) closeValue = fromSeries;
     }
     if (closeValue != null) {
       const closeLabel = overlay?.primaryName
@@ -926,7 +950,7 @@ export function strategyMarkExtras(dates, yForIndex, extra, th) {
     markArea: {
       silent: true,
       z: 6,
-      itemStyle: { color: "rgba(128,128,128,0.09)" },
+      itemStyle: { color: "rgba(128,128,128,0.08)" },
       data: holdMarkArea(extra.holds),
     },
     markPoint: {
@@ -961,7 +985,7 @@ export function renderOverlayNote(_s) {
   note.style.display = "none";
 }
 
-export function renderCandles(chart, dates, ohlc, available, name, extra, volume, chartType, overlay = null) {
+export function renderCandles(chart, dates, ohlc, available, name, extra, volume, chartType, overlay = null, yScale = "linear") {
   paintDetailCandles(chart, {
     dates,
     ohlc,
@@ -970,6 +994,7 @@ export function renderCandles(chart, dates, ohlc, available, name, extra, volume
     extra,
     volume,
     chartType,
+    yScale,
     overlay,
     ySideMode: "market",
     defaultHeight: 450,
@@ -1281,7 +1306,8 @@ export async function loadSeries() {
     tm(isTerm ? "detail.chartTermOverlayK" : "detail.chartVolK"),
     null, undefined, klineMode, termOverlay,
   );
-  renderCandles(uChart, s.dates, s.underlying_ohlc, s.underlying_ohlc_available, marketUnderlyingChartTitle(marketId), extra, s.underlying_volume || [], klineMode);
+  const priceYScale = appState.priceYScale === "log" ? "log" : "linear";
+  renderCandles(uChart, s.dates, s.underlying_ohlc, s.underlying_ohlc_available, marketUnderlyingChartTitle(marketId), extra, s.underlying_volume || [], klineMode, null, priceYScale);
   if (rChart) renderTermRatioChart(rChart, s);
   renderMarginChart(s);
 

@@ -135,7 +135,9 @@
     "errorMissing": "Market data is unavailable. Return home.",
     "loading": "Loading…",
     "chartCandle": "Candles",
-    "chartLine": "Line"
+    "chartLine": "Line",
+    "axisLinear": "Linear",
+    "axisLog": "Log"
   },
   "range": {
     "1M": "1M",
