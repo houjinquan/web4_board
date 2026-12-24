@@ -96,6 +96,12 @@ def test_intraday_yahoo_empty_parquet_uses_backfill_start(tmp_path, monkeypatch)
     market = get_market("us_spx_vix")
     result = fetch_market_bars(market, load_settings(), mode="intraday", data_dir=tmp_path)
     assert result.ok
+    assert seen["start"] == "1990-01-02"
+
+    seen.clear()
+    other = get_market("us_dji_vxd")
+    result2 = fetch_market_bars(other, load_settings(), mode="intraday", data_dir=tmp_path)
+    assert result2.ok
     full = date.today() - timedelta(days=365 * load_settings().backfill_years)
     assert pd.Timestamp(seen["start"]).normalize() == pd.Timestamp(full.isoformat()).normalize()
 

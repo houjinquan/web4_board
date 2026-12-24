@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field, replace
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -30,6 +31,7 @@ class MarketConfig:
     underlying: SourceSpec
     vol: SourceSpec
     vol_fallbacks: tuple[SourceSpec, ...] = ()
+    history_start: str | None = None
 
 
 @dataclass(frozen=True)
@@ -220,6 +222,10 @@ def load_markets(config_dir: Path | None = None) -> list[MarketConfig]:
     for raw in raw_list:
         vol_raw = raw["vol"]
         fallbacks = tuple(_parse_source(fb) for fb in vol_raw.get("fallbacks", []))
+        raw_history_start = raw.get("history_start")
+        history_start: str | None = None
+        if raw_history_start is not None:
+            history_start = date.fromisoformat(str(raw_history_start)).isoformat()
         markets.append(
             MarketConfig(
                 id=raw["id"],
@@ -230,6 +236,7 @@ def load_markets(config_dir: Path | None = None) -> list[MarketConfig]:
                 underlying=_parse_source(raw["underlying"]),
                 vol=_parse_source(vol_raw),
                 vol_fallbacks=fallbacks,
+                history_start=history_start,
             )
         )
     return markets

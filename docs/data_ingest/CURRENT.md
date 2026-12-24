@@ -1,6 +1,6 @@
 # Web4 Board — 数据来源与刷新快照（派生）
 
-**最后同步:** 2026-12-16  
+**最后同步:** 2026-12-24  
 **状态:** 派生快照（个人翻阅）；**不是**真源  
 **仓库路径:** `web4_project/web4_board`
 
@@ -90,18 +90,18 @@ Cboe 文件是 `https://cdn.cboe.com/api/global/us_indices/daily_prices/{SYMBOL}
 
 | 文件 | 符号 | 用途 | 刷新 |
 | --- | --- | --- | --- |
-| `data/parquet/brk_b.parquet` | Yahoo `BRK-B` | 指数板 `B_V_LINK` 空仓腿 | 页头/指数板/单只指数刷新 |
+| `data/parquet/brk_b.parquet` | Yahoo `BRK-B` | 指数板 `B_V_LINK` 空仓腿（全量/首次从 `1996-05-09` 拉起，不拼 `BRK-A`） | 页头/指数板/单只指数刷新 |
 | `data/parquet/mstr.parquet` | Yahoo `MSTR` | 仅 `us_ibit_bitvx` 详情叠加价格与同信号收益 | 资产板刷新、单卡 `us_ibit_bitvx`、覆盖到资产的页头刷新 |
 
 二者都不进市场列表，没有独立卡片。
 
 ### 1.2 全量、增量、短窗
 
-数字都在 `settings.json`：`backfill_years` 20，`ingest_overlap_days` 5，`ohlc_heal_lookback_days` 90。起点不会早于「今天减去 20 年」。
+数字都在 `settings.json`：`backfill_years` 20，`ingest_overlap_days` 5，`ohlc_heal_lookback_days` 90。默认全量地板为「今天减去 20 年」；市场在 `config/markets.json` 中显式配置了更早的 `history_start` 时以该值为全量地板（目前 `us_spx_vix` 与 `us_spx_vixmo` 为 `1990-01-02`，取 Cboe 新口径回算全历史；1990–1991 VIX OHLC 与收盘重合，仅作热身/分位种子）。
 
 | 模式 | 何时 | 起点 |
 | --- | --- | --- |
-| 全量 `backfill` | 本地还没有这个市场，或显式全量；标的 OHLC 覆盖率低于 80% 时，一次增量也会先升成全量 | 今天 − 20 年 |
+| 全量 `backfill` | 本地还没有这个市场，或显式全量；标的 OHLC 覆盖率低于 80% 时，一次增量也会先升成全量 | `min(今天 − 20 年, history_start)` |
 | 增量 `intraday` | 页面刷新、手跑亚盘/美盘 CLI | 本地最后一根 − 5 天 |
 | 短窗 `heal` | 增量写入后，近 5 天里仍有标的缺开高低 | 本地最后一根 − 90 天 |
 

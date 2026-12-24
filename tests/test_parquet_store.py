@@ -84,9 +84,14 @@ def _sample_bars(day: str) -> pd.DataFrame:
 
 
 def test_incremental_start_empty_uses_backfill(tmp_path):
-    start = incremental_start(tmp_path, "us_spx_vix")
+    start = incremental_start(tmp_path, "us_dji_vxd")
     full = date.today() - timedelta(days=365 * load_settings().backfill_years)
     assert pd.Timestamp(start).normalize() == pd.Timestamp(full.isoformat()).normalize()
+
+
+def test_incremental_start_empty_uses_market_history_start(tmp_path):
+    assert incremental_start(tmp_path, "us_spx_vix") == "1990-01-02"
+    assert incremental_start(tmp_path, "us_spx_vixmo") == "1990-01-02"
 
 
 def test_incremental_start_existing_uses_overlap(tmp_path):
@@ -168,10 +173,13 @@ def test_heal_start_uses_lookback(tmp_path):
 
 def test_incremental_start_force_full_ignores_existing(tmp_path):
     today = date.today()
-    upsert_bars("us_spx_vix", _sample_bars((today - timedelta(days=2)).isoformat()), tmp_path)
-    start = incremental_start(tmp_path, "us_spx_vix", force_full=True)
+    upsert_bars("us_dji_vxd", _sample_bars((today - timedelta(days=2)).isoformat()), tmp_path)
+    start = incremental_start(tmp_path, "us_dji_vxd", force_full=True)
     full = today - timedelta(days=365 * load_settings().backfill_years)
     assert pd.Timestamp(start).normalize() == pd.Timestamp(full.isoformat()).normalize()
+
+    upsert_bars("us_spx_vix", _sample_bars((today - timedelta(days=2)).isoformat()), tmp_path)
+    assert incremental_start(tmp_path, "us_spx_vix", force_full=True) == "1990-01-02"
 
 
 def test_merge_preserves_ohlc_when_incoming_close_only():

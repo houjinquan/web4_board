@@ -26,6 +26,7 @@
     "display_name": "标普500 / VIX",
     "timezone": "America/New_York",
     "job_group": "us",
+    "history_start": "1990-01-02",
     "underlying": {
       "provider": "yahoo",
       "symbol": "^GSPC"
@@ -451,6 +452,7 @@
     "display_name": "标普500 / VIXMO",
     "timezone": "America/New_York",
     "job_group": "us",
+    "history_start": "1990-01-02",
     "underlying": {
       "provider": "yahoo",
       "symbol": "^GSPC"

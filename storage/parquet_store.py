@@ -244,6 +244,27 @@ def last_bar_date(market_id: str, data_dir: Path) -> pd.Timestamp | None:
     return None if pd.isna(last) else pd.Timestamp(last).normalize()
 
 
+def _full_start_floor(
+    market_ids: tuple[str, ...],
+    settings: Settings,
+    end: date,
+) -> date:
+    """全量回填地板：默认 today − backfill_years；市场配置了更早 history_start 时取更早值。"""
+    from config import get_market
+
+    floor = end - timedelta(days=365 * settings.backfill_years)
+    for mid in market_ids:
+        try:
+            market = get_market(mid)
+        except KeyError:
+            continue
+        if market.history_start:
+            custom = date.fromisoformat(market.history_start)
+            if custom < floor:
+                floor = custom
+    return floor
+
+
 def incremental_start(
     data_dir: Path,
     *market_ids: str,
@@ -254,7 +275,7 @@ def incremental_start(
     """已有 parquet 时只拉最近 overlap 窗口；空表或 force_full 才全量 backfill。"""
     settings = settings or load_settings()
     end = date.today()
-    full_start = end - timedelta(days=365 * settings.backfill_years)
+    full_start = _full_start_floor(market_ids, settings, end)
     if force_full:
         return full_start.isoformat()
     dates = [d for d in [last, *[last_bar_date(mid, data_dir) for mid in market_ids]] if d is not None]
@@ -273,7 +294,7 @@ def heal_start(
     """短窗自愈起点：last − lookback，不低于全量地板。"""
     settings = settings or load_settings()
     end = date.today()
-    floor = end - timedelta(days=365 * settings.backfill_years)
+    floor = _full_start_floor((market_id,), settings, end)
     last = last_bar_date(market_id, data_dir)
     if last is None:
         return floor.isoformat()

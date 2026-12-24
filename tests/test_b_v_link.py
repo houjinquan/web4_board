@@ -108,3 +108,33 @@ def test_frontend_ids_match_the_book():
     for market_id in B_V_LINK_IDS:
         assert f'"{market_id}"' in text
     assert len(B_V_LINK_IDS) == 14
+
+
+def test_refresh_brk_price_uses_1996_floor_on_empty_and_force_full(tmp_path, monkeypatch):
+    import pandas as pd
+    from ingest.brk import BRK_HISTORY_START, read_brk, refresh_brk_price
+
+    seen: list[str] = []
+
+    def fake_fetch(start: str) -> pd.DataFrame:
+        seen.append(start)
+        return pd.DataFrame(
+            {
+                "date": pd.to_datetime(["1996-05-09", "2026-12-22"]),
+                "open": [23.2, 500.0],
+                "high": [24.0, 505.0],
+                "low": [23.0, 498.0],
+                "close": [23.5, 502.0],
+            }
+        )
+
+    monkeypatch.setattr("ingest.brk._fetch", fake_fetch)
+    refresh_brk_price(tmp_path)
+    assert seen == [BRK_HISTORY_START]
+    assert read_brk(tmp_path)["date"].min().strftime("%Y-%m-%d") == "1996-05-09"
+
+    refresh_brk_price(tmp_path)
+    assert seen[-1] == "2026-12-17"
+
+    refresh_brk_price(tmp_path, force_full=True)
+    assert seen[-1] == BRK_HISTORY_START

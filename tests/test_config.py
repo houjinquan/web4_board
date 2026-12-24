@@ -137,6 +137,14 @@ def test_ingest_overlap_days_in_settings():
     assert s.backfill_years == 20
 
 
+def test_vix_and_vixmo_history_start():
+    by_id = {m.id: m for m in load_markets()}
+    assert by_id["us_spx_vix"].history_start == "1990-01-02"
+    assert by_id["us_spx_vixmo"].history_start == "1990-01-02"
+    assert by_id["us_dji_vxd"].history_start is None
+    assert by_id["us_spx_vix3m"].history_start is None
+
+
 def test_p_v_link_settings():
     s = load_settings()
     st = s.p_v_link

@@ -199,7 +199,7 @@ def _fetch_start(
     if mode == "heal" and data_dir is not None and market_id:
         return heal_start(data_dir, market_id, settings)
     force_full = mode == "backfill"
-    ids = (market_id,) if data_dir is not None and market_id else ()
+    ids = (market_id,) if market_id and (force_full or data_dir is not None) else ()
     return incremental_start(
         data_dir or Path("."),
         *ids,

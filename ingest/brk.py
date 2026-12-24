@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import timedelta
 from pathlib import Path
 
 import pandas as pd
@@ -13,6 +13,7 @@ from config import Settings, load_settings
 from ingest.yahoo import _normalize_yahoo_ohlc
 
 BRK_SYMBOL = "BRK-B"
+BRK_HISTORY_START = "1996-05-09"
 
 
 def brk_parquet_path(data_dir: Path) -> Path:
@@ -39,18 +40,22 @@ def _fetch(start: str) -> pd.DataFrame:
     return out[keep].dropna(subset=["close"]).sort_values("date").reset_index(drop=True)
 
 
-def refresh_brk_price(data_dir: Path, settings: Settings | None = None) -> None:
+def refresh_brk_price(
+    data_dir: Path,
+    settings: Settings | None = None,
+    *,
+    force_full: bool = False,
+) -> None:
     """Pull split-adjusted BRK-B and merge it into data/parquet/brk_b.parquet."""
     settings = settings or load_settings()
     existing = read_brk(data_dir)
-    today = date.today()
-    if existing.empty:
-        start = (today - timedelta(days=365 * int(settings.backfill_years))).isoformat()
+    if existing.empty or force_full:
+        start = BRK_HISTORY_START
     else:
         last = pd.Timestamp(existing["date"].iloc[-1]).date()
         start = (last - timedelta(days=int(settings.ingest_overlap_days))).isoformat()
     incoming = _fetch(start)
-    if existing.empty:
+    if existing.empty or force_full:
         merged = incoming
     else:
         merged = pd.concat([existing, incoming], ignore_index=True)
