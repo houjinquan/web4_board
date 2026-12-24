@@ -136,21 +136,6 @@ def _parse_api_rows(rows: list[dict]) -> pd.DataFrame:
     return df.reset_index(drop=True)
 
 
-def extract_instrument_id(html: str) -> str | None:
-    """从历史页 HTML 抽出 instrument_id，供 API 使用。"""
-    pats = [
-        r'data-instrument-id="(\d+)"',
-        r'"instrument_id"\s*:\s*"?(\d+)"?',
-        r"instrumentId[\"']?\s*[:=]\s*[\"']?(\d+)",
-        r"/financialdata/historical/(\d+)",
-    ]
-    for pat in pats:
-        m = re.search(pat, html, flags=re.I)
-        if m:
-            return m.group(1)
-    return None
-
-
 def fetch_investing_api(
     slug: str,
     start: str,

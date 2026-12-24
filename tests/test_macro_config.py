@@ -2,7 +2,6 @@ from config import (
     get_macro_family,
     get_macro_indicator,
     load_macro,
-    resolve_macro_family_id,
 )
 
 
@@ -56,16 +55,12 @@ def test_families_rates_and_inflation():
         "us_10y",
         "us_tips_10y",
     ]
-    assert resolve_macro_family_id("us_breakeven_10y") == "us_yields"
     s = get_macro_family("us_10y1y")
     assert [c.series_id for c in s.charts] == ["us_10y", "us_1y", "us_10y1y"]
     assert get_macro_indicator("us_10y1y").compute_fallback == ("dgs10", "dgs1")
     assert get_macro_indicator("us_1y").raw == "dgs1"
     labor = get_macro_family("labor")
     assert labor.show_subtabs is False
-    assert resolve_macro_family_id("cpi_yoy") == "cpi"
-    assert resolve_macro_family_id("us_10y") == "us_yields"
-    assert resolve_macro_family_id("nfp_change") == "labor"
     dgs1 = next(r for r in cfg.raw_series if r.id == "dgs1")
     assert dgs1.fallbacks[0].symbol == "DGS1"
 
@@ -154,8 +149,6 @@ def test_us_debt_and_fed_treasuries_families():
     fed_fam = get_macro_family("us_fed_treasuries")
     assert fed_fam.primary == "us_fed_treasuries"
     assert [c.series_id for c in fed_fam.charts] == ["us_fed_treasuries"]
-    assert resolve_macro_family_id("us_debt_total") == "us_debt"
-    assert resolve_macro_family_id("us_fed_treasuries") == "us_fed_treasuries"
     rates_fams = [f.id for f in cfg.families if f.tab == "rates" and not f.ui_hidden]
     assert rates_fams.index("us_debt") > rates_fams.index("us_10y2y")
     assert rates_fams.index("us_fed_treasuries") > rates_fams.index("us_debt")

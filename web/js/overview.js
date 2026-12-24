@@ -3,11 +3,11 @@ import {
   t, parseHash, syncStickyOffsets, scrollActiveSubtabIntoView, sortBoardMarkets,
 } from "./core.js";
 import {
-  CN_FAMILIES, HOME_OPTION_TICKERS, MACRO_TABS, SENTIMENT_BOARDS, BOARD_TAB_HIDDEN_MARKETS,
+  CN_FAMILIES, HOME_OPTION_TICKERS, MACRO_TABS, MACRO_TAB_FAMILIES, SENTIMENT_BOARDS, BOARD_TAB_HIDDEN_MARKETS,
   appState,
 } from "./state.js";
 import {
-  indexCardHtml, optionCardHtml, macroCardHtml, loadOasSnaps,
+  indexCardHtml, optionCardHtml, macroCardHtml, loadOasSnaps, cnSeriesPoint,
 } from "./home.js";
 import { disposeCharts } from "./charts.js";
 import { familyLabel, macroFamilies } from "./macro.js";
@@ -74,14 +74,6 @@ export async function renderOptionsOverview() {
   if (root) root.innerHTML = snaps.map((snap) => optionCardHtml(snap)).join("");
 }
 
-const OVERVIEW_FAMILIES = {
-  rates: ["us_yields", "us_10y3m", "us_10y2y", "us_debt", "us_fed_treasuries"],
-  inflation: ["cpi", "cpi_core", "pce", "pce_core", "ppi"],
-  labor: ["labor", "growth"],
-  supply: ["market", "USAR", "MP", "RKLB", "SPCX", "TSLA", "GOOGL", "AAPL", "IBM", "AMZN", "META", "MSFT", "ORCL"],
-  capex: ["six", "AMZN", "GOOGL", "META", "MSFT", "ORCL", "SPCX"],
-};
-
 function familyCardTitle(_tab, familyId) {
   if (familyId === "labor" || familyId === "growth") return familyLabel(familyId);
   if (_tab === "supply" && familyId !== "market") return familyId;
@@ -101,33 +93,12 @@ function overviewFamilies(tab) {
   const byId = new Map(rows.map((row) => [row.id, row]));
   const ids = rows.length
     ? rows.map((row) => row.id)
-    : (OVERVIEW_FAMILIES[tab] || []);
+    : (MACRO_TAB_FAMILIES[tab] || []);
   const ordered = [...ids];
-  (OVERVIEW_FAMILIES[tab] || []).forEach((id) => {
+  (MACRO_TAB_FAMILIES[tab] || []).forEach((id) => {
     if (!ordered.includes(id)) ordered.push(id);
   });
   return ordered.map((id) => byId.get(id) || { id, latest: null, previous: null, as_of: null });
-}
-
-function cnSeriesPoint(block, seriesId) {
-  const bucket = block?.monthly || block?.weekly || block;
-  const dates = bucket?.dates || [];
-  const values = bucket?.columns?.[seriesId] || [];
-  let latest = null;
-  let previous = null;
-  let asOf = null;
-  for (let i = values.length - 1; i >= 0; i--) {
-    const v = values[i];
-    if (v == null || Number.isNaN(Number(v))) continue;
-    if (latest == null) {
-      latest = Number(v);
-      asOf = dates[i] || null;
-      continue;
-    }
-    previous = Number(v);
-    break;
-  }
-  return { latest, previous, asOf };
 }
 
 function chinaOverviewCards() {
@@ -211,67 +182,4 @@ export function renderMacroOverview(route) {
   const target = document.getElementById(`macro-overview-${focus}`);
   if (target) target.scrollIntoView({ block: "start" });
   else window.scrollTo(0, 0);
-}
-
-export function renderMacroHub() {
-  disposeCharts();
-  const app = document.getElementById("app");
-  if (!app) return;
-  const summary = appState.macroSummaryCache;
-  const cards = MACRO_TABS.map((tab) => {
-    const group = (summary?.groups || []).find((g) => g.id === tab);
-    const fam = ((group && group.families) || []).find((f) => !f.ui_hidden && !f.missing)
-      || ((group && group.families) || []).find((f) => !f.ui_hidden);
-    return macroCardHtml({
-      title: t(`tabs.${tab}`),
-      href: `#/macro/${tab}`,
-      latest: fam?.latest,
-      previous: fam?.previous,
-      asOf: fam?.as_of,
-    });
-  }).join("");
-  app.innerHTML = `
-    <section class="board-panel hub-overview">
-      ${sectionHeading(t("hubs.cats.macro"))}
-      <div class="trend-pills home-cards hub-overview-cards">${cards}</div>
-    </section>`;
-  syncStickyOffsets();
-  scrollActiveSubtabIntoView();
-}
-
-export function renderMacroTabOverview(tab) {
-  disposeCharts();
-  const app = document.getElementById("app");
-  if (!app) return;
-  const families = macroFamilies(tab);
-  let cards;
-  if (tab === "labor" || tab === "growth" || families.length <= 1) {
-    const fam = families[0];
-    const href = fam ? `#/macro/${tab}/${fam.id}` : `#/macro/${tab}`;
-    cards = macroCardHtml({
-      title: t(`tabs.${tab}`),
-      href,
-      latest: fam?.latest,
-      previous: fam?.previous,
-      asOf: fam?.as_of,
-    });
-  } else {
-    cards = families.map((fam) => macroCardHtml({
-      title: familyLabel(fam.id),
-      href: `#/macro/${tab}/${fam.id}`,
-      latest: fam.latest,
-      previous: fam.previous,
-      asOf: fam.as_of,
-      ...(tab === "capex"
-        ? { change: fam.yoy_delta ?? null, pct: fam.yoy_pct ?? null }
-        : {}),
-    })).join("");
-  }
-  app.innerHTML = `
-    <section class="board-panel hub-overview">
-      ${sectionHeading(t(`tabs.${tab}`))}
-      <div class="trend-pills home-cards hub-overview-cards">${cards}</div>
-    </section>`;
-  syncStickyOffsets();
-  scrollActiveSubtabIntoView();
 }

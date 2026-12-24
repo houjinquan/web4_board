@@ -3,23 +3,18 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 
 from api.auth import ingest_enabled, verify_admin
 from api.macro_refresh_service import (
+    MACRO_LANE,
     MACRO_TABS,
-    idle_macro_refresh_status,
-    read_macro_refresh_status,
-    reconcile_macro_refresh_status,
-    request_macro_refresh_cancel,
     run_macro_rebuild,
     run_macro_refresh,
-    write_macro_refresh_status,
 )
+from api.refresh_job_status import now_bj
 from api.refresh_stamps import macro_tab_is_fresh, read_stamps
 from api.schemas import (
     MacroFamilyDetailResponse,
@@ -35,7 +30,6 @@ from ingest.macro_orchestrator import (
     MACRO_NON_DAILY_FREQUENCIES,
     iter_raw_series,
 )
-from storage.file_lock import RefreshLock
 
 router = APIRouter(prefix="/api/macro", tags=["macro"])
 
@@ -50,38 +44,6 @@ def _read_json(path: Path) -> dict:
     if not path.exists():
         raise HTTPException(status_code=503, detail="Macro cache not ready")
     return json.loads(path.read_text(encoding="utf-8"))
-
-
-def _macro_lock(request: Request) -> RefreshLock:
-    return RefreshLock(_data_dir(request) / ".macro_refresh.lock")
-
-
-def _run_macro_job(
-    lock: RefreshLock,
-    data_dir: Path,
-    force: bool = False,
-) -> None:
-    try:
-        if ingest_enabled():
-            run_macro_refresh(data_dir, force=force)
-        else:
-            run_macro_rebuild(data_dir, force=force)
-    except Exception as exc:
-        current = read_macro_refresh_status(data_dir)
-        if current.get("state") == "running":
-            write_macro_refresh_status(
-                data_dir,
-                {
-                    **current,
-                    "state": "failed",
-                    "error": str(exc),
-                    "finished_at_bj": datetime.now(ZoneInfo("Asia/Shanghai")).strftime(
-                        "%Y-%m-%d %H:%M:%S"
-                    ),
-                },
-            )
-    finally:
-        lock.release()
 
 
 @router.get("/cn")
@@ -122,10 +84,7 @@ def macro_family(family_id: str, request: Request) -> MacroFamilyDetailResponse:
 
 @router.get("/refresh/status", response_model=RefreshStatusResponse)
 def macro_refresh_status(request: Request) -> RefreshStatusResponse:
-    data_dir = _data_dir(request)
-    lock = _macro_lock(request)
-    payload = reconcile_macro_refresh_status(data_dir, lock_held=lock.is_held())
-    return RefreshStatusResponse(**payload)
+    return RefreshStatusResponse(**MACRO_LANE.reconcile_status(_data_dir(request)))
 
 
 @router.post("/refresh/cancel", response_model=RefreshStatusResponse)
@@ -133,8 +92,7 @@ def macro_refresh_cancel(
     request: Request,
     _admin: dict = Depends(verify_admin),
 ) -> RefreshStatusResponse:
-    data_dir = _data_dir(request)
-    return RefreshStatusResponse(**request_macro_refresh_cancel(data_dir))
+    return RefreshStatusResponse(**MACRO_LANE.request_cancel(_data_dir(request)))
 
 
 @router.post("/refresh", response_model=RefreshStatusResponse, status_code=202)
@@ -145,10 +103,7 @@ def macro_refresh_start(
     _admin: dict = Depends(verify_admin),
 ) -> RefreshStatusResponse:
     data_dir = _data_dir(request)
-    lock = _macro_lock(request)
-    if not lock.acquire(timeout=0):
-        current = read_macro_refresh_status(data_dir)
-        raise HTTPException(status_code=409, detail=current)
+    lock = MACRO_LANE.acquire_or_409(data_dir)
 
     force = bool(body.force) if body else False
     total = len(iter_raw_series(frequencies=MACRO_NON_DAILY_FREQUENCIES)) + len(
@@ -160,13 +115,20 @@ def macro_refresh_start(
     else:
         skipped = [f"macro:{name}" for name in MACRO_TABS if macro_tab_is_fresh(stamps, name)]
     started = {
-        **idle_macro_refresh_status(),
+        **MACRO_LANE.status.idle(),
         "state": "running",
         "scope": "macro",
         "skipped": skipped,
         "progress": {"done": 0, "total": total},
-        "started_at_bj": datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d %H:%M:%S"),
+        "started_at_bj": now_bj(),
     }
-    write_macro_refresh_status(data_dir, started)
-    background_tasks.add_task(_run_macro_job, lock, data_dir, force)
+    MACRO_LANE.status.write(data_dir, started)
+
+    def _run() -> None:
+        if ingest_enabled():
+            run_macro_refresh(data_dir, force=force)
+        else:
+            run_macro_rebuild(data_dir, force=force)
+
+    background_tasks.add_task(MACRO_LANE.run_job, lock, data_dir, _run)
     return RefreshStatusResponse(**started)

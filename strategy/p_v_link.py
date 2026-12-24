@@ -137,21 +137,9 @@ def _tr_pulse_pair(
 
 
 def _trailing_percentile(series: pd.Series, years: int, min_samples: int) -> pd.Series:
-    dates = pd.to_datetime(series.index)
-    vals = series.to_numpy(dtype=float, copy=False)
-    out = np.full(len(series), np.nan)
-    for i in range(len(series)):
-        v = vals[i]
-        if not np.isfinite(v):
-            continue
-        cutoff = dates[i] - pd.DateOffset(years=years)
-        sl = vals[: i + 1]
-        ds = dates[: i + 1]
-        window = sl[(ds >= cutoff) & np.isfinite(sl)]
-        if len(window) < min_samples:
-            continue
-        out[i] = float((window <= v).sum() / len(window) * 100.0)
-    return pd.Series(out, index=series.index)
+    from metrics.percentile import trailing_percentile
+
+    return trailing_percentile(series.index, series, years, min_samples)
 
 
 def _sticky_states(

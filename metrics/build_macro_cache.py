@@ -172,38 +172,57 @@ def rebuild_macro_family(family_id: str, data_dir: Path) -> dict | None:
     return payload
 
 
-def _family_summary_row(family: MacroFamily, data_dir: Path) -> dict | None:
-    detail = rebuild_macro_family(family.id, data_dir)
-    if detail is None:
-        return None
-    chart_meta = [
-        {
-            "series_id": c["series_id"],
-            "role": c["role"],
-            "unit": c["unit"],
-            "missing": c["missing"],
-            "latest": c["latest"],
-            "previous": c["previous"],
-            "as_of": c["as_of"],
-            "source": c["source"],
-        }
-        for c in detail["charts"]
-    ]
-    return {
+def family_summary_row_from_detail(
+    detail: dict,
+    *,
+    ui_hidden: bool | None = None,
+    summary_as_charts: bool = False,
+    combo_chart: bool | None = None,
+    include_yoy: bool = False,
+) -> dict:
+    row: dict = {
         "id": detail["id"],
         "primary_series_id": detail["primary_series_id"],
         "show_subtabs": detail["show_subtabs"],
-        "ui_hidden": family.ui_hidden,
-        "summary_as_charts": family.summary_as_charts,
-        "combo_chart": family.combo_chart,
+        "ui_hidden": bool(detail.get("ui_hidden")) if ui_hidden is None else ui_hidden,
+        "summary_as_charts": summary_as_charts,
+        "combo_chart": bool(detail.get("combo_chart")) if combo_chart is None else combo_chart,
         "unit": detail["unit"],
         "latest": detail["latest"],
         "previous": detail["previous"],
         "as_of": detail["as_of"],
         "source": detail["source"],
         "missing": detail["missing"],
-        "charts": chart_meta,
+        "charts": [
+            {
+                "series_id": c["series_id"],
+                "role": c["role"],
+                "unit": c["unit"],
+                "missing": c["missing"],
+                "latest": c["latest"],
+                "previous": c["previous"],
+                "as_of": c["as_of"],
+                "source": c["source"],
+            }
+            for c in detail["charts"]
+        ],
     }
+    if include_yoy:
+        row["yoy_delta"] = detail.get("yoy_delta")
+        row["yoy_pct"] = detail.get("yoy_pct")
+    return row
+
+
+def _family_summary_row(family: MacroFamily, data_dir: Path) -> dict | None:
+    detail = rebuild_macro_family(family.id, data_dir)
+    if detail is None:
+        return None
+    return family_summary_row_from_detail(
+        detail,
+        ui_hidden=family.ui_hidden,
+        summary_as_charts=family.summary_as_charts,
+        combo_chart=family.combo_chart,
+    )
 
 
 def _summary_metric_row(
@@ -325,22 +344,63 @@ def write_macro_family(data_dir: Path, payload: dict) -> None:
     write_json_atomic(path, payload)
 
 
-def rebuild_all_macro_cache(data_dir: Path) -> dict:
-    """写 summary + 各族 JSON + 各指标 JSON。"""
-    summary = rebuild_macro_summary(data_dir)
-    write_macro_summary(data_dir, summary)
-    cfg = load_macro()
-    for family in cfg.families:
-        detail = rebuild_macro_family(family.id, data_dir)
-        path = data_dir / "cache" / "macro" / "families" / f"{family.id}.json"
-        if detail is None:
-            if path.exists():
-                path.unlink()
-            continue
-        write_macro_family(data_dir, detail)
+def _build_and_write_company_families(data_dir: Path) -> list[dict]:
+    rows: list[dict] = []
     for ticker in company_family_ids():
-        write_macro_family(data_dir, rebuild_company_family(ticker, data_dir))
-    try_write_all_capex_families(data_dir)
+        detail = rebuild_company_family(ticker, data_dir)
+        write_macro_family(data_dir, detail)
+        rows.append(family_summary_row_from_detail(detail))
+    return rows
+
+
+def _build_and_write_capex_families(
+    data_dir: Path, *, strict: bool, previous: list[dict]
+) -> list[dict]:
+    from metrics.build_capex_cache import build_and_write_capex_families
+    from ingest.capex_tables import CapexTableError
+
+    try:
+        payloads = build_and_write_capex_families(data_dir)
+    except CapexTableError:
+        if strict:
+            raise
+        return previous
+    return [family_summary_row_from_detail(p, include_yoy=True) for p in payloads]
+
+
+def rebuild_all_macro_cache(data_dir: Path) -> dict:
+    """写 summary + 各族 JSON + 各指标 JSON（每个 family 仅算一次）。"""
+    cfg = load_macro()
+    prev_capex = _previous_capex_rows(data_dir)
+    groups: list[dict] = []
+    for tab in TAB_ORDER:
+        rows: list[dict] = []
+        for family in cfg.families:
+            if family.tab != tab:
+                continue
+            detail = rebuild_macro_family(family.id, data_dir)
+            path = data_dir / "cache" / "macro" / "families" / f"{family.id}.json"
+            if detail is None:
+                if path.exists():
+                    path.unlink()
+                continue
+            write_macro_family(data_dir, detail)
+            rows.append(
+                family_summary_row_from_detail(
+                    detail,
+                    ui_hidden=family.ui_hidden,
+                    summary_as_charts=family.summary_as_charts,
+                    combo_chart=family.combo_chart,
+                )
+            )
+        if tab == "supply":
+            rows.extend(_build_and_write_company_families(data_dir))
+        if tab == "capex":
+            rows.extend(_build_and_write_capex_families(data_dir, strict=False, previous=prev_capex))
+        group: dict = {"id": tab, "families": rows, "indicators": []}
+        if tab == "rates":
+            group["summary_rows"] = _rates_summary_rows(data_dir)
+        groups.append(group)
     for indicator in cfg.indicators:
         detail = rebuild_macro_indicator(indicator.id, data_dir)
         if detail is None:
@@ -350,25 +410,28 @@ def rebuild_all_macro_cache(data_dir: Path) -> dict:
             continue
         write_macro_indicator(data_dir, detail)
     write_cn_cache(data_dir)
+    groups.append(cn_summary_group(data_dir))
+    summary = {"generated_at_bj": _now_bj(), "groups": groups}
+    write_macro_summary(data_dir, summary)
     return summary
 
 
-def _rebuild_supply_and_capex_family_files(data_dir: Path, *, strict_capex: bool) -> None:
-    """Shared cash parquet feeds both tabs; only the capex lane fails on bad capex tables."""
-    for ticker in company_family_ids():
-        write_macro_family(data_dir, rebuild_company_family(ticker, data_dir))
-    if strict_capex:
-        write_all_capex_families(data_dir)
-    else:
-        try_write_all_capex_families(data_dir)
-
-
-def _upsert_summary_group(groups: list[dict], group_id: str, families_rows: list[dict]) -> None:
+def _upsert_summary_group(
+    groups: list[dict],
+    group_id: str,
+    families_rows: list[dict],
+    *,
+    summary_rows: list[dict] | None = None,
+) -> None:
     for group in groups:
         if group.get("id") == group_id:
             group["families"] = families_rows
+            if summary_rows is not None:
+                group["summary_rows"] = summary_rows
             return
     new_group: dict = {"id": group_id, "families": families_rows, "indicators": []}
+    if summary_rows is not None:
+        new_group["summary_rows"] = summary_rows
     order = list(TAB_ORDER) + ["cn"]
     insert_at = len(groups)
     if group_id in order:
@@ -382,7 +445,7 @@ def _upsert_summary_group(groups: list[dict], group_id: str, families_rows: list
 
 
 def rebuild_macro_tab_cache(tab: str, data_dir: Path) -> dict:
-    """仅重建某 tab 的族/指标 cache，并局部更新 summary。"""
+    """仅重建某 tab 的族/指标 cache，并局部更新 summary（单遍构建）。"""
     if tab == "cn":
         write_cn_cache(data_dir)
         summary_path = data_dir / "cache" / "macro" / "summary.json"
@@ -405,18 +468,26 @@ def rebuild_macro_tab_cache(tab: str, data_dir: Path) -> dict:
                 fam_path.unlink()
             continue
         write_macro_family(data_dir, detail)
-        row = _family_summary_row(family, data_dir)
-        if row is not None:
-            families_rows.append(row)
-    if tab == "supply":
-        _rebuild_supply_and_capex_family_files(data_dir, strict_capex=False)
-        for ticker in company_family_ids():
-            families_rows.append(company_family_summary_row(ticker, data_dir))
+        families_rows.append(
+            family_summary_row_from_detail(
+                detail,
+                ui_hidden=family.ui_hidden,
+                summary_as_charts=family.summary_as_charts,
+                combo_chart=family.combo_chart,
+            )
+        )
 
-    if tab == "capex":
-        _rebuild_supply_and_capex_family_files(data_dir, strict_capex=True)
-        for family_id in capex_family_ids():
-            families_rows.append(capex_family_summary_row(family_id, data_dir))
+    company_rows: list[dict] | None = None
+    capex_rows: list[dict] | None = None
+    if tab in {"supply", "capex"}:
+        company_rows = _build_and_write_company_families(data_dir)
+        capex_rows = _build_and_write_capex_families(
+            data_dir,
+            strict=(tab == "capex"),
+            previous=_previous_capex_rows(data_dir, summary),
+        )
+        if tab == "supply":
+            families_rows.extend(company_rows)
 
     for indicator in cfg.indicators:
         if indicator.tab != tab:
@@ -433,9 +504,7 @@ def rebuild_macro_tab_cache(tab: str, data_dir: Path) -> dict:
     if tab in {"supply", "capex"}:
         if tab == "supply":
             supply_rows = families_rows
-            capex_rows = try_capex_summary_rows(data_dir, _previous_capex_rows(data_dir, summary))
         else:
-            capex_rows = families_rows
             company_ids = set(company_family_ids())
             existing = next((g for g in groups if g.get("id") == "supply"), None)
             supply_rows = [
@@ -443,36 +512,14 @@ def rebuild_macro_tab_cache(tab: str, data_dir: Path) -> dict:
                 for row in (existing.get("families") or [] if existing else [])
                 if row.get("id") not in company_ids
             ]
-            supply_rows.extend(
-                company_family_summary_row(ticker, data_dir) for ticker in company_family_ids()
-            )
+            supply_rows.extend(company_rows or [])
         _upsert_summary_group(groups, "supply", supply_rows)
-        _upsert_summary_group(groups, "capex", capex_rows)
+        _upsert_summary_group(groups, "capex", capex_rows or [])
         summary["groups"] = groups
     else:
-        updated = False
-        for group in groups:
-            if group.get("id") == tab:
-                group["families"] = families_rows
-                if tab == "rates":
-                    group["summary_rows"] = _rates_summary_rows(data_dir)
-                updated = True
-                break
-        if not updated:
-            new_group: dict = {"id": tab, "families": families_rows, "indicators": []}
-            if tab == "rates":
-                new_group["summary_rows"] = _rates_summary_rows(data_dir)
-            order = list(TAB_ORDER) + ["cn"]
-            insert_at = len(groups)
-            if tab in order:
-                wanted = order.index(tab)
-                for idx, group in enumerate(groups):
-                    gid = group.get("id")
-                    if gid in order and order.index(gid) > wanted:
-                        insert_at = idx
-                        break
-            groups.insert(insert_at, new_group)
-            summary["groups"] = groups
+        rates_rows = _rates_summary_rows(data_dir) if tab == "rates" else None
+        _upsert_summary_group(groups, tab, families_rows, summary_rows=rates_rows)
+        summary["groups"] = groups
     summary["generated_at_bj"] = _now_bj()
     write_macro_summary(data_dir, summary)
     return summary

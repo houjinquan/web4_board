@@ -1,8 +1,10 @@
-/** Refresh controller: one deep module for all Refresh lanes. */
-import { REFRESH_STALE_MS, appState } from "./state.js";
+/** Refresh controller: one deep module owning Refresh lanes, UI menu, banner, and last-run panel. */
 import {
-  t, api, authHeaders, showToast, parseBjMs, setRefreshUiBusy,
-  refreshStatusText, skipNames, isAdmin,
+  MARKET_BOARD, REFRESH_STALE_MS, SENTIMENT_BOARDS, appState, hub,
+} from "./state.js";
+import {
+  t, api, authHeaders, showToast, parseBjMs, parseHash, marketBoard,
+  isAdmin, canSeeTooltips,
 } from "./core.js";
 
 const LANES = {
@@ -31,13 +33,224 @@ const LANES = {
 
 const LANE_ORDER = ["vol", "options_prices", "macro"];
 
-let hooks = { afterLane: async () => {} };
+let hooks = {
+  afterLane: async () => {},
+  intentForCurrentSymbol: () => null,
+};
 let pollTimer = null;
 let pollStartedAt = null;
 let carrySkips = [];
 
-export function attachRefresh({ afterLane } = {}) {
+export function attachRefresh({ afterLane, intentForCurrentSymbol } = {}) {
   hooks.afterLane = typeof afterLane === "function" ? afterLane : async () => {};
+  if (typeof intentForCurrentSymbol === "function") {
+    hooks.intentForCurrentSymbol = intentForCurrentSymbol;
+  }
+  hub.renderRefreshMenu = renderRefreshMenu;
+}
+
+export function renderRefreshMenu() {
+  const menu = document.getElementById("refresh-menu");
+  if (!menu) return;
+  menu.hidden = !isAdmin();
+  const btn = document.getElementById("refresh-menu-btn");
+  if (!btn) return;
+  const mode = appState.refreshUiMode || "idle";
+  if (mode === "running") {
+    btn.textContent = t("refresh.abort");
+    if (canSeeTooltips()) btn.title = t("refresh.abort");
+    else btn.removeAttribute("title");
+  } else if (mode === "continue") {
+    btn.textContent = `${t("refresh.continue")} ▾`;
+    if (canSeeTooltips()) btn.title = t("refresh.continue");
+    else btn.removeAttribute("title");
+  } else {
+    btn.textContent = `${t("refresh.menu")} ▾`;
+    if (canSeeTooltips()) btn.title = t("refresh.menu");
+    else btn.removeAttribute("title");
+  }
+  const resumeItem = menu.querySelector('[data-action="resume"]');
+  if (resumeItem) {
+    resumeItem.hidden = mode !== "continue";
+    resumeItem.textContent = t("refresh.continue");
+  }
+  menu.querySelector('[data-action="combined"]').textContent = t("refresh.combined");
+  menu.querySelector('[data-action="vol"]').textContent = t("refresh.vol");
+  const laggingItem = menu.querySelector('[data-action="lagging"]');
+  if (laggingItem) laggingItem.textContent = t("refresh.lagging");
+  menu.querySelector('[data-action="options-prices"]').textContent = t("refresh.optionsPrices");
+  menu.querySelector('[data-action="macro"]').textContent = t("refresh.macro");
+  const asiaItem = menu.querySelector('[data-action="asia"]');
+  if (asiaItem) asiaItem.textContent = t("refresh.asia");
+  const route = parseHash();
+  const symbolItem = menu.querySelector('[data-action="symbol"]');
+  if (symbolItem) {
+    const showSymbol = (route.view === "market" && route.id)
+      || (route.view === "options" && route.ticker);
+    symbolItem.hidden = !showSymbol;
+    symbolItem.textContent = t("refresh.symbol");
+  }
+}
+
+hub.renderRefreshMenu = renderRefreshMenu;
+
+export function bindRefreshMenu() {
+  const btn = document.getElementById("refresh-menu-btn");
+  const dropdown = document.getElementById("refresh-dropdown");
+  if (!btn || !dropdown || btn.dataset.bound) return;
+  btn.dataset.bound = "1";
+  btn.onclick = (e) => {
+    e.stopPropagation();
+    if (appState.refreshUiMode === "running") {
+      abort().catch((err) => console.error(err));
+      return;
+    }
+    const open = dropdown.hidden;
+    dropdown.hidden = !open;
+    btn.setAttribute("aria-expanded", String(open));
+  };
+  dropdown.querySelectorAll(".refresh-dropdown-item").forEach((item) => {
+    item.onclick = (e) => {
+      e.stopPropagation();
+      dropdown.hidden = true;
+      btn.setAttribute("aria-expanded", "false");
+      const action = item.dataset.action;
+      if (action === "resume") {
+        resumeLastIntent();
+        return;
+      }
+      appState.refreshUiMode = "idle";
+      appState.refreshIntent = null;
+      if (action === "symbol") {
+        const intent = hooks.intentForCurrentSymbol();
+        if (intent) start(intent);
+      } else if (action === "asia") {
+        start({ kind: "vol", scope: "asia", force: true });
+      } else if (action === "vol") {
+        start({ kind: "vol", scope: "all", force: false });
+      } else if (action === "lagging") {
+        start({ kind: "vol", scope: "lagging", force: false });
+      } else if (action === "options-prices") {
+        start({ kind: "options_prices" });
+      } else if (action === "macro") {
+        start({ kind: "macro" });
+      } else if (action === "combined") {
+        start({ kind: "combined" });
+      }
+    };
+  });
+  document.addEventListener("click", () => {
+    dropdown.hidden = true;
+    btn.setAttribute("aria-expanded", "false");
+  });
+}
+
+export function refreshItemLabel(page, itemId) {
+  if (!itemId) return "";
+  if (page === "vol" || SENTIMENT_BOARDS.includes(page)) {
+    const key = `marketNames.${itemId}.underlying`;
+    const name = t(key);
+    return name === key ? itemId : name;
+  }
+  if (page === "rates" || page === "macro") {
+    const key = `macro.indicators.${itemId}`;
+    const name = t(key);
+    return name === key ? itemId : name;
+  }
+  return String(itemId);
+}
+
+export function skipNames(skipped) {
+  /** 整板跳过用板块名；一块里的市场都跳过时也收成板块名。 */
+  const keys = Array.isArray(skipped) ? skipped : [];
+  const labels = [];
+  const seen = new Set();
+  const add = (label) => {
+    if (!label || seen.has(label)) return;
+    seen.add(label);
+    labels.push(label);
+  };
+  const marketIds = keys.filter((key) => key.startsWith("market:")).map((key) => key.slice(7));
+  const byBoard = {};
+  marketIds.forEach((id) => {
+    const board = marketBoard(id);
+    if (!byBoard[board]) byBoard[board] = [];
+    byBoard[board].push(id);
+  });
+  const collapsed = new Set();
+  Object.entries(byBoard).forEach(([board, ids]) => {
+    const universe = Object.entries(MARKET_BOARD).filter(([, value]) => value === board).map(([id]) => id);
+    if (universe.length && universe.every((id) => ids.includes(id))) collapsed.add(board);
+  });
+  keys.forEach((key) => {
+    if (key.startsWith("board:")) add(t(`refresh.page.${key.slice(6)}`));
+    else if (key.startsWith("macro:")) add(t(`refresh.page.${key.slice(6)}`));
+    else if (key === "rates" || key === "options_prices") add(t(`refresh.page.${key}`));
+    else if (key.startsWith("market:")) {
+      const id = key.slice(7);
+      const board = marketBoard(id);
+      if (collapsed.has(board)) add(t(`refresh.page.${board}`));
+      else add(refreshItemLabel("vol", id));
+    }
+  });
+  return labels.join("、");
+}
+
+export function refreshStatusText(status, { failed = false } = {}) {
+  const done = status?.progress?.done ?? 0;
+  const total = status?.progress?.total ?? 0;
+  const page = status?.page;
+  const itemId = status?.item_id;
+  const pageName = page ? t(`refresh.page.${page}`) : "";
+  const item = page && itemId ? refreshItemLabel(page, itemId) : "";
+  const names = skipNames(status?.skipped);
+  if (failed) {
+    if (pageName && item) return t("refresh.failedItem", { page: pageName, item });
+    return t("refresh.failed", { error: status?.error || "unknown" });
+  }
+  if (status?.skipped_only && names) return t("refresh.doneSkipped", { names });
+  let text = "";
+  if (pageName && item) text = t("refresh.runningItem", { page: pageName, item, done, total });
+  else text = t("refresh.running", { done, total });
+  if (names) text += t("refresh.skipSuffix", { names });
+  return text;
+}
+
+export function setRefreshUiBusy(busy, text, { showBanner = true, mode = null } = {}) {
+  const nextMode = mode || (busy ? "running" : "idle");
+  appState.refreshUiMode = nextMode;
+  const running = nextMode === "running";
+  document.querySelectorAll(".refresh-dropdown-item").forEach((el) => {
+    el.disabled = running;
+  });
+  const btn = document.getElementById("refresh-menu-btn");
+  if (btn) {
+    btn.disabled = false;
+    btn.classList.toggle("loading", running);
+  }
+  const dropdown = document.getElementById("refresh-dropdown");
+  if (dropdown && running) {
+    dropdown.hidden = true;
+    if (btn) btn.setAttribute("aria-expanded", "false");
+  }
+  renderRefreshMenu();
+  const banner = document.getElementById("refresh-banner");
+  if (text && showBanner) {
+    banner.hidden = false;
+    banner.textContent = text;
+  } else if (!showBanner || !text) {
+    banner.hidden = true;
+    banner.textContent = "";
+  }
+}
+
+export function clearRefreshContinueMode() {
+  if (appState.refreshUiMode !== "continue") return;
+  appState.refreshUiMode = "idle";
+  appState.refreshIntent = null;
+  appState.refreshLane = null;
+  appState.combinedRefreshActive = false;
+  setRefreshUiBusy(false, "");
 }
 
 function clearPollTimer() {
@@ -260,7 +473,47 @@ async function finishLane(laneId, intent, final, {
   return final;
 }
 
-async function startVol(intent) {
+async function runLane({
+  laneId,
+  stored,
+  recordIntent = true,
+  showBanner = true,
+  initialStatus,
+  post,
+  handleSpecialStatus = null,
+  authQuiet = false,
+  errorQuiet = false,
+  finishQuiet = false,
+  priorAllSkipped = null,
+}) {
+  clearPollTimer();
+  pollStartedAt = Date.now();
+  appState.refreshLane = laneId;
+  rememberRefreshIntent(stored, { recordIntent });
+  setRefreshUiBusy(
+    true,
+    showBanner ? refreshStatusText(initialStatus) : "",
+    { showBanner, mode: "running" },
+  );
+  const res = await post();
+  const early = await handleAuthBusyErrors(res, { quiet: authQuiet });
+  if (early) return early;
+  if (handleSpecialStatus) {
+    const handled = await handleSpecialStatus(res);
+    if (handled) return handled;
+  }
+  if (!res.ok && res.status !== 202) {
+    setRefreshUiBusy(false, "");
+    clearLaneUi();
+    if (!errorQuiet) showToast(t("refresh.failed", { error: res.status }));
+    return { state: "failed", error: String(res.status) };
+  }
+  if (showBanner) await applyRefreshBanner(res);
+  const final = await pollUntilDone(laneId, { showBanner });
+  return finishLane(laneId, stored, final, { quiet: finishQuiet, priorAllSkipped });
+}
+
+function startVol(intent) {
   const {
     scope,
     marketId = null,
@@ -269,68 +522,46 @@ async function startVol(intent) {
     force = false,
     recordIntent = true,
   } = intent;
-  const stored = {
-    kind: "vol",
-    scope,
-    marketId,
-    quiet,
-    quietBanner,
-    force,
-  };
-  clearPollTimer();
-  pollStartedAt = Date.now();
-  appState.refreshLane = "vol";
-  rememberRefreshIntent(stored, { recordIntent });
-  const showBanner = !quietBanner;
-  const bannerPage = scope === "asia" ? "asia" : "vol";
-  setRefreshUiBusy(
-    true,
-    showBanner ? refreshStatusText(withCarry({
-      page: bannerPage,
+  const stored = { kind: "vol", scope, marketId, quiet, quietBanner, force };
+  return runLane({
+    laneId: "vol",
+    stored,
+    recordIntent,
+    showBanner: !quietBanner,
+    initialStatus: withCarry({
+      page: scope === "asia" ? "asia" : "vol",
       item_id: scope === "asia" || scope === "lagging" ? "" : (marketId || ""),
       progress: {
         done: 0,
         total: scope === "all" || scope === "asia" || scope === "lagging" ? 0 : 1,
       },
-    })) : "",
-    { showBanner, mode: "running" },
-  );
-  const res = await postVolRefresh(
-    scope,
-    marketId,
-    scope === "market" || scope === "asia" ? true : force,
-  );
-  const early = await handleAuthBusyErrors(res, { quiet });
-  if (early) return early;
-  if (res.status === 400 && scope === "lagging") {
-    let detail = "";
-    try {
-      const body = await res.json();
-      detail = body && body.detail;
-    } catch (err) {
-      console.error(err);
-    }
-    setRefreshUiBusy(false, "");
-    clearLaneUi();
-    if (detail === "no_lagging") {
-      if (!quiet) showToast(t("refresh.noLagging"));
-      return { state: "done", skipped_only: true, scope: "lagging" };
-    }
-    if (!quiet) showToast(t("refresh.failed", { error: res.status }));
-    return { state: "failed", error: String(res.status) };
-  }
-  if (!res.ok && res.status !== 202) {
-    setRefreshUiBusy(false, "");
-    clearLaneUi();
-    if (!quiet) showToast(t("refresh.failed", { error: res.status }));
-    return { state: "failed", error: String(res.status) };
-  }
-  if (showBanner) await applyRefreshBanner(res);
-  const final = await pollUntilDone("vol", { showBanner });
-  return finishLane("vol", stored, final, { quiet });
+    }),
+    post: () => postVolRefresh(scope, marketId, scope === "market" || scope === "asia" ? true : force),
+    authQuiet: quiet,
+    errorQuiet: quiet,
+    finishQuiet: quiet,
+    handleSpecialStatus: async (res) => {
+      if (res.status !== 400 || scope !== "lagging") return null;
+      let detail = "";
+      try {
+        const body = await res.json();
+        detail = body && body.detail;
+      } catch (err) {
+        console.error(err);
+      }
+      setRefreshUiBusy(false, "");
+      clearLaneUi();
+      if (detail === "no_lagging") {
+        if (!quiet) showToast(t("refresh.noLagging"));
+        return { state: "done", skipped_only: true, scope: "lagging" };
+      }
+      if (!quiet) showToast(t("refresh.failed", { error: res.status }));
+      return { state: "failed", error: String(res.status) };
+    },
+  });
 }
 
-async function startOptionsPrices(intent) {
+function startOptionsPrices(intent) {
   const {
     ticker = null,
     quietBanner = false,
@@ -338,76 +569,39 @@ async function startOptionsPrices(intent) {
     force = false,
     recordIntent = true,
   } = intent;
-  const stored = {
-    kind: "options_prices",
-    ticker,
-    quietBanner,
-    quiet,
-    force,
-  };
-  clearPollTimer();
-  pollStartedAt = Date.now();
-  appState.refreshLane = "options_prices";
-  rememberRefreshIntent(stored, { recordIntent });
-  setRefreshUiBusy(
-    true,
-    quietBanner ? "" : refreshStatusText({
+  const stored = { kind: "options_prices", ticker, quietBanner, quiet, force };
+  return runLane({
+    laneId: "options_prices",
+    stored,
+    recordIntent,
+    showBanner: !quietBanner,
+    initialStatus: {
       page: "options_prices",
       item_id: ticker || "",
       progress: { done: 0, total: ticker ? 1 : 0 },
-    }),
-    { showBanner: !quietBanner, mode: "running" },
-  );
-  const res = await postOptionsPricesRefresh(ticker, force);
-  const early = await handleAuthBusyErrors(res, { quiet: false });
-  if (early) return early;
-  if (!res.ok && res.status !== 202) {
-    setRefreshUiBusy(false, "");
-    clearLaneUi();
-    showToast(t("refresh.failed", { error: res.status }));
-    return { state: "failed", error: String(res.status) };
-  }
-  if (!quietBanner) await applyRefreshBanner(res);
-  const final = await pollUntilDone("options_prices", { showBanner: !quietBanner });
-  return finishLane("options_prices", stored, final, { quiet });
+    },
+    post: () => postOptionsPricesRefresh(ticker, force),
+    finishQuiet: quiet,
+  });
 }
 
-async function startMacro(intent) {
+function startMacro(intent) {
   const {
     quietBanner = false,
     force = false,
     priorAllSkipped = null,
     recordIntent = true,
-    quiet = false,
   } = intent;
-  const stored = {
-    kind: "macro",
-    quietBanner,
-    force,
-    priorAllSkipped,
-  };
-  clearPollTimer();
-  pollStartedAt = Date.now();
-  appState.refreshLane = "macro";
-  rememberRefreshIntent(stored, { recordIntent });
-  setRefreshUiBusy(
-    true,
-    quietBanner ? "" : refreshStatusText({ page: "macro", progress: { done: 0, total: 1 } }),
-    { showBanner: !quietBanner, mode: "running" },
-  );
-  const res = await postMacroRefresh(force);
-  const early = await handleAuthBusyErrors(res, { quiet: quietBanner });
-  if (early) return early;
-  if (!res.ok && res.status !== 202) {
-    setRefreshUiBusy(false, "");
-    clearLaneUi();
-    showToast(t("refresh.failed", { error: res.status }));
-    return { state: "failed", error: String(res.status) };
-  }
-  if (!quietBanner) await applyRefreshBanner(res);
-  const final = await pollUntilDone("macro", { showBanner: !quietBanner });
-  return finishLane("macro", stored, final, {
-    quiet: quietBanner,
+  const stored = { kind: "macro", quietBanner, force, priorAllSkipped };
+  return runLane({
+    laneId: "macro",
+    stored,
+    recordIntent,
+    showBanner: !quietBanner,
+    initialStatus: { page: "macro", progress: { done: 0, total: 1 } },
+    post: () => postMacroRefresh(force),
+    authQuiet: quietBanner,
+    finishQuiet: quietBanner,
     priorAllSkipped,
   });
 }
@@ -508,12 +702,9 @@ async function attachRunningLane(laneId, status) {
     if (laneSuccess(laneId, final.state)) {
       settleRefreshBanner(final);
       await hooks.afterLane({ lane: laneId, intent, final, reason: "success" });
+      showToast(t("refresh.done"));
       if (laneId === "vol" || laneId === "options_prices") {
-        if (laneId === "vol") showToast(t("refresh.done"));
-        else showToast(t("refresh.done"));
         await renderRefreshLast();
-      } else {
-        showToast(t("refresh.done"));
       }
     } else if (final.state === "cancelled") {
       await hooks.afterLane({ lane: laneId, intent, final, reason: "cancelled" });

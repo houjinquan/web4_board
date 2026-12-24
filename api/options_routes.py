@@ -3,24 +3,19 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime
 from pathlib import Path
 from typing import Any
-from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from api.auth import verify_admin
 from api.options_refresh_service import (
-    idle_options_prices_refresh_status,
+    OPTIONS_PRICES_LANE,
     read_options_prices_refresh_last,
-    read_options_prices_refresh_status,
-    reconcile_options_prices_refresh_status,
-    request_options_prices_refresh_cancel,
     run_options_prices_rebuild,
-    write_options_prices_refresh_status,
 )
+from api.refresh_job_status import now_bj
 from api.schemas import (
     OptionsOasSnap,
     OptionsOasSnapsResponse,
@@ -47,7 +42,6 @@ from metrics.strategy_windows import (
     pack_options_windows,
 )
 from metrics.window_return import window_metrics
-from storage.file_lock import RefreshLock
 
 router = APIRouter(prefix="/api", tags=["options"])
 
@@ -109,36 +103,6 @@ def normalize_options_daily(raw: Any) -> dict[str, Any]:
     return daily
 
 
-def _options_prices_lock(request: Request) -> RefreshLock:
-    return RefreshLock(_data_dir(request) / ".options_prices_refresh.lock")
-
-
-def _run_options_prices_job(
-    lock: RefreshLock,
-    data_dir: Path,
-    ticker: str | None,
-    force: bool = False,
-) -> None:
-    try:
-        run_options_prices_rebuild(data_dir, ticker=ticker, force=force)
-    except Exception as exc:  # noqa: BLE001
-        current = read_options_prices_refresh_status(data_dir)
-        if current.get("state") == "running":
-            write_options_prices_refresh_status(
-                data_dir,
-                {
-                    **current,
-                    "state": "failed",
-                    "error": str(exc),
-                    "finished_at_bj": datetime.now(ZoneInfo("Asia/Shanghai")).strftime(
-                        "%Y-%m-%d %H:%M:%S"
-                    ),
-                },
-            )
-    finally:
-        lock.release()
-
-
 def _summary_from_disk(data_dir: Path, payload: dict | None = None) -> dict:
     """子标签以磁盘上的标的为准；没有价格缓存的记入 missing。"""
     tickers = option_chip_tickers()
@@ -170,10 +134,7 @@ def options_summary(request: Request) -> OptionsSummaryResponse:
 
 @router.get("/options/refresh/prices/status", response_model=RefreshStatusResponse)
 def options_prices_refresh_status(request: Request) -> RefreshStatusResponse:
-    data_dir = _data_dir(request)
-    lock = _options_prices_lock(request)
-    payload = reconcile_options_prices_refresh_status(data_dir, lock_held=lock.is_held())
-    return RefreshStatusResponse(**payload)
+    return RefreshStatusResponse(**OPTIONS_PRICES_LANE.reconcile_status(_data_dir(request)))
 
 
 @router.post("/options/refresh/prices/cancel", response_model=RefreshStatusResponse)
@@ -181,8 +142,7 @@ def options_prices_refresh_cancel(
     request: Request,
     _admin: dict = Depends(verify_admin),
 ) -> RefreshStatusResponse:
-    data_dir = _data_dir(request)
-    return RefreshStatusResponse(**request_options_prices_refresh_cancel(data_dir))
+    return RefreshStatusResponse(**OPTIONS_PRICES_LANE.request_cancel(_data_dir(request)))
 
 
 @router.get("/options/refresh/prices/last", response_model=RefreshLastResponse)
@@ -204,23 +164,25 @@ def options_prices_refresh_start(
         raise HTTPException(status_code=400, detail="Unknown options ticker")
 
     data_dir = _data_dir(request)
-    lock = _options_prices_lock(request)
-    if not lock.acquire(timeout=0):
-        current = read_options_prices_refresh_status(data_dir)
-        raise HTTPException(status_code=409, detail=current)
+    lock = OPTIONS_PRICES_LANE.acquire_or_409(data_dir)
 
     started = {
-        **idle_options_prices_refresh_status(),
+        **OPTIONS_PRICES_LANE.status.idle(),
         "state": "running",
         "scope": "options_prices_ticker" if ticker else "options_prices",
         "page": "options_prices",
         "item_id": ticker or (tickers[0] if tickers else None),
         "market_id": ticker,
         "progress": {"done": 0, "total": 1 if ticker else len(tickers)},
-        "started_at_bj": datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d %H:%M:%S"),
+        "started_at_bj": now_bj(),
     }
-    write_options_prices_refresh_status(data_dir, started)
-    background_tasks.add_task(_run_options_prices_job, lock, data_dir, ticker, force)
+    OPTIONS_PRICES_LANE.status.write(data_dir, started)
+    background_tasks.add_task(
+        OPTIONS_PRICES_LANE.run_job,
+        lock,
+        data_dir,
+        lambda: run_options_prices_rebuild(data_dir, ticker=ticker, force=force),
+    )
     return RefreshStatusResponse(**started)
 
 
@@ -343,5 +305,4 @@ def options_series(
         missing=bool(payload.get("missing")),
         range_windows=series.get("range_windows") or {},
         strategy_windows=windows,
-        strategy_chart={},
     )

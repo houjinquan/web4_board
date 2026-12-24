@@ -5,8 +5,7 @@ import {
 } from "./state.js";
 import {
   t, api, parseHash, renderHeader, bindAuthModal, restoreSession,
-  detectLang, loadI18n, syncStickyOffsets,
-  renderRefreshMenu, marketBoard, clearRefreshContinueMode,
+  detectLang, loadI18n, syncStickyOffsets, marketBoard,
 } from "./core.js";
 import { disposeCharts, refitAllLegendCharts } from "./charts.js";
 import { renderMarketDetail, loadSeries } from "./risk.js";
@@ -19,7 +18,8 @@ import {
 } from "./overview.js";
 import { renderTune, leaveTunePage, pollTuneKeep } from "./tune.js";
 import {
-  attachRefresh, start, abort, resumeRunning, resumeLastIntent, renderRefreshLast,
+  attachRefresh, bindRefreshMenu, renderRefreshMenu, clearRefreshContinueMode,
+  resumeRunning, renderRefreshLast,
 } from "./refresh.js";
 
 async function reloadAfterRefresh(scope, marketId) {
@@ -89,57 +89,6 @@ function intentForCurrentSymbol() {
   return null;
 }
 
-function bindRefreshMenu() {
-  const btn = document.getElementById("refresh-menu-btn");
-  const dropdown = document.getElementById("refresh-dropdown");
-  if (!btn || !dropdown || btn.dataset.bound) return;
-  btn.dataset.bound = "1";
-  btn.onclick = (e) => {
-    e.stopPropagation();
-    if (appState.refreshUiMode === "running") {
-      abort().catch((err) => console.error(err));
-      return;
-    }
-    const open = dropdown.hidden;
-    dropdown.hidden = !open;
-    btn.setAttribute("aria-expanded", String(open));
-  };
-  dropdown.querySelectorAll(".refresh-dropdown-item").forEach((item) => {
-    item.onclick = (e) => {
-      e.stopPropagation();
-      dropdown.hidden = true;
-      btn.setAttribute("aria-expanded", "false");
-      const action = item.dataset.action;
-      if (action === "resume") {
-        resumeLastIntent();
-        return;
-      }
-      appState.refreshUiMode = "idle";
-      appState.refreshIntent = null;
-      if (action === "symbol") {
-        const intent = intentForCurrentSymbol();
-        if (intent) start(intent);
-      } else if (action === "asia") {
-        start({ kind: "vol", scope: "asia", force: true });
-      } else if (action === "vol") {
-        start({ kind: "vol", scope: "all", force: false });
-      } else if (action === "lagging") {
-        start({ kind: "vol", scope: "lagging", force: false });
-      } else if (action === "options-prices") {
-        start({ kind: "options_prices" });
-      } else if (action === "macro") {
-        start({ kind: "macro" });
-      } else if (action === "combined") {
-        start({ kind: "combined" });
-      }
-    };
-  });
-  document.addEventListener("click", () => {
-    dropdown.hidden = true;
-    btn.setAttribute("aria-expanded", "false");
-  });
-}
-
 function allowedMacroFamily(tab, family) {
   if (!tab || !family) return false;
   if (tab === "cn") return CN_FAMILIES.includes(family);
@@ -188,7 +137,7 @@ function boardKey(route) {
   if (route.view === "macro-overview") {
     return `macro-overview:${route.tab || "rates"}`;
   }
-  if (route.view === "macro-stack" || route.view === "macro-hub" || route.view === "macro-cn" || route.view === "macro") {
+  if (route.view === "macro") {
     return `macro:${route.tab || "rates"}:${route.family || ""}`;
   }
   return "";
@@ -203,7 +152,7 @@ async function setLang(id) {
 
 async function init() {
   /** 启动：语言、会话、summary；若刷新正在跑则继续轮询。 */
-  attachRefresh({ afterLane: afterRefreshLane });
+  attachRefresh({ afterLane: afterRefreshLane, intentForCurrentSymbol });
   appState.lang = detectLang();
   await loadI18n(appState.lang);
   restoreSessionUi();
@@ -261,9 +210,6 @@ async function routeTo() {
   }
   const key = boardKey(route);
   if (key && key !== appState.lastBoardKey) {
-    if (appState.lastBoardKey && key.startsWith("sentiment:")) {
-      appState.riskChartCollapsed = false;
-    }
     appState.lastBoardKey = key;
   }
   if (route.view === "board-overview") {
@@ -299,7 +245,7 @@ async function routeTo() {
     } catch (err) {
       console.error(err);
     }
-  } else if (route.view === "macro-cn" || route.view === "macro-stack" || route.view === "macro-hub" || route.view === "macro-overview" || route.view === "macro") {
+  } else if (route.view === "macro-overview" || route.view === "macro") {
     appState.detailCache = null;
     const needsChina = route.view === "macro-overview"
       || (route.view === "macro" && route.tab === "cn");

@@ -3,7 +3,6 @@ import pandas as pd
 from ingest.ifund import (
     ifund_credentials,
     margin_ratio_from_ifund_frame,
-    ohlc_frame_from_ifund,
 )
 from ingest.margin_ratio import combine_margin_buy_to_turnover, fetch_margin_ratio
 from storage.margin_store import read_margin_ratio, upsert_margin_ratio
@@ -17,50 +16,6 @@ def test_ifund_credentials_require_both_env_vars(monkeypatch):
     assert ifund_credentials() is None
     monkeypatch.setenv("WEB4_IFUND_PASSWORD", "secret")
     assert ifund_credentials() == ("acct", "secret")
-
-
-def test_ohlc_frame_from_ifund_index_columns():
-    raw = pd.DataFrame(
-        {
-            "time": ["2026-08-03", "2026-08-04"],
-            "ths_open_price_index": [100.0, 101.0],
-            "ths_high_price_index": [102.0, 103.0],
-            "ths_low_index": [99.0, 100.0],
-            "ths_close_price_index": [101.0, 102.0],
-        }
-    )
-    out = ohlc_frame_from_ifund(raw)
-    assert list(out.columns) == ["date", "open", "high", "low", "close", "volume"]
-    assert out.iloc[-1]["close"] == 102.0
-
-
-def test_ohlc_frame_from_ifund_keeps_volume():
-    raw = pd.DataFrame(
-        {
-            "time": ["2026-08-03"],
-            "ths_open_price_index": [100.0],
-            "ths_high_price_index": [102.0],
-            "ths_low_index": [99.0],
-            "ths_close_price_index": [101.0],
-            "ths_vol_index": [12345.0],
-        }
-    )
-    out = ohlc_frame_from_ifund(raw)
-    assert out.iloc[0]["volume"] == 12345.0
-
-
-def test_ohlc_frame_from_ifund_vix_columns():
-    raw = pd.DataFrame(
-        {
-            "time": ["2026-08-03"],
-            "open_price": [15.0],
-            "high_price": [16.0],
-            "low_price": [14.5],
-            "close_price": [15.5],
-        }
-    )
-    out = ohlc_frame_from_ifund(raw)
-    assert out.iloc[0]["close"] == 15.5
 
 
 def test_margin_ratio_from_ifund_sell_amt_is_buy():

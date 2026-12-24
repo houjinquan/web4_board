@@ -285,7 +285,6 @@ def refresh_all_macro(
     auto_sync: False 时留给调用方统一 scp（如波动率刷新顺带刷利率）。
     progress_offset / progress_total: 嵌入更大任务时的进度拼接。
     """
-    settings = load_settings()
     series_list = iter_raw_series(frequencies=frequencies)
     if only_ids is not None:
         allowed = set(only_ids)

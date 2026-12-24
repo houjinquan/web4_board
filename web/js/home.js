@@ -205,11 +205,6 @@ export async function loadOasSnaps(tickers) {
   }
 }
 
-export async function loadOasSnap(ticker) {
-  const [snap] = await loadOasSnaps([ticker]);
-  return snap || emptyOasSnap(ticker);
-}
-
 export function findMacroPoint(summary, { seriesId, familyId, tab }) {
   const groups = summary?.groups || [];
   for (const group of groups) {
@@ -266,7 +261,7 @@ function macroCardsHtml(summary) {
 }
 
 /** Last two non-null values from a CN monthly/weekly column bucket. */
-function cnSeriesPoint(block, seriesId) {
+export function cnSeriesPoint(block, seriesId) {
   const bucket = block?.monthly || block?.weekly || block;
   const dates = bucket?.dates || [];
   const values = bucket?.columns?.[seriesId] || [];
@@ -413,14 +408,4 @@ export async function renderHome() {
   if (optRoot) optRoot.innerHTML = optionSnaps.map((snap) => optionCardHtml(snap)).join("");
   const macroSection = document.getElementById("home-macro-section");
   if (macroSection) macroSection.innerHTML = homeMacroSectionHtml(macroSummary, cnMacro);
-}
-
-export function ensureHomeSummary() {
-  const route = parseHash();
-  if (route.view !== "home") return Promise.resolve();
-  if (appState.summaryCache) return Promise.resolve(appState.summaryCache);
-  return api("/api/summary").then((data) => {
-    appState.summaryCache = data;
-    return data;
-  });
 }

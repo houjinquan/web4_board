@@ -22,7 +22,7 @@ from pathlib import Path
 import pandas as pd
 
 from config import Settings, load_settings
-from metrics.options_cache import (
+from metrics.option_bridge import (
     attach_p_v_link_geometry,  # board binding – must be called OUTSIDE web4_option_path
     default_option_root,  # noqa: F401  (re-exported for callers)
     web4_option_path,

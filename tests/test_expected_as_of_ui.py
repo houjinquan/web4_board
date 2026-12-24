@@ -47,10 +47,10 @@ def test_refresh_last_is_compact_help_after_menu():
     menu_at = html.find('id="refresh-menu"')
     last_at = html.find('id="refresh-last"')
     assert menu_at != -1 and last_at != -1 and menu_at < last_at
-    app = (ROOT / "web" / "js" / "app.js").read_text(encoding="utf-8")
-    assert "isAdmin()" in app
-    assert 't("refresh.lastHelp")' in app
-    assert "summary.textContent = \"?\"" in app or "summary.textContent = '?'" in app
+    refresh = (ROOT / "web" / "js" / "refresh.js").read_text(encoding="utf-8")
+    assert "isAdmin()" in refresh
+    assert 't("refresh.lastHelp")' in refresh
+    assert "summary.textContent = \"?\"" in refresh or "summary.textContent = '?'" in refresh
 
 
 def test_expected_as_of_js_logic():

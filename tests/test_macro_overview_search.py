@@ -129,20 +129,21 @@ def test_combined_tab_and_family_id_search_split(tmp_path):
 
 
 def test_mega_china_hover_lists_three_families():
-    core = (JS_DIR / "core.js").read_text(encoding="utf-8")
-    assert "#/macro/cn/margin" in core
-    assert "#/macro/cn/ipo" in core
-    assert "#/macro/cn/holder" in core
-    assert "CN_FAMILIES" in core
+    nav = (JS_DIR / "nav.js").read_text(encoding="utf-8")
+    assert "#/macro/cn/margin" in nav
+    assert "#/macro/cn/ipo" in nav
+    assert "#/macro/cn/holder" in nav
+    assert "CN_FAMILIES" in nav
 
 
 def test_mega_labor_combined_tab_hover_lists_both_panels():
-    core = (JS_DIR / "core.js").read_text(encoding="utf-8")
+    nav = (JS_DIR / "nav.js").read_text(encoding="utf-8")
     state = (JS_DIR / "state.js").read_text(encoding="utf-8")
-    mega_fn = core.split("function megaMacroLinksHtml()")[1].split("function dataCenterMegaHtml")[0]
-    assert 'return ["labor", "growth"]' in core
-    assert "#/macro/labor/labor" in core
-    assert "#/macro/labor/growth" in core
+    mega_fn = nav.split("function megaMacroLinksHtml()")[1].split("function dataCenterMegaHtml")[0]
+    assert 'labor: ["labor", "growth"]' in state
+    assert "MACRO_TAB_FAMILIES" in nav
+    assert "#/macro/labor/labor" in nav
+    assert "#/macro/labor/growth" in nav
     assert 'data-mega-macro="${tab}"' in mega_fn
     assert "tabs.growth" not in mega_fn
     assert 'MACRO_TABS = ["rates", "inflation", "labor", "supply", "capex", "cn"]' in state

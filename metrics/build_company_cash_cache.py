@@ -111,34 +111,9 @@ def rebuild_company_family(ticker: str, data_dir: Path) -> dict:
 
 
 def company_family_summary_row(ticker: str, data_dir: Path) -> dict:
-    detail = rebuild_company_family(ticker, data_dir)
-    return {
-        "id": detail["id"],
-        "primary_series_id": detail["primary_series_id"],
-        "show_subtabs": detail["show_subtabs"],
-        "ui_hidden": detail["ui_hidden"],
-        "summary_as_charts": False,
-        "combo_chart": detail["combo_chart"],
-        "unit": detail["unit"],
-        "latest": detail["latest"],
-        "previous": detail["previous"],
-        "as_of": detail["as_of"],
-        "source": detail["source"],
-        "missing": detail["missing"],
-        "charts": [
-            {
-                "series_id": c["series_id"],
-                "role": c["role"],
-                "unit": c["unit"],
-                "missing": c["missing"],
-                "latest": c["latest"],
-                "previous": c["previous"],
-                "as_of": c["as_of"],
-                "source": c["source"],
-            }
-            for c in detail["charts"]
-        ],
-    }
+    from metrics.build_macro_cache import family_summary_row_from_detail
+
+    return family_summary_row_from_detail(rebuild_company_family(ticker, data_dir))
 
 
 def company_family_ids() -> tuple[str, ...]:

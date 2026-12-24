@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import datetime
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
-from api.refresh_job_status import RefreshJobStatus
+from api.refresh_job_status import RefreshJobStatus, RefreshLane, now_bj
 from api.refresh_service import indicator_label_id
 from api.refresh_stamps import macro_tab_is_fresh, read_stamps, remember
 from ingest.capex_tables import CapexTableError
@@ -35,10 +33,8 @@ _MACRO_STATUS = RefreshJobStatus(
     "macro_refresh_status.json",
     cancelled_exc=MacroRefreshCancelled,
 )
-
-
-def _now_bj() -> str:
-    return datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d %H:%M:%S")
+MACRO_LANE = RefreshLane(_MACRO_STATUS, ".macro_refresh.lock")
+_now_bj = now_bj
 
 
 def _status_path(data_dir: Path) -> Path:

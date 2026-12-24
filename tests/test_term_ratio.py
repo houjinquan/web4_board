@@ -157,17 +157,18 @@ def test_term_frontend_contract():
 
     web = Path("web")
     risk = (web / "js" / "risk.js").read_text(encoding="utf-8")
+    term_board = (web / "js" / "termBoard.js").read_text(encoding="utf-8")
     detail_board = (web / "js" / "detailBoard.js").read_text(encoding="utf-8")
     charts = (web / "js" / "charts.js").read_text(encoding="utf-8")
     html = (web / "index.html").read_text(encoding="utf-8")
     styles = (web / "styles.css").read_text(encoding="utf-8")
 
-    assert "function termHeroHtml" in risk
-    assert "function ratioWindowPct" in risk
-    assert "export const TERM_CURVE_POINTS" in risk
-    assert "export function classifyTermStructure" in risk
-    assert "term-structure-panel" in risk
-    assert "term-structure-code" in risk
+    assert "function termHeroHtml" in term_board
+    assert "function ratioWindowPct" in term_board
+    assert "export const TERM_CURVE_POINTS" in term_board
+    assert "export function classifyTermStructure" in term_board
+    assert "term-structure-panel" in term_board
+    assert "term-structure-code" in term_board
     assert "marketUnderlyingChartTitle(" in risk
     core = (web / "js" / "core.js").read_text(encoding="utf-8")
     assert "export function marketUnderlyingChartTitle" in core
@@ -177,13 +178,13 @@ def test_term_frontend_contract():
     assert "termTenorLabel(" in risk
     assert "s.vol_l1_pct" in risk
     assert "s.base_vol_l1_pct" in risk
-    assert "s.term_ratio_l1_pct" in risk
-    assert "s.term_ratio_change_l1_pct" in risk
-    assert "hero-metrics-term" in risk
-    assert "termHeroHtml(d)" in risk
+    assert "s.term_ratio_l1_pct" in term_board
+    assert "s.term_ratio_change_l1_pct" in term_board
+    assert "hero-metrics-term" in term_board
+    assert "termHeroHtml(d," in risk
     assert 'id="chart-r"' in risk
     assert "renderTermRatioChart(rChart, s)" in risk
-    ratio_fn = risk.split("export function renderTermRatioChart", 1)[1].split("export function ", 1)[0]
+    ratio_fn = term_board.split("export function renderTermRatioChart", 1)[1]
     assert 'type: "bar"' not in ratio_fn
     assert ratio_fn.count('type: "line"') >= 2
     assert "s.base_vol_close" in risk

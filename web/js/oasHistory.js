@@ -1,26 +1,11 @@
-/** OAS Options History chart + daily table. */
+/** OAS Options History chart + daily table (adapter over multiSeriesPanel). */
 import {
   OAS_HISTORY_SERIES_KEY, OAS_EXPOSURE_VIEW_KEY, RANGES, appState,
 } from "./state.js";
 import { api, t, fmtNum } from "./core.js";
-import {
-  chartTheme, ensureChart, detailInsideDataZoom, fmtChartValue,
-} from "./charts.js";
+import { chartTheme, ensureChart, fmtChartValue } from "./charts.js";
 import { boldTipLabel, tipChild } from "./detailBoard.js";
-
-function oasAxisCommon(th) {
-  return {
-    axisLine: { lineStyle: { color: th.grid, width: 1 } },
-    axisTick: { lineStyle: { color: th.grid } },
-    axisLabel: { color: th.axis, fontSize: 11 },
-    splitLine: { lineStyle: { color: th.grid, width: 1, type: "solid" } },
-    nameTextStyle: { color: th.axis, fontSize: 11 },
-  };
-}
-
-function oasChartGrid({ left = 52, right = 52, top = 28, bottom = 32 } = {}) {
-  return { top, left, right, bottom };
-}
+import { paintMultiSeriesChart, renderRecentTable } from "./multiSeriesPanel.js";
 
 const PRICE_AXIS = new Set(["price", "max_pain"]);
 const PCT_AXIS = new Set([
@@ -45,11 +30,6 @@ function normalizeOasRange(code) {
   if (RANGES.includes(code)) return code;
   return "1Y";
 }
-
-const SERIES_COLORS = [
-  "#1769e0", "#c84242", "#087a58", "#ca8a04", "#7c3aed", "#0891b2",
-  "#db2777", "#65a30d", "#ea580c", "#4f46e5", "#0f766e", "#9333ea",
-];
 
 /** Assumed dealer book ↔ Long OI pairs (DEX is shared). */
 const EXPOSURE_PAIRS = [
@@ -330,13 +310,11 @@ function tableColumnKeys(columns, view) {
 }
 
 function paintHistoryChart(payload, selected, rangeCode, axisDates = null) {
-  const chart = ensureChart("opt-chart-oas");
-  if (!chart) return;
-  const th = chartTheme();
   if (!payload || payload.missing || !(payload.dates || []).length) {
-    chart.clear();
+    ensureChart("opt-chart-oas")?.clear();
     return;
   }
+  const th = chartTheme();
   let dates;
   let columns;
   let gates;
@@ -360,12 +338,11 @@ function paintHistoryChart(payload, selected, rangeCode, axisDates = null) {
   const usePrice = active.some((k) => PRICE_AXIS.has(k));
   const usePct = active.some((k) => PCT_AXIS.has(k));
   const useQty = active.some((k) => !PRICE_AXIS.has(k) && !PCT_AXIS.has(k));
-  const yAxis = [];
+  const yAxes = [];
   const axisIndex = {};
   if (usePrice) {
-    axisIndex.price = yAxis.length;
-    yAxis.push({
-      ...oasAxisCommon(th),
+    axisIndex.price = yAxes.length;
+    yAxes.push({
       type: "value",
       scale: true,
       position: "left",
@@ -373,23 +350,18 @@ function paintHistoryChart(payload, selected, rangeCode, axisDates = null) {
     });
   }
   if (usePct) {
-    axisIndex.pct = yAxis.length;
-    yAxis.push({
-      ...oasAxisCommon(th),
+    axisIndex.pct = yAxes.length;
+    yAxes.push({
       type: "value",
       scale: true,
       position: "right",
-      axisLabel: {
-        color: th.axis,
-        formatter: (v) => `${(Number(v) * 100).toFixed(0)}%`,
-      },
+      axisLabel: { color: th.axis, formatter: (v) => `${(Number(v) * 100).toFixed(0)}%` },
       splitLine: { show: !usePrice },
     });
   }
   if (useQty) {
-    axisIndex.qty = yAxis.length;
-    yAxis.push({
-      ...oasAxisCommon(th),
+    axisIndex.qty = yAxes.length;
+    yAxes.push({
       type: "value",
       scale: true,
       position: "right",
@@ -398,84 +370,48 @@ function paintHistoryChart(payload, selected, rangeCode, axisDates = null) {
       axisLabel: { color: th.axis, formatter: (v) => fmtChartValue(v) },
     });
   }
-  const series = active.map((key, i) => {
-    let yAxisIndex = 0;
-    if (PRICE_AXIS.has(key)) yAxisIndex = axisIndex.price ?? 0;
-    else if (PCT_AXIS.has(key)) yAxisIndex = axisIndex.pct ?? 0;
-    else yAxisIndex = axisIndex.qty ?? 0;
-    const heavy = dates.length > 1500;
-    return {
-      name: seriesLabel(key),
-      type: "line",
-      showSymbol: false,
-      yAxisIndex,
-      data: columns[key],
-      // Full price calendar can be 5k+ points; keep hover sync without melting the tab.
-      ...(heavy ? { sampling: "lttb", large: true, largeThreshold: 800 } : {}),
-      lineStyle: { width: th.lineWidthPrimary, color: SERIES_COLORS[i % SERIES_COLORS.length] },
-      itemStyle: { color: SERIES_COLORS[i % SERIES_COLORS.length] },
-    };
+  paintMultiSeriesChart({
+    domId: "opt-chart-oas",
+    dates,
+    columns,
+    activeKeys: active,
+    yAxes,
+    axisIndexFor: (key) => (
+      PRICE_AXIS.has(key) ? (axisIndex.price ?? 0)
+        : PCT_AXIS.has(key) ? (axisIndex.pct ?? 0)
+          : (axisIndex.qty ?? 0)
+    ),
+    seriesLabel,
+    zoom: appState.detailRangeWindow || appState.detailZoom || { start: 0, end: 100 },
+    grid: { left: 48, right: useQty && usePct ? 96 : 48, top: 28, bottom: 48 },
+    formatTooltip: (params, { active: keys, th: theme }) => {
+      const i = params?.[0]?.dataIndex;
+      const rows = (params || []).map((p) => {
+        const key = keys[p.seriesIndex];
+        let change = "";
+        if (key === "price" || key === "max_pain" || key === "put_call") {
+          const prev = i > 0 ? columns[key]?.[i - 1] : null;
+          change = dayChangePctHtml(p.value, prev, theme);
+        }
+        return `${p.marker}${p.seriesName}: <b>${formatCell(key, p.value)}</b>${change}`;
+      });
+      const gateRows = oasGateLines(gates, i, theme);
+      return `${params?.[0]?.axisValue || ""}<br/>${rows.join("<br/>")}<br/><br/>${gateRows.join("<br/>")}`;
+    },
   });
-  const zoom = appState.detailRangeWindow || appState.detailZoom || { start: 0, end: 100 };
-  chart.setOption({
-    backgroundColor: th.chartBg,
-    animation: false,
-    grid: oasChartGrid({ left: 48, right: useQty && usePct ? 96 : 48, top: 28, bottom: 48 }),
-    legend: { show: false },
-    tooltip: {
-      trigger: "axis",
-      backgroundColor: th.surface,
-      borderColor: th.border,
-      textStyle: { color: th.text },
-      formatter: (params) => {
-        const i = params?.[0]?.dataIndex;
-        const rows = (params || []).map((p) => {
-          const key = active[p.seriesIndex];
-          let change = "";
-          if (key === "price" || key === "max_pain" || key === "put_call") {
-            const prev = i > 0 ? columns[key]?.[i - 1] : null;
-            change = dayChangePctHtml(p.value, prev, th);
-          }
-          return `${p.marker}${p.seriesName}: <b>${formatCell(key, p.value)}</b>${change}`;
-        });
-        const gateRows = oasGateLines(gates, i, th);
-        return `${params?.[0]?.axisValue || ""}<br/>${rows.join("<br/>")}<br/><br/>${gateRows.join("<br/>")}`;
-      },
-    },
-    xAxis: {
-      ...oasAxisCommon(th),
-      type: "category",
-      data: dates,
-      boundaryGap: false,
-    },
-    yAxis,
-    dataZoom: detailInsideDataZoom(0, zoom),
-    series,
-  }, true);
 }
 
 function renderTable(root, payload, view) {
-  if (!root) return;
-  if (!payload || payload.missing || !(payload.dates || []).length) {
-    root.innerHTML = `<p class="oas-empty">${t("options.oasMissing")}</p>`;
-    return;
-  }
-  const cols = tableColumnKeys(payload.columns, view);
-  const n = payload.dates.length;
-  const rows = [];
-  // Newest first; show at most 10 rows (full history stays on the chart).
-  const start = Math.max(0, n - 10);
-  for (let i = n - 1; i >= start; i -= 1) {
-    const cells = cols.map((key) => `<td>${formatCell(key, payload.columns[key]?.[i])}</td>`).join("");
-    rows.push(`<tr><td>${payload.dates[i]}</td>${cells}</tr>`);
-  }
-  root.innerHTML = `
-    <div class="oas-table-wrap">
-      <table class="oas-table">
-        <thead><tr><th>Date</th>${cols.map((key) => `<th>${seriesLabel(key)}</th>`).join("")}</tr></thead>
-        <tbody>${rows.join("")}</tbody>
-      </table>
-    </div>`;
+  renderRecentTable({
+    root,
+    dates: payload && !payload.missing ? payload.dates : [],
+    columns: payload?.columns || {},
+    columnKeys: tableColumnKeys(payload?.columns, view),
+    dateHeader: "Date",
+    emptyText: t("options.oasMissing"),
+    seriesLabel,
+    formatCell,
+  });
 }
 
 function exposureHint(view) {

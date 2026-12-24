@@ -25,3 +25,29 @@ def expanding_percentile(
         actual_years = (s.index[-1] - s.index[0]).days / 365.25
     rank = (s <= value).sum() / len(s) * 100.0
     return float(rank), float(actual_years)
+
+
+def trailing_percentile(
+    dates: pd.Series | pd.DatetimeIndex,
+    values: pd.Series,
+    years: int,
+    min_samples: int,
+) -> pd.Series:
+    """严格因果滚动分位：近 years 自然年，最少 min_samples（O(N log N) 窗口定位）。"""
+    ts_dates = pd.DatetimeIndex(pd.to_datetime(dates))
+    ds = ts_dates.to_numpy()
+    cutoffs = (ts_dates - pd.DateOffset(years=years)).to_numpy()
+    starts = np.searchsorted(ds, cutoffs, side="left")
+    vals = pd.to_numeric(values, errors="coerce").to_numpy(dtype=float, copy=False)
+    finite = np.isfinite(vals)
+    n = len(vals)
+    out = np.full(n, np.nan, dtype=float)
+    for i in range(n):
+        if not finite[i]:
+            continue
+        lo = int(starts[i])
+        window = vals[lo : i + 1][finite[lo : i + 1]]
+        if len(window) < min_samples:
+            continue
+        out[i] = float((window <= vals[i]).sum() / len(window) * 100.0)
+    return pd.Series(out, index=values.index, dtype=float)

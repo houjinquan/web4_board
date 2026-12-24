@@ -140,6 +140,30 @@ def range_window_bounds(dates: list[str], settings: Settings) -> dict[str, list[
     return bounds
 
 
+def precompute_market_strategies(
+    bars: pd.DataFrame,
+    settings: Settings,
+    market_id: str = "",
+    data_dir: Path | None = None,
+) -> tuple[dict, dict]:
+    """一次计算全历史 P_V_LINK（含反向腿）与 B_V_LINK，供各图表 range 共享切片。"""
+    if bars.empty:
+        return _empty_p_v_link(), empty_b_v_link()
+    pv_full = compute_market_p_v_link(bars, settings, market_id, data_dir)
+    attach_inverse_leg_books(pv_full, bars, market_id, data_dir)
+    if market_id in B_V_LINK_IDS and data_dir is not None:
+        bv_full = compute_b_v_link(
+            market_id,
+            bars,
+            pv_full,
+            read_brk(data_dir),
+            leader_dates=load_leader_dates(data_dir),
+        )
+    else:
+        bv_full = empty_b_v_link()
+    return pv_full, bv_full
+
+
 def build_series_payload(
     bars: pd.DataFrame,
     range_code: str,
@@ -148,6 +172,8 @@ def build_series_payload(
     group: str | None = None,
     market_id: str | None = None,
     data_dir: Path | None = None,
+    precomputed_pv: dict | None = None,
+    precomputed_bv: dict | None = None,
 ) -> dict:
     """生成某一 range（如 3M）的前端图表数据。"""
     del group
@@ -220,18 +246,10 @@ def build_series_payload(
                 )
 
     dates = [d.strftime("%Y-%m-%d") for d in window["date"]]
-    pv_full = compute_market_p_v_link(bars, settings, market_id or "", data_dir)
-    attach_inverse_leg_books(pv_full, bars, market_id or "", data_dir)
-    if market_id in B_V_LINK_IDS and data_dir is not None:
-        bv_full = compute_b_v_link(
-            market_id,
-            bars,
-            pv_full,
-            read_brk(data_dir),
-            leader_dates=load_leader_dates(data_dir),
-        )
+    if precomputed_pv is not None and precomputed_bv is not None:
+        pv_full, bv_full = precomputed_pv, precomputed_bv
     else:
-        bv_full = empty_b_v_link()
+        pv_full, bv_full = precompute_market_strategies(bars, settings, market_id or "", data_dir)
     payload = {
         "dates": dates,
         "vol": _tolist(window["vol_close"]),

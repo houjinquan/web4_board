@@ -5,12 +5,9 @@ from __future__ import annotations
 import json
 import logging
 import math
-import os
-import sys
-from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any
 from zoneinfo import ZoneInfo
 
 _log = logging.getLogger(__name__)
@@ -19,27 +16,25 @@ import numpy as np
 import pandas as pd
 
 from config import PROJECT_ROOT, Settings, load_settings
+from metrics.option_bridge import (
+    GEOMETRY_DAILY_KEYS,
+    _OPTION_PKG_PREFIXES,
+    _option_package_root,
+    attach_p_v_link_geometry,
+    board_p_v_link,
+    build_vol_proxy_bars,
+    compute_p_v_link,
+    default_option_root,
+    donchian_upper_lower,
+    true_atr,
+    web4_option_path,
+)
+from metrics.options_signals import signal_universe
 from metrics.series import (
     chart_range_codes,
     range_window_bounds,
     slice_bars_by_range,
 )
-import strategy.p_v_link as board_p_v_link
-
-compute_p_v_link = board_p_v_link.compute_p_v_link
-donchian_upper_lower = board_p_v_link.donchian_upper_lower
-true_atr = board_p_v_link.true_atr
-
-GEOMETRY_DAILY_KEYS = [
-    "price_state",
-    "price_state_days",
-    "price_atr_down",
-    "price_atr_up",
-    "narrative",
-    "price_move_5d_atr",
-    "price_move_5d_ok",
-    "w_pct",
-]
 
 DEFAULT_OPTION_TICKER = "QQQ"
 # Folder names under web4_option/data that must never become chip tickers.
@@ -71,34 +66,6 @@ DAILY_FEATURE_KEYS = [
     "CallOI_ChgMean3",
     *GEOMETRY_DAILY_KEYS,
 ]
-
-_OPTION_PKG_PREFIXES = (
-    "config",
-    "storage",
-    "features",
-    "strategy",
-    "patterns",
-    "preprocess",
-    "ingest",
-    "validation",
-    "labels",
-    "report",
-    "backtest",
-)
-
-
-def default_option_root() -> Path:
-    env = os.environ.get("WEB4_OPTION_ROOT", "").strip()
-    if env:
-        return Path(env).expanduser().resolve()
-    return (PROJECT_ROOT.parent / "web4_option").resolve()
-
-
-def _option_package_root(config_root: Path) -> Path:
-    """Locate web4_option Python modules when config data lives in a test root."""
-    if (config_root / "config" / "universe.py").is_file():
-        return config_root
-    return (PROJECT_ROOT.parent / "web4_option").resolve()
 
 
 def load_option_watchlist(option_root: Path | None = None) -> list[str]:
@@ -167,77 +134,6 @@ def option_default_ticker(tickers: list[str]) -> str:
     if DEFAULT_OPTION_TICKER in tickers:
         return DEFAULT_OPTION_TICKER
     return tickers[0] if tickers else DEFAULT_OPTION_TICKER
-
-
-def build_vol_proxy_bars(aligned: pd.DataFrame, atr_n: int) -> pd.DataFrame:
-    high = aligned["high"].astype(float)
-    low = aligned["low"].astype(float)
-    close = aligned["close"].astype(float)
-    atr = true_atr(high, low, close, atr_n)
-    return pd.DataFrame(
-        {
-            "date": pd.to_datetime(aligned["Date"]).dt.normalize(),
-            "underlying_open": aligned["open"].astype(float),
-            "underlying_high": high,
-            "underlying_low": low,
-            "underlying_close": close,
-            "vol_close": atr,
-            "vol_high": atr,
-            "vol_low": atr,
-        }
-    )
-
-
-def attach_p_v_link_geometry(aligned: pd.DataFrame, settings: Settings) -> pd.DataFrame:
-    """用 ATR 冒充波动率列，让只有 OHLC 的表也能跑看板 P_V_LINK，再按日期左连接几何列。
-
-    必须在 ``web4_option_path`` 上下文之外调用，否则 ``strategy`` 会解析到 option 包。
-    """
-    work = aligned.copy()
-    atr_n = int(settings.p_v_link.atr_n)
-    bars = build_vol_proxy_bars(work, atr_n)
-    s1 = compute_p_v_link(bars, settings)
-    geo = pd.DataFrame({"Date": pd.to_datetime(s1["dates"])})
-    for key in GEOMETRY_DAILY_KEYS:
-        geo[key] = s1["daily"][key]
-    work["Date"] = pd.to_datetime(work["Date"]).dt.normalize()
-    geo["Date"] = pd.to_datetime(geo["Date"]).dt.normalize()
-    out = work.merge(geo, on="Date", how="left")
-    return out
-
-
-@contextmanager
-def web4_option_path(option_root: Path) -> Iterator[None]:
-    """Prefer web4_option packages over board same-named top-level packages.
-
-    While active, ``strategy`` resolves to *option*'s package (see
-    ``_OPTION_PKG_PREFIXES``). Board P_V_LINK must be imported and bound
-    *before* entering this context (e.g. ``board_p_v_link`` above);
-    never ``import strategy.p_v_link`` inside the ``with`` block.
-    ``attach_p_v_link_geometry`` must run outside this context.
-    """
-    root = str(option_root.resolve())
-    saved = {
-        key: sys.modules.pop(key)
-        for key in list(sys.modules)
-        if any(key == prefix or key.startswith(prefix + ".") for prefix in _OPTION_PKG_PREFIXES)
-    }
-    inserted = False
-    if root not in sys.path:
-        sys.path.insert(0, root)
-        inserted = True
-    try:
-        yield
-    finally:
-        for key in list(sys.modules):
-            if any(key == prefix or key.startswith(prefix + ".") for prefix in _OPTION_PKG_PREFIXES):
-                sys.modules.pop(key, None)
-        if inserted:
-            try:
-                sys.path.remove(root)
-            except ValueError:
-                pass
-        sys.modules.update(saved)
 
 
 def _nullable_float(value: Any) -> float | None:
@@ -329,19 +225,6 @@ def _markers_from_signals(dates: list[str], signals: list[str | None]) -> list[d
     return markers
 
 
-def load_option_features(ticker: str, option_root: Path) -> pd.DataFrame:
-    """Load preprocessed features without signals (requires web4_option on path)."""
-    with web4_option_path(option_root):
-        from features.pipeline import load_features  # noqa: WPS433
-
-        features = load_features(ticker, data_root=option_root / "data")
-        features["CallOI_ChgMean3"] = features["CallOI_Chg"].rolling(3, min_periods=1).mean()
-        return features
-
-
-load_option_frame = load_option_features
-
-
 def _read_stored_frame(ticker: str, data_root: Path) -> pd.DataFrame:
     """Read the stored parquet frame for *ticker* from *data_root/parquet/*.
 
@@ -424,18 +307,6 @@ def _attach_daily_features(
             exc_info=True,
         )
     return priced
-
-
-def _stock_bars(priced: pd.DataFrame) -> pd.DataFrame:
-    """期权缓存里的价格列就是正股 OHLC。"""
-    close = priced["close"].astype(float)
-    return pd.DataFrame({
-        "date": priced["Date"],
-        "underlying_open": priced["open"].astype(float) if "open" in priced.columns else close,
-        "underlying_high": priced["high"].astype(float) if "high" in priced.columns else close,
-        "underlying_low": priced["low"].astype(float) if "low" in priced.columns else close,
-        "underlying_close": close,
-    })
 
 
 def _slice_payload(frame: pd.DataFrame, range_code: str, settings: Settings) -> dict:
@@ -608,8 +479,6 @@ def build_ticker_cache(
     #           Only universe rows (Option Volume Total non-null) are fed
     #           to build_features; non-universe dates get None.
     # ------------------------------------------------------------------
-    from metrics.options_signals import signal_universe  # noqa: WPS433 (late import avoids circular)
-
     universe = signal_universe(frame)
     if not universe.empty:
         priced = _attach_daily_features(priced, universe)

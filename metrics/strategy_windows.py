@@ -105,54 +105,12 @@ def _pack_market_overlay(series: dict, overlay: str, range_code: str) -> dict | 
 def pack_market_windows(series: dict, range_code: str) -> dict[str, Any]:
     """Pack-all: every market Strategy overlay that has a book."""
     windows: dict[str, Any] = {}
-    dates = series.get("dates") or []
-    bounds = series.get("range_windows") or {}
-    opens, _highs, _lows, closes = _market_ohlc(series)
-
-    blob = series.get("p_v_link") or {}
-    narratives = (blob.get("daily") or {}).get("narrative") or []
-    warmup = blob.get("warmup") or [False] * len(dates)
-    for overlay, book_key in PV_BOOKS.items():
-        book = blob.get(book_key) or {}
-        if book.get("equity"):
-            windows[overlay] = build_stored_equity_windows(
-                dates,
-                book.get("equity") or [],
-                book.get("sleeve") or [],
-                closes,
-                book.get("trades") or [],
-                bounds,
-                range_code,
-            )
-            continue
-        positions = book.get("positions") or []
-        if not positions:
-            windows[overlay] = {}
-            continue
-        windows[overlay] = build_position_windows(
-            dates,
-            opens,
-            closes,
-            positions,
-            warmup,
-            bounds,
-            range_code,
-            fee_bps=NEXT_OPEN_FEE_BPS,
-            narratives=narratives,
-        )
-
-    bv = series.get("b_v_link") or {}
-    if bv.get("equity"):
-        windows[B_V_LINK] = build_stored_equity_windows(
-            dates,
-            bv.get("equity") or [],
-            bv.get("sleeve") or [],
-            closes,
-            bv.get("trades") or [],
-            bounds,
-            range_code,
-            alt_closes=bv.get("brk_close") or [],
-        )
+    for overlay in PV_BOOKS:
+        packed = _pack_market_overlay(series, overlay, range_code)
+        windows[overlay] = packed if packed is not None else {}
+    bv_packed = _pack_market_overlay(series, B_V_LINK, range_code)
+    if bv_packed is not None:
+        windows[B_V_LINK] = bv_packed
     return windows
 
 
@@ -186,46 +144,14 @@ def _normalize_options_daily(raw: Any) -> dict[str, Any]:
     return daily
 
 
-def pack_options_windows(
-    series: dict,
-    range_code: str,
-) -> dict[str, Any]:
-    """Pack-all for options signal overlays (not OAS)."""
-    _opens, _highs, _lows, closes, dates = _options_ohlc(series)
-    bounds = series.get("range_windows") or {}
-    daily = _normalize_options_daily(series.get("daily"))
-    out: dict[str, Any] = {}
-
-    for key in OPTION_SIGNAL_OVERLAYS:
-        block = daily.get(key) or {}
-        out[key] = build_signal_windows(
-            dates,
-            closes,
-            block.get("signal") or [],
-            block.get("patterns") or [],
-            block.get("score") or [],
-            block.get("reason_cn") or [],
-            bounds,
-            range_code,
-        )
-    return out
-
-
-def pack_options_one(
-    series: dict,
+def _pack_options_signal(
+    dates: list,
+    closes: list,
+    bounds: dict,
+    daily: dict[str, Any],
     overlay: str,
     range_code: str,
-) -> dict | None:
-    """Pack-one for a non-OAS options Strategy overlay."""
-    if overlay in OAS_PROFILES:
-        return None
-    if overlay not in OPTION_SIGNAL_OVERLAYS:
-        return None
-
-    _opens, _highs, _lows, closes, dates = _options_ohlc(series)
-    bounds = series.get("range_windows") or {}
-
-    daily = _normalize_options_daily(series.get("daily"))
+) -> dict[str, Any]:
     block = daily.get(overlay) or {}
     return build_signal_windows(
         dates,
@@ -237,6 +163,34 @@ def pack_options_one(
         bounds,
         range_code,
     )
+
+
+def pack_options_windows(
+    series: dict,
+    range_code: str,
+) -> dict[str, Any]:
+    """Pack-all for options signal overlays (not OAS)."""
+    _opens, _highs, _lows, closes, dates = _options_ohlc(series)
+    bounds = series.get("range_windows") or {}
+    daily = _normalize_options_daily(series.get("daily"))
+    return {
+        key: _pack_options_signal(dates, closes, bounds, daily, key, range_code)
+        for key in OPTION_SIGNAL_OVERLAYS
+    }
+
+
+def pack_options_one(
+    series: dict,
+    overlay: str,
+    range_code: str,
+) -> dict | None:
+    """Pack-one for a non-OAS options Strategy overlay."""
+    if overlay in OAS_PROFILES or overlay not in OPTION_SIGNAL_OVERLAYS:
+        return None
+    _opens, _highs, _lows, closes, dates = _options_ohlc(series)
+    bounds = series.get("range_windows") or {}
+    daily = _normalize_options_daily(series.get("daily"))
+    return _pack_options_signal(dates, closes, bounds, daily, overlay, range_code)
 
 
 def options_window_metrics(

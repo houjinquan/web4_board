@@ -1,6 +1,7 @@
 /** ECharts theme, legend fit, tooltip, instance helpers. */
 import { t, currentTheme, echartsTooltipsEnabled } from "./core.js";
 import { appState, saveSessionUi } from "./state.js";
+import { clearDetailCursorPin } from "./cursorPin.js";
 
 const echarts = window.echarts;
 const LEGEND_FIT_TOP = 8;
@@ -119,7 +120,6 @@ function dispatchZoom(chartList, zoom) {
 export function showDetailRange(chartList, dates, windows, rangeKey) {
   const zoom = rangeZoomForSeries(dates, windows, rangeKey);
   appState.detailZoom = { ...zoom };
-  appState.detailZoomUser = false;
   saveSessionUi();
   dispatchZoom(chartList, zoom);
   return zoom;
@@ -128,25 +128,8 @@ export function showDetailRange(chartList, dates, windows, rangeKey) {
 export function resetDetailZoom(chartList) {
   const z = appState.detailRangeWindow || { start: 0, end: 100 };
   appState.detailZoom = { start: z.start, end: z.end };
-  appState.detailZoomUser = false;
   saveSessionUi();
   dispatchZoom(chartList, z);
-}
-
-export function restoreDetailZoom(chartList) {
-  const z = appState.detailZoom || { start: 0, end: 100 };
-  const start = Number(z.start);
-  const end = Number(z.end);
-  if (!Number.isFinite(start) || !Number.isFinite(end)) return;
-  if (start <= 0 && end >= 100) return;
-  zoomSyncLock = true;
-  try {
-    (chartList || []).filter(Boolean).forEach((c) => {
-      c.dispatchAction({ type: "dataZoom", start, end });
-    });
-  } finally {
-    zoomSyncLock = false;
-  }
 }
 
 export function bindDetailZoomLink(chartList) {
@@ -177,420 +160,13 @@ export function bindDetailZoomLink(chartList) {
   });
 }
 
-const PIN_CLICK_PX = 5;
-let tipSyncLock = false;
-const tipSeriesCache = new WeakMap();
-let pinState = {
-  charts: [],
-  dates: [],
-  index: null,
-  activeIndex: null,
-  shownIndex: null,
-  hovering: false,
-  leaveTimer: null,
-  keyHandler: null,
-  bound: [],
-  raf: 0,
-  pendingTip: null,
-};
-
-function zoomWindowIndices(chart, n) {
-  const opt = chart?.getOption?.() || {};
-  const dz = (opt.dataZoom || [])[0] || {};
-  const start = dz.start != null ? Number(dz.start) : 0;
-  const end = dz.end != null ? Number(dz.end) : 100;
-  const last = Math.max(n - 1, 1);
-  const i0 = Math.floor((start / 100) * last);
-  const i1 = Math.ceil((end / 100) * last);
-  return { i0, i1, start, end };
+export function dispatchDetailZoom(chartList, zoom) {
+  dispatchZoom(chartList, zoom);
 }
 
-export function ensurePinnedVisible(charts, index, n) {
-  if (index == null || n <= 0) return;
-  const chart = (charts || []).find(Boolean);
-  if (!chart) return;
-  const { i0, i1, start, end } = zoomWindowIndices(chart, n);
-  if (index >= i0 && index <= i1) return;
-  const last = Math.max(n - 1, 1);
-  const spanPct = Math.max(end - start, (20 / last) * 100);
-  let newStart = (index / last) * 100 - spanPct / 2;
-  newStart = Math.max(0, Math.min(100 - spanPct, newStart));
-  const newEnd = newStart + spanPct;
-  zoomSyncLock = true;
-  try {
-    (charts || []).filter(Boolean).forEach((c) => {
-      c.dispatchAction({ type: "dataZoom", start: newStart, end: newEnd });
-    });
-  } finally {
-    zoomSyncLock = false;
-  }
-}
-
-function seriesListOf(chart) {
-  let raw = chart?.getOption?.()?.series;
-  if (!raw) return [];
-  if (!Array.isArray(raw)) return [raw];
-  // ECharts getOption sometimes nests series as [[{...}, ...]]
-  if (
-    raw.length === 1
-    && Array.isArray(raw[0])
-    && raw[0].length
-    && raw[0][0]
-    && typeof raw[0][0] === "object"
-    && raw[0][0].type
-  ) {
-    return raw[0];
-  }
-  return raw;
-}
-
-function seriesHasPlotData(s) {
-  const data = s?.data;
-  if (!Array.isArray(data) || data.length === 0) return false;
-  // Cheap probe: check ends + a few samples instead of scanning whole series
-  const probes = [0, data.length - 1, (data.length / 2) | 0, 1, data.length - 2];
-  for (const i of probes) {
-    if (i < 0 || i >= data.length) continue;
-    const d = data[i];
-    if (d == null || d === "-") continue;
-    if (Array.isArray(d)) {
-      if (d.some((x) => x != null && x !== "-")) return true;
-      continue;
-    }
-    if (typeof d === "object") {
-      const v = d.value;
-      if (Array.isArray(v)) {
-        if (v.some((x) => x != null && x !== "-")) return true;
-      } else if (v != null && v !== "-") return true;
-      continue;
-    }
-    return true;
-  }
-  return false;
-}
-
-function computeTipSeriesIndex(chart) {
-  const series = seriesListOf(chart);
-  for (let i = 0; i < series.length; i += 1) {
-    const s = series[i];
-    if (!s || s.type === "custom") continue;
-    if (s.tooltip && s.tooltip.show === false) continue;
-    if (!seriesHasPlotData(s)) continue;
-    return i;
-  }
-  for (let i = 0; i < series.length; i += 1) {
-    if (series[i] && series[i].type !== "custom") return i;
-  }
-  return 0;
-}
-
-function cachedTipSeriesIndex(chart) {
-  if (tipSeriesCache.has(chart)) return tipSeriesCache.get(chart);
-  const idx = computeTipSeriesIndex(chart);
-  tipSeriesCache.set(chart, idx);
-  return idx;
-}
-
-function showPinnedTip(charts, index, { force = false, skipChart = null } = {}) {
-  if (index == null || index < 0) return;
-  if (tipSyncLock) return;
-  if (!force && pinState.shownIndex === index) return;
-  pinState.shownIndex = index;
-  tipSyncLock = true;
-  try {
-    (charts || []).filter(Boolean).forEach((c) => {
-      if (c === skipChart || c.isDisposed?.()) return;
-      try {
-        c.dispatchAction({
-          type: "showTip",
-          seriesIndex: cachedTipSeriesIndex(c),
-          dataIndex: index,
-        });
-      } catch {
-        /* ignore disposed / missing series */
-      }
-    });
-  } finally {
-    tipSyncLock = false;
-  }
-}
-
-function scheduleShowTip(charts, index, opts = {}) {
-  if (index == null || index < 0) return;
-  if (!opts.force && pinState.shownIndex === index) return;
-  pinState.pendingTip = { charts, index, opts };
-  if (pinState.raf) return;
-  pinState.raf = requestAnimationFrame(() => {
-    pinState.raf = 0;
-    const job = pinState.pendingTip;
-    pinState.pendingTip = null;
-    if (!job) return;
-    showPinnedTip(job.charts, job.index, job.opts);
-  });
-}
-
-function hidePinnedTip(charts) {
-  pinState.shownIndex = null;
-  pinState.pendingTip = null;
-  if (pinState.raf) {
-    cancelAnimationFrame(pinState.raf);
-    pinState.raf = 0;
-  }
-  if (tipSyncLock) return;
-  tipSyncLock = true;
-  try {
-    (charts || []).filter(Boolean).forEach((c) => {
-      if (c.isDisposed?.()) return;
-      try {
-        c.dispatchAction({ type: "hideTip" });
-      } catch {
-        /* ignore */
-      }
-    });
-  } finally {
-    tipSyncLock = false;
-  }
-}
-
-function indexFromAxisValue(val, dates) {
-  if (val == null || !dates?.length) return -1;
-  if (typeof val === "number" && Number.isFinite(val)) {
-    const idx = Math.round(val);
-    return idx >= 0 && idx < dates.length ? idx : -1;
-  }
-  const raw = String(val);
-  let i = dates.indexOf(raw);
-  if (i >= 0) return i;
-  const key = raw.slice(0, 10);
-  if (key && key !== raw) {
-    i = dates.findIndex((d) => String(d).slice(0, 10) === key);
-    if (i >= 0) return i;
-  }
-  return -1;
-}
-
-function indexFromPixel(chart, dates, offsetX, offsetY) {
-  if (!chart || !dates?.length) return -1;
-  try {
-    const h = chart.getHeight?.() || 0;
-    const w = chart.getWidth?.() || 0;
-    if (w > 0 && h > 0 && (offsetX < 0 || offsetY < 0 || offsetX > w || offsetY > h)) {
-      return -1;
-    }
-    const x = chart.convertFromPixel({ xAxisIndex: 0 }, [offsetX, offsetY]);
-    const val = Array.isArray(x) ? x[0] : x;
-    return indexFromAxisValue(val, dates);
-  } catch {
-    return -1;
-  }
-}
-
-function indexFromAxisPointerEvent(event, dates) {
-  if (!event || !dates?.length) return -1;
-  if (event.dataIndex != null && event.dataIndex >= 0) {
-    const di = Math.round(Number(event.dataIndex));
-    if (di >= 0 && di < dates.length) return di;
-  }
-  const axes = event.axesInfo || [];
-  for (let i = 0; i < axes.length; i += 1) {
-    const ax = axes[i];
-    if (!ax) continue;
-    const dim = ax.axisDim || "";
-    if (dim && dim !== "x" && !String(dim).startsWith("x")) continue;
-    const idx = indexFromAxisValue(ax.value, dates);
-    if (idx >= 0) return idx;
-  }
-  return -1;
-}
-
-function indexFromClick(chart, dates, params) {
-  if (params?.dataIndex != null && params.dataIndex >= 0) {
-    const di = Math.round(Number(params.dataIndex));
-    if (di >= 0 && di < dates.length) return di;
-  }
-  const ev = params?.event;
-  if (!ev) return -1;
-  return indexFromPixel(chart, dates, ev.offsetX, ev.offsetY);
-}
-
-export function clearDetailCursorPin() {
-  if (pinState.leaveTimer) {
-    clearTimeout(pinState.leaveTimer);
-    pinState.leaveTimer = null;
-  }
-  if (pinState.keyHandler) {
-    document.removeEventListener("keydown", pinState.keyHandler);
-    pinState.keyHandler = null;
-  }
-  if (pinState.raf) {
-    cancelAnimationFrame(pinState.raf);
-    pinState.raf = 0;
-  }
-  pinState.bound.forEach(({ chart, zrHandlers, chartHandlers }) => {
-    if (!chart || chart.isDisposed?.()) return;
-    const zr = chart.getZr?.();
-    if (zr && zrHandlers) {
-      zr.off("mousedown", zrHandlers.down);
-      zr.off("mouseup", zrHandlers.up);
-      zr.off("globalout", zrHandlers.out);
-      zr.off("mousemove", zrHandlers.move);
-    }
-    if (chartHandlers) {
-      chart.off("click", chartHandlers.click);
-      chart.off("updateAxisPointer", chartHandlers.axisPointer);
-    }
-  });
-  hidePinnedTip(pinState.charts);
-  pinState = {
-    charts: [],
-    dates: [],
-    index: null,
-    activeIndex: null,
-    shownIndex: null,
-    hovering: false,
-    leaveTimer: null,
-    keyHandler: null,
-    bound: [],
-    raf: 0,
-    pendingTip: null,
-  };
-}
-
-export function bindDetailCursorPin({ charts, dates }) {
-  clearDetailCursorPin();
-  const list = (charts || []).filter(Boolean);
-  const ds = dates || [];
-  if (!list.length || !ds.length) return;
-  pinState.charts = list;
-  pinState.dates = ds;
-  list.forEach((c) => {
-    tipSeriesCache.set(c, computeTipSeriesIndex(c));
-  });
-
-  const setPin = (index) => {
-    pinState.index = index;
-    pinState.activeIndex = index;
-    pinState.hovering = true;
-    ensurePinnedVisible(list, index, ds.length);
-    showPinnedTip(list, index, { force: true });
-  };
-  const clearPinOnly = () => {
-    pinState.index = null;
-    hidePinnedTip(list);
-  };
-  const moveTip = (index) => {
-    pinState.activeIndex = index;
-    pinState.hovering = true;
-    if (pinState.index != null) pinState.index = index;
-    ensurePinnedVisible(list, index, ds.length);
-    showPinnedTip(list, index, { force: true });
-  };
-  const markHover = (index) => {
-    if (pinState.leaveTimer) {
-      clearTimeout(pinState.leaveTimer);
-      pinState.leaveTimer = null;
-    }
-    pinState.hovering = true;
-    if (index >= 0) pinState.activeIndex = index;
-  };
-  const scheduleLeave = () => {
-    if (pinState.leaveTimer) clearTimeout(pinState.leaveTimer);
-    pinState.leaveTimer = setTimeout(() => {
-      pinState.hovering = false;
-      pinState.leaveTimer = null;
-      if (pinState.index == null) hidePinnedTip(list);
-    }, 150);
-  };
-  const syncHoverTip = (sourceChart, idx) => {
-    markHover(idx);
-    const tipIdx = pinState.index != null ? pinState.index : idx;
-    // Source chart keeps native axis tip; sync the others (or all when pinned).
-    if (pinState.index != null) {
-      scheduleShowTip(list, tipIdx);
-    } else {
-      scheduleShowTip(list, tipIdx, { skipChart: sourceChart });
-    }
-  };
-
-  pinState.keyHandler = (ev) => {
-    if (ev.key === "Escape") {
-      if (pinState.index != null) clearPinOnly();
-      return;
-    }
-    if (ev.key !== "ArrowLeft" && ev.key !== "ArrowRight") return;
-    if (pinState.index == null && !pinState.hovering && pinState.activeIndex == null) return;
-    const base = pinState.index != null ? pinState.index : pinState.activeIndex;
-    if (base == null) return;
-    const tag = (ev.target && ev.target.tagName) || "";
-    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
-    ev.preventDefault();
-    const delta = ev.key === "ArrowLeft" ? -1 : 1;
-    const next = Math.max(0, Math.min(ds.length - 1, base + delta));
-    moveTip(next);
-  };
-  document.addEventListener("keydown", pinState.keyHandler);
-
-  list.forEach((chart) => {
-    let down = null;
-    const zr = chart.getZr();
-    const zrHandlers = {
-      down: (e) => {
-        down = { x: e.offsetX, y: e.offsetY };
-      },
-      up: () => {
-        if (pinState.index == null) return;
-        ensurePinnedVisible(list, pinState.index, ds.length);
-        showPinnedTip(list, pinState.index, { force: true });
-      },
-      out: () => {
-        down = null;
-        scheduleLeave();
-      },
-      move: (e) => {
-        if (tipSyncLock) return;
-        // Fallback when updateAxisPointer does not fire (e.g. empty gaps)
-        const idx = indexFromPixel(chart, ds, e.offsetX, e.offsetY);
-        if (idx >= 0) syncHoverTip(chart, idx);
-      },
-    };
-    zr.on("mousedown", zrHandlers.down);
-    zr.on("mouseup", zrHandlers.up);
-    zr.on("globalout", zrHandlers.out);
-    zr.on("mousemove", zrHandlers.move);
-
-    const chartHandlers = {
-      axisPointer: (event) => {
-        if (tipSyncLock) return;
-        const idx = indexFromAxisPointerEvent(event, ds);
-        if (idx >= 0) syncHoverTip(chart, idx);
-        else if (!event?.axesInfo?.length) scheduleLeave();
-      },
-      click: (params) => {
-        if (down) {
-          const ox = params.event?.offsetX ?? down.x;
-          const oy = params.event?.offsetY ?? down.y;
-          const dx = Math.abs(ox - down.x);
-          const dy = Math.abs(oy - down.y);
-          if (dx > PIN_CLICK_PX || dy > PIN_CLICK_PX) {
-            down = null;
-            return;
-          }
-        }
-        down = null;
-        if (pinState.index != null) {
-          clearPinOnly();
-          return;
-        }
-        const idx = indexFromClick(chart, ds, params);
-        if (idx < 0) return;
-        setPin(idx);
-      },
-    };
-    chart.on("updateAxisPointer", chartHandlers.axisPointer);
-    chart.on("click", chartHandlers.click);
-    pinState.bound.push({ chart, zrHandlers, chartHandlers });
-  });
-}
+export {
+  ensurePinnedVisible, clearDetailCursorPin, bindDetailCursorPin,
+} from "./cursorPin.js";
 
 export function tooltipCommon(th) {
   const tipsOn = echartsTooltipsEnabled();
@@ -620,86 +196,6 @@ export function tooltipCommon(th) {
 export function tooltipSeriesValue(p) {
   const raw = Array.isArray(p.value) ? p.value[p.value.length - 1] : p.value;
   return fmtChartValue(raw);
-}
-
-export function orderedAxisTooltip(th, seriesOrder, skipNames = [], footerHtml, headerHtml) {
-  const skip = new Set(skipNames.filter(Boolean));
-  const cfg = tooltipCommon(th);
-  cfg.order = "seriesAsc";
-  cfg.formatter = (params) => {
-    const list = Array.isArray(params) ? params : [params];
-    const byName = new Map();
-    let axisLabel = "";
-    for (const p of list) {
-      if (!axisLabel) axisLabel = p.axisValueLabel || p.axisValue || "";
-      const name = p.seriesName;
-      if (!name || skip.has(name) || byName.has(name)) continue;
-      byName.set(name, p);
-    }
-    const ordered = seriesOrder.filter((name) => byName.has(name));
-    for (const name of byName.keys()) {
-      if (!ordered.includes(name)) ordered.push(name);
-    }
-    const rows = [`<div>${axisLabel}</div>`];
-    const head = typeof headerHtml === "function" ? headerHtml(axisLabel) : (headerHtml || "");
-    if (head) rows.push(head);
-    for (const name of ordered) {
-      const p = byName.get(name);
-      rows.push(`${p.marker} ${name}&nbsp;&nbsp;<b>${tooltipSeriesValue(p)}</b>`);
-    }
-    const foot = typeof footerHtml === "function" ? footerHtml(axisLabel) : (footerHtml || "");
-    if (foot) rows.push(foot);
-    return rows.join("<br/>");
-  };
-  return cfg;
-}
-
-export function overviewBarTooltip() {
-  return {
-    trigger: "axis",
-    confine: true,
-    show: true,
-    showContent: echartsTooltipsEnabled(),
-    axisPointer: { type: "shadow" },
-    valueFormatter: fmtChartValue,
-  };
-}
-
-export function barRadiusForValue(v) {
-  if (v == null || Number.isNaN(Number(v))) return 0;
-  return Number(v) >= 0 ? [0, 3, 3, 0] : [3, 0, 0, 3];
-}
-
-export function overviewBarAxisBounds(values) {
-  const nums = values
-    .filter((v) => v != null && !Number.isNaN(Number(v)))
-    .map((v) => Number(v));
-  if (!nums.length) return { min: 0, max: undefined };
-  const maxVal = Math.max(...nums);
-  const minVal = Math.min(...nums);
-  const min = minVal < 0 ? minVal - Math.max(Math.abs(minVal) * 0.22, 0.5) : 0;
-  let max;
-  if (maxVal > 0) {
-    const span = maxVal - Math.min(minVal, 0);
-    max = maxVal + Math.max(span * 0.22, 0.5);
-  } else if (maxVal === 0 && minVal === 0) {
-    max = 1;
-  } else {
-    max = undefined;
-  }
-  return { min, max };
-}
-
-export function overviewBarSeriesLabel(theme) {
-  return {
-    show: true,
-    position: "right",
-    distance: 6,
-    align: "left",
-    color: theme.text,
-    fontSize: 10,
-    formatter: (p) => (p.value == null ? "—" : Number(p.value).toFixed(2)),
-  };
 }
 
 export function axisCommon() {
@@ -865,7 +361,7 @@ export function bindLegendHintLock(chart, hintName) {
 }
 
 export function resizeDetailCharts() {
-  ["chart-u", "chart-v", "chart-r", "chart-margin", "chart-return", "opt-chart-price", "opt-chart-oi", "opt-chart-vol"].forEach((id) => {
+  ["chart-u", "chart-v", "chart-r", "chart-margin", "chart-return", "opt-chart-price"].forEach((id) => {
     const el = document.getElementById(id);
     if (!el) return;
     const inst = echarts.getInstanceByDom(el);
@@ -881,6 +377,14 @@ export function footnote(elId, source, asOf, fallback) {
   el.textContent = fallback ? `${base} · ${t("detail.ohlcFallback")}` : base;
 }
 
+/** Return an existing live ECharts instance without disposing it. */
+export function getChart(domId) {
+  const el = document.getElementById(domId);
+  if (!el) return null;
+  const existing = echarts.getInstanceByDom(el);
+  return existing && !existing.isDisposed?.() ? existing : null;
+}
+
 export function ensureChart(domId) {
   const el = document.getElementById(domId);
   if (!el) return null;
@@ -892,19 +396,4 @@ export function ensureChart(domId) {
   const chart = echarts.init(el);
   appState.charts.push(chart);
   return chart;
-}
-
-export function syncSplitOverviewCharts(panel) {
-  /** 高度由 CSS --summary-split-height 写死；这里只让 ECharts 跟着容器 resize。 */
-  if (!panel) return;
-  const run = () => {
-    panel.querySelectorAll(".chart-overview").forEach((el) => {
-      const inst = appState.charts.find((c) => c.getDom && c.getDom() === el);
-      if (inst) inst.resize();
-    });
-  };
-  requestAnimationFrame(() => {
-    run();
-    requestAnimationFrame(run);
-  });
 }

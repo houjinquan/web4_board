@@ -19,10 +19,14 @@ from config import (
 from ingest.ifund import CN_MARKET_IDS, MARGIN_EXCITED_LINE
 from metrics.divergence import detect_divergence
 from metrics.percentile import expanding_percentile
-from metrics.realized_vol import realized_vol_annualized
 from metrics.market_regime import classify_market_regime
 from metrics.regime import build_regime_payload
-from metrics.series import build_series_payload, chart_range_codes, slice_bars_by_range
+from metrics.series import (
+    build_series_payload,
+    chart_range_codes,
+    precompute_market_strategies,
+    slice_bars_by_range,
+)
 from metrics.term_ratio import TERM_BASE_ID, TERM_BOARD, add_term_ratio, join_term_base
 from metrics.window_stats import build_stats_by_window
 from storage.file_lock import write_json_atomic
@@ -147,9 +151,17 @@ def rebuild_market_cache(
 
     default_range = settings.default_range
     group = group_for_board(market_cfg.board)
+    pv_full, bv_full = precompute_market_strategies(bars, settings, market_id, data_dir)
     series_by_range = {
         rc: build_series_payload(
-            bars, rc, settings, group=group, market_id=market_id, data_dir=data_dir
+            bars,
+            rc,
+            settings,
+            group=group,
+            market_id=market_id,
+            data_dir=data_dir,
+            precomputed_pv=pv_full,
+            precomputed_bv=bv_full,
         )
         for rc in chart_range_codes(settings)
     }

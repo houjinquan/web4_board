@@ -5,16 +5,16 @@ JS_DIR = ROOT / "web" / "js"
 
 
 def test_parse_macro_root_and_tab_are_overview():
-    core = (JS_DIR / "core.js").read_text(encoding="utf-8")
-    parse = core.split("export function parseHash", 1)[1].split("export function ", 1)[0]
+    nav = (JS_DIR / "nav.js").read_text(encoding="utf-8")
+    parse = nav.split("export function parseHash", 1)[1].split("export function ", 1)[0]
     assert 'view: "macro-overview"' in parse
     assert "overviewRoot: true" in parse
     assert 'view: "macro-stack"' not in parse
 
 
 def test_parse_macro_family_is_panel_not_stack():
-    core = (JS_DIR / "core.js").read_text(encoding="utf-8")
-    parse = core.split("export function parseHash", 1)[1].split("export function ", 1)[0]
+    nav = (JS_DIR / "nav.js").read_text(encoding="utf-8")
+    parse = nav.split("export function parseHash", 1)[1].split("export function ", 1)[0]
     assert 'view: "macro"' in parse
     assert "family: parts[2]" in parse or "family:" in parse
 
@@ -31,13 +31,13 @@ def test_cn_families_and_invalid_hash_redirects():
 def test_overview_renderer_and_card_hrefs():
     overview = (JS_DIR / "overview.js").read_text(encoding="utf-8")
     app = (JS_DIR / "app.js").read_text(encoding="utf-8")
-    core = (JS_DIR / "core.js").read_text(encoding="utf-8")
+    nav = (JS_DIR / "nav.js").read_text(encoding="utf-8")
     assert "export function renderMacroOverview" in overview
     assert "renderMacroOverview" in app
     assert "macro-overview-" in overview
     assert "#/macro/${tab}/${" in overview or "`#/macro/${tab}/${" in overview
     assert "ui_hidden" in overview
-    chips = core.split("function renderMacroOverviewChips", 1)[1].split("function ", 1)[0]
+    chips = nav.split("function renderMacroOverviewChips", 1)[1].split("function ", 1)[0]
     assert 't("tabs.overview")' not in chips
     assert "#/macro/${tab}" in chips
 
@@ -60,11 +60,11 @@ def test_family_panel_does_not_stack_tabs():
 
 
 def test_panel_top_chips_and_no_body_family_pills():
-    core = (JS_DIR / "core.js").read_text(encoding="utf-8")
+    nav = (JS_DIR / "nav.js").read_text(encoding="utf-8")
     macro = (JS_DIR / "macro.js").read_text(encoding="utf-8")
-    render_tabs = core.split("export function renderTabs", 1)[1]
+    render_tabs = nav.split("export function renderTabs", 1)[1]
     assert "macro-family-pills" not in macro.split("export async function renderMacroFamilyPanel", 1)[1].split("export ", 1)[0]
-    assert 'view === "macro"' in render_tabs or 'route.view === "macro"' in core
+    assert 'view === "macro"' in render_tabs or 'route.view === "macro"' in nav
 
 
 def test_us_macro_panel_has_no_summary_block():
@@ -96,11 +96,11 @@ def test_china_panel_renders_one_block():
 
 def test_china_overview_and_panel_hashes():
     overview = (JS_DIR / "overview.js").read_text(encoding="utf-8")
-    core = (JS_DIR / "core.js").read_text(encoding="utf-8")
+    nav = (JS_DIR / "nav.js").read_text(encoding="utf-8")
     assert "#/macro/cn/margin" in overview
     assert "#/macro/cn/ipo" in overview
     assert "#/macro/cn/holder" in overview
-    assert "CN_FAMILIES" in core
+    assert "CN_FAMILIES" in nav
 
 
 def test_tab_refresh_menu_item_removed():
@@ -119,14 +119,6 @@ def test_macro_ranges_include_all():
     assert 'macroSelectedRange: "3Y"' in state
 
 
-def test_slice_macro_by_range_all_returns_full_series():
-    macro = (JS_DIR / "macro.js").read_text(encoding="utf-8")
-    fn = macro.split("export function sliceMacroByRange", 1)[1].split("export function ", 1)[0]
-    assert 'rangeKey === "ALL"' in fn or 'rangeKey == "ALL"' in fn
-    compact = fn.replace(" ", "").replace("\n", "")
-    assert "return{dates,values}" in compact
-
-
 def test_macro_tabs_drop_growth_chip():
     state = (JS_DIR / "state.js").read_text(encoding="utf-8")
     assert 'MACRO_TABS = ["rates", "inflation", "labor", "supply", "capex", "cn"]' in state
@@ -134,15 +126,15 @@ def test_macro_tabs_drop_growth_chip():
 
 
 def test_growth_hashes_alias_to_labor_tab():
-    core = (JS_DIR / "core.js").read_text(encoding="utf-8")
-    parse = core.split("export function parseHash", 1)[1].split("export function ", 1)[0]
+    nav = (JS_DIR / "nav.js").read_text(encoding="utf-8")
+    parse = nav.split("export function parseHash", 1)[1].split("export function ", 1)[0]
     assert 'parts[1] === "growth"' in parse
     assert 'family: "growth"' in parse or "family:" in parse
 
 
 def test_labor_panel_chips_are_two_families():
-    core = (JS_DIR / "core.js").read_text(encoding="utf-8")
-    panel = core.split("function renderMacroPanelChips", 1)[1].split("function ", 1)[0]
+    nav = (JS_DIR / "nav.js").read_text(encoding="utf-8")
+    panel = nav.split("function renderMacroPanelChips", 1)[1].split("function ", 1)[0]
     assert "#/macro/labor/labor" in panel
     assert "#/macro/labor/growth" in panel
     assert 'route.tab === "labor" || route.tab === "growth"' not in panel

@@ -431,11 +431,20 @@ WEB = Path(__file__).resolve().parents[1] / "web"
 JS_DIR = WEB / "js"
 FRONTEND_MODULES = [
     "state.js",
+    "auth.js",
+    "nav.js",
     "core.js",
+    "cursorPin.js",
     "charts.js",
+    "pvLinkTooltip.js",
+    "termBoard.js",
     "detailBoard.js",
     "risk.js",
+    "macroChartKit.js",
+    "macroSupply.js",
+    "macroCapex.js",
     "macro.js",
+    "multiSeriesPanel.js",
     "options.js",
     "refresh.js",
     "app.js",
@@ -467,7 +476,6 @@ def test_frontend_sentiment_board_tabs_contract():
     assert 'hub.startRefresh("all"' not in risk
     assert "chart-refresh" not in risk
     assert "marketShortName" in risk or "marketNames." in risk
-    assert "hero-narrative-row" in risk
     assert "macro.summaryTitle" not in risk
     state = (JS_DIR / "state.js").read_text(encoding="utf-8")
     assert 'SENTIMENT_BOARDS = ["index", "term", "us_equity", "asset", "bond"]' in state
@@ -480,17 +488,17 @@ def test_frontend_sentiment_board_tabs_contract():
     assert "refreshLane" in state
     assert "refreshFamily" not in state
     assert "startRefresh()" not in state
-    core = (JS_DIR / "core.js").read_text(encoding="utf-8")
-    assert "function marketBoard" in core
-    assert "function defaultMarketForBoard" in core
-    assert 'parts[0] === "m"' in core
-    assert "hubs.home" in core or "renderHubNav" in core
+    nav = (JS_DIR / "nav.js").read_text(encoding="utf-8")
+    assert "function marketBoard" in nav
+    assert "function defaultMarketForBoard" in nav
+    assert 'parts[0] === "m"' in nav
+    assert "hubs.home" in nav or "renderHubNav" in nav
     assert "auth.insufficientPermission" in (JS_DIR / "tune.js").read_text(encoding="utf-8")
     app = (JS_DIR / "app.js").read_text(encoding="utf-8")
     refresh = (JS_DIR / "refresh.js").read_text(encoding="utf-8")
     assert 'from "./refresh.js"' in app
-    assert 'scope: "all"' in app
-    assert 'kind: "vol"' in app
+    assert 'scope: "all"' in refresh
+    assert 'kind: "vol"' in refresh
     assert 'scope: "board"' not in app
     assert "sentiment:" in app
     assert 'data-action="tab"' not in (WEB / "index.html").read_text(encoding="utf-8")
@@ -515,16 +523,15 @@ def test_frontend_sentiment_board_tabs_contract():
 def test_asia_refresh_menu_contract():
     """刷新亚盘：本标的后、本 tab 前；一键刷新在最后；始终强制。"""
     html = (WEB / "index.html").read_text(encoding="utf-8")
-    app = (JS_DIR / "app.js").read_text(encoding="utf-8")
-    core = (JS_DIR / "core.js").read_text(encoding="utf-8")
+    refresh = (JS_DIR / "refresh.js").read_text(encoding="utf-8")
     assert 'data-action="asia"' in html
     assert html.index('data-action="symbol"') < html.index('data-action="asia"') < html.index(
         'data-action="vol"'
     )
     assert html.index('data-action="macro"') < html.index('data-action="combined"')
-    assert 'scope: "asia"' in app
-    assert 'scope === "asia"' in (JS_DIR / "refresh.js").read_text(encoding="utf-8")
-    assert 'data-action="asia"' in core or "refresh.asia" in core
+    assert 'scope: "asia"' in refresh
+    assert 'scope === "asia"' in refresh
+    assert 'data-action="asia"' in refresh or "refresh.asia" in refresh
     zh = json.loads((WEB / "i18n" / "zh-CN.json").read_text(encoding="utf-8"))
     assert zh["refresh"]["asia"] == "刷新亚盘"
     assert zh["refresh"]["page"]["asia"] == "亚盘"
@@ -533,17 +540,15 @@ def test_asia_refresh_menu_contract():
 def test_lagging_refresh_menu_contract():
     """刷新迟滞数据：紧挨波动率刷新之下；空名单 toast。"""
     html = (WEB / "index.html").read_text(encoding="utf-8")
-    app = (JS_DIR / "app.js").read_text(encoding="utf-8")
-    core = (JS_DIR / "core.js").read_text(encoding="utf-8")
+    refresh = (JS_DIR / "refresh.js").read_text(encoding="utf-8")
     assert 'data-action="lagging"' in html
     assert html.index('data-action="vol"') < html.index('data-action="lagging"') < html.index(
         'data-action="options-prices"'
     )
-    assert 'scope: "lagging"' in app
-    refresh = (JS_DIR / "refresh.js").read_text(encoding="utf-8")
+    assert 'scope: "lagging"' in refresh
     assert 'scope === "lagging"' in refresh
     assert "refresh.noLagging" in refresh
-    assert "refresh.lagging" in core
+    assert "refresh.lagging" in refresh
     for lang in ("zh-CN", "zh-TW", "en", "ja", "ko"):
         pack = json.loads((WEB / "i18n" / f"{lang}.json").read_text(encoding="utf-8"))
         assert pack["refresh"]["lagging"]
@@ -614,14 +619,10 @@ def test_app_js_default_range_and_no_stats_table():
     assert 'value="atr_close"' not in text
     assert "function isStrategyOverlay" in text
     assert "rgba(128,128,128,0.08)" in text
-    assert "renderOverlayNote" in text
     assert "chart-margin" in text
     assert "p_v_link.signal." in text
-    assert "subplot-select" in text
-    assert 'selectedSubplot: "atr"' in text or 'selectedSubplot = "atr"' in text
     assert "function strategyPclHtml" in text
     assert "function candleAxisTooltip" in text
-    assert "bindSubplotSelects" in text
     assert "label: { show: false }" in text
     assert text.count("symbolSize: [8 * 1.8, 20]") == 2
     assert "symbolOffset" in text
@@ -683,7 +684,6 @@ def test_options_keeps_internal_donchian_feature_without_channel_strategies():
 
 def test_retired_overlay_and_subplot_restore_contracts():
     state = (JS_DIR / "state.js").read_text(encoding="utf-8")
-    assert 'SUBPLOT_IDS = new Set(["atr", "rv"])' in state
     assert '"strategy1_ls_a"' in state
     assert '"strategy1_long_a"' in state
     assert '"strategy1_short_a"' in state
@@ -691,26 +691,25 @@ def test_retired_overlay_and_subplot_restore_contracts():
     assert 'RETIRED_PV_LINK_OVERLAYS.has(saved.overlay)' in state
     assert 'LEGACY_OVERLAYS.has(saved.overlay)' in state
     assert 'appState.overlay = "p_v_link_ls"' in state
-    assert 'saved.selectedSubplot === "atr_close"' in state
-    assert 'appState.selectedSubplot = "atr"' in state
 
 
 def test_strategy1_align_ui_frontend_contracts():
     text = _frontend_js()
     risk = (JS_DIR / "risk.js").read_text(encoding="utf-8")
+    pv_tip = (JS_DIR / "pvLinkTooltip.js").read_text(encoding="utf-8")
     css = (WEB / "styles.css").read_text(encoding="utf-8")
     assert "--signal-long: #e11d48" in css
     assert "--signal-short: #0891b2" in css
     assert "--signal-long: #fb7185" in css
     assert "--signal-short: #22d3ee" in css
     assert "function markerActionLines" in text
-    assert 'cell === "open"' in risk
-    assert 'cell === "flat"' in risk
-    assert "p_v_link.narrative." in risk
-    assert "p_v_link.op." in risk
-    assert "p_v_link.cell." not in risk
-    assert 'm.cell === "cover"' not in risk
-    assert 'm.cell === "build"' not in risk
+    assert 'cell === "open"' in pv_tip
+    assert 'cell === "flat"' in pv_tip
+    assert "p_v_link.narrative." in pv_tip
+    assert "p_v_link.op." in pv_tip
+    assert "p_v_link.cell." not in pv_tip
+    assert 'm.cell === "cover"' not in pv_tip
+    assert 'm.cell === "build"' not in pv_tip
     assert "function closeChangePct" in text
     assert "detail.candleClose" in text
     assert "formatCloseWithChange" in text
@@ -746,26 +745,37 @@ def test_volume_subplot_only_on_underlying_chart():
 
 
 def test_detail_ui_polish_pcl_contracts():
-    risk = (JS_DIR / "risk.js").read_text(encoding="utf-8")
-    assert "function formatClosePulseLine" not in risk
-    assert "function formatTrPulseLine" in risk
-    assert "p_v_link.pcl.pulseTr" in risk
-    assert "p_v_link.pcl.pulseClose" not in risk
-    assert "p_v_link.pcl.box" in risk
-    assert "price_diff" in risk
-    assert "donchian_upper" in risk
+    combined = (
+        (JS_DIR / "pvLinkTooltip.js").read_text(encoding="utf-8")
+        + "\n"
+        + (JS_DIR / "detailBoard.js").read_text(encoding="utf-8")
+        + "\n"
+        + (JS_DIR / "risk.js").read_text(encoding="utf-8")
+    )
+    assert "function formatClosePulseLine" not in combined
+    assert "function formatTrPulseLine" in combined
+    assert "p_v_link.pcl.pulseTr" in combined
+    assert "p_v_link.pcl.pulseClose" not in combined
+    assert "p_v_link.pcl.box" in combined
+    assert "price_diff" in combined
+    assert "donchian_upper" in combined
 
 
 def test_risk_js_pulse_direction_helpers():
-    risk = (JS_DIR / "risk.js").read_text(encoding="utf-8")
-    assert "function pulseDirectionKey" in risk
-    assert "function closePulseOp" not in risk
-    assert "pricePulseUp" in risk
-    assert "volPulseDown" in risk
-    assert "pulseDeltaNegVol" in risk
-    assert "noPricePulse" not in risk
-    assert "price_atr_down" in risk
-    assert "vol_diff" in risk
+    combined = (
+        (JS_DIR / "pvLinkTooltip.js").read_text(encoding="utf-8")
+        + "\n"
+        + (JS_DIR / "detailBoard.js").read_text(encoding="utf-8")
+        + "\n"
+        + (JS_DIR / "risk.js").read_text(encoding="utf-8")
+    )
+    assert "function closePulseOp" not in combined
+    assert "pricePulseUp" in combined
+    assert "volPulseDown" in combined
+    assert "pulseDeltaNegVol" in combined
+    assert "noPricePulse" not in combined
+    assert "price_atr_down" in combined
+    assert "vol_diff" in combined
 
 
 def test_strategy1_w_pct_i18n_keys():
@@ -801,36 +811,36 @@ def test_strategy1_l1_l3_pcl_keys():
 
 
 def test_risk_js_uses_l1_l3():
-    risk = (JS_DIR / "risk.js").read_text(encoding="utf-8")
-    assert "formatLLine" in risk
-    assert "daily.l1_pct" in risk
-    assert "daily.l3_pct" in risk
-    assert "formatLLine(daily.l1_pct" in risk
+    pv_tip = (JS_DIR / "pvLinkTooltip.js").read_text(encoding="utf-8")
+    assert "formatLLine" in pv_tip
+    assert "daily.l1_pct" in pv_tip
+    assert "daily.l3_pct" in pv_tip
+    assert "formatLLine(daily.l1_pct" in pv_tip
 
 
 def test_strategy1_w_line_frontend_contracts():
-    risk = (JS_DIR / "risk.js").read_text(encoding="utf-8")
-    assert "function formatWLine" in risk
-    assert "p_v_link.pcl.wCoil" in risk
-    assert "p_v_link.pcl.wWide" in risk
-    assert "p_v_link.pcl.wMissing" in risk
-    assert "formatLLine(daily.l1_pct" in risk
-    assert "formatWLine(daily.w_pct" in risk
-    assert "Number(w) <= 70" in risk
-    i_l = risk.index("formatLLine(daily.l1_pct")
-    i_w = risk.index("formatWLine(daily.w_pct")
+    pv_tip = (JS_DIR / "pvLinkTooltip.js").read_text(encoding="utf-8")
+    assert "function formatWLine" in pv_tip
+    assert "p_v_link.pcl.wCoil" in pv_tip
+    assert "p_v_link.pcl.wWide" in pv_tip
+    assert "p_v_link.pcl.wMissing" in pv_tip
+    assert "formatLLine(daily.l1_pct" in pv_tip
+    assert "formatWLine(daily.w_pct" in pv_tip
+    assert "Number(w) <= 70" in pv_tip
+    i_l = pv_tip.index("formatLLine(daily.l1_pct")
+    i_w = pv_tip.index("formatWLine(daily.w_pct")
     assert i_l < i_w
 
 
 def test_volume_ma_and_compact_contracts():
     charts = (JS_DIR / "charts.js").read_text(encoding="utf-8")
-    risk = (JS_DIR / "risk.js").read_text(encoding="utf-8")
+    detail = (JS_DIR / "detailBoard.js").read_text(encoding="utf-8")
     assert "export function fmtCompactNumber" in charts
     assert "1e6" in charts and "1e9" in charts
-    assert "function volumeSma" in risk
-    assert "detail.legendVolumeMa10" in risk
-    assert "detail.legendVolumeMa20" in risk
-    assert "fmtCompactNumber" in risk
+    assert "function volumeSma" in detail
+    assert "detail.legendVolumeMa10" in detail
+    assert "detail.legendVolumeMa20" in detail
+    assert "fmtCompactNumber" in detail
 
 
 def test_candle_tooltip_omits_donchian_and_volume_rows():
@@ -858,37 +868,24 @@ def test_main_chart_tooltip_includes_underlying_close():
     """主图 tooltip：日期后、序列/PCL 前显示标的收盘(+涨幅)。"""
     detail = (JS_DIR / "detailBoard.js").read_text(encoding="utf-8")
     risk = (JS_DIR / "risk.js").read_text(encoding="utf-8")
-    charts = (JS_DIR / "charts.js").read_text(encoding="utf-8")
     assert "formatCloseWithChange" in detail
     assert "detail.candleClose" in risk
-    assert re.search(
-        r"export function orderedAxisTooltip\(th, seriesOrder, skipNames = \[\], footerHtml, headerHtml\)",
-        charts,
-    )
-    oatt = re.search(
-        r"export function orderedAxisTooltip[\s\S]*?(?=\nexport function )",
-        charts,
-    )
-    assert oatt
-    body = oatt.group(0)
-    assert "headerHtml" in body
-    assert "rows.push(head)" in body
 
 
 def test_p_state_and_pulse_are_separate_lines():
-    risk = (JS_DIR / "risk.js").read_text(encoding="utf-8")
-    assert "function formatPStateLine" in risk
-    assert "function formatVStateLine" in risk
-    assert "function formatPPulseLine" in risk
-    assert "function pulseHighestTier" in risk
-    assert "function formatCloseWithChange" in risk
-    assert "function boldTipLabel" in risk
-    assert "function tipChild" in risk
-    assert "font-weight:600" in risk
-    assert "padding-left:1.75em" in risk
+    pv_tip = (JS_DIR / "pvLinkTooltip.js").read_text(encoding="utf-8")
+    assert "function formatPStateLine" in pv_tip
+    assert "function formatVStateLine" in pv_tip
+    assert "function formatPPulseLine" in pv_tip
+    assert "function pulseHighestTier" in pv_tip
+    assert "function formatCloseWithChange" in pv_tip
+    assert "function boldTipLabel" in pv_tip
+    assert "function tipChild" in pv_tip
+    assert "font-weight:600" in pv_tip
+    assert "padding-left:1.75em" in pv_tip
     pcl = re.search(
-        r"export function strategyPclHtml[\s\S]*?(?=\nexport function )",
-        risk,
+        r"export function strategyPclHtml[\s\S]*",
+        pv_tip,
     )
     assert pcl
     body = pcl.group(0)
@@ -908,23 +905,23 @@ def test_p_state_and_pulse_are_separate_lines():
     assert "boldTipLabel(formatPPulseLine" not in body
     assert "boldTipLabel(formatCLine" not in body
 
-    assert "price_move_5d_atr" in risk
-    assert "p_v_link.pcl.move5dLine" in risk
-    assert "p_v_link.pcl.move5dMissing" in risk
+    assert "price_move_5d_atr" in pv_tip
+    assert "p_v_link.pcl.move5dLine" in pv_tip
+    assert "p_v_link.pcl.move5dMissing" in pv_tip
     pulse_fn = re.search(
         r"export function formatPPulseLine[\s\S]*?(?=\nexport function )",
-        risk,
+        pv_tip,
     )
     assert pulse_fn
     assert "p_v_link.pcl.pricePulseUp" in pulse_fn.group(0)
     assert "p_v_link.pcl.pulseTr" in pulse_fn.group(0)
-    assert "p_v_link.pcl.pulseDash" in risk
+    assert "p_v_link.pcl.pulseDash" in pv_tip
     assert "<br/>" in pulse_fn.group(0)
     assert "pulseHighestTier" in pulse_fn.group(0)
     assert "p_v_link.pcl.pLine" not in pulse_fn.group(0)
     state_fn = re.search(
         r"export function formatPStateLine[\s\S]*?(?=\nexport function )",
-        risk,
+        pv_tip,
     )
     assert state_fn
     body = state_fn.group(0)
@@ -932,7 +929,7 @@ def test_p_state_and_pulse_are_separate_lines():
     assert "p_v_link.pcl.stateWithDays" in body
     assert "p_v_link.pcl.pStateDays" in body
     assert "p_v_link.pcl.rangeCoilWithDays" in body
-    assert "price_state_days" in risk
+    assert "price_state_days" in pv_tip
     assert "p_v_link.pcl.rangeCoilUnknown" in body
     assert '"up"' in body and '"down"' in body and '"range"' in body
     assert "p_v_link.pcl.notCoil" not in body
@@ -942,10 +939,11 @@ def test_p_state_and_pulse_are_separate_lines():
 def test_donchian_channel_contracts():
     detail = (JS_DIR / "detailBoard.js").read_text(encoding="utf-8")
     risk = (JS_DIR / "risk.js").read_text(encoding="utf-8")
+    pv_tip = (JS_DIR / "pvLinkTooltip.js").read_text(encoding="utf-8")
     charts = (JS_DIR / "charts.js").read_text(encoding="utf-8")
     options = (JS_DIR / "options.js").read_text(encoding="utf-8")
     assert "detail.legendDonchian" in detail
-    assert "donchian_upper" in risk
+    assert "donchian_upper" in pv_tip
     assert "rgba(37,99,235" in detail
     assert "holdMarkArea" in risk
     assert "function donchianChannelSeries" in detail
@@ -974,7 +972,7 @@ def test_detail_zoom_link_contracts():
     assert "detailChartTrio" in risk
     assert "detailInsideDataZoom" in risk
     margin_fn = re.search(
-        r"export function renderMarginChart[\s\S]*?(?=\nexport function )",
+        r"export function renderMarginChart[\s\S]*?(?=\nexport function |\nlet )",
         risk,
     )
     assert margin_fn
@@ -984,22 +982,22 @@ def test_detail_zoom_link_contracts():
 
 
 def test_detail_cursor_pin_contracts():
-    charts = (JS_DIR / "charts.js").read_text(encoding="utf-8")
+    pin = (JS_DIR / "cursorPin.js").read_text(encoding="utf-8")
     risk = (JS_DIR / "risk.js").read_text(encoding="utf-8")
-    assert "export function bindDetailCursorPin" in charts
-    assert "export function clearDetailCursorPin" in charts
-    assert "ArrowLeft" in charts
-    assert "ArrowRight" in charts
-    assert "Escape" in charts
-    assert "showTip" in charts
-    assert "hovering" in charts
-    assert "activeIndex" in charts
-    assert "indexFromPixel" in charts
-    assert "pinState.index == null && !pinState.hovering" in charts
+    assert "export function bindDetailCursorPin" in pin
+    assert "export function clearDetailCursorPin" in pin
+    assert "ArrowLeft" in pin
+    assert "ArrowRight" in pin
+    assert "Escape" in pin
+    assert "showTip" in pin
+    assert "hovering" in pin
+    assert "activeIndex" in pin
+    assert "indexFromPixel" in pin
+    assert "pinState.index == null && !pinState.hovering" in pin
     assert "bindDetailCursorPin" in risk
     assert "clearDetailCursorPin" in risk
     margin_fn = re.search(
-        r"export function renderMarginChart[\s\S]*?(?=\nexport function )",
+        r"export function renderMarginChart[\s\S]*?(?=\nexport function |\nlet )",
         risk,
     )
     assert margin_fn
@@ -1037,12 +1035,12 @@ def test_shared_state_not_left_bare_in_ternaries():
 
 
 def test_options_tab_contracts():
-    core = (JS_DIR / "core.js").read_text(encoding="utf-8")
+    nav = (JS_DIR / "nav.js").read_text(encoding="utf-8")
     app = (JS_DIR / "app.js").read_text(encoding="utf-8")
     options = (JS_DIR / "options.js").read_text(encoding="utf-8")
     state = (JS_DIR / "state.js").read_text(encoding="utf-8")
-    assert 'parts[0] === "options"' in core
-    assert 'megaRow("options"' in core or 'id: "options"' in core
+    assert 'parts[0] === "options"' in nav
+    assert 'megaRow("options"' in nav or 'id: "options"' in nav
     assert "DEFAULT_OPTION_TICKER" in state
     assert "renderOptionsBoard" in app
     assert "opt-chart-price" in options
@@ -1061,7 +1059,7 @@ def test_options_tab_contracts():
     assert "options-tab-refresh" not in options
     assert "hero-narrative-row" not in options
     refresh = (JS_DIR / "refresh.js").read_text(encoding="utf-8")
-    assert 'kind: "options_prices"' in (JS_DIR / "app.js").read_text(encoding="utf-8")
+    assert 'kind: "options_prices"' in refresh
     assert '"/api/options/refresh/prices"' in refresh
     assert '"/api/options/refresh/history"' not in refresh
     assert "options_prices" in refresh
@@ -1129,10 +1127,8 @@ def test_tooltip_viewer_and_option_ticker_strip():
     assert 'const TOOLTIP_VIEWER_EMAIL = "13127891253@163.com"' in core
     assert "function canSeeTooltips" in core
     assert "show: canSeeTooltips()" in charts
-    assert "subtabScrollHtml" in options
     assert "subtabEqualHtml" not in options
-    assert "options-ticker-strip" in css
-    assert "subtab-scroll-row" in css
+    assert "subtab-scroll-row" not in css
 
 
 def test_return_metric_copy_and_strip_order():
@@ -1173,12 +1169,9 @@ def test_sentiment_chips_scroll_without_summary_split():
     risk = (JS_DIR / "risk.js").read_text(encoding="utf-8")
     macro = (JS_DIR / "macro.js").read_text(encoding="utf-8")
     css = (WEB / "styles.css").read_text(encoding="utf-8")
-    assert "subtabScrollHtml(marketChips" in risk
     assert "subtabEqualHtml(marketChips" not in risk
-    assert "subtabEqualHtml(chips)" in macro
     assert "data-board" not in macro
     assert 'class="split-panel" data-board="${currentBoard}"' not in risk
-    assert "hero-narrative-row" in risk
     assert "--summary-split-height: 16rem" in css
     assert "--summary-split-height-index" not in css
     assert '[data-board="index"]' not in css
@@ -1322,22 +1315,22 @@ def test_unified_sentiment_overview_and_vol_without_indicators():
     assert "scrollIntoView" in board_fn
     assert "window.scrollTo(0, 0)" in board_fn
 
-    core = (JS_DIR / "core.js").read_text(encoding="utf-8")
-    sort_fn = core.split("export function sortBoardMarkets", 1)[1].split("function isDataCenterRoute", 1)[0]
+    nav = (JS_DIR / "nav.js").read_text(encoding="utf-8")
+    sort_fn = nav.split("export function sortBoardMarkets", 1)[1].split("function isDataCenterRoute", 1)[0]
     assert "OVERVIEW_BOARD_ORDER" in sort_fn
     assert "DATA_GAP_MARKETS.has" in sort_fn
-    mega_fn = core.split("function boardMarketsHtml", 1)[1].split("function megaSentimentLinksHtml", 1)[0]
+    mega_fn = nav.split("function boardMarketsHtml", 1)[1].split("function megaSentimentLinksHtml", 1)[0]
     assert "sortBoardMarkets(" in mega_fn
-    assert 'return { view: "board-overview", board: "index" }' in core
-    assert "boardInvalid: true" in core
-    href = core.split("export function boardOverviewHref", 1)[1].split("export function", 1)[0]
+    assert 'return { view: "board-overview", board: "index" }' in nav
+    assert "boardInvalid: true" in nav
+    href = nav.split("export function boardOverviewHref", 1)[1].split("export function", 1)[0]
     assert 'return `#/m/b/${board}`' in href
     assert 'board === "index"' not in href
-    assert 'megaRow("sentiment", boardOverviewHref("index"' in core
-    assert "boardOverviewHref(\"index\")" in core.split("function dataHubHref", 1)[1].split(
+    assert 'megaRow("sentiment", boardOverviewHref("index"' in nav
+    assert "boardOverviewHref(\"index\")" in nav.split("function dataHubHref", 1)[1].split(
         "function sentimentTabHref", 1
     )[0]
-    sub = core.split("function renderSentimentSubtabs", 1)[1].split(
+    sub = nav.split("function renderSentimentSubtabs", 1)[1].split(
         "function renderOptionsSubtabs", 1
     )[0]
     overview_branch, market_branch = sub.split("return;", 1)

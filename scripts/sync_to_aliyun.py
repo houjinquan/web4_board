@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 
 EXCLUDE_SUFFIXES = {".tmp", ".pyc"}
 EXCLUDE_NAMES = {"__pycache__"}
-CODE_DIRS = ("api", "config", "ingest", "jobs", "metrics", "storage", "scripts", "web")
+CODE_DIRS = ("api", "config", "ingest", "jobs", "metrics", "storage", "strategy", "scripts", "web")
 CODE_FILES = ("requirements.txt", "README.md")
 DEFAULT_HOST = "aliyun"
 DEFAULT_REMOTE_ROOT = "/opt/projects/web4_board"

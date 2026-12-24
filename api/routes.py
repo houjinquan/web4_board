@@ -3,24 +3,19 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 
 from api.auth import verify_admin
+from api.refresh_job_status import now_bj
 from api.refresh_service import (
     BOARDS,
+    VOL_LANE,
     NoLaggingMarkets,
     build_vol_refresh_plan,
     execute_vol_refresh_plan,
-    idle_refresh_status,
     read_refresh_last,
-    read_refresh_status,
-    reconcile_refresh_status,
-    request_refresh_cancel,
-    write_refresh_status,
 )
 from api.schemas import (
     MarketDetailResponse,
@@ -43,7 +38,6 @@ from metrics.strategy_windows import (
     market_window_metrics,
     pack_market_windows,
 )
-from storage.file_lock import RefreshLock
 
 router = APIRouter(prefix="/api", tags=["api"])
 
@@ -338,7 +332,6 @@ def market_series(
     pv_holds: list = []
     pv_status: dict = {}
     pv_daily: dict = {}
-    strategy_chart: dict = {}
     primary = next((tok for tok in tokens if tok in MARKET_STRATEGY_OVERLAYS), "")
     if primary in PV_BOOKS:
         blob = series.get("p_v_link") or {}
@@ -409,59 +402,13 @@ def market_series(
         p_v_link_daily=pv_daily,
         range_windows=series.get("range_windows") or {},
         strategy_windows=strategy_windows,
-        strategy_chart=strategy_chart,
     )
-
-
-def _refresh_lock(request: Request) -> RefreshLock:
-    """与 data_dir 同机：`data/.refresh.lock`。测试用临时目录时互不干扰。"""
-    return RefreshLock(_data_dir(request) / ".refresh.lock")
-
-
-def _run_refresh_job(
-    lock: RefreshLock,
-    data_dir: Path,
-    scope: str,
-    market_id: str | None,
-    force: bool = False,
-) -> None:
-    """后台任务：按 VolRefreshPlan 执行（Ingest 或 Rebuild）。结束时必须释放锁。"""
-    settings = load_settings()
-    try:
-        plan = build_vol_refresh_plan(
-            data_dir,
-            scope=scope,
-            market_id=market_id,
-            force=force,
-        )
-        execute_vol_refresh_plan(plan, data_dir, settings)
-    except Exception as exc:
-        current = read_refresh_status(data_dir)
-        if current.get("state") in {"cancelled"}:
-            pass
-        elif current.get("state") == "running":
-            write_refresh_status(
-                data_dir,
-                {
-                    **current,
-                    "state": "failed",
-                    "error": str(exc),
-                    "finished_at_bj": datetime.now(ZoneInfo("Asia/Shanghai")).strftime(
-                        "%Y-%m-%d %H:%M:%S"
-                    ),
-                },
-            )
-    finally:
-        lock.release()
 
 
 @router.get("/refresh/status", response_model=RefreshStatusResponse)
 def refresh_status(request: Request) -> RefreshStatusResponse:
     """前端轮询刷新进度（idle / running / done / done_with_errors / failed / cancelled）。无锁的 running 会收成 idle。"""
-    data_dir = _data_dir(request)
-    lock = _refresh_lock(request)
-    payload = reconcile_refresh_status(data_dir, lock_held=lock.is_held())
-    return RefreshStatusResponse(**payload)
+    return RefreshStatusResponse(**VOL_LANE.reconcile_status(_data_dir(request)))
 
 
 @router.get("/refresh/last", response_model=RefreshLastResponse)
@@ -476,9 +423,7 @@ def refresh_cancel(
     _admin: dict = Depends(verify_admin),
 ) -> RefreshStatusResponse:
     """请求中止波动率刷新；空闲时幂等成功。"""
-    data_dir = _data_dir(request)
-    payload = request_refresh_cancel(data_dir)
-    return RefreshStatusResponse(**payload)
+    return RefreshStatusResponse(**VOL_LANE.request_cancel(_data_dir(request)))
 
 
 @router.post("/refresh", response_model=RefreshStatusResponse, status_code=202)
@@ -496,10 +441,7 @@ def refresh_start(
         if body.market_id not in known:
             raise HTTPException(status_code=400, detail="Unknown market_id")
     data_dir = _data_dir(request)
-    lock = _refresh_lock(request)
-    if not lock.acquire(timeout=0):
-        current = read_refresh_status(data_dir)
-        raise HTTPException(status_code=409, detail=current)
+    lock = VOL_LANE.acquire_or_409(data_dir)
 
     # 亚盘与单标的一样始终强制，忽略客户端 force=false。
     job_force = True if body.scope in {"market", "asia"} else bool(body.force)
@@ -518,7 +460,7 @@ def refresh_start(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     started = {
-        **idle_refresh_status(),
+        **VOL_LANE.status.idle(),
         "state": "running",
         "scope": body.scope,
         "market_id": body.market_id,
@@ -526,15 +468,19 @@ def refresh_start(
         "item_id": plan.item_id,
         "skipped": plan.skipped,
         "progress": {"done": 0, "total": plan.progress_total},
-        "started_at_bj": datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d %H:%M:%S"),
+        "started_at_bj": now_bj(),
     }
-    write_refresh_status(data_dir, started)
-    background_tasks.add_task(
-        _run_refresh_job,
-        lock,
-        data_dir,
-        body.scope,
-        body.market_id,
-        job_force,
-    )
+    VOL_LANE.status.write(data_dir, started)
+
+    def _run() -> None:
+        settings = load_settings()
+        run_plan = build_vol_refresh_plan(
+            data_dir,
+            scope=body.scope,
+            market_id=body.market_id,
+            force=job_force,
+        )
+        execute_vol_refresh_plan(run_plan, data_dir, settings)
+
+    background_tasks.add_task(VOL_LANE.run_job, lock, data_dir, _run)
     return RefreshStatusResponse(**started)

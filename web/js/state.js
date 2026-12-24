@@ -84,7 +84,18 @@ export const TOKEN_KEY = "web4_board_token";
 export const UI_SESSION_KEY = "web4_board_ui_session";
 export const MACRO_TABS = ["rates", "inflation", "labor", "supply", "capex", "cn"];
 export const CN_FAMILIES = ["margin", "ipo", "holder"];
-export const CAPEX_FAMILIES = ["six", "AMZN", "GOOGL", "META", "MSFT", "ORCL", "SPCX"];
+export const COMPANY_FAMILY_TICKERS = [
+  "USAR", "MP", "RKLB", "SPCX", "TSLA", "GOOGL", "AAPL", "IBM", "AMZN", "META", "MSFT", "ORCL",
+];
+export const CAPEX_TICKERS = ["AMZN", "GOOGL", "META", "MSFT", "ORCL", "SPCX"];
+export const CAPEX_FAMILIES = ["six", ...CAPEX_TICKERS];
+export const MACRO_TAB_FAMILIES = {
+  rates: ["us_yields", "us_10y3m", "us_10y2y", "us_debt", "us_fed_treasuries"],
+  inflation: ["cpi", "cpi_core", "pce", "pce_core", "ppi"],
+  labor: ["labor", "growth"],
+  supply: ["market", ...COMPANY_FAMILY_TICKERS],
+  capex: CAPEX_FAMILIES,
+};
 export const RANGE_MONTHS = { "1M": 1, "3M": 3, "6M": 6, "1Y": 12, "3Y": 36, "5Y": 60, "10Y": 120, "20Y": 240 };
 export const DEFAULT_MARKET_ID = "us_spx_vix";
 export const HOME_MARKET_IDS = [
@@ -151,7 +162,6 @@ export const MARKET_BOARD = {
   us_lqd_vxlqd: "bond",
 };
 export const DEFAULT_OPTION_TICKER = "QQQ";
-export const SUBPLOT_IDS = new Set(["atr", "rv"]);
 export const PV_LINK_OVERLAYS = new Set([
   "p_v_link_ls",
   "p_v_link_ol",
@@ -264,7 +274,6 @@ export const appState = {
   capexSelectedRange: "10Y",
   supplyMarketSelectedRange: "5Y",
   overlay: "",
-  selectedSubplot: "atr",
   charts: [],
   /** idle | running | continue */
   refreshUiMode: "idle",
@@ -275,14 +284,11 @@ export const appState = {
   combinedRefreshActive: false,
   currentUser: null,
   authMode: "login",
-  riskChartCollapsed: false,
-  macroChartCollapsed: false,
   lastBoardKey: "",
   macroFocusId: null,
   macroScrollSeries: null,
   macroPendingScroll: false,
   macroFamilyCache: {},
-  overviewPctWindow: "5Y",
   macroComboChart: null,
   macroComboOption: null,
   macroComboSeriesNames: {},
@@ -327,9 +333,6 @@ export function saveSessionUi() {
       capexSelectedRange: appState.capexSelectedRange,
       supplyMarketSelectedRange: appState.supplyMarketSelectedRange,
       overlay: appState.overlay,
-      selectedSubplot: appState.selectedSubplot,
-      riskChartCollapsed: !!appState.riskChartCollapsed,
-      macroChartCollapsed: !!appState.macroChartCollapsed,
       detailZoom: appState.detailZoom || { start: 0, end: 100 },
       optionStrategyProfile: appState.optionStrategyProfile,
       klineMode: appState.klineMode === "line" ? "line" : "candle",
@@ -375,11 +378,6 @@ export function restoreSessionUi() {
   } else if (typeof saved.overlay === "string") {
     appState.overlay = saved.overlay;
   }
-  if (saved.selectedSubplot === "atr_close") {
-    appState.selectedSubplot = "atr";
-  } else if (SUBPLOT_IDS.has(saved.selectedSubplot)) {
-    appState.selectedSubplot = saved.selectedSubplot;
-  }
   if (
     saved.optionStrategyProfile === "p_option_link_v1" ||
     saved.optionStrategyProfile === "p_option_link_v2" ||
@@ -398,12 +396,6 @@ export function restoreSessionUi() {
   appState.optionKlineMode = saved.optionKlineMode === "line" ? "line" : "candle";
   appState.priceYScale = saved.priceYScale === "log" ? "log" : "linear";
   appState.returnYScale = saved.returnYScale === "log" ? "log" : "linear";
-  if (typeof saved.riskChartCollapsed === "boolean") {
-    appState.riskChartCollapsed = saved.riskChartCollapsed;
-  }
-  if (typeof saved.macroChartCollapsed === "boolean") {
-    appState.macroChartCollapsed = saved.macroChartCollapsed;
-  }
   const z = saved.detailZoom;
   if (z && Number.isFinite(Number(z.start)) && Number.isFinite(Number(z.end))) {
     appState.detailZoom = {
@@ -424,4 +416,5 @@ export const hub = {
   loadSeries() {},
   loadOptionsSeries() {},
   setLang() {},
+  renderRefreshMenu() {},
 };

@@ -5,6 +5,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from metrics.percentile import trailing_percentile
+
 TERM_BASE_ID = "us_spx_vix"
 TERM_BOARD = "term"
 TERM_L1_YEARS = 1
@@ -21,32 +23,6 @@ TERM_PERCENTILE_COLUMNS = (
     "term_ratio_change_l1_pct",
     "term_ratio_change_l3_pct",
 )
-
-
-def trailing_percentile(
-    dates: pd.Series | pd.DatetimeIndex,
-    values: pd.Series,
-    years: int,
-    min_samples: int,
-) -> pd.Series:
-    """严格因果滚动分位（与 P_V_LINK 同口径）：近 years 自然年，最少 min_samples。"""
-    ts_dates = pd.DatetimeIndex(pd.to_datetime(dates))
-    ds = ts_dates.to_numpy()
-    cutoffs = (ts_dates - pd.DateOffset(years=years)).to_numpy()
-    starts = np.searchsorted(ds, cutoffs, side="left")
-    vals = pd.to_numeric(values, errors="coerce").to_numpy(dtype=float, copy=False)
-    finite = np.isfinite(vals)
-    n = len(vals)
-    out = np.full(n, np.nan, dtype=float)
-    for i in range(n):
-        if not finite[i]:
-            continue
-        lo = int(starts[i])
-        window = vals[lo : i + 1][finite[lo : i + 1]]
-        if len(window) < min_samples:
-            continue
-        out[i] = float((window <= vals[i]).sum() / len(window) * 100.0)
-    return pd.Series(out, index=values.index, dtype=float)
 
 
 def join_term_base(term_bars: pd.DataFrame, base_bars: pd.DataFrame) -> pd.DataFrame:

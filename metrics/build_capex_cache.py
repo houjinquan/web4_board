@@ -221,39 +221,15 @@ def rebuild_capex_family(
 def capex_family_summary_row(
     family_id: str, data_dir: Path, *, current_year: int | None = None
 ) -> dict:
+    from metrics.build_macro_cache import family_summary_row_from_detail
+
     detail = rebuild_capex_family(family_id, data_dir, current_year=current_year)
-    return {
-        "id": detail["id"],
-        "primary_series_id": detail["primary_series_id"],
-        "show_subtabs": detail["show_subtabs"],
-        "ui_hidden": detail["ui_hidden"],
-        "summary_as_charts": False,
-        "combo_chart": detail["combo_chart"],
-        "unit": detail["unit"],
-        "latest": detail["latest"],
-        "previous": detail["previous"],
-        "as_of": detail["as_of"],
-        "source": detail["source"],
-        "missing": detail["missing"],
-        "yoy_delta": detail.get("yoy_delta"),
-        "yoy_pct": detail.get("yoy_pct"),
-        "charts": [
-            {
-                "series_id": c["series_id"],
-                "role": c["role"],
-                "unit": c["unit"],
-                "missing": c["missing"],
-                "latest": c["latest"],
-                "previous": c["previous"],
-                "as_of": c["as_of"],
-                "source": c["source"],
-            }
-            for c in detail["charts"]
-        ],
-    }
+    return family_summary_row_from_detail(detail, include_yoy=True)
 
 
-def write_all_capex_families(data_dir: Path, *, current_year: int | None = None) -> None:
+def build_and_write_capex_families(
+    data_dir: Path, *, current_year: int | None = None
+) -> list[dict]:
     from metrics.build_macro_cache import write_macro_family
 
     payloads = [
@@ -262,6 +238,11 @@ def write_all_capex_families(data_dir: Path, *, current_year: int | None = None)
     ]
     for payload in payloads:
         write_macro_family(data_dir, payload)
+    return payloads
+
+
+def write_all_capex_families(data_dir: Path, *, current_year: int | None = None) -> None:
+    build_and_write_capex_families(data_dir, current_year=current_year)
 
 
 def try_write_all_capex_families(data_dir: Path) -> str | None:

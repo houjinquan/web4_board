@@ -195,3 +195,31 @@ def test_rebuild_summary_regime_counts_only_index_board(tmp_path):
         "us_aapl_vxapl",
         "us_gld_gvz",
     }
+
+
+def test_rebuild_market_cache_computes_strategies_once_across_ranges(tmp_path, monkeypatch):
+    """Single-pass build: compute_market_p_v_link runs once per market, not 9x across ranges."""
+    import metrics.series as series_mod
+
+    dates = pd.bdate_range("2024-01-02", periods=90)
+    bars = pd.DataFrame(
+        {
+            "date": dates,
+            "underlying_close": [5000.0 + i for i in range(len(dates))],
+            "vol_close": [15.0 + (i % 5) for i in range(len(dates))],
+            "source": "test",
+        }
+    )
+    upsert_bars("us_spx_vix", bars, tmp_path)
+
+    calls = {"pv": 0}
+    orig_pv = series_mod.compute_market_p_v_link
+
+    def counting_pv(*args, **kwargs):
+        calls["pv"] += 1
+        return orig_pv(*args, **kwargs)
+
+    monkeypatch.setattr(series_mod, "compute_market_p_v_link", counting_pv)
+    card = rebuild_market_cache("us_spx_vix", tmp_path, load_settings())
+    assert len(card["series_by_range"]) >= 8
+    assert calls["pv"] == 1

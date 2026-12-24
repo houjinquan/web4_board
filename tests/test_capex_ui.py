@@ -16,30 +16,32 @@ def test_macro_tabs_insert_capex_before_cn():
 
 def test_capex_panel_uses_own_range_and_cache_ids():
     macro = (JS_DIR / "macro.js").read_text(encoding="utf-8")
+    capex = (JS_DIR / "macroCapex.js").read_text(encoding="utf-8")
+    supply = (JS_DIR / "macroSupply.js").read_text(encoding="utf-8")
     assert "capexSelectedRange" in macro
     assert "macroSelectedRange" in macro
-    assert "capex_" in macro
+    assert "capex_" in capex
     assert "paintCapexCompareChart" in macro
     assert "paintCapexCompanyAnnualChart" in macro
-    capex_paint = macro.split("paintCapexCompareChart", 1)[1]
-    assert "capexSelectedRange" in capex_paint
-    supply_paint = macro.split("export function paintCompanyCashCharts", 1)[1].split("\nexport ", 1)[0]
+    assert "capexSelectedRange" in capex
+    supply_paint = supply.split("export function paintCompanyCashCharts", 1)[1].split("\nexport ", 1)[0]
     assert "macroSelectedRange" in supply_paint
     assert "capexSelectedRange" not in supply_paint
 
 
 def test_supply_company_ids_include_meta_msft_orcl():
-    overview = (JS_DIR / "overview.js").read_text(encoding="utf-8")
-    assert '"META"' in overview and '"MSFT"' in overview and '"ORCL"' in overview
+    state = (JS_DIR / "state.js").read_text(encoding="utf-8")
+    assert '"META"' in state and '"MSFT"' in state and '"ORCL"' in state
 
 
 def test_capex_overview_and_mega_family_order():
+    state = (JS_DIR / "state.js").read_text(encoding="utf-8")
     overview = (JS_DIR / "overview.js").read_text(encoding="utf-8")
-    core = (JS_DIR / "core.js").read_text(encoding="utf-8")
-    assert 'capex: ["six", "AMZN", "GOOGL", "META", "MSFT", "ORCL", "SPCX"]' in overview
-    assert '"META", "MSFT", "ORCL"' in overview
-    assert 'capex: ["six", "AMZN", "GOOGL", "META", "MSFT", "ORCL", "SPCX"]' in core
-    assert '"META", "MSFT", "ORCL"' in core
+    nav = (JS_DIR / "nav.js").read_text(encoding="utf-8")
+    assert 'CAPEX_TICKERS = ["AMZN", "GOOGL", "META", "MSFT", "ORCL", "SPCX"]' in state
+    assert 'CAPEX_FAMILIES = ["six", ...CAPEX_TICKERS]' in state
+    assert "MACRO_TAB_FAMILIES" in overview
+    assert "MACRO_TAB_FAMILIES" in nav
 
 
 def test_capex_six_card_uses_family_label():
@@ -65,21 +67,23 @@ def test_capex_routing_uses_hash_tab_not_family_tab():
 
 def test_capex_fetch_keys_cache_by_cache_id():
     macro = (JS_DIR / "macro.js").read_text(encoding="utf-8")
+    capex = (JS_DIR / "macroCapex.js").read_text(encoding="utf-8")
     load = macro.split("export async function loadAndPaintMacroFamily", 1)[1].split(
-        "\nexport ", 1
+        "\nfunction ", 1
     )[0]
-    assert "capex_" in load
+    assert "capexCacheId(" in load
+    assert "capex_" in capex
     assert "capex_panel" in load
     assert "paintCapexCompareChart" in load
     assert "paintCapexCompanyAnnualChart" in load
 
 
 def test_capex_painters_use_segment_colors_and_legend_keys():
-    macro = (JS_DIR / "macro.js").read_text(encoding="utf-8")
-    compare = macro.split("function paintCapexCompareChart", 1)[1].split(
+    capex = (JS_DIR / "macroCapex.js").read_text(encoding="utf-8")
+    compare = capex.split("function paintCapexCompareChart", 1)[1].split(
         "\nexport ", 1
     )[0]
-    annual = macro.split("function paintCapexCompanyAnnualChart", 1)[1].split(
+    annual = capex.split("function paintCapexCompanyAnnualChart", 1)[1].split(
         "\nexport ", 1
     )[0]
     for chunk in (compare, annual):
@@ -104,30 +108,31 @@ def test_capex_session_persists_own_range():
 
 
 def test_capex_company_ids_use_company_paint_path():
-    macro = (JS_DIR / "macro.js").read_text(encoding="utf-8")
-    assert '"META"' in macro and '"MSFT"' in macro and '"ORCL"' in macro
-    assert "COMPANY_FAMILY_IDS" in macro
-    company_html = macro.split("export function companyFamilyChartsHtml", 1)[1].split(
-        "export function ", 1
+    state = (JS_DIR / "state.js").read_text(encoding="utf-8")
+    supply = (JS_DIR / "macroSupply.js").read_text(encoding="utf-8")
+    capex = (JS_DIR / "macroCapex.js").read_text(encoding="utf-8")
+    assert '"META"' in state and '"MSFT"' in state and '"ORCL"' in state
+    assert "COMPANY_FAMILY_IDS" in supply
+    company_html = supply.split("export function companyFamilyChartsHtml", 1)[1].split(
+        "\nfunction ", 1
     )[0]
     assert "net_share_issuance" in company_html
-    capex_html = macro.split("paintCapexCompareChart", 1)[1]
-    assert "fam-chart-capex-annual" in capex_html or "capex-annual" in capex_html
-    assert "net_share_issuance" in macro.split("export function paintCompanyCashCharts", 1)[1].split(
+    assert "fam-chart-capex-annual" in capex
+    assert "net_share_issuance" in supply.split("export function paintCompanyCashCharts", 1)[1].split(
         "\nexport ", 1
     )[0]
 
 
-def _fn_source(macro: str, name: str) -> str:
-    start = macro.index(f"export function {name}")
-    rest = macro[start:]
+def _fn_source(src: str, name: str) -> str:
+    start = src.index(f"export function {name}")
+    rest = src[start:]
     end = rest.index("\n}\n") + 3
     return rest[:end].replace("export ", "", 1)
 
 
 def test_capex_annual_zoom_honors_range_and_keeps_current_and_forecast_visible():
-    macro = (JS_DIR / "macro.js").read_text(encoding="utf-8")
-    fn = _fn_source(macro, "capexAnnualZoomWindow")
+    capex = (JS_DIR / "macroCapex.js").read_text(encoding="utf-8")
+    fn = _fn_source(capex, "capexAnnualZoomWindow")
     script = 'const RANGE_MONTHS = { "1M": 1, "3M": 3, "6M": 6, "1Y": 12, "3Y": 36, "5Y": 60, "10Y": 120, "20Y": 240 };\n'
     script += fn + r"""
 function assertEqual(actual, expected, label) {
@@ -163,19 +168,21 @@ assertEqual(capexAnnualZoomWindow(["2024", "2025"], "1Y", 2026), { startValue: 1
 
 
 def test_capex_bar_zoom_has_no_21_year_minimum_and_skips_macro_range():
-    macro = (JS_DIR / "macro.js").read_text(encoding="utf-8")
-    init = macro.split("function initCapexBarChart", 1)[1].split("\nfunction ", 1)[0]
+    capex = (JS_DIR / "macroCapex.js").read_text(encoding="utf-8")
+    kit = (JS_DIR / "macroChartKit.js").read_text(encoding="utf-8")
+    init = capex.split("function initCapexBarChart", 1)[1].split("\nexport ", 1)[0]
     assert "minValueSpan: 0" in init
     assert "calendarWindowPercent" not in init
     assert "capexAnnualZoomWindow" in init
     assert "macroSelectedRange" not in init
-    zoom = macro.split("function zoomMacroChart", 1)[1].split("\nfunction ", 1)[0]
-    assert "capexZoomers" in zoom
+    assert "registerMacroZoomer(" in init
+    zoom = kit.split("export function zoomMacroChart", 1)[1].split("\nexport ", 1)[0]
+    assert "customZoomers" in zoom
 
 
 def test_capex_compare_segments_are_distinguishable_per_company():
-    macro = (JS_DIR / "macro.js").read_text(encoding="utf-8")
-    compare = macro.split("function paintCapexCompareChart", 1)[1].split("\nexport ", 1)[0]
+    capex = (JS_DIR / "macroCapex.js").read_text(encoding="utf-8")
+    compare = capex.split("function paintCapexCompareChart", 1)[1].split("\nexport ", 1)[0]
     assert "capexShade(" in compare
     assert "borderWidth" in compare
     assert "macro.footnotes.capexStackOrder" in compare
@@ -183,9 +190,9 @@ def test_capex_compare_segments_are_distinguishable_per_company():
 
 
 def test_capex_footnotes_name_guides_and_gaps():
-    macro = (JS_DIR / "macro.js").read_text(encoding="utf-8")
-    compare = macro.split("function paintCapexCompareChart", 1)[1].split("\nexport ", 1)[0]
-    annual = macro.split("function paintCapexCompanyAnnualChart", 1)[1].split("\nexport ", 1)[0]
+    capex = (JS_DIR / "macroCapex.js").read_text(encoding="utf-8")
+    compare = capex.split("function paintCapexCompareChart", 1)[1].split("\nexport ", 1)[0]
+    annual = capex.split("function paintCapexCompanyAnnualChart", 1)[1].split("\nexport ", 1)[0]
     assert "panel.guide_notes" in compare
     assert "panel.missing" in compare
     assert "macro.footnotes.capexMissingActuals" in compare
@@ -197,11 +204,11 @@ def test_capex_footnotes_name_guides_and_gaps():
 
 
 def test_capex_annual_axis_labels_are_localized():
-    macro = (JS_DIR / "macro.js").read_text(encoding="utf-8")
-    annual = macro.split("function paintCapexCompanyAnnualChart", 1)[1].split("\nexport ", 1)[0]
+    capex = (JS_DIR / "macroCapex.js").read_text(encoding="utf-8")
+    annual = capex.split("function paintCapexCompanyAnnualChart", 1)[1].split("\nexport ", 1)[0]
     assert "capexPeriodLabel(" in annual
     assert "p.period_label ||" not in annual
-    label_fn = macro.split("function capexPeriodLabel", 1)[1].split("\nfunction ", 1)[0]
+    label_fn = capex.split("function capexPeriodLabel", 1)[1].split("\nfunction ", 1)[0]
     for key in ("capexCalendarYear", "capexFiscalYear", "capexQuarter"):
         assert f"macro.charts.{key}" in label_fn
     packs = {lang: json.loads((I18N / f"{lang}.json").read_text(encoding="utf-8")) for lang in LANGS}

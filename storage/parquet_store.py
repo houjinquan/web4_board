@@ -44,11 +44,6 @@ def compose_source(u_src, v_src, fallback: str = "") -> str:
     return str(fallback) if fallback is not None else ""
 
 
-def _ensure_ohlc(df: pd.DataFrame) -> pd.DataFrame:
-    """兼容旧调用名。"""
-    return _ensure_optional_columns(df)
-
-
 def ohlc_row_coverage(df: pd.DataFrame, prefix: str) -> float:
     """有收盘的行里，开高低收齐全的比例。"""
     close_col = f"{prefix}_close"

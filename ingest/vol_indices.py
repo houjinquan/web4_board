@@ -214,16 +214,6 @@ def fill_vol_date_gaps(
     return out, label
 
 
-def fetch_vol_for_market(
-    vol_symbol: str,
-    fallbacks: list,
-    start: str,
-) -> IngestResult:
-    """兼容旧调用：Yahoo 符号优先，再走 fallbacks（Investing / Cboe）。"""
-    primary = SourceSpec(provider="yahoo", symbol=vol_symbol)
-    return fetch_vol_chain(primary, list(fallbacks), start)
-
-
 def merge_underlying_vol(
     underlying: pd.DataFrame,
     vol: pd.DataFrame,

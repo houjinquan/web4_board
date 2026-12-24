@@ -1,7 +1,8 @@
-/** 中国宏观：融资融券、IPO、股东增减持。图的开关方式对齐期权 Options History。 */
+/** 中国宏观：融资融券、IPO、股东增减持（multiSeriesPanel 适配器）。 */
 import { appState } from "./state.js";
 import { api, t, fmtNum } from "./core.js";
-import { chartTheme, ensureChart, detailInsideDataZoom } from "./charts.js";
+import { chartTheme } from "./charts.js";
+import { paintMultiSeriesChart, renderRecentTable } from "./multiSeriesPanel.js";
 
 const RANGE_KEY = "web4_board_cn_macro_range";
 const SERIES_KEY = "web4_board_cn_macro_series";
@@ -10,10 +11,6 @@ const CN_RANGES = ["1M", "3M", "6M", "1Y", "3Y", "5Y", "10Y", "ALL"];
 const RANGE_DAYS = {
   "1M": 31, "3M": 92, "6M": 183, "1Y": 365, "3Y": 1095, "5Y": 1825, "10Y": 3650,
 };
-const COLORS = [
-  "#1769e0", "#c84242", "#087a58", "#ca8a04", "#7c3aed", "#0891b2",
-  "#db2777", "#65a30d", "#ea580c", "#4f46e5", "#0f766e", "#9333ea",
-];
 
 const MARGIN_KEYS = [
   "fin_balance", "fin_buy_amt", "loan_balance", "loan_sell_amt", "margin_balance",
@@ -196,95 +193,55 @@ export function cnMacroHtml(block) {
 }
 
 function paintChart(domId, block, selected, freq) {
-  const chart = ensureChart(domId);
-  if (!chart) return;
   const th = chartTheme();
   const active = selected.filter((key) => Array.isArray(block.columns?.[key]));
-  if (!block.dates?.length || !active.length) {
-    chart.clear();
-    return;
-  }
   const units = [];
   active.forEach((key) => {
     const unit = AXIS[key] || "yi";
     if (!units.includes(unit)) units.push(unit);
   });
   const axisIndex = {};
-  const yAxis = units.map((unit, i) => {
+  const yAxes = units.map((unit, i) => {
     axisIndex[unit] = i;
     return {
       type: "value",
       scale: true,
       position: i === 0 ? "left" : "right",
       offset: i > 1 ? (i - 1) * 52 : 0,
-      axisLabel: { color: th.axis, fontSize: 11 },
       splitLine: { show: i === 0, lineStyle: { color: th.grid } },
     };
   });
-  chart.setOption({
-    backgroundColor: th.chartBg,
-    animation: false,
-    grid: {
-      top: 28,
-      left: 56,
-      right: units.length > 2 ? 108 : 56,
-      bottom: 48,
+  paintMultiSeriesChart({
+    domId,
+    dates: (block.dates || []).map((iso) => displayDate(iso, freq)),
+    columns: block.columns || {},
+    activeKeys: active,
+    yAxes,
+    axisIndexFor: (key) => axisIndex[AXIS[key] || "yi"] || 0,
+    seriesLabel,
+    grid: { top: 28, left: 56, right: units.length > 2 ? 108 : 56, bottom: 48 },
+    formatTooltip: (params, { active: keys }) => {
+      const rows = (params || []).map((p) => {
+        const key = keys[p.seriesIndex];
+        return `${p.marker}${p.seriesName}: <b>${formatCell(key, p.value)}</b>`;
+      });
+      return `${params?.[0]?.axisValue || ""}<br/>${rows.join("<br/>")}`;
     },
-    legend: { show: false },
-    tooltip: {
-      trigger: "axis",
-      backgroundColor: th.surface,
-      borderColor: th.border,
-      textStyle: { color: th.text },
-      formatter: (params) => {
-        const rows = (params || []).map((p) => {
-          const key = active[p.seriesIndex];
-          return `${p.marker}${p.seriesName}: <b>${formatCell(key, p.value)}</b>`;
-        });
-        return `${params?.[0]?.axisValue || ""}<br/>${rows.join("<br/>")}`;
-      },
-    },
-    xAxis: {
-      type: "category",
-      data: (block.dates || []).map((iso) => displayDate(iso, freq)),
-      boundaryGap: false,
-      axisLabel: { color: th.axis, fontSize: 11 },
-    },
-    yAxis,
-    dataZoom: detailInsideDataZoom(0, { start: 0, end: 100 }),
-    series: active.map((key, i) => ({
-      name: seriesLabel(key),
-      type: "line",
-      showSymbol: false,
-      yAxisIndex: axisIndex[AXIS[key] || "yi"] || 0,
-      data: block.columns[key],
-      lineStyle: { width: th.lineWidthPrimary || 1.5, color: COLORS[i % COLORS.length] },
-      itemStyle: { color: COLORS[i % COLORS.length] },
-    })),
-  }, true);
+  });
 }
 
 function renderTable(root, block, id, freq) {
-  if (!root) return;
-  const cols = KEYS[id];
-  const dates = block.dates || [];
-  if (!dates.length) {
-    root.innerHTML = `<p class="oas-empty">${t("cnMacro.empty")}</p>`;
-    return;
-  }
-  const start = Math.max(0, dates.length - 10);
-  const rows = [];
-  for (let i = dates.length - 1; i >= start; i -= 1) {
-    const cells = cols.map((key) => `<td>${formatCell(key, block.columns[key]?.[i])}</td>`).join("");
-    rows.push(`<tr><td>${displayDate(dates[i], freq)}</td>${cells}</tr>`);
-  }
-  root.innerHTML = `
-    <div class="oas-table-wrap">
-      <table class="oas-table">
-        <thead><tr><th>${t("cnMacro.tableDate")}</th>${cols.map((key) => `<th>${seriesLabel(key)}</th>`).join("")}</tr></thead>
-        <tbody>${rows.join("")}</tbody>
-      </table>
-    </div>`;
+  renderRecentTable({
+    root,
+    dates: block.dates || [],
+    columns: block.columns || {},
+    columnKeys: KEYS[id],
+    dateHeader: t("cnMacro.tableDate"),
+    emptyText: t("cnMacro.empty"),
+    seriesLabel,
+    formatCell,
+    formatDate: (iso) => displayDate(iso, freq),
+  });
 }
 
 function paintBlock(id) {

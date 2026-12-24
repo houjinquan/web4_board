@@ -1,8 +1,9 @@
 /** Admin-only local tab: preview several P_V_LINK parameters for one group, then keep or discard. */
 import { RANGES, appState } from "./state.js";
 import {
-  t, api, authHeaders, isAdmin, showToast, marketShortName, parseHash, signedClass, setRefreshUiBusy,
+  t, api, authHeaders, isAdmin, showToast, marketShortName, parseHash, signedClass,
 } from "./core.js";
+import { setRefreshUiBusy } from "./refresh.js";
 import { chartTheme, ensureChart, axisCommon } from "./charts.js";
 
 const echarts = window.echarts;
@@ -233,10 +234,6 @@ function bookLabel(name) {
   return t(`tune.book.${name}`);
 }
 
-function familyRadios() {
-  return "";
-}
-
 function groupButtons() {
   const locked = appState.tuneKeeping ? " disabled" : "";
   const active = (group) => (group === appState.tuneGroup ? " active" : "");
@@ -286,7 +283,6 @@ function controlsHtml() {
   }).join("");
   return `
     <div class="subtab-strip" role="tablist">${groupButtons()}</div>
-    ${familyRadios()}
     <div class="tune-controls">
       <fieldset class="tune-field">
         <legend>${esc(t("tune.markets"))}</legend>
@@ -483,10 +479,6 @@ async function applySwitch(next) {
   await renderTune();
 }
 
-async function switchGroup(group) {
-  await applySwitch({ group });
-}
-
 function paintBoard() {
   const root = document.getElementById("tune-root");
   if (!root || !appState.tuneCatalog) return;
@@ -551,21 +543,6 @@ function bindControls() {
     };
   });
   const dialog = document.getElementById("tune-switch-dialog");
-  document.querySelectorAll("#tune-root input[data-family]").forEach((input) => {
-    input.onchange = () => {
-      const family = input.dataset.family;
-      if (!family || family === appState.tuneFamily) return;
-      const next = { family, variant: "mid" };
-      if (isDirty()) {
-        input.checked = false;
-        const current = document.querySelector(`#tune-root input[data-family="${appState.tuneFamily || "p_v_link"}"]`);
-        if (current) current.checked = true;
-        showSwitchDialog(next);
-      } else {
-        applySwitch(next);
-      }
-    };
-  });
   document.querySelectorAll("#tune-root input[data-variant]").forEach((input) => {
     input.onchange = () => {
       const variant = input.dataset.variant;

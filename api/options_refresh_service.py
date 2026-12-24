@@ -2,15 +2,12 @@
 
 from __future__ import annotations
 
-import json
 import logging
-from datetime import datetime
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
 import pandas as pd
 
-from api.refresh_job_status import RefreshJobStatus
+from api.refresh_job_status import RefreshJobStatus, RefreshLane, RefreshLastStore, now_bj
 from api.refresh_mode import ingest_enabled
 from api.refresh_stamps import options_prices_is_fresh, read_stamps, remember
 from ingest.yahoo import fetch_yahoo_ohlc  # imported here so tests can patch this name
@@ -20,7 +17,6 @@ from metrics.options_cache import (
     option_price_universe_tickers,
     write_options_cache,
 )
-from storage.file_lock import write_json_atomic
 
 logger = logging.getLogger(__name__)
 
@@ -33,10 +29,13 @@ _OPTIONS_STATUS = RefreshJobStatus(
     "options_prices_refresh_status.json",
     cancelled_exc=OptionsPricesRefreshCancelled,
 )
-
-
-def _now_bj() -> str:
-    return datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d %H:%M:%S")
+_OPTIONS_LAST = RefreshLastStore("options_prices_refresh_last.json")
+OPTIONS_PRICES_LANE = RefreshLane(
+    _OPTIONS_STATUS,
+    ".options_prices_refresh.lock",
+    last=_OPTIONS_LAST,
+)
+_now_bj = now_bj
 
 
 def _status_path(data_dir: Path) -> Path:
@@ -44,7 +43,7 @@ def _status_path(data_dir: Path) -> Path:
 
 
 def _last_path(data_dir: Path) -> Path:
-    return data_dir / "cache" / "options_prices_refresh_last.json"
+    return _OPTIONS_LAST.path(data_dir)
 
 
 def idle_options_prices_refresh_status() -> dict:
@@ -76,33 +75,15 @@ def reconcile_options_prices_refresh_status(data_dir: Path, *, lock_held: bool) 
 
 
 def empty_options_prices_refresh_last() -> dict:
-    return {
-        "started_at_bj": None,
-        "finished_at_bj": None,
-        "scope": None,
-        "market_id": None,
-        "force": False,
-        "state": None,
-        "succeeded": [],
-        "failed": [],
-        "skipped": [],
-    }
+    return _OPTIONS_LAST.empty()
 
 
 def read_options_prices_refresh_last(data_dir: Path) -> dict:
-    path = _last_path(data_dir)
-    base = empty_options_prices_refresh_last()
-    if not path.exists():
-        return base
-    try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return base
-    return {**base, **{key: raw[key] for key in base if key in raw}} if isinstance(raw, dict) else base
+    return _OPTIONS_LAST.read(data_dir)
 
 
 def write_options_prices_refresh_last(data_dir: Path, payload: dict) -> None:
-    write_json_atomic(_last_path(data_dir), payload)
+    _OPTIONS_LAST.write(data_dir, payload)
 
 
 def _yahoo_seed_start(settings) -> str:

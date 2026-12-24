@@ -10,77 +10,80 @@ LANGS = ["zh-CN", "zh-TW", "en", "ja", "ko"]
 
 
 def test_supply_company_ids_include_meta_msft_orcl():
-    overview = (JS_DIR / "overview.js").read_text(encoding="utf-8")
-    assert '"META"' in overview and '"MSFT"' in overview and '"ORCL"' in overview
+    state = (JS_DIR / "state.js").read_text(encoding="utf-8")
+    assert '"META"' in state and '"MSFT"' in state and '"ORCL"' in state
 
 
 def test_company_family_renderer_mentions_two_charts():
-    macro = (JS_DIR / "macro.js").read_text(encoding="utf-8")
-    assert "net_share_issuance" in macro
-    assert "cash-flow-gap" in macro or "gap" in macro
+    supply = (JS_DIR / "macroSupply.js").read_text(encoding="utf-8")
+    assert "net_share_issuance" in supply
+    assert "cash-flow-gap" in supply or "gap" in supply
 
 
 def test_market_family_paints_bar_charts():
-    macro = (JS_DIR / "macro.js").read_text(encoding="utf-8")
-    assert "paintBarChart" in macro or 'type: "bar"' in macro
-    assert "eq_net" in macro
+    supply = (JS_DIR / "macroSupply.js").read_text(encoding="utf-8")
+    assert "paintBarChart" in supply or 'type: "bar"' in supply
+    assert "eq_net" in supply
 
 
 def test_market_family_combo_chart_contract():
     macro = (JS_DIR / "macro.js").read_text(encoding="utf-8")
+    supply = (JS_DIR / "macroSupply.js").read_text(encoding="utf-8")
+    kit = (JS_DIR / "macroChartKit.js").read_text(encoding="utf-8")
     zh_cn = (JS_DIR.parent / "i18n" / "zh-CN.json").read_text(encoding="utf-8")
-    assert "yoyFromSeries" in macro
+    assert "yoyFromSeries" in kit
     assert "股权发行与注销" in zh_cn
     assert "股份回购与并购注销" in zh_cn
-    paint = macro.split("export async function loadAndPaintMacroFamily", 1)[1]
-    assert "eq_gross" in paint and "eq_retire_gross" in paint and "eq_net" in paint
-    assert "eq_buyback" in paint and "eq_ma" in paint
-    assert "eq_ipo" in paint and "eq_seo" in paint
-    yoy = macro.split("function yoyFromSeries", 1)[1].split("\nexport ", 1)[0]
+    assert "eq_gross" in supply and "eq_retire_gross" in supply and "eq_net" in supply
+    assert "eq_buyback" in supply and "eq_ma" in supply
+    assert "eq_ipo" in supply and "eq_seo" in supply
+    yoy = kit.split("function yoyFromSeries", 1)[1].split("\nexport ", 1)[0]
     assert "<= 0" in yoy
     assert "null" in yoy
-    painters = paint
     for color in ("#1d4ed8", "#b45309", "#0f766e", "#15803d", "#b91c1c"):
-        assert color in painters
-    assert "yoyFromSeries(" in paint
-    assert ", 4)" in paint
-    assert ", 12)" in paint
-    html = macro.split("function marketFamilyChartsHtml", 1)[1].split("function ", 1)[0]
+        assert color in kit
+    assert "yoyFromSeries(" in supply
+    assert ", 4)" in supply
+    assert ", 12)" in supply
+    html = supply.split("export function marketFamilyChartsHtml", 1)[1].split("export function ", 1)[0]
     assert html.find("issuance") < html.find("buyback") < html.find("ipo") < html.find("seo")
-    assert "footnoteHtml" in paint
-    assert 'familyId === "market"' in paint or "paintMarketFamilyCharts" in paint
+    assert "footnoteHtml" in supply
+    assert 'familyId === "market"' in macro or "paintMarketFamilyCharts" in macro
 
 
 def test_company_family_grouped_cash_and_issuance_bars():
-    macro = (JS_DIR / "macro.js").read_text(encoding="utf-8")
-    assert "paintCompanyCashCharts" in macro or "companyFamilyChartsHtml" in macro
-    assert "ocf" in macro
-    assert "capex" in macro
-    assert "net_share_issuance" in macro
+    supply = (JS_DIR / "macroSupply.js").read_text(encoding="utf-8")
+    kit = (JS_DIR / "macroChartKit.js").read_text(encoding="utf-8")
+    assert "paintCompanyCashCharts" in supply and "companyFamilyChartsHtml" in supply
+    assert "ocf" in kit and "capex" in kit
+    assert "net_share_issuance" in supply
 
 
 def test_company_cash_combo_chart_contract():
-    macro = (JS_DIR / "macro.js").read_text(encoding="utf-8")
+    supply = (JS_DIR / "macroSupply.js").read_text(encoding="utf-8")
+    kit = (JS_DIR / "macroChartKit.js").read_text(encoding="utf-8")
     zh_cn = (JS_DIR.parent / "i18n" / "zh-CN.json").read_text(encoding="utf-8")
-    paint = macro.split("export function paintCompanyCashCharts", 1)[1].split("\nexport ", 1)[0]
-    assert 'type: "line"' in paint
-    assert "ocf" in paint and "capex" in paint and "gap" in paint
-    assert "signedBarData" in paint or "theme.up" in paint
+    cash_combo = kit.split("export function paintCompanyCashFlowCombo", 1)[1]
+    paint = supply.split("export function paintCompanyCashCharts", 1)[1].split("\nexport ", 1)[0]
+    assert 'type: "line"' in cash_combo
+    assert "ocf" in cash_combo and "capex" in cash_combo and "gap" in cash_combo
+    assert "signedBarData" in cash_combo or "theme.up" in cash_combo
+    assert "paintCompanyCashFlowCombo(" in paint
     assert "yoyFromSeries(" in paint
     assert ", 4)" in paint
     assert "issuance_method" in paint
-    assert "macro.issuanceMethod" in paint
-    assert '"sec"' in paint and '"yahoo"' in paint
+    assert "macro.issuanceMethod" in supply
+    assert '"sec"' in supply and '"yahoo"' in supply
     assert "lineTertiary" in paint or "#0f766e" in paint
     assert "股票供应" not in zh_cn
     assert "自有现金流" not in zh_cn
     for color in ("#1d4ed8", "#b45309", "#0f766e", "#15803d", "#b91c1c"):
-        assert color in macro
+        assert color in kit
 
 
 def test_signed_supply_bars_use_up_down_colors():
-    macro = (JS_DIR / "macro.js").read_text(encoding="utf-8")
-    assert "theme.up" in macro or "theme.down" in macro
+    kit = (JS_DIR / "macroChartKit.js").read_text(encoding="utf-8")
+    assert "theme.up" in kit or "theme.down" in kit
 
 
 def test_options_js_still_has_no_company_cash_charts():
@@ -95,9 +98,9 @@ def test_dead_overview_summary_lookup_removed():
 
 
 def test_bar_combo_left_axis_includes_zero_without_raw_extent():
-    macro = (JS_DIR / "macro.js").read_text(encoding="utf-8")
-    paint = macro.split("function paintMarketComboChart", 1)[1].split(
-        "function yoySeriesName", 1
+    kit = (JS_DIR / "macroChartKit.js").read_text(encoding="utf-8")
+    paint = kit.split("export function paintMarketComboChart", 1)[1].split(
+        "export function paintCompanyCashFlowCombo", 1
     )[0]
     left = paint.split("const leftAxis = {", 1)[1].split("};", 1)[0]
     assert "scale: false" in left
@@ -111,10 +114,10 @@ def test_bar_combo_left_axis_includes_zero_without_raw_extent():
 
 
 def test_yoy_from_series_requires_year_ago_date_gap():
-    macro = (JS_DIR / "macro.js").read_text(encoding="utf-8")
-    start = macro.index("export function yoyFromSeries")
-    end = macro.index("export function sliceMacroByRange")
-    fn = macro[start:end].replace("export ", "", 1)
+    kit = (JS_DIR / "macroChartKit.js").read_text(encoding="utf-8")
+    start = kit.index("export function yoyFromSeries")
+    end = kit.index("export function calendarWindowPercent")
+    fn = kit[start:end].replace("export ", "", 1)
     script = fn + r"""
 function assertEqual(actual, expected, label) {
   const got = JSON.stringify(actual);
@@ -176,8 +179,8 @@ def test_combo_i18n_yoy_template_issuance_method_and_korean_titles():
     assert packs["en"]["macro"]["charts"]["yoyOf"] == "{name} YoY"
     assert packs["ja"]["macro"]["charts"]["yoyOf"] == "{name}前年比"
     assert packs["ko"]["macro"]["charts"]["yoyOf"] == "{name}전년비"
-    macro = (JS_DIR / "macro.js").read_text(encoding="utf-8")
-    name_fn = macro.split("function yoySeriesName", 1)[1].split("function ", 1)[0]
+    kit = (JS_DIR / "macroChartKit.js").read_text(encoding="utf-8")
+    name_fn = kit.split("export function yoySeriesName", 1)[1].split("export function ", 1)[0]
     assert "macro.charts.yoyOf" in name_fn
     assert re.search(r"\$\{indicatorLabel\([^)]+\)\} \$\{t\(", name_fn) is None
     for lang, pack in packs.items():

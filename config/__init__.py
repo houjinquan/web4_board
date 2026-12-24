@@ -417,21 +417,3 @@ def get_macro_family(family_id: str, config_dir: Path | None = None) -> MacroFam
         if family.id == family_id:
             return family
     raise KeyError(f"Unknown macro family id: {family_id}")
-
-
-def resolve_macro_family_id(series_or_family_id: str, config_dir: Path | None = None) -> str | None:
-    """旧 indicator id 或 family id → family id；无法解析返回 None。"""
-    from ingest.company_cash import COMPANY_FAMILY_TICKERS
-
-    if series_or_family_id in COMPANY_FAMILY_TICKERS:
-        return series_or_family_id
-    cfg = load_macro(config_dir)
-    for family in cfg.families:
-        if family.id == series_or_family_id:
-            return family.id
-    for family in cfg.families:
-        if family.primary == series_or_family_id:
-            return family.id
-        if any(c.series_id == series_or_family_id for c in family.charts):
-            return family.id
-    return None

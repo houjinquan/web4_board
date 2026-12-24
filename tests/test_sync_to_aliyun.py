@@ -304,3 +304,9 @@ def test_run_raises_after_retries(monkeypatch):
     monkeypatch.setattr("scripts.sync_to_aliyun.time.sleep", lambda _s: None)
     with pytest.raises(subprocess.CalledProcessError):
         _run(["ssh", "aliyun", "true"], retries=2)
+
+
+def test_code_dirs_includes_strategy():
+    from scripts.sync_to_aliyun import CODE_DIRS
+
+    assert "strategy" in CODE_DIRS

@@ -10,7 +10,6 @@ import pandas as pd
 from config import MarketConfig, Settings, load_settings
 from ingest.akshare_cn import fetch_cn_qvix_pair
 from ingest.base import IngestResult, RefreshOutcome
-from ingest.cboe import fetch_cboe_ohlc
 from ingest.margin_ratio import fetch_margin_ratio
 from ingest.market_labels import market_zh_underlying
 from ingest.vol_indices import (
@@ -380,41 +379,6 @@ def _fetch_yahoo_vol_chain_pair(
         settings,
         data_dir,
         vol_error=vol_result.error or pair_error,
-    )
-
-
-def _fetch_yahoo_cboe_pair(
-    market: MarketConfig,
-    settings: Settings,
-    start: str,
-    data_dir: Path | None,
-) -> IngestResult:
-    """标的走 Yahoo，波动率走 Cboe。start 已区分全量、增量和 heal。"""
-    underlying = _fetch_yahoo_underlying(
-        market, start, data_dir, refuse_label="yahoo|cboe"
-    )
-    if isinstance(underlying, IngestResult):
-        return underlying
-
-    vol_ohlc = fetch_cboe_ohlc(market.vol.symbol, start)
-    if vol_ohlc.empty:
-        return _finalize_underlying_vol(
-            market,
-            underlying,
-            None,
-            "yahoo|cboe",
-            settings,
-            data_dir,
-            vol_error="empty vol from cboe",
-        )
-    return _finalize_underlying_vol(
-        market,
-        underlying,
-        rename_ohlc_prefix(vol_ohlc, "vol"),
-        "cboe",
-        settings,
-        data_dir,
-        vol_error="yahoo/cboe join empty",
     )
 
 

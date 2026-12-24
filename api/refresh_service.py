@@ -5,12 +5,10 @@ from __future__ import annotations
 import json
 import logging
 from dataclasses import dataclass, field
-from datetime import datetime
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
 from api.expected_as_of import expected_as_of, is_as_of_lagging, today_bj_date_string
-from api.refresh_job_status import RefreshJobStatus
+from api.refresh_job_status import RefreshJobStatus, RefreshLane, RefreshLastStore, now_bj
 from api.refresh_mode import ingest_enabled
 from api.refresh_stamps import (
     forget_markets,
@@ -35,7 +33,6 @@ from scripts.sync_to_aliyun import (
     maybe_auto_sync,
     vol_scope_refresh_relpaths,
 )
-from storage.file_lock import write_json_atomic
 from storage.ohlc_audit import audit_all, warn_if_unhealthy
 
 logger = logging.getLogger(__name__)
@@ -48,10 +45,12 @@ class RefreshCancelled(Exception):
 
 
 _VOL_STATUS = RefreshJobStatus("refresh_status.json", cancelled_exc=RefreshCancelled)
-
-
-def _now_bj() -> str:
-    return datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d %H:%M:%S")
+_VOL_LAST = RefreshLastStore(
+    "refresh_last.json",
+    extra_defaults={"board": None, "rates_succeeded": False, "rates_failed": False},
+)
+VOL_LANE = RefreshLane(_VOL_STATUS, ".refresh.lock", last=_VOL_LAST)
+_now_bj = now_bj
 
 
 def _status_path(data_dir: Path) -> Path:
@@ -59,40 +58,17 @@ def _status_path(data_dir: Path) -> Path:
 
 
 def _last_path(data_dir: Path) -> Path:
-    return data_dir / "cache" / "refresh_last.json"
+    return _VOL_LAST.path(data_dir)
 
 
 def empty_refresh_last() -> dict:
     """最近一次波动率刷新结果模板。"""
-    return {
-        "started_at_bj": None,
-        "finished_at_bj": None,
-        "scope": None,
-        "board": None,
-        "market_id": None,
-        "force": False,
-        "state": None,
-        "succeeded": [],
-        "failed": [],
-        "skipped": [],
-        "rates_succeeded": False,
-        "rates_failed": False,
-    }
+    return _VOL_LAST.empty()
 
 
 def read_refresh_last(data_dir: Path) -> dict:
     """读最近一次刷新结果；缺文件或坏 JSON 返回空模板。"""
-    path = _last_path(data_dir)
-    base = empty_refresh_last()
-    if not path.exists():
-        return base
-    try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError:
-        return base
-    if not isinstance(raw, dict):
-        return base
-    out = {**base, **{k: raw[k] for k in base if k in raw}}
+    out = _VOL_LAST.read(data_dir)
     for key in ("succeeded", "skipped"):
         val = out.get(key)
         out[key] = [str(x) for x in val] if isinstance(val, list) else []
@@ -112,7 +88,7 @@ def read_refresh_last(data_dir: Path) -> dict:
 
 
 def write_refresh_last(data_dir: Path, payload: dict) -> None:
-    write_json_atomic(_last_path(data_dir), payload)
+    _VOL_LAST.write(data_dir, payload)
 
 
 def idle_refresh_status() -> dict:
@@ -191,13 +167,6 @@ def markets_for_asia_refresh(markets: list[MarketConfig] | None = None) -> list[
         for market in universe
         if market.job_group == "asia" and market.id not in CN_MARKET_IDS
     ]
-
-
-def refresh_all_total() -> int:
-    """页头刷新步数：日度市场 + 日度利率 raw 序列。不含 50ETF / 300ETF。"""
-    return len(markets_for_daily_refresh(load_markets())) + len(
-        iter_raw_series(frequencies=MACRO_DAILY_FREQUENCIES)
-    )
 
 
 def refresh_asia_total(markets: list[MarketConfig] | None = None) -> int:
@@ -600,17 +569,18 @@ def _run_vol_scope(
         ),
     )
     if first_real is None:
-        if any(market.board == "index" for market in markets):
-            try:
-                refresh_brk_price(data_dir, settings)
-            except Exception as exc:
-                logger.warning("BRK-B refresh failed: %s", exc)
-        inv_ids = [m.id for m in markets if inverse_etf_symbol(m.id)]
-        if inv_ids:
-            try:
-                refresh_inverse_etfs_for_markets(inv_ids, data_dir, settings)
-            except Exception as exc:
-                logger.warning("inverse ETF refresh failed: %s", exc)
+        if refresh:
+            if any(market.board == "index" for market in markets):
+                try:
+                    refresh_brk_price(data_dir, settings)
+                except Exception as exc:
+                    logger.warning("BRK-B refresh failed: %s", exc)
+            inv_ids = [m.id for m in markets if inverse_etf_symbol(m.id)]
+            if inv_ids:
+                try:
+                    refresh_inverse_etfs_for_markets(inv_ids, data_dir, settings)
+                except Exception as exc:
+                    logger.warning("inverse ETF refresh failed: %s", exc)
         finished = _now_bj()
         write_refresh_status(
             data_dir,
@@ -641,20 +611,21 @@ def _run_vol_scope(
     executed: set[str] = set()
     failed: list[dict] = []
     brk_ok = False
-    if any(market.board == "index" for market in markets):
-        try:
-            refresh_brk_price(data_dir, settings)
-            brk_ok = True
-        except Exception as exc:
-            logger.warning("BRK-B refresh failed: %s", exc)
-            failed.append({"id": "brk_b", "error": str(exc)})
-    inv_ids = [m.id for m in markets if inverse_etf_symbol(m.id)]
-    if inv_ids:
-        try:
-            refresh_inverse_etfs_for_markets(inv_ids, data_dir, settings)
-        except Exception as exc:
-            logger.warning("inverse ETF refresh failed: %s", exc)
-            failed.append({"id": "inverse_etf", "error": str(exc)})
+    if refresh:
+        if any(market.board == "index" for market in markets):
+            try:
+                refresh_brk_price(data_dir, settings)
+                brk_ok = True
+            except Exception as exc:
+                logger.warning("BRK-B refresh failed: %s", exc)
+                failed.append({"id": "brk_b", "error": str(exc)})
+        inv_ids = [m.id for m in markets if inverse_etf_symbol(m.id)]
+        if inv_ids:
+            try:
+                refresh_inverse_etfs_for_markets(inv_ids, data_dir, settings)
+            except Exception as exc:
+                logger.warning("inverse ETF refresh failed: %s", exc)
+                failed.append({"id": "inverse_etf", "error": str(exc)})
     rates_ran = False
     rates_failed = False
     margin_ran = False
@@ -857,12 +828,14 @@ def run_rebuild_asia(
     execute_vol_refresh_plan(plan, data_dir, settings)
 
 
-def run_refresh_market(market_id: str, data_dir: Path, settings: Settings | None = None) -> None:
-    """本机刷新单个市场；A 股市场会顺带刷融资比。失败撕章。
-
-    期限市场先刷基准 VIX（失败只记日志，仍用本地 VIX parquet 算比值）；
-    基准 VIX 本身刷新成功后，顺带重建六只期限的缓存。
-    """
+def _run_single_market(
+    market_id: str,
+    data_dir: Path,
+    settings: Settings | None = None,
+    *,
+    refresh: bool,
+) -> None:
+    """单市场执行路径：refresh=True 拉外网+窄同步，refresh=False 只读本地 parquet 重建 cache。"""
     settings = settings or load_settings()
     market = next((m for m in load_markets() if m.id == market_id), None)
     if market is None:
@@ -888,35 +861,40 @@ def run_refresh_market(market_id: str, data_dir: Path, settings: Settings | None
     )
     try:
         raise_if_refresh_cancelled(data_dir)
-        if market.board == "index":
-            try:
-                refresh_brk_price(data_dir, settings)
-                brk_ok = True
-            except Exception as exc:
-                logger.warning("BRK-B refresh failed: %s", exc)
-        if inverse_etf_symbol(market_id):
-            try:
-                refresh_inverse_etfs_for_markets([market_id], data_dir, settings)
-            except Exception as exc:
-                logger.warning("inverse ETF refresh failed for %s: %s", market_id, exc)
-        raise_if_refresh_cancelled(data_dir)
-        if market_id in CN_MARKET_IDS:
-            refresh_margin_overlay(data_dir, settings, mode="intraday")
-            margin_ran = True
-        if market.board == TERM_BOARD and market_id != TERM_BASE_ID:
-            base = next(m for m in load_markets() if m.id == TERM_BASE_ID)
+        if refresh:
+            if market.board == "index":
+                try:
+                    refresh_brk_price(data_dir, settings)
+                    brk_ok = True
+                except Exception as exc:
+                    logger.warning("BRK-B refresh failed: %s", exc)
+            if inverse_etf_symbol(market_id):
+                try:
+                    refresh_inverse_etfs_for_markets([market_id], data_dir, settings)
+                except Exception as exc:
+                    logger.warning("inverse ETF refresh failed for %s: %s", market_id, exc)
             raise_if_refresh_cancelled(data_dir)
-            try:
-                base_outcome = refresh_market(base, data_dir, settings, mode="intraday")
-            except RefreshCancelled:
-                raise
-            except Exception as exc:
-                base_outcome = None
-                logger.warning("base VIX refresh raised for %s: %s", TERM_BASE_ID, exc)
-            if not base_outcome:
-                logger.warning("base VIX refresh failed for %s; using local parquet", TERM_BASE_ID)
-        raise_if_refresh_cancelled(data_dir)
-        outcome = refresh_market(market, data_dir, settings, mode="intraday")
+            if market_id in CN_MARKET_IDS:
+                refresh_margin_overlay(data_dir, settings, mode="intraday")
+                margin_ran = True
+            if market.board == TERM_BOARD and market_id != TERM_BASE_ID:
+                base = next(m for m in load_markets() if m.id == TERM_BASE_ID)
+                raise_if_refresh_cancelled(data_dir)
+                try:
+                    base_outcome = refresh_market(base, data_dir, settings, mode="intraday")
+                except RefreshCancelled:
+                    raise
+                except Exception as exc:
+                    base_outcome = None
+                    logger.warning("base VIX refresh raised for %s: %s", TERM_BASE_ID, exc)
+                if not base_outcome:
+                    logger.warning("base VIX refresh failed for %s; using local parquet", TERM_BASE_ID)
+            raise_if_refresh_cancelled(data_dir)
+            outcome = refresh_market(market, data_dir, settings, mode="intraday")
+        else:
+            cache = rebuild_market_cache(market.id, data_dir, settings)
+            write_market_cache(data_dir, cache)
+            outcome = True
     except RefreshCancelled:
         mark_refresh_cancelled(data_dir)
         _finish_vol_last(
@@ -968,7 +946,7 @@ def run_refresh_market(market_id: str, data_dir: Path, settings: Settings | None
     sync_ids = [market_id]
     if market_id == TERM_BASE_ID:
         sync_ids.extend(rebuild_term_caches(data_dir, settings))
-    elif market.board == TERM_BOARD:
+    elif refresh and market.board == TERM_BOARD:
         sync_ids.append(TERM_BASE_ID)
     write_summary_cache(data_dir, rebuild_summary(data_dir, settings))
     remember(data_dir, markets=[market_id])
@@ -992,15 +970,21 @@ def run_refresh_market(market_id: str, data_dir: Path, settings: Settings | None
         failed=[],
         skipped=[],
     )
-    # 盖章与 refresh_last 写完后再窄 sync，避免远端拿到旧戳
-    maybe_auto_sync(
-        data_dir,
-        relpaths=vol_scope_refresh_relpaths(
-            sync_ids,
-            include_margin=margin_ran,
-            include_brk=brk_ok,
-        ),
-    )
+    if refresh:
+        # 盖章与 refresh_last 写完后再窄 sync，避免远端拿到旧戳
+        maybe_auto_sync(
+            data_dir,
+            relpaths=vol_scope_refresh_relpaths(
+                sync_ids,
+                include_margin=margin_ran,
+                include_brk=brk_ok,
+            ),
+        )
+
+
+def run_refresh_market(market_id: str, data_dir: Path, settings: Settings | None = None) -> None:
+    """本机刷新单个市场；A 股市场会顺带刷融资比。失败撕章。"""
+    _run_single_market(market_id, data_dir, settings, refresh=True)
 
 
 def run_rebuild_all(
@@ -1017,49 +1001,4 @@ def run_rebuild_all(
 
 def run_rebuild_market(market_id: str, data_dir: Path, settings: Settings | None = None) -> None:
     """阿里云路径：只重建指定市场 cache，并刷新 summary。"""
-    settings = settings or load_settings()
-    market = next((m for m in load_markets() if m.id == market_id), None)
-    if market is None:
-        raise ValueError(f"unknown market_id: {market_id}")
-    write_refresh_status(
-        data_dir,
-        _preserve_cancel(
-            data_dir,
-            {
-                **idle_refresh_status(),
-                "state": "running",
-                "scope": "market",
-                "market_id": market_id,
-                "page": market.board,
-                "item_id": market_id,
-                "progress": {"done": 0, "total": 1},
-                "started_at_bj": _now_bj(),
-            },
-        ),
-    )
-    try:
-        raise_if_refresh_cancelled(data_dir)
-        cache = rebuild_market_cache(market.id, data_dir, settings)
-        write_market_cache(data_dir, cache)
-        if market_id == TERM_BASE_ID:
-            rebuild_term_caches(data_dir, settings)
-    except RefreshCancelled:
-        mark_refresh_cancelled(data_dir)
-        return
-    write_refresh_status(
-        data_dir,
-        {
-            **read_refresh_status(data_dir),
-            "progress": {"done": 1, "total": 1},
-        },
-    )
-    write_summary_cache(data_dir, rebuild_summary(data_dir, settings))
-    remember(data_dir, markets=[market_id])
-    write_refresh_status(
-        data_dir,
-        {
-            **read_refresh_status(data_dir),
-            "state": "done",
-            "finished_at_bj": _now_bj(),
-        },
-    )
+    _run_single_market(market_id, data_dir, settings, refresh=False)

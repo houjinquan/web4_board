@@ -3,15 +3,17 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
 from pathlib import Path
 from typing import Sequence
 
 import pandas as pd
-import yfinance as yf
 
-from config import Settings, load_settings
-from ingest.yahoo import _normalize_yahoo_ohlc
+from config import Settings
+from ingest.sidecar_ohlc import (
+    fetch_yahoo_sidecar,
+    read_sidecar_ohlc,
+    refresh_sidecar_ohlc,
+)
 
 # market_id -> (main_symbol, inverse_symbol)
 INVERSE_LEG_PAIRS: dict[str, tuple[str, str]] = {
@@ -44,23 +46,11 @@ def inverse_etf_relpath(market_id: str) -> str | None:
 
 
 def read_inverse_etf(symbol: str, data_dir: Path) -> pd.DataFrame:
-    path = inverse_etf_parquet_path(symbol, data_dir)
-    if not path.exists():
-        return pd.DataFrame(columns=["date", "open", "high", "low", "close"])
-    frame = pd.read_parquet(path)
-    frame["date"] = pd.to_datetime(frame["date"]).dt.normalize()
-    return frame.sort_values("date").reset_index(drop=True)
+    return read_sidecar_ohlc(inverse_etf_parquet_path(symbol, data_dir))
 
 
 def _fetch(symbol: str, start: str) -> pd.DataFrame:
-    raw = yf.download(symbol, start=start, progress=False, auto_adjust=True)
-    frame = _normalize_yahoo_ohlc(raw, symbol)
-    if frame.empty:
-        raise RuntimeError(f"{symbol} download empty")
-    out = frame.reset_index()
-    out["date"] = pd.to_datetime(out["date"]).dt.normalize()
-    keep = [col for col in ("date", "open", "high", "low", "close") if col in out.columns]
-    return out[keep].dropna(subset=["close"]).sort_values("date").reset_index(drop=True)
+    return fetch_yahoo_sidecar(symbol, start)
 
 
 def refresh_inverse_etf_price(
@@ -71,27 +61,14 @@ def refresh_inverse_etf_price(
     force_full: bool = False,
 ) -> None:
     """Pull split/dividend-adjusted inverse ETF OHLC and merge into parquet."""
-    settings = settings or load_settings()
-    existing = read_inverse_etf(symbol, data_dir)
-    if existing.empty or force_full:
-        start = INVERSE_ETF_HISTORY_START
-    else:
-        last = pd.Timestamp(existing["date"].iloc[-1]).date()
-        start = (last - timedelta(days=int(settings.ingest_overlap_days))).isoformat()
-    incoming = _fetch(symbol, start)
-    if existing.empty or force_full:
-        merged = incoming
-    else:
-        merged = pd.concat([existing, incoming], ignore_index=True)
-        merged["date"] = pd.to_datetime(merged["date"]).dt.normalize()
-        merged = (
-            merged.sort_values("date")
-            .drop_duplicates("date", keep="last")
-            .reset_index(drop=True)
-        )
-    path = inverse_etf_parquet_path(symbol, data_dir)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    merged.to_parquet(path, index=False)
+    refresh_sidecar_ohlc(
+        symbol,
+        inverse_etf_parquet_path(symbol, data_dir),
+        INVERSE_ETF_HISTORY_START,
+        settings,
+        force_full=force_full,
+        fetcher=lambda start: _fetch(symbol, start),
+    )
 
 
 def refresh_inverse_etfs_for_markets(

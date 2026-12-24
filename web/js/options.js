@@ -21,6 +21,8 @@ import {
   formatMove5dLine,
   formatPPulseLine,
   formatWLine,
+} from "./pvLinkTooltip.js";
+import {
   paintDetailCandles,
   fetchAllSeries,
   applySeriesZoom,
@@ -624,10 +626,8 @@ export async function loadOptionsSeries() {
     return;
   }
   if (s.missing) {
-    ["fn-opt-price", "fn-opt-oi", "fn-opt-vol"].forEach((id) => {
-      const el = document.getElementById(id);
-      if (el) el.textContent = t("options.chipMissing");
-    });
+    const el = document.getElementById("fn-opt-price");
+    if (el) el.textContent = t("options.chipMissing");
   }
 
   const profile = appState.optionStrategyProfile || "p_option_link_v1";
