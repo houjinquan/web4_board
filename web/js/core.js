@@ -2,7 +2,7 @@
 import {
   LANGS, MACRO_TABS, CN_FAMILIES, DEFAULT_MARKET_ID, DEFAULT_OPTION_TICKER, THEME_KEY, TOOLTIP_PREF_KEY,
   TOKEN_KEY, SENTIMENT_BOARDS, DEFAULT_MARKET_BY_BOARD, MARKET_BOARD, BOARD_TAB_HIDDEN_MARKETS,
-  appState, hub,
+  DATA_GAP_MARKETS, OVERVIEW_BOARD_ORDER, appState, hub,
 } from "./state.js";
 
 let authMenuOutsideBound = false;
@@ -267,6 +267,25 @@ export function defaultMarketForBoard(board) {
   return DEFAULT_MARKET_BY_BOARD[board] || DEFAULT_MARKET_ID;
 }
 
+export function sortBoardMarkets(boardId, items, getId = (item) => item.id) {
+  const order = OVERVIEW_BOARD_ORDER[boardId] || [];
+  return (items || [])
+    .map((item, i) => ({ item, i, id: getId(item) }))
+    .sort((a, b) => {
+      const gap = Number(DATA_GAP_MARKETS.has(a.id)) - Number(DATA_GAP_MARKETS.has(b.id));
+      if (gap) return gap;
+      if (order.length) {
+        const ia = order.indexOf(a.id);
+        const ib = order.indexOf(b.id);
+        const pa = ia === -1 ? order.length + a.i : ia;
+        const pb = ib === -1 ? order.length + b.i : ib;
+        if (pa !== pb) return pa - pb;
+      }
+      return a.i - b.i;
+    })
+    .map(({ item }) => item);
+}
+
 function isDataCenterRoute(route) {
   return route.view === "market"
     || route.view === "board-overview"
@@ -291,9 +310,10 @@ function sentimentTabHref(board, _route) {
 
 function boardMarketsHtml(board) {
   const markets = (appState.summaryCache?.markets || []).filter((m) => m.board === board);
-  const ids = markets.length
+  const rawIds = markets.length
     ? markets.map((m) => m.id)
     : Object.keys(MARKET_BOARD).filter((id) => MARKET_BOARD[id] === board);
+  const ids = sortBoardMarkets(board, rawIds, (id) => id);
   if (!ids.length) return "";
   return `
     <div class="hub-mega-markets" role="menu">
@@ -432,10 +452,13 @@ function renderSentimentSubtabs(nav, route) {
   }
   const focusId = route.id || DEFAULT_MARKET_ID;
   const currentBoard = marketBoard(focusId);
-  const markets = (appState.summaryCache?.markets || []).filter((m) => (
-    m.board === currentBoard
-    && (!BOARD_TAB_HIDDEN_MARKETS.has(m.id) || m.id === focusId)
-  ));
+  const markets = sortBoardMarkets(
+    currentBoard,
+    (appState.summaryCache?.markets || []).filter((m) => (
+      m.board === currentBoard
+      && (!BOARD_TAB_HIDDEN_MARKETS.has(m.id) || m.id === focusId)
+    )),
+  );
   if (!markets.length) {
     nav.innerHTML = boardTabLink(
       `#/m/${defaultMarketForBoard(currentBoard)}`,

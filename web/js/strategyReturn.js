@@ -148,11 +148,6 @@ function returnMarkerPoints(dates, curve, markers, th) {
   }).filter(Boolean);
 }
 
-function fmtWeightPct(value) {
-  if (value == null || !Number.isFinite(Number(value))) return "—";
-  return `${(Number(value) * 100).toFixed(1)}%`;
-}
-
 function lineStyleFor(th, color, dashed, primary) {
   return {
     color: color || th.linePrimary,
@@ -161,7 +156,7 @@ function lineStyleFor(th, color, dashed, primary) {
   };
 }
 
-function paintCurve(dates, primaryLabel, curve, position, extras, markers) {
+function paintCurve(dates, primaryLabel, curve, extras, markers) {
   const el = document.getElementById("chart-return");
   if (!el) return;
   const chart = ensureChart("chart-return");
@@ -170,13 +165,11 @@ function paintCurve(dates, primaryLabel, curve, position, extras, markers) {
   const n = Math.min(dates.length, (curve || []).length);
   const xs = dates.slice(0, n);
   const ys = (curve || []).slice(0, n);
-  const weights = (position || []).slice(0, n);
   const markData = returnMarkerPoints(xs, ys, markers, th);
   const tipByDate = new Map(markData.map((p) => [p.date, p.tip]));
   const lines = [{
     name: primaryLabel,
     data: ys,
-    position: weights,
     color: th.linePrimary,
     dashed: false,
     primary: true,
@@ -187,58 +180,29 @@ function paintCurve(dates, primaryLabel, curve, position, extras, markers) {
     lines.push({
       name: extra.name,
       data,
-      position: (extra.position || []).slice(0, n),
       color: extra.color,
       dashed: !!extra.dashed,
       primary: false,
     });
   }
-  const series = [];
-  for (const line of lines) {
-    series.push({
-      type: "line",
-      name: line.name,
-      data: line.data,
-      xAxisIndex: 0,
-      yAxisIndex: 0,
-      showSymbol: false,
-      lineStyle: lineStyleFor(th, line.color, line.dashed, line.primary),
-      itemStyle: { color: line.color || th.linePrimary },
-      markPoint: line.primary && markData.length ? {
-        z: 8,
-        labelLayout: { hideOverlap: true },
-        tooltip: { show: false },
-        data: markData,
-      } : undefined,
-    });
-  }
-  const returnCount = series.length;
-  for (const line of lines) {
-    series.push({
-      type: "line",
-      name: line.name,
-      data: line.position,
-      xAxisIndex: 1,
-      yAxisIndex: 1,
-      step: "end",
-      showSymbol: false,
-      lineStyle: lineStyleFor(th, line.color, line.dashed, line.primary),
-      itemStyle: { color: line.color || th.linePrimary },
-    });
-  }
+  const series = lines.map((line) => ({
+    type: "line",
+    name: line.name,
+    data: line.data,
+    showSymbol: false,
+    lineStyle: lineStyleFor(th, line.color, line.dashed, line.primary),
+    itemStyle: { color: line.color || th.linePrimary },
+    markPoint: line.primary && markData.length ? {
+      z: 8,
+      labelLayout: { hideOverlap: true },
+      tooltip: { show: false },
+      data: markData,
+    } : undefined,
+  }));
   const showLegend = new Set(lines.map((line) => line.name)).size > 1;
-  const axis = {
-    type: "category",
-    data: xs,
-    ...axisCommon(),
-    splitLine: { show: false },
-  };
   chart.setOption({
     backgroundColor: th.chartBg,
-    grid: [
-      { left: 64, right: 24, top: showLegend ? 36 : 22, height: "58%" },
-      { left: 64, right: 24, top: "78%", height: "16%" },
-    ],
+    grid: { left: 64, right: 24, top: showLegend ? 36 : 22, bottom: 28 },
     legend: showLegend ? {
       top: 0,
       left: "center",
@@ -246,7 +210,6 @@ function paintCurve(dates, primaryLabel, curve, position, extras, markers) {
       itemWidth: 14,
       itemHeight: 8,
     } : undefined,
-    axisPointer: { link: [{ xAxisIndex: [0, 1] }] },
     tooltip: {
       trigger: "axis",
       backgroundColor: th.surface,
@@ -258,45 +221,29 @@ function paintCurve(dates, primaryLabel, curve, position, extras, markers) {
         const date = rows[0].axisValueLabel ?? rows[0].axisValue ?? "";
         const linesOut = [`${date}`];
         for (const row of rows) {
-          const text = row.seriesIndex >= returnCount ? fmtWeightPct(row.value) : fmtReturnPct(row.value);
-          const prefix = row.seriesIndex >= returnCount ? `${t("returns.positionWeight")} ` : "";
-          linesOut.push(`${row.marker}${prefix}${row.seriesName}: ${text}`);
+          linesOut.push(`${row.marker}${row.seriesName}: ${fmtReturnPct(row.value)}`);
         }
         const tip = tipByDate.get(date);
         if (tip) linesOut.push(tip);
         return linesOut.join("<br/>");
       },
     },
-    xAxis: [
-      { ...axis, gridIndex: 0, axisLabel: { show: false } },
-      { ...axis, gridIndex: 1 },
-    ],
-    yAxis: [
-      {
-        type: "value",
-        scale: true,
-        gridIndex: 0,
-        ...axisCommon(),
-        axisLabel: {
-          color: th.axis,
-          fontSize: 11,
-          formatter: (v) => `${(Number(v) * 100).toFixed(1)}%`,
-        },
+    xAxis: {
+      type: "category",
+      data: xs,
+      ...axisCommon(),
+      splitLine: { show: false },
+    },
+    yAxis: {
+      type: "value",
+      scale: true,
+      ...axisCommon(),
+      axisLabel: {
+        color: th.axis,
+        fontSize: 11,
+        formatter: (v) => `${(Number(v) * 100).toFixed(1)}%`,
       },
-      {
-        type: "value",
-        scale: true,
-        gridIndex: 1,
-        name: t("returns.positionWeight"),
-        nameTextStyle: { color: th.axis, fontSize: 11 },
-        ...axisCommon(),
-        axisLabel: {
-          color: th.axis,
-          fontSize: 11,
-          formatter: (v) => fmtWeightPct(v),
-        },
-      },
-    ],
+    },
     series,
   }, { notMerge: true });
   requestAnimationFrame(() => chart.resize());
@@ -436,7 +383,6 @@ function overlaySeries(pack, packsById, familyIds, primaryId, overlayLabels) {
       extras.push({
         name: (overlayLabels && overlayLabels[id]) || t("returns.buyHoldCurve"),
         data: held,
-        position: held.map(() => 1),
         dashed: true,
         color: th.lineSecondary,
       });
@@ -447,7 +393,6 @@ function overlaySeries(pack, packsById, familyIds, primaryId, overlayLabels) {
     extras.push({
       name: (overlayLabels && overlayLabels[id]) || id,
       data: other.curve || [],
-      position: other.position || [],
       dashed: true,
       color: palette[colorIndex % palette.length],
     });
@@ -514,7 +459,6 @@ export function paintStrategyReturn({
     dates || [],
     primaryLabel,
     pack.curve || [],
-    pack.position || [],
     overlaySeries(pack, packsById, familyIds, primaryId, overlayLabels),
     markers || [],
   );

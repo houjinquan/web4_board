@@ -2265,7 +2265,7 @@ button.hero-metric.active .value {
   flex-shrink: 0;
 }
 .chart-toolbar .chart-toggle { margin-left: 0; }
-.chart.chart-return { height: 462px; }
+.chart.chart-return { height: 320px; }
 .chart.chart-mstr-pair { height: 320px; }
 .mstr-pair-return { margin: 12px 0; }
 .strategy-return .mstr-pair-return[hidden] { display: none; }

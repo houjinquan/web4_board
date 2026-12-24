@@ -654,19 +654,19 @@ def test_channel_strategy_labels_drop_divergence_menu():
     assert 'value="turtle_long"' not in menu
 
 
-def test_return_chart_has_position_grid():
+def test_return_chart_has_single_curve_without_position_grid():
     text = (JS_DIR / "strategyReturn.js").read_text(encoding="utf-8")
     css = (WEB / "styles.css").read_text(encoding="utf-8")
-    assert "gridIndex: 1" in text
-    assert 'step: "end"' in text
-    assert "position" in text
-    assert ".chart.chart-return { height: 420px; }" in css
+    assert "gridIndex: 1" not in text
+    assert 'step: "end"' not in text
+    assert "positionWeight" not in text
+    assert ".chart.chart-return { height: 320px; }" in css
     packs = {
         lang: json.loads((I18N / f"{lang}.json").read_text(encoding="utf-8"))
         for lang in LANGS
     }
     for lang in LANGS:
-        assert packs[lang]["returns"]["positionWeight"]
+        assert "positionWeight" not in packs[lang]["returns"]
         assert packs[lang]["returns"]["position"]["long"]
         assert packs[lang]["p_v_link"]["kind"]["add"]
         assert packs[lang]["returns"]["action"]["add"]
@@ -1318,13 +1318,16 @@ def test_unified_sentiment_overview_and_vol_without_indicators():
     assert "SENTIMENT_BOARDS.map" in board_fn
     assert "sentiment-board-" in board_fn
     assert "BOARD_TAB_HIDDEN_MARKETS" in board_fn
-    assert "DATA_GAP_MARKETS" in board_fn
-    assert "DATA_GAP_MARKETS.has" in board_fn
-    assert "OVERVIEW_BOARD_ORDER" in board_fn
+    assert "sortBoardMarkets(" in board_fn
     assert "scrollIntoView" in board_fn
     assert "window.scrollTo(0, 0)" in board_fn
 
     core = (JS_DIR / "core.js").read_text(encoding="utf-8")
+    sort_fn = core.split("export function sortBoardMarkets", 1)[1].split("function isDataCenterRoute", 1)[0]
+    assert "OVERVIEW_BOARD_ORDER" in sort_fn
+    assert "DATA_GAP_MARKETS.has" in sort_fn
+    mega_fn = core.split("function boardMarketsHtml", 1)[1].split("function megaSentimentLinksHtml", 1)[0]
+    assert "sortBoardMarkets(" in mega_fn
     assert 'return { view: "board-overview", board: "index" }' in core
     assert "boardInvalid: true" in core
     href = core.split("export function boardOverviewHref", 1)[1].split("export function", 1)[0]
@@ -1341,15 +1344,16 @@ def test_unified_sentiment_overview_and_vol_without_indicators():
     assert 't("tabs.overview")' not in overview_branch
     assert "SENTIMENT_BOARDS.map" in overview_branch
     assert 't("tabs.overview")' not in market_branch
+    assert "sortBoardMarkets(" in market_branch
 
     state = (JS_DIR / "state.js").read_text(encoding="utf-8")
-    hidden = state.split("export const BOARD_TAB_HIDDEN_MARKETS", 1)[1].split("];", 1)[0]
+    hidden = state.split("export const BOARD_TAB_HIDDEN_MARKETS", 1)[1].split("]);", 1)[0]
     assert "cn_50etf_qvix" in hidden
     assert "cn_300etf_qvix" in hidden
     assert "us_vix_vvix" not in hidden
     assert "ADMIN_HIGHLIGHT_MARKETS" in state
     assert "DATA_GAP_MARKETS" in state
-    gap = state.split("export const DATA_GAP_MARKETS", 1)[1].split("];", 1)[0]
+    gap = state.split("export const DATA_GAP_MARKETS", 1)[1].split("]);", 1)[0]
     assert "us_hyg_vxhyg" in gap
     assert "OVERVIEW_BOARD_ORDER" in state
     overview_order = state.split("export const OVERVIEW_BOARD_ORDER", 1)[1].split("};", 1)[0]

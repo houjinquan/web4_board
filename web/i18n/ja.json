@@ -947,7 +947,6 @@
     "buyHoldAnnualized": "買い持ち年率",
     "buyHoldMaxDrawdown": "買い持ち最大下落",
     "buyHoldCurve": "買い持ち収益率",
-    "positionWeight": "ポジション",
     "unitLong": "買い {n}",
     "unitShort": "売り {n}",
     "trades": "取引回数",

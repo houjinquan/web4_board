@@ -40,8 +40,8 @@ export const DATA_GAP_MARKETS = new Set([
   "us_hyg_vxhyg",
 ]);
 /**
- * Sentiment overview card order (#/m/b/* only). Gap markets still sink after this list.
- * Boards omitted here keep summary / markets.json order.
+ * Sentiment board market order (shared by #/m/b/* overview, detail subtabs, and Data Center mega).
+ * Gap markets still sink after this list. Boards omitted here keep summary / markets.json order.
  */
 export const OVERVIEW_BOARD_ORDER = {
   index: [

@@ -1,8 +1,10 @@
 /** Data-center hub overview pages (sentiment / options / macro). */
-import { t, parseHash, syncStickyOffsets, scrollActiveSubtabIntoView } from "./core.js";
+import {
+  t, parseHash, syncStickyOffsets, scrollActiveSubtabIntoView, sortBoardMarkets,
+} from "./core.js";
 import {
   CN_FAMILIES, HOME_OPTION_TICKERS, MACRO_TABS, SENTIMENT_BOARDS, BOARD_TAB_HIDDEN_MARKETS,
-  DATA_GAP_MARKETS, OVERVIEW_BOARD_ORDER, appState,
+  appState,
 } from "./state.js";
 import {
   indexCardHtml, optionCardHtml, macroCardHtml, loadOasSnaps,
@@ -27,24 +29,10 @@ export function renderBoardOverview(board) {
   const focus = SENTIMENT_BOARDS.includes(board) ? board : "";
   const summaryMarkets = appState.summaryCache?.markets || [];
   const sections = SENTIMENT_BOARDS.map((boardId) => {
-    const order = OVERVIEW_BOARD_ORDER[boardId] || [];
-    const markets = summaryMarkets
-      .filter((m) => m.board === boardId && !BOARD_TAB_HIDDEN_MARKETS.has(m.id))
-      .map((m, i) => ({ m, i }))
-      // Custom overview order, then mid-gap markets sink within the board.
-      .sort((a, b) => {
-        const gap = Number(DATA_GAP_MARKETS.has(a.m.id)) - Number(DATA_GAP_MARKETS.has(b.m.id));
-        if (gap) return gap;
-        if (order.length) {
-          const ia = order.indexOf(a.m.id);
-          const ib = order.indexOf(b.m.id);
-          const pa = ia === -1 ? order.length + a.i : ia;
-          const pb = ib === -1 ? order.length + b.i : ib;
-          if (pa !== pb) return pa - pb;
-        }
-        return a.i - b.i;
-      })
-      .map(({ m }) => m);
+    const markets = sortBoardMarkets(
+      boardId,
+      summaryMarkets.filter((m) => m.board === boardId && !BOARD_TAB_HIDDEN_MARKETS.has(m.id)),
+    );
     const cards = markets.length
       ? markets.map((m) => indexCardHtml(m)).join("")
       : `<p class="muted">${esc(t("detail.loading"))}</p>`;

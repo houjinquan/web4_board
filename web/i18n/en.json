@@ -947,7 +947,6 @@
     "buyHoldAnnualized": "Buy & hold ann.",
     "buyHoldMaxDrawdown": "Buy & hold max DD",
     "buyHoldCurve": "Buy & hold return",
-    "positionWeight": "Position",
     "unitLong": "Long {n}",
     "unitShort": "Short {n}",
     "trades": "Trades",

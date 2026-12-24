@@ -947,7 +947,6 @@
     "buyHoldAnnualized": "매수보유 연환산",
     "buyHoldMaxDrawdown": "매수보유 최대낙폭",
     "buyHoldCurve": "매수보유 수익률",
-    "positionWeight": "포지션",
     "unitLong": "매수 {n}",
     "unitShort": "매도 {n}",
     "trades": "거래 횟수",

@@ -947,7 +947,6 @@
     "buyHoldAnnualized": "买入持有年化",
     "buyHoldMaxDrawdown": "买入持有最大回撤",
     "buyHoldCurve": "买入持有收益率",
-    "positionWeight": "仓位",
     "unitLong": "多 {n}",
     "unitShort": "空 {n}",
     "trades": "交易次数",
