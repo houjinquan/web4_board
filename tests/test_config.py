@@ -16,7 +16,7 @@ def test_load_markets_boards_and_ids():
         "us_spx_vix1d", "us_spx_vix9d", "us_spx_vix3m", "us_spx_vix6m",
         "us_spx_vix1y", "us_spx_vixmo",
         "us_aapl_vxapl", "us_amzn_vxazn", "us_googl_vxgog",
-        "us_gs_vxgs", "us_ibm_vxibm", "us_yinn_vhscei", "us_mstr_bitvx",
+        "us_gs_vxgs", "us_ibm_vxibm", "us_yinn_vhscei", "us_upro_vix", "us_tqqq_vix", "us_mstr_bitvx",
         "us_gld_gvz", "us_slv_vxslv", "us_uso_ovx",
         "us_ung_vxung", "us_ibit_bitvx",
         "us_tlt_vxtlt", "us_ief_vxief", "us_hyg_vxhyg", "us_lqd_vxlqd",
@@ -201,50 +201,6 @@ def test_load_p_v_link_rejects_unknown_group_and_missing_key(tmp_path):
         load_p_v_link("nope", tmp_path)
     with pytest.raises(KeyError):
         load_p_v_link("index", tmp_path)
-
-
-def test_donchian_and_turtle_defaults():
-    from config import group_for_board, load_donchian, load_turtle
-
-    for group in ("index", "us_equity", "asset", "bond"):
-        donchian = load_donchian(group)
-        assert donchian.mid.n == 20
-        assert donchian.long.n == 50
-        turtle = load_turtle(group)
-        assert turtle.atr_n == 20
-        assert turtle.risk_pct == 0.01
-        assert turtle.add_n == 0.5
-        assert turtle.stop_n == 2
-        assert turtle.max_units == 4
-        assert turtle.mid.entry_n == 20
-        assert turtle.mid.exit_n == 10
-        assert turtle.mid.skip_winner is True
-        assert turtle.long.entry_n == 55
-        assert turtle.long.exit_n == 20
-        assert turtle.long.skip_winner is False
-    assert load_donchian(group_for_board("term")) == load_donchian("index")
-    assert load_turtle(group_for_board("term")) == load_turtle("index")
-
-
-def test_turtle_rejects_exit_not_shorter_than_entry(tmp_path):
-    from config import load_turtle
-
-    dest = tmp_path / "turtle"
-    dest.mkdir()
-    (dest / "index.json").write_text(
-        json.dumps({
-            "atr_n": 20,
-            "risk_pct": 0.01,
-            "add_n": 0.5,
-            "stop_n": 2,
-            "max_units": 4,
-            "mid": {"entry_n": 20, "exit_n": 20, "skip_winner": True},
-            "long": {"entry_n": 55, "exit_n": 20, "skip_winner": False},
-        }),
-        encoding="utf-8",
-    )
-    with pytest.raises(ValueError):
-        load_turtle("index", tmp_path)
 
 
 def test_min_trend_days_rejects_below_one():

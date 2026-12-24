@@ -5,7 +5,6 @@ from metrics.mstr_pair import (
     align_closes_to_dates,
     defer_markers_to_closes,
     joint_rebase_curves,
-    markers_from_turtle_fills,
     simulate_mstr_marker_window,
 )
 
@@ -43,41 +42,6 @@ def test_defer_markers_two_gaps_collapse_to_one_fill():
     assert packed["trades"] == []
 
 
-def test_markers_from_turtle_fills_ignores_add_and_price():
-    fills = [
-        {
-            "date": "2024-01-02",
-            "kind": "open",
-            "side": "buy",
-            "shares": 1.0,
-            "units_after": 1,
-            "price": 999.0,
-        },
-        {
-            "date": "2024-01-03",
-            "kind": "add",
-            "side": "buy",
-            "shares": 1.0,
-            "units_after": 2,
-            "price": 1000.0,
-        },
-        {
-            "date": "2024-01-04",
-            "kind": "close",
-            "side": "sell",
-            "shares": 2.0,
-            "units_after": 0,
-            "price": 1001.0,
-        },
-    ]
-    markers = markers_from_turtle_fills(fills)
-    assert [m["date"] for m in markers] == ["2024-01-02", "2024-01-04"]
-    assert markers[0]["kind"] == "open"
-    assert markers[0]["side"] == "buy"
-    assert markers[1]["kind"] == "close"
-    assert "price" not in markers[0]
-
-
 def test_joint_rebase_curves_waits_for_both_legs():
     from metrics.mstr_pair import metrics_from_rebased_curve
 
@@ -95,16 +59,3 @@ def test_joint_rebase_curves_waits_for_both_legs():
     assert abs(mstr_out[3] - ((1.0 + 0.25) / (1.0 + 0.15) - 1.0)) < 1e-9
     ibit_m = metrics_from_rebased_curve(ibit_out, dates)
     assert abs(ibit_m["total_return"] - ibit_out[3]) < 1e-9
-
-
-def test_turtle_add_excluded_from_display_markers():
-    from metrics.mstr_pair import display_markers_for_mstr
-
-    fills = [
-        {"date": "2024-01-02", "kind": "open", "side": "buy", "units_after": 1},
-        {"date": "2024-01-03", "kind": "add", "side": "buy", "units_after": 2},
-        {"date": "2024-01-04", "kind": "close", "side": "sell", "units_after": 0},
-    ]
-    out = display_markers_for_mstr(fills, overlay="turtle_mid")
-    assert [m["date"] for m in out] == ["2024-01-02", "2024-01-04"]
-    assert all(m.get("kind") != "add" for m in out)

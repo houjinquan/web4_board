@@ -81,39 +81,6 @@ class PVLinkSettings:
 
 
 @dataclass(frozen=True)
-class DonchianVariant:
-    """一条唐奇安通道的窗口。"""
-    n: int
-
-
-@dataclass(frozen=True)
-class DonchianSettings:
-    """唐奇安 mid / long，与 P_V_LINK 的破沿窗口分开。"""
-    mid: DonchianVariant
-    long: DonchianVariant
-
-
-@dataclass(frozen=True)
-class TurtleVariant:
-    """一条海龟的进场窗口、退出窗口和是否跳过上一笔盈利。"""
-    entry_n: int
-    exit_n: int
-    skip_winner: bool
-
-
-@dataclass(frozen=True)
-class TurtleSettings:
-    """海龟头寸、加仓和止损。四组文件各存一份。"""
-    atr_n: int
-    risk_pct: float
-    add_n: float
-    stop_n: float
-    max_units: int
-    mid: TurtleVariant
-    long: TurtleVariant
-
-
-@dataclass(frozen=True)
 class WindowSettings:
     """亚盘/美盘交易窗口；美盘可跨午夜。"""
     start: str
@@ -304,61 +271,6 @@ def _pv_link_from_raw(raw: dict[str, Any]) -> PVLinkSettings:
         ls_reverse_up_stable=bool(raw["ls_reverse_up_stable"]),
         ls_reverse_dull_knife=bool(raw["ls_reverse_dull_knife"]),
     )
-
-
-def _window_n(value: Any, label: str) -> int:
-    """策略窗口只接受 2–250 的整数。"""
-    if isinstance(value, bool) or not isinstance(value, int) or not 2 <= value <= 250:
-        raise ValueError(f"{label} must be an integer in 2..250, got {value!r}")
-    return value
-
-
-def _variant_windows(raw: dict[str, Any], label: str) -> tuple[int, int]:
-    entry_n = _window_n(raw["entry_n"], f"{label}.entry_n")
-    exit_n = _window_n(raw["exit_n"], f"{label}.exit_n")
-    if exit_n >= entry_n:
-        raise ValueError(f"{label}.exit_n must be shorter than entry_n, got {exit_n} >= {entry_n}")
-    return entry_n, exit_n
-
-
-def _donchian_from_raw(raw: dict[str, Any]) -> DonchianSettings:
-    return DonchianSettings(
-        mid=DonchianVariant(n=_window_n(raw["mid"]["n"], "mid.n")),
-        long=DonchianVariant(n=_window_n(raw["long"]["n"], "long.n")),
-    )
-
-
-def _turtle_variant(raw: dict[str, Any], label: str) -> TurtleVariant:
-    entry_n, exit_n = _variant_windows(raw, label)
-    return TurtleVariant(entry_n=entry_n, exit_n=exit_n, skip_winner=bool(raw["skip_winner"]))
-
-
-def _turtle_from_raw(raw: dict[str, Any]) -> TurtleSettings:
-    return TurtleSettings(
-        atr_n=_window_n(raw["atr_n"], "atr_n"),
-        risk_pct=float(raw["risk_pct"]),
-        add_n=float(raw["add_n"]),
-        stop_n=float(raw["stop_n"]),
-        max_units=int(raw["max_units"]),
-        mid=_turtle_variant(raw["mid"], "mid"),
-        long=_turtle_variant(raw["long"], "long"),
-    )
-
-
-def load_donchian(group: str, config_dir: Path | None = None) -> DonchianSettings:
-    """读取一组唐奇安。未知组抛 KeyError，窗口非法抛 ValueError。"""
-    if group not in PV_LINK_GROUPS:
-        raise KeyError(group)
-    path = (config_dir or CONFIG_DIR) / "donchian" / f"{group}.json"
-    return _donchian_from_raw(json.loads(path.read_text(encoding="utf-8")))
-
-
-def load_turtle(group: str, config_dir: Path | None = None) -> TurtleSettings:
-    """读取一组海龟。未知组抛 KeyError，窗口非法抛 ValueError。"""
-    if group not in PV_LINK_GROUPS:
-        raise KeyError(group)
-    path = (config_dir or CONFIG_DIR) / "turtle" / f"{group}.json"
-    return _turtle_from_raw(json.loads(path.read_text(encoding="utf-8")))
 
 
 def load_p_v_link(group: str, config_dir: Path | None = None) -> PVLinkSettings:

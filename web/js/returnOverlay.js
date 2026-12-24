@@ -1,7 +1,6 @@
 /** Overlay checklist, compare-row order, and trade-cell tone. No DOM. */
 
 export const BUY_HOLD_ID = "buy_hold";
-export const CHANNEL_STRATEGY_IDS = ["donchian_mid", "donchian_long", "turtle_mid", "turtle_long"];
 export const B_V_LINK_ID = "b_v_link";
 export const B_V_LINK_MARKET_IDS = [
   "us_dji_vxd",
@@ -19,18 +18,17 @@ export const B_V_LINK_MARKET_IDS = [
   "us_smh_vxsmh",
   "us_gdx_vxgdx",
 ];
-export const MARKET_STRATEGY_IDS = ["p_v_link_ls", "p_v_link_ol", "p_v_link_os", ...CHANNEL_STRATEGY_IDS];
+export const MARKET_STRATEGY_IDS = ["p_v_link_ls", "p_v_link_ol", "p_v_link_os"];
 
 export function marketStrategyIds(marketId) {
   if (!B_V_LINK_MARKET_IDS.includes(marketId)) return MARKET_STRATEGY_IDS;
-  return ["p_v_link_ls", "p_v_link_ol", "p_v_link_os", B_V_LINK_ID, ...CHANNEL_STRATEGY_IDS];
+  return ["p_v_link_ls", "p_v_link_ol", "p_v_link_os", B_V_LINK_ID];
 }
 export const OPTION_STRATEGY_IDS = [
   "p_option_link_v1",
   "p_option_link_v2",
   "p_option_oas_ol",
   "p_option_oas_ls",
-  ...CHANNEL_STRATEGY_IDS,
 ];
 
 const STRATEGY_IDS = new Set([...MARKET_STRATEGY_IDS, B_V_LINK_ID, ...OPTION_STRATEGY_IDS]);
@@ -104,8 +102,8 @@ export function tradeCellTone(key, raw) {
     return "";
   }
   if (key === "position") {
-    if (raw === "long") return "pos";
-    if (raw === "short") return "neg";
+    if (raw === "long" || raw === "YINN" || raw === "UPRO" || raw === "TQQQ") return "pos";
+    if (raw === "short" || raw === "YANG" || raw === "SPXU" || raw === "SQQQ") return "neg";
     return "";
   }
   return "";

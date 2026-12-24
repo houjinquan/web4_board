@@ -418,24 +418,8 @@ function stopLineSeries(dates, values) {
 }
 
 export function donchianChannelSeries(dates, extra, th) {
-  const chart = extra?.strategyChart || extra?.strategy_chart || {};
-  if (extra?.chartKind === "turtle") {
-    return [
-      ...channelBand(
-        dates, chart.entry_upper, chart.entry_lower,
-        t("detail.legendEntry"), "turtle-entry",
-        "rgba(37,99,235,0.7)", "rgba(37,99,235,0.06)",
-      ),
-      ...channelBand(
-        dates, chart.exit_upper, chart.exit_lower,
-        t("detail.legendExit"), "turtle-exit",
-        "rgba(217,119,6,0.75)", "rgba(217,119,6,0.05)",
-      ),
-      stopLineSeries(dates, chart.stop),
-    ];
-  }
-  const upper = extra?.chartKind === "donchian" ? chart.upper : extra?.daily?.donchian_upper;
-  const lower = extra?.chartKind === "donchian" ? chart.lower : extra?.daily?.donchian_lower;
+  const upper = extra?.daily?.donchian_upper;
+  const lower = extra?.daily?.donchian_lower;
   return channelBand(
     dates, upper, lower, t("detail.legendDonchian"), "donchian",
     "rgba(37,99,235,0.55)", "rgba(37,99,235,0.08)",
@@ -549,9 +533,6 @@ export function paintDetailCandles(chart, opts) {
     }]
     : [];
   const legendData = [];
-  if (extra?.chartKind === "turtle") {
-    legendData.push(t("detail.legendEntry"), t("detail.legendExit"), t("detail.legendStop"));
-  }
   if (overlaySeries.length) legendData.push(name, overlay.name);
   const volAxisLabel = {
     color: th.axis,

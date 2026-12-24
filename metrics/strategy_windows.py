@@ -7,8 +7,6 @@ from typing import Any
 from metrics.oas_strategy import OAS_PROFILES
 from metrics.window_return import (
     NEXT_OPEN_FEE_BPS,
-    build_fill_windows,
-    build_marker_windows,
     build_position_windows,
     build_signal_windows,
     build_stored_equity_windows,
@@ -21,16 +19,10 @@ PV_BOOKS = {
     "p_v_link_ls": "ls",
 }
 B_V_LINK = "b_v_link"
-CHANNEL_OVERLAYS = ("donchian_mid", "donchian_long", "turtle_mid", "turtle_long")
-MARKET_STRATEGY_OVERLAYS = (*PV_BOOKS, B_V_LINK, *CHANNEL_OVERLAYS)
+MARKET_STRATEGY_OVERLAYS = (*PV_BOOKS, B_V_LINK)
 
 OPTION_SIGNAL_OVERLAYS = ("p_option_link_v1", "p_option_link_v2")
-OPTION_STRATEGY_OVERLAYS = (*OPTION_SIGNAL_OVERLAYS, *OAS_PROFILES, *CHANNEL_OVERLAYS)
-OPTION_CHANNEL_OVERLAYS = CHANNEL_OVERLAYS
-
-
-def _variant_name(overlay: str) -> str:
-    return overlay.split("_", 1)[1]
+OPTION_STRATEGY_OVERLAYS = (*OPTION_SIGNAL_OVERLAYS, *OAS_PROFILES)
 
 
 def _market_ohlc(series: dict) -> tuple[list, list, list, list]:
@@ -55,24 +47,26 @@ def _options_ohlc(series: dict) -> tuple[list, list, list, list, list]:
     )
 
 
-def _channel_book(series: dict, overlay: str, *, donchian: dict | None = None, turtle: dict | None = None) -> dict:
-    family = "donchian" if overlay.startswith("donchian_") else "turtle"
-    blob = donchian if family == "donchian" else turtle
-    if blob is None:
-        blob = series.get(family) or {}
-    return (blob or {}).get(_variant_name(overlay)) or {}
-
-
 def _pack_market_overlay(series: dict, overlay: str, range_code: str) -> dict | None:
     dates = series.get("dates") or []
     bounds = series.get("range_windows") or {}
-    opens, highs, lows, closes = _market_ohlc(series)
+    opens, _highs, _lows, closes = _market_ohlc(series)
 
     if overlay in PV_BOOKS:
         blob = series.get("p_v_link") or {}
         book = blob.get(PV_BOOKS[overlay]) or {}
         if not book:
             return None
+        if book.get("equity"):
+            return build_stored_equity_windows(
+                dates,
+                book.get("equity") or [],
+                book.get("sleeve") or [],
+                closes,
+                book.get("trades") or [],
+                bounds,
+                range_code,
+            )
         positions = book.get("positions") or []
         if not positions:
             return None
@@ -105,20 +99,6 @@ def _pack_market_overlay(series: dict, overlay: str, range_code: str) -> dict | 
             alt_closes=book.get("brk_close") or [],
         )
 
-    if overlay in CHANNEL_OVERLAYS:
-        book = _channel_book(series, overlay)
-        if not book:
-            return None
-        if overlay.startswith("turtle_"):
-            return build_fill_windows(
-                dates, opens, highs, lows, closes, book.get("fills") or [], bounds, range_code,
-                carried_shares=float(book.get("carried_shares") or 0.0),
-                carried_units=int(book.get("carried_units") or 0),
-            )
-        return build_marker_windows(
-            dates, closes, book.get("markers") or [], bounds, range_code,
-        )
-
     return None
 
 
@@ -127,13 +107,24 @@ def pack_market_windows(series: dict, range_code: str) -> dict[str, Any]:
     windows: dict[str, Any] = {}
     dates = series.get("dates") or []
     bounds = series.get("range_windows") or {}
-    opens, highs, lows, closes = _market_ohlc(series)
+    opens, _highs, _lows, closes = _market_ohlc(series)
 
     blob = series.get("p_v_link") or {}
     narratives = (blob.get("daily") or {}).get("narrative") or []
     warmup = blob.get("warmup") or [False] * len(dates)
     for overlay, book_key in PV_BOOKS.items():
         book = blob.get(book_key) or {}
+        if book.get("equity"):
+            windows[overlay] = build_stored_equity_windows(
+                dates,
+                book.get("equity") or [],
+                book.get("sleeve") or [],
+                closes,
+                book.get("trades") or [],
+                bounds,
+                range_code,
+            )
+            continue
         positions = book.get("positions") or []
         if not positions:
             windows[overlay] = {}
@@ -148,22 +139,6 @@ def pack_market_windows(series: dict, range_code: str) -> dict[str, Any]:
             range_code,
             fee_bps=NEXT_OPEN_FEE_BPS,
             narratives=narratives,
-        )
-
-    donchian = series.get("donchian") or {}
-    for name in ("mid", "long"):
-        book = donchian.get(name) or {}
-        windows[f"donchian_{name}"] = build_marker_windows(
-            dates, closes, book.get("markers") or [], bounds, range_code,
-        )
-
-    turtle = series.get("turtle") or {}
-    for name in ("mid", "long"):
-        book = turtle.get(name) or {}
-        windows[f"turtle_{name}"] = build_fill_windows(
-            dates, opens, highs, lows, closes, book.get("fills") or [], bounds, range_code,
-            carried_shares=float(book.get("carried_shares") or 0.0),
-            carried_units=int(book.get("carried_units") or 0),
         )
 
     bv = series.get("b_v_link") or {}
@@ -214,12 +189,9 @@ def _normalize_options_daily(raw: Any) -> dict[str, Any]:
 def pack_options_windows(
     series: dict,
     range_code: str,
-    *,
-    donchian: dict | None = None,
-    turtle: dict | None = None,
 ) -> dict[str, Any]:
-    """Pack-all for options signal + channel overlays (not OAS)."""
-    opens, highs, lows, closes, dates = _options_ohlc(series)
+    """Pack-all for options signal overlays (not OAS)."""
+    _opens, _highs, _lows, closes, dates = _options_ohlc(series)
     bounds = series.get("range_windows") or {}
     daily = _normalize_options_daily(series.get("daily"))
     out: dict[str, Any] = {}
@@ -236,27 +208,6 @@ def pack_options_windows(
             bounds,
             range_code,
         )
-
-    donchian_books = donchian if donchian is not None else (series.get("donchian") or {})
-    turtle_books = turtle if turtle is not None else (series.get("turtle") or {})
-    for name in ("mid", "long"):
-        book = (donchian_books or {}).get(name) or {}
-        out[f"donchian_{name}"] = build_marker_windows(
-            dates, closes, book.get("markers") or [], bounds, range_code,
-        )
-        turtle_book = (turtle_books or {}).get(name) or {}
-        out[f"turtle_{name}"] = build_fill_windows(
-            dates,
-            opens,
-            highs,
-            lows,
-            closes,
-            turtle_book.get("fills") or [],
-            bounds,
-            range_code,
-            carried_shares=float(turtle_book.get("carried_shares") or 0.0),
-            carried_units=int(turtle_book.get("carried_units") or 0),
-        )
     return out
 
 
@@ -264,44 +215,27 @@ def pack_options_one(
     series: dict,
     overlay: str,
     range_code: str,
-    *,
-    donchian: dict | None = None,
-    turtle: dict | None = None,
 ) -> dict | None:
     """Pack-one for a non-OAS options Strategy overlay."""
     if overlay in OAS_PROFILES:
         return None
-    if overlay not in OPTION_STRATEGY_OVERLAYS:
+    if overlay not in OPTION_SIGNAL_OVERLAYS:
         return None
 
-    opens, highs, lows, closes, dates = _options_ohlc(series)
+    _opens, _highs, _lows, closes, dates = _options_ohlc(series)
     bounds = series.get("range_windows") or {}
 
-    if overlay in OPTION_SIGNAL_OVERLAYS:
-        daily = _normalize_options_daily(series.get("daily"))
-        block = daily.get(overlay) or {}
-        return build_signal_windows(
-            dates,
-            closes,
-            block.get("signal") or [],
-            block.get("patterns") or [],
-            block.get("score") or [],
-            block.get("reason_cn") or [],
-            bounds,
-            range_code,
-        )
-
-    book = _channel_book(series, overlay, donchian=donchian, turtle=turtle)
-    if not book:
-        return {}
-    if overlay.startswith("turtle_"):
-        return build_fill_windows(
-            dates, opens, highs, lows, closes, book.get("fills") or [], bounds, range_code,
-            carried_shares=float(book.get("carried_shares") or 0.0),
-            carried_units=int(book.get("carried_units") or 0),
-        )
-    return build_marker_windows(
-        dates, closes, book.get("markers") or [], bounds, range_code,
+    daily = _normalize_options_daily(series.get("daily"))
+    block = daily.get(overlay) or {}
+    return build_signal_windows(
+        dates,
+        closes,
+        block.get("signal") or [],
+        block.get("patterns") or [],
+        block.get("score") or [],
+        block.get("reason_cn") or [],
+        bounds,
+        range_code,
     )
 
 
@@ -309,12 +243,9 @@ def options_window_metrics(
     series: dict,
     overlay: str,
     range_code: str,
-    *,
-    donchian: dict | None = None,
-    turtle: dict | None = None,
 ) -> dict | None:
     packed = pack_options_one(
-        series, overlay, range_code, donchian=donchian, turtle=turtle,
+        series, overlay, range_code,
     )
     if packed is None:
         return None

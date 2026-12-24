@@ -79,13 +79,12 @@
     "overlayPVLinkLs": "P_V_LINK_LS",
     "overlayPVLinkOl": "P_V_LINK_OL",
     "overlayPVLinkOs": "P_V_LINK_OS",
-    "overlayDonchianMid": "Donchian mid",
-    "overlayDonchianLong": "Donchian long",
-    "overlayTurtleMid": "Turtle mid",
-    "overlayTurtleLong": "Turtle long",
     "overlayBVLink": "B_V_LINK",
     "bvBuyIndex": "버크셔를 팔고 이 지수를 산다",
     "bvBuyBrk": "이 지수를 팔고 버크셔를 산다",
+    "invBuyLeg": "{symbol} 매수",
+    "invSellLeg": "{symbol} 매도",
+    "invSwitchLeg": "{sell} 매도, {buy} 매수",
     "subplotLabel": "보조차트",
     "chartMain": "{underlying}와 {vol} 변화율",
     "chartMainHint": "좌축은 {vol}, 우축은 구간 시작 대비 {underlying} 수익률.",
@@ -179,6 +178,8 @@
     "us_gs_vxgs": "골드만 / VXGS",
     "us_ibm_vxibm": "IBM / VXIBM",
     "us_yinn_vhscei": "YINN / VHSCEI",
+    "us_upro_vix": "UPRO / VIX",
+    "us_tqqq_vix": "TQQQ / VIX",
     "us_mstr_bitvx": "MSTR / BITVX",
     "us_gld_gvz": "금 / GVZ",
     "us_uso_ovx": "원유 / OVX",
@@ -264,6 +265,14 @@
     "us_yinn_vhscei": {
       "underlying": "YINN",
       "vol": "VHSCEI"
+    },
+    "us_upro_vix": {
+      "underlying": "UPRO",
+      "vol": "VIX"
+    },
+    "us_tqqq_vix": {
+      "underlying": "TQQQ",
+      "vol": "VIX"
     },
     "us_mstr_bitvx": {
       "underlying": "MSTR",
@@ -575,8 +584,6 @@
     "books": "북",
     "family": "전략",
     "familyPv": "P_V_LINK",
-    "familyDonchian": "Donchian",
-    "familyTurtle": "Turtle",
     "parameter": "파라미터",
     "value": "새 값",
     "confirm": "확인",

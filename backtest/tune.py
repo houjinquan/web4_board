@@ -16,16 +16,14 @@ from backtest.runner import _book_for_strategy, _ohlc_lists, _settings_pair
 from backtest.tune_windows import windows_from_simulation
 from config import (
     CONFIG_DIR,
+    PROJECT_ROOT,
     PV_LINK_GROUPS,
     Settings,
-    _variant_windows,
-    _window_n,
-    load_donchian,
     load_markets,
     load_p_v_link,
     load_settings,
-    load_turtle,
 )
+from ingest.inverse_etf import INVERSE_LEG_PAIRS
 from metrics.build_cache import (
     rebuild_market_cache,
     rebuild_summary,
@@ -33,6 +31,7 @@ from metrics.build_cache import (
     write_summary_cache,
 )
 from storage.file_lock import RefreshLock, write_json_atomic
+from strategy.inverse_leg import INVERSE_LEG_BOOKS, simulate_inverse_leg_result
 from strategy.spx_follow import compute_market_p_v_link
 from strategy.tune_params import validate_tune_value
 
@@ -58,29 +57,42 @@ def _windows_for(
     settings: Settings,
     strategies: list[str],
     market_id: str,
+    data_dir: Path | None = None,
 ) -> dict[str, dict]:
     default, all_on = _settings_pair(settings)
     opens, closes = _ohlc_lists(bars)
     need_default = any(name != "ls_rev_all" for name in strategies)
     need_all = any(name == "ls_rev_all" for name in strategies)
     full_default = (
-        compute_market_p_v_link(bars, default, market_id) if need_default else None
+        compute_market_p_v_link(bars, default, market_id, data_dir) if need_default else None
     )
-    full_all = compute_market_p_v_link(bars, all_on, market_id) if need_all else None
+    full_all = compute_market_p_v_link(bars, all_on, market_id, data_dir) if need_all else None
     cfg = BacktestConfig()
+    root = data_dir or (PROJECT_ROOT / "data")
     out: dict[str, dict] = {}
     for strategy in strategies:
         full = full_all if strategy == "ls_rev_all" else full_default
         assert full is not None
         book = _book_for_strategy(strategy)
-        sim = simulate_positions(
-            full["dates"],
-            opens,
-            closes,
-            full[book]["positions"],
-            full["warmup"],
-            fee_bps=cfg.fee_bps,
-        )
+        if market_id in INVERSE_LEG_PAIRS and book in INVERSE_LEG_BOOKS:
+            sim = simulate_inverse_leg_result(
+                full=full,
+                book=book,
+                market_id=market_id,
+                opens=opens,
+                closes=closes,
+                data_dir=root,
+                fee_bps=cfg.fee_bps,
+            )
+        else:
+            sim = simulate_positions(
+                full["dates"],
+                opens,
+                closes,
+                full[book]["positions"],
+                full["warmup"],
+                fee_bps=cfg.fee_bps,
+            )
         out[strategy] = windows_from_simulation(sim, settings)
     return out
 
@@ -92,6 +104,7 @@ def compare_tune(
     overrides: dict[str, int],
     market_ids: list[str],
     strategies: list[str],
+    data_dir: Path | None = None,
 ) -> dict[str, Any]:
     draft = settings_with_overrides(settings, overrides)
     unknown = [name for name in strategies if name not in STRATEGIES]
@@ -111,8 +124,8 @@ def compare_tune(
                     }
                 )
             continue
-        before = _windows_for(bars, settings, strategies, market_id)
-        after = _windows_for(bars, draft, strategies, market_id)
+        before = _windows_for(bars, settings, strategies, market_id, data_dir)
+        after = _windows_for(bars, draft, strategies, market_id, data_dir)
         for strategy in strategies:
             windows = {
                 code: {"before": before[strategy][code], "after": after[strategy][code]}
@@ -215,141 +228,14 @@ def reconcile_tune_status(data_dir: Path, *, lock_held: bool) -> dict:
     return payload
 
 
-def rebuild_options_cache(data_dir: Path) -> None:
-    """指数组的通道参数变了之后，用正股 OHLC 重算全部期权芯片。"""
-    from metrics.options_cache import write_options_cache
-
-    write_options_cache(Path(data_dir))
-
-
-def _channel_settings(group: str, family: str, variant: str, overrides: dict[str, int], config_dir: Path | None):
-    if variant not in {"mid", "long"}:
-        raise ValueError(f"unknown variant {variant!r}")
-    if family == "donchian":
-        base = load_donchian(group, config_dir)
-        updated = replace(getattr(base, variant), n=_window_n(overrides["n"], "n"))
-        return replace(base, **{variant: updated})
-    if family == "turtle":
-        base = load_turtle(group, config_dir)
-        current = getattr(base, variant)
-        entry_n, exit_n = _variant_windows(
-            {
-                "entry_n": overrides.get("entry_n", current.entry_n),
-                "exit_n": overrides.get("exit_n", current.exit_n),
-            },
-            variant,
-        )
-        updated = replace(current, entry_n=entry_n, exit_n=exit_n)
-        return replace(base, **{variant: updated})
-    raise ValueError(f"unknown family {family!r}")
-
-
-def _window_pack(block: dict, dates: list[str]) -> dict:
-    return {
-        "dates": dates,
-        "curve": list(block.get("curve") or []),
-        "metrics": block.get("metrics") or {},
-    }
-
-
-def compare_channel(
-    bars_by_market: dict[str, pd.DataFrame],
-    *,
-    group: str,
-    family: str,
-    variant: str,
-    overrides: dict[str, int],
-    market_ids: list[str],
-    config_dir: Path | None = None,
-) -> dict[str, Any]:
-    """唐奇安或海龟只对比当前变体。窗口形状和 P_V_LINK 试参卡片一致。"""
-    from metrics.series import range_window_bounds
-    from metrics.window_return import build_fill_windows, build_marker_windows
-    from strategy.donchian import compute_donchian
-    from strategy.turtle import compute_turtle
-    from strategy.tune_params import TUNE_RANGES
-
-    if not overrides:
-        raise ValueError("empty overrides")
-    base = load_donchian(group, config_dir) if family == "donchian" else load_turtle(group, config_dir)
-    draft = _channel_settings(group, family, variant, overrides, config_dir)
-    chart = load_settings()
-    cards: list[dict[str, Any]] = []
-    for market_id in market_ids:
-        bars = bars_by_market.get(market_id)
-        if bars is None or getattr(bars, "empty", True):
-            cards.append({"market_id": market_id, "strategy": variant, "error": "empty_bars", "windows": None})
-            continue
-        before = _channel_range_windows(
-            bars, family, variant, base, chart,
-            build_marker_windows, build_fill_windows, compute_donchian, compute_turtle,
-            range_window_bounds, TUNE_RANGES,
-        )
-        after = _channel_range_windows(
-            bars, family, variant, draft, chart,
-            build_marker_windows, build_fill_windows, compute_donchian, compute_turtle,
-            range_window_bounds, TUNE_RANGES,
-        )
-        cards.append({
-            "market_id": market_id,
-            "strategy": variant,
-            "error": None,
-            "windows": {code: {"before": before[code], "after": after[code]} for code in before},
-        })
-    return {"overrides": dict(overrides), "committed": {}, "cards": cards}
-
-
-def _as_underlying(bars: pd.DataFrame) -> pd.DataFrame:
-    frame = bars.copy()
-    if "date" not in frame.columns:
-        frame = frame.reset_index()
-    if "underlying_close" not in frame.columns and "close" in frame.columns:
-        frame = frame.rename(columns={
-            "open": "underlying_open",
-            "high": "underlying_high",
-            "low": "underlying_low",
-            "close": "underlying_close",
-        })
-    return frame
-
-
-def _channel_range_windows(bars, family, variant, settings, chart, build_marker_windows, build_fill_windows, compute_donchian, compute_turtle, range_window_bounds, tune_ranges):
-    frame = _as_underlying(bars)
-    dates = [pd.Timestamp(value).strftime("%Y-%m-%d") for value in frame["date"]]
-    close = frame["underlying_close"]
-    opens = frame["underlying_open"] if "underlying_open" in frame.columns else close
-    highs = frame["underlying_high"] if "underlying_high" in frame.columns else close
-    lows = frame["underlying_low"] if "underlying_low" in frame.columns else close
-    bounds = range_window_bounds(dates, chart)
-    if family == "donchian":
-        book = compute_donchian(frame, settings)[variant]
-        packed = build_marker_windows(dates, close, book["markers"], bounds, "ALL")
-    else:
-        book = compute_turtle(frame, settings)[variant]
-        packed = build_fill_windows(dates, opens, highs, lows, close, book["fills"], bounds, "ALL")
-    out = {}
-    for code in tune_ranges:
-        pair = bounds.get(code) or [0, max(len(dates) - 1, 0)]
-        start, end = int(pair[0]), int(pair[1])
-        window_dates = dates[start:end + 1] if dates else []
-        out[code] = _window_pack(packed.get(code) or {}, window_dates)
-    return out
-
-
 def run_tune_keep(
     data_dir: Path,
     group: str,
     overrides: dict[str, int],
     config_dir: Path | None = None,
     lock_held_by_caller: bool = False,
-    *,
-    family: str = "p_v_link",
-    variant: str = "",
 ) -> None:
     """重算这一组的全部市场，成功后一起落盘。调用方负责刷新锁的获取和释放。"""
-    if family in {"donchian", "turtle"}:
-        _run_channel_keep(data_dir, group, overrides, config_dir, lock_held_by_caller, family, variant)
-        return
     data_dir = Path(data_dir)
     if not lock_held_by_caller and RefreshLock(data_dir / ".refresh.lock").is_held():
         raise TuneLockError(f"refresh lock held: {data_dir / '.refresh.lock'}")
@@ -408,89 +294,3 @@ def run_tune_keep(
             "error": None,
         },
     )
-
-
-def _status(data_dir: Path, group: str, state: str, done: int, total: int, item_id, error) -> None:
-    _write_tune_status(
-        data_dir,
-        {
-            "state": state,
-            "group": group,
-            "progress": {"done": done, "total": total},
-            "item_id": item_id,
-            "error": error,
-        },
-    )
-
-
-def _run_channel_keep(data_dir, group, overrides, config_dir, lock_held_by_caller, family, variant) -> None:
-    """只改当前变体。指数组写完市场缓存后重建期权。失败时把配置改回去。"""
-    data_dir = Path(data_dir)
-    if not overrides:
-        raise ValueError("empty overrides")
-    if not lock_held_by_caller and RefreshLock(data_dir / ".refresh.lock").is_held():
-        raise TuneLockError(f"refresh lock held: {data_dir / '.refresh.lock'}")
-    root = Path(config_dir) if config_dir is not None else CONFIG_DIR
-    path = root / family / f"{group}.json"
-    original = path.read_bytes()
-    raw = json.loads(original.decode("utf-8"))
-    block = dict(raw[variant])
-    if family == "donchian":
-        block["n"] = _window_n(overrides["n"], "n")
-    else:
-        entry_n, exit_n = _variant_windows(
-            {
-                "entry_n": overrides.get("entry_n", block["entry_n"]),
-                "exit_n": overrides.get("exit_n", block["exit_n"]),
-            },
-            variant,
-        )
-        block["entry_n"] = entry_n
-        block["exit_n"] = exit_n
-    raw[variant] = block
-    markets = markets_for_group(group, config_dir)
-    total = len(markets)
-    _status(data_dir, group, "running", 0, total, None, None)
-    payloads: list[dict] = []
-    cache_paths = [data_dir / "cache" / "markets" / f"{market.id}.json" for market in markets]
-    original_caches = [(item, item.read_bytes() if item.exists() else None) for item in cache_paths]
-    summary_path = data_dir / "cache" / "summary.json"
-    original_summary = summary_path.read_bytes() if summary_path.exists() else None
-    options_dir = data_dir / "cache" / "options"
-    original_options = (
-        [(item, item.read_bytes()) for item in options_dir.glob("*.json")] if group == "index" and options_dir.exists() else []
-    )
-    try:
-        _write_settings(path, raw)
-        for done, market in enumerate(markets):
-            _status(data_dir, group, "running", done, total, market.id, None)
-            payloads.append(rebuild_market_cache(market.id, data_dir, load_settings(), bind_group=True))
-        for payload in payloads:
-            write_market_cache(data_dir, payload)
-        write_summary_cache(data_dir, rebuild_summary(data_dir))
-        if group == "index":
-            rebuild_options_cache(data_dir)
-    except Exception as exc:
-        path.write_bytes(original)
-        for item, blob in original_caches:
-            if blob is None:
-                item.unlink(missing_ok=True)
-            else:
-                item.parent.mkdir(parents=True, exist_ok=True)
-                item.write_bytes(blob)
-        if original_summary is None:
-            summary_path.unlink(missing_ok=True)
-        else:
-            summary_path.write_bytes(original_summary)
-        if group == "index":
-            kept = {item.name for item, _blob in original_options}
-            for item, blob in original_options:
-                item.parent.mkdir(parents=True, exist_ok=True)
-                item.write_bytes(blob)
-            if options_dir.exists():
-                for item in options_dir.glob("*.json"):
-                    if item.name not in kept:
-                        item.unlink()
-        _status(data_dir, group, "failed", len(payloads), total, None, str(exc))
-        raise
-    _status(data_dir, group, "done", total, total, markets[-1].id if markets else None, None)

@@ -52,6 +52,8 @@ def test_followers_are_the_five_agreed_markets():
         "us_rut_rvx",
         "us_efa_vxefa",
         "jp_n225_jniv",
+        "us_upro_vix",
+        "us_tqqq_vix",
     }
     assert SIGNAL_FOLLOW_LEADER["us_yinn_vhscei"] == "hk_hscei_vhscei"
     assert SIGNAL_FOLLOW_LEADER["us_mstr_bitvx"] == "us_ibit_bitvx"

@@ -534,15 +534,6 @@ export function marketReturnColumns() {
   ];
 }
 
-export function channelReturnColumns() {
-  return [
-    { key: "date", label: t("returns.colDate") },
-    { key: "side", label: t("returns.colSide") },
-    { key: "action", label: t("returns.colAction") },
-    { key: "position", label: t("returns.colPosition") },
-  ];
-}
-
 export function optionReturnColumns() {
   return [
     { key: "date", label: t("returns.colDate") },
@@ -559,12 +550,15 @@ export function formatMarketTrade(key, row) {
   if (key === "action") return row.action ? t(`returns.action.${row.action}`) : "-";
   if (key === "position") {
     if (!row.position) return "-";
-    const units = Number(row.units);
-    if (Number.isFinite(units) && units > 0) {
-      const label = row.position === "short" ? "returns.unitShort" : "returns.unitLong";
-      return t(label, { n: units });
+    if (
+      row.position === "long"
+      || row.position === "short"
+      || row.position === "flat"
+      || row.position === "brk"
+    ) {
+      return t(`returns.position.${row.position}`);
     }
-    return t(`returns.position.${row.position}`);
+    return String(row.position);
   }
   return row[key] == null ? "" : String(row[key]);
 }

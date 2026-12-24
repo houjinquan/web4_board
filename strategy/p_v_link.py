@@ -39,6 +39,8 @@ SIGNAL_FOLLOW_LEADER: dict[str, str] = {
     "us_efa_vxefa": SPX_LEADER_ID,
     "jp_n225_jniv": SPX_LEADER_ID,
     "us_yinn_vhscei": "hk_hscei_vhscei",
+    "us_upro_vix": SPX_LEADER_ID,
+    "us_tqqq_vix": SPX_LEADER_ID,
     "us_mstr_bitvx": "us_ibit_bitvx",
 }
 SPX_FOLLOWER_IDS = frozenset(
@@ -987,7 +989,7 @@ def slice_p_v_link(full: dict[str, Any], dates: list[str]) -> dict[str, Any]:
         ]
         idx = lookup.get(hi)
         if idx is None:
-            return {
+            sliced: dict[str, Any] = {
                 "markers": markers,
                 "holds": holds,
                 "position": "flat",
@@ -995,16 +997,48 @@ def slice_p_v_link(full: dict[str, Any], dates: list[str]) -> dict[str, Any]:
                 "warmup": True,
                 "positions": positions,
             }
-        return {
-            "markers": markers,
-            "holds": holds,
-            "position": book["positions"][idx],
-            "cell": full["cells"][idx],
-            "warmup": bool(full["warmup"][idx]),
-            "positions": positions,
-        }
+        else:
+            sliced = {
+                "markers": markers,
+                "holds": holds,
+                "position": book["positions"][idx],
+                "cell": full["cells"][idx],
+                "warmup": bool(full["warmup"][idx]),
+                "positions": positions,
+            }
+        if book.get("equity"):
+            src_eq = book["equity"]
+            src_sl = book.get("sleeve") or []
+            eq_out: list[float] = []
+            sl_out: list[str] = []
+            last_eq = 1.0
+            last_sl = "cash"
+            for d in dates:
+                j = lookup.get(d)
+                if j is not None and j < len(src_eq):
+                    last_eq = float(src_eq[j])
+                    if j < len(src_sl):
+                        last_sl = str(src_sl[j])
+                eq_out.append(last_eq)
+                sl_out.append(last_sl)
+            sliced["equity"] = eq_out
+            sliced["sleeve"] = sl_out
+            sliced["trades"] = [
+                dict(row)
+                for row in (book.get("trades") or [])
+                if lo <= str(row.get("date") or "") <= hi
+            ]
+        if book.get("main_symbol"):
+            sliced["main_symbol"] = book["main_symbol"]
+        if book.get("inverse_symbol"):
+            sliced["inverse_symbol"] = book["inverse_symbol"]
+        return sliced
 
     out = {k: one(full[k]) for k in BOOKS}
+    if full.get("main_symbol"):
+        out["main_symbol"] = full["main_symbol"]
+    if full.get("inverse_symbol"):
+        out["inverse_symbol"] = full["inverse_symbol"]
     out["daily"] = _slice_daily(full, dates)
     warm = full.get("warmup") or []
     out["warmup"] = [

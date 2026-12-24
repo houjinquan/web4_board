@@ -32,6 +32,8 @@ MARKET_IDS = [
     "us_gs_vxgs",
     "us_ibm_vxibm",
     "us_yinn_vhscei",
+    "us_upro_vix",
+    "us_tqqq_vix",
     "us_mstr_bitvx",
     "us_gld_gvz",
     "us_uso_ovx",
@@ -633,24 +635,23 @@ def test_channel_strategy_labels_drop_divergence_menu():
         lang: json.loads((I18N / f"{lang}.json").read_text(encoding="utf-8"))
         for lang in LANGS
     }
-    keys = (
+    retired = (
         "overlayDonchianMid",
         "overlayDonchianLong",
         "overlayTurtleMid",
         "overlayTurtleLong",
     )
     for lang in LANGS:
-        for key in keys:
+        for key in retired:
+            assert key not in packs[lang]["detail"]
+        for key in ("invBuyLeg", "invSellLeg", "invSwitchLeg"):
             assert packs[lang]["detail"][key]
-    assert packs["zh-CN"]["detail"]["overlayTurtleMid"] == "海龟mid"
-    assert packs["zh-TW"]["detail"]["overlayTurtleMid"] == "海龜mid"
-    assert packs["en"]["detail"]["overlayDonchianMid"] == "Donchian mid"
     risk = (JS_DIR / "risk.js").read_text(encoding="utf-8")
     menu = risk.split("export function overlaySelectHtml", 1)[1].split("function klineToggleHtml", 1)[0]
     assert "overlayDiv" not in menu
     assert 'value="divergence"' not in menu
-    assert 'value="donchian_mid"' in menu
-    assert 'value="turtle_long"' in menu
+    assert 'value="donchian_mid"' not in menu
+    assert 'value="turtle_long"' not in menu
 
 
 def test_return_chart_has_position_grid():
@@ -673,30 +674,11 @@ def test_return_chart_has_position_grid():
     assert packs["zh-CN"]["returns"]["unitShort"] == "空 {n}"
 
 
-def test_turtle_chart_draws_stop():
-    risk = (JS_DIR / "risk.js").read_text(encoding="utf-8")
+def test_options_keeps_internal_donchian_feature_without_channel_strategies():
     options = (JS_DIR / "options.js").read_text(encoding="utf-8")
-    assert "strategy_chart" in risk
-    assert "entry_upper" in risk
-    assert "legendStop" in risk
-    assert "turtle_mid" in options
-    assert "strategy_chart" in options
+    assert "turtle_mid" not in options
+    assert "donchian_mid" not in options
     assert "donchian_upper" in options
-    assert packs_have_stop_legend()
-
-
-def packs_have_stop_legend():
-    packs = {
-        lang: json.loads((I18N / f"{lang}.json").read_text(encoding="utf-8"))
-        for lang in LANGS
-    }
-    assert packs["zh-CN"]["detail"]["legendEntry"] == "进场通道"
-    assert packs["zh-CN"]["detail"]["legendExit"] == "退出通道"
-    assert packs["zh-CN"]["detail"]["legendStop"] == "止损"
-    for lang in LANGS:
-        for key in ("legendEntry", "legendExit", "legendStop"):
-            assert packs[lang]["detail"][key]
-    return True
 
 
 def test_retired_overlay_and_subplot_restore_contracts():

@@ -18,18 +18,12 @@ _log = logging.getLogger(__name__)
 import numpy as np
 import pandas as pd
 
-from config import PROJECT_ROOT, Settings, load_donchian, load_settings, load_turtle
+from config import PROJECT_ROOT, Settings, load_settings
 from metrics.series import (
-    _empty_donchian,
-    _empty_turtle,
-    _slice_donchian,
-    _slice_turtle,
     chart_range_codes,
     range_window_bounds,
     slice_bars_by_range,
 )
-from strategy.donchian import compute_donchian
-from strategy.turtle import compute_turtle
 import strategy.p_v_link as board_p_v_link
 
 compute_p_v_link = board_p_v_link.compute_p_v_link
@@ -444,17 +438,6 @@ def _stock_bars(priced: pd.DataFrame) -> pd.DataFrame:
     })
 
 
-def _attach_index_channels(
-    series: dict,
-    full_donchian: dict | None,
-    full_turtle: dict | None,
-) -> dict:
-    dates = series.get("dates") or []
-    series["donchian"] = _slice_donchian(full_donchian, dates) if full_donchian else _empty_donchian()
-    series["turtle"] = _slice_turtle(full_turtle, dates) if full_turtle else _empty_turtle()
-    return series
-
-
 def _slice_payload(frame: pd.DataFrame, range_code: str, settings: Settings) -> dict:
     bars = frame.rename(columns={"Date": "date"})
     window = slice_bars_by_range(bars, range_code, settings)
@@ -600,9 +583,7 @@ def build_ticker_cache(
         ]
         empty_df = pd.DataFrame(columns=empty_cols)
         for range_code in chart_range_codes(settings):
-            series_by_range[range_code] = _attach_index_channels(
-                _slice_payload(empty_df, range_code, settings), None, None
-            )
+            series_by_range[range_code] = _slice_payload(empty_df, range_code, settings)
         return {
             "ticker": ticker,
             "as_of": as_of,
@@ -644,16 +625,9 @@ def build_ticker_cache(
     # ------------------------------------------------------------------
     as_of = pd.Timestamp(priced["Date"].iloc[-1]).strftime("%Y-%m-%d")
     missing = False
-    stock = _stock_bars(priced)
-    full_donchian = compute_donchian(stock, load_donchian("index"))
-    full_turtle = compute_turtle(stock, load_turtle("index"))
 
     for range_code in chart_range_codes(settings):
-        series_by_range[range_code] = _attach_index_channels(
-            _slice_payload(priced, range_code, settings),
-            full_donchian,
-            full_turtle,
-        )
+        series_by_range[range_code] = _slice_payload(priced, range_code, settings)
 
     return {
         "ticker": ticker,

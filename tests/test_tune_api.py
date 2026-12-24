@@ -15,34 +15,6 @@ def _admin_headers(client: TestClient, monkeypatch) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
 
-def test_keep_index_turtle_rebuilds_options(tmp_path, monkeypatch):
-    from backtest.tune import run_tune_keep
-    from config import CONFIG_DIR
-
-    for folder in ("p_v_link", "donchian", "turtle"):
-        dest = tmp_path / folder
-        dest.mkdir()
-        for name in ("index", "us_equity", "asset", "bond"):
-            (dest / f"{name}.json").write_bytes((CONFIG_DIR / folder / f"{name}.json").read_bytes())
-    calls = []
-    monkeypatch.setattr("backtest.tune.rebuild_market_cache", lambda *_a, **_k: {"id": _a[0]})
-    monkeypatch.setattr("backtest.tune.rebuild_summary", lambda *_a, **_k: {"markets": []})
-    monkeypatch.setattr("backtest.tune.write_market_cache", lambda *_a, **_k: None)
-    monkeypatch.setattr("backtest.tune.write_summary_cache", lambda *_a, **_k: None)
-    monkeypatch.setattr("backtest.tune.rebuild_options_cache", lambda data_dir: calls.append(str(data_dir)))
-    run_tune_keep(
-        tmp_path, "index", {"entry_n": 60, "exit_n": 20},
-        config_dir=tmp_path, family="turtle", variant="long",
-    )
-    assert calls == [str(tmp_path)]
-    calls.clear()
-    run_tune_keep(
-        tmp_path, "bond", {"entry_n": 60, "exit_n": 20},
-        config_dir=tmp_path, family="turtle", variant="long",
-    )
-    assert calls == []
-
-
 def test_catalog_lists_group_markets_and_defaults(tmp_path, monkeypatch):
     client = TestClient(create_app(data_dir=tmp_path))
     headers = _admin_headers(client, monkeypatch)
@@ -59,7 +31,7 @@ def test_catalog_lists_group_markets_and_defaults(tmp_path, monkeypatch):
     equity_body = equity.json()
     assert [market["id"] for market in equity_body["markets"]] == [
         "us_aapl_vxapl", "us_amzn_vxazn", "us_googl_vxgog", "us_gs_vxgs", "us_ibm_vxibm",
-        "us_yinn_vhscei", "us_mstr_bitvx",
+        "us_yinn_vhscei", "us_upro_vix", "us_tqqq_vix", "us_mstr_bitvx",
     ]
     assert equity_body["defaults"]["markets"] == [market["id"] for market in equity_body["markets"]]
 

@@ -14,7 +14,9 @@ from backtest.config import STRATEGIES, BacktestConfig
 from backtest.engine import result_to_summary, simulate_positions
 from config import PROJECT_ROOT, Settings, load_markets, load_settings, settings_for_market
 from ingest.brk import read_brk
+from ingest.inverse_etf import INVERSE_LEG_PAIRS
 from strategy.b_v_link import B_V_LINK_IDS, compute_b_v_link, load_leader_dates
+from strategy.inverse_leg import INVERSE_LEG_BOOKS, simulate_inverse_leg_result
 from strategy.spx_follow import compute_market_p_v_link
 from storage.parquet_store import read_bars
 
@@ -76,17 +78,31 @@ def _row_from_full(
     opens: list,
     closes: list,
     cfg: BacktestConfig,
+    data_dir: Path | None = None,
 ) -> dict[str, Any]:
     book = _book_for_strategy(strategy)
-    sim = simulate_positions(
-        full["dates"],
-        opens,
-        closes,
-        full[book]["positions"],
-        full["warmup"],
-        fee_bps=cfg.fee_bps,
-        fill_delay_bars=cfg.fill_delay_bars,
-    )
+    if market_id in INVERSE_LEG_PAIRS and book in INVERSE_LEG_BOOKS:
+        root = data_dir or (PROJECT_ROOT / "data")
+        sim = simulate_inverse_leg_result(
+            full=full,
+            book=book,
+            market_id=market_id,
+            opens=opens,
+            closes=closes,
+            data_dir=root,
+            fee_bps=cfg.fee_bps,
+            fill_delay_bars=cfg.fill_delay_bars,
+        )
+    else:
+        sim = simulate_positions(
+            full["dates"],
+            opens,
+            closes,
+            full[book]["positions"],
+            full["warmup"],
+            fee_bps=cfg.fee_bps,
+            fill_delay_bars=cfg.fill_delay_bars,
+        )
     summary = result_to_summary(sim)
     return {
         "market_id": market_id,
@@ -121,6 +137,7 @@ def run_one(
         opens=opens,
         closes=closes,
         cfg=cfg,
+        data_dir=data_dir,
     )
 
 
@@ -225,6 +242,7 @@ def run_market(
                 opens=opens,
                 closes=closes,
                 cfg=cfg,
+                data_dir=data_dir,
             )
         )
     if market_id in B_V_LINK_IDS and full_default is not None and data_dir is not None:

@@ -79,13 +79,12 @@
     "overlayPVLinkLs": "P_V_LINK_LS",
     "overlayPVLinkOl": "P_V_LINK_OL",
     "overlayPVLinkOs": "P_V_LINK_OS",
-    "overlayDonchianMid": "Donchian mid",
-    "overlayDonchianLong": "Donchian long",
-    "overlayTurtleMid": "Turtle mid",
-    "overlayTurtleLong": "Turtle long",
     "overlayBVLink": "B_V_LINK",
     "bvBuyIndex": "バークシャーを売り、この指数を買う",
     "bvBuyBrk": "この指数を売り、バークシャーを買う",
+    "invBuyLeg": "{symbol} を買う",
+    "invSellLeg": "{symbol} を売る",
+    "invSwitchLeg": "{sell} を売り、{buy} を買う",
     "subplotLabel": "副次チャート",
     "chartMain": "{underlying}と{vol}の変化率",
     "chartMainHint": "左軸は{vol}、右軸は期間始点からの{underlying}騰落率。",
@@ -179,6 +178,8 @@
     "us_gs_vxgs": "ゴールドマン / VXGS",
     "us_ibm_vxibm": "IBM / VXIBM",
     "us_yinn_vhscei": "YINN / VHSCEI",
+    "us_upro_vix": "UPRO / VIX",
+    "us_tqqq_vix": "TQQQ / VIX",
     "us_mstr_bitvx": "MSTR / BITVX",
     "us_gld_gvz": "金 / GVZ",
     "us_uso_ovx": "原油 / OVX",
@@ -264,6 +265,14 @@
     "us_yinn_vhscei": {
       "underlying": "YINN",
       "vol": "VHSCEI"
+    },
+    "us_upro_vix": {
+      "underlying": "UPRO",
+      "vol": "VIX"
+    },
+    "us_tqqq_vix": {
+      "underlying": "TQQQ",
+      "vol": "VIX"
     },
     "us_mstr_bitvx": {
       "underlying": "MSTR",
@@ -575,8 +584,6 @@
     "books": "帳簿",
     "family": "戦略",
     "familyPv": "P_V_LINK",
-    "familyDonchian": "Donchian",
-    "familyTurtle": "Turtle",
     "parameter": "パラメータ",
     "value": "新しい値",
     "confirm": "確認",

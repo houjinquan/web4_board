@@ -25,6 +25,8 @@ export const ADMIN_HIGHLIGHT_MARKETS = new Set([
   "us_aapl_vxapl",
   "us_ibit_bitvx",
   "us_yinn_vhscei",
+  "us_upro_vix",
+  "us_tqqq_vix",
   "us_mstr_bitvx",
 ]);
 /** Mid-series data gaps (2022–2025); overview cards sink these; admin also gets dim + ·缺. */
@@ -59,6 +61,8 @@ export const OVERVIEW_BOARD_ORDER = {
   ],
   us_equity: [
     "us_yinn_vhscei",
+    "us_upro_vix",
+    "us_tqqq_vix",
     "us_mstr_bitvx",
     "us_aapl_vxapl",
     "us_amzn_vxazn",
@@ -133,6 +137,8 @@ export const MARKET_BOARD = {
   us_gs_vxgs: "us_equity",
   us_ibm_vxibm: "us_equity",
   us_yinn_vhscei: "us_equity",
+  us_upro_vix: "us_equity",
+  us_tqqq_vix: "us_equity",
   us_mstr_bitvx: "us_equity",
   us_gld_gvz: "asset",
   us_slv_vxslv: "asset",
@@ -163,6 +169,10 @@ const LEGACY_OVERLAYS = new Set([
   "strategy1_ls_a",
   "strategy1_long_a",
   "strategy1_short_a",
+  "donchian_mid",
+  "donchian_long",
+  "turtle_mid",
+  "turtle_long",
 ]);
 
 export const LEGACY_TO_FAMILY = {
@@ -370,11 +380,7 @@ export function restoreSessionUi() {
     saved.optionStrategyProfile === "p_option_link_v1" ||
     saved.optionStrategyProfile === "p_option_link_v2" ||
     saved.optionStrategyProfile === "p_option_oas_ol" ||
-    saved.optionStrategyProfile === "p_option_oas_ls" ||
-    saved.optionStrategyProfile === "donchian_mid" ||
-    saved.optionStrategyProfile === "donchian_long" ||
-    saved.optionStrategyProfile === "turtle_mid" ||
-    saved.optionStrategyProfile === "turtle_long"
+    saved.optionStrategyProfile === "p_option_oas_ls"
   ) {
     appState.optionStrategyProfile = saved.optionStrategyProfile;
   } else {

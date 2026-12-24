@@ -1,9 +1,0 @@
-{
-  "atr_n": 20,
-  "risk_pct": 0.01,
-  "add_n": 0.5,
-  "stop_n": 2,
-  "max_units": 4,
-  "mid": {"entry_n": 20, "exit_n": 10, "skip_winner": true},
-  "long": {"entry_n": 55, "exit_n": 20, "skip_winner": false}
-}

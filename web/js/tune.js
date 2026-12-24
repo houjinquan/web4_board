@@ -230,19 +230,11 @@ function errorText(error) {
 }
 
 function bookLabel(name) {
-  const family = appState.tuneFamily || "p_v_link";
-  if (name === "mid") return t(family === "turtle" ? "detail.overlayTurtleMid" : "detail.overlayDonchianMid");
-  if (name === "long") return t(family === "turtle" ? "detail.overlayTurtleLong" : "detail.overlayDonchianLong");
   return t(`tune.book.${name}`);
 }
 
 function familyRadios() {
-  const family = appState.tuneFamily || "p_v_link";
-  const choice = (id, label) => {
-    const checked = family === id ? " checked" : "";
-    return `<label class="tune-check"><input type="radio" name="tune-family" data-family="${id}"${checked}>${esc(t(label))}</label>`;
-  };
-  return `<fieldset class="tune-field"><legend>${esc(t("tune.family"))}</legend><div class="tune-checks">${choice("p_v_link", "tune.familyPv")}${choice("donchian", "tune.familyDonchian")}${choice("turtle", "tune.familyTurtle")}</div></fieldset>`;
+  return "";
 }
 
 function groupButtons() {

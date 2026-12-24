@@ -33,49 +33,12 @@ def _silence_keep(monkeypatch):
     monkeypatch.setattr("backtest.tune.write_summary_cache", lambda *_a, **_k: None)
 
 
-def test_keep_index_restores_options_when_rebuild_fails(tmp_path, monkeypatch):
-    _copy_channel_groups(tmp_path)
-    before = (tmp_path / "donchian" / "index.json").read_bytes()
-    option = tmp_path / "cache" / "options" / "SPY.json"
-    option.parent.mkdir(parents=True)
-    option.write_text("old", encoding="utf-8")
-    _silence_keep(monkeypatch)
-
-    def boom(data_dir):
-        folder = data_dir / "cache" / "options"
-        (folder / "SPY.json").write_text("new", encoding="utf-8")
-        (folder / "QQQ.json").write_text("new", encoding="utf-8")
-        raise RuntimeError("options failed")
-
-    monkeypatch.setattr("backtest.tune.rebuild_options_cache", boom)
-    with pytest.raises(RuntimeError, match="options failed"):
-        run_tune_keep(
-            tmp_path, "index", {"n": 25}, config_dir=tmp_path, family="donchian", variant="mid",
-        )
-    assert option.read_text(encoding="utf-8") == "old"
-    assert not (option.parent / "QQQ.json").exists()
-    assert (tmp_path / "donchian" / "index.json").read_bytes() == before
-
-
-def test_keep_donchian_writes_only_selected_variant(tmp_path, monkeypatch):
-    _copy_channel_groups(tmp_path)
-    pv_before = (tmp_path / "p_v_link" / "index.json").read_bytes()
-    _silence_keep(monkeypatch)
-    run_tune_keep(
-        tmp_path, "index", {"n": 25}, config_dir=tmp_path, family="donchian", variant="mid",
-    )
-    raw = json.loads((tmp_path / "donchian" / "index.json").read_text(encoding="utf-8"))
-    assert raw["mid"]["n"] == 25
-    assert raw["long"]["n"] == 50
-    assert (tmp_path / "p_v_link" / "index.json").read_bytes() == pv_before
-
-
 def test_keep_equity_does_not_touch_index_and_counts_group(tmp_path, monkeypatch):
     from backtest.tune import markets_for_group
 
     assert [m.id for m in markets_for_group("us_equity")] == [
         "us_aapl_vxapl", "us_amzn_vxazn", "us_googl_vxgog", "us_gs_vxgs", "us_ibm_vxibm",
-        "us_yinn_vhscei", "us_mstr_bitvx",
+        "us_yinn_vhscei", "us_upro_vix", "us_tqqq_vix", "us_mstr_bitvx",
     ]
     assert len(markets_for_group("index")) == 23
     group_dir = _copy_groups(tmp_path)
@@ -97,7 +60,7 @@ def test_keep_equity_does_not_touch_index_and_counts_group(tmp_path, monkeypatch
     assert written["atr_n"] == 30
     assert (group_dir / "index.json").read_bytes() == index_before
     assert read_tune_status(tmp_path)["state"] == "done"
-    assert read_tune_status(tmp_path)["progress"] == {"done": 7, "total": 7}
+    assert read_tune_status(tmp_path)["progress"] == {"done": 9, "total": 9}
 
 
 def test_keep_leaves_file_when_rebuild_fails(tmp_path, monkeypatch):

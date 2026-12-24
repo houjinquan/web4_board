@@ -263,15 +263,14 @@ def test_options_strategy_returns_lists_chips_and_missing_cache(tmp_path):
     ).status_code == 400
 
 
-def test_options_turtle_profile_uses_index_config(tmp_path):
+def test_options_rejects_retired_channel_profiles(tmp_path):
     _seed_options_cache(tmp_path)
     client = TestClient(create_app(data_dir=tmp_path))
-    returns = client.get("/api/options/strategy-returns?profile=turtle_mid&range=6M")
-    assert returns.status_code == 200
-    series = client.get("/api/options/QQQ?range=6M&profile=turtle_mid").json()
-    assert "turtle_mid" in series["strategy_windows"]
-    assert "donchian_long" in series["strategy_windows"]
-    assert series["strategy_chart"]["entry_upper"]
+    assert client.get("/api/options/strategy-returns?profile=turtle_mid&range=6M").status_code == 400
+    assert client.get("/api/options/strategy-returns?profile=donchian_long&range=6M").status_code == 400
+    series = client.get("/api/options/QQQ?range=6M").json()
+    assert "turtle_mid" not in series["strategy_windows"]
+    assert "donchian_long" not in series["strategy_windows"]
     assert series["donchian_upper"]
 
 
@@ -549,8 +548,8 @@ def test_price_only_parquet_cache_is_not_missing(tmp_path, monkeypatch):
     assert len(all_series["dates"]) == 3
     assert all_series["ohlc_available"] is True
     assert all(all_series["option_missing"])
-    assert "donchian" in all_series
-    assert "turtle" in all_series
+    assert "donchian" not in all_series
+    assert "turtle" not in all_series
 
     summary = write_options_cache(
         tmp_path,

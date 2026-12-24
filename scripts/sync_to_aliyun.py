@@ -237,9 +237,14 @@ def vol_scope_refresh_relpaths(
     data_dir: Path | None = None,
 ) -> list[str]:
     """批量波动率刷新：仅本轮成功市场 + 可选 BRK/融资比/利率宏观树 + 共享戳。"""
+    from ingest.inverse_etf import inverse_etf_relpath
+
     rels: list[str] = []
     for market_id in sorted(market_ids):
         rels.append(f"parquet/{market_id}.parquet")
+        inv_rel = inverse_etf_relpath(market_id)
+        if inv_rel:
+            rels.append(inv_rel)
         rels.append(f"cache/markets/{market_id}.json")
     rels.extend(VOL_SHARED_RELPATHS)
     if include_brk:

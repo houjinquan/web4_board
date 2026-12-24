@@ -440,6 +440,4 @@ class OptionsSeriesResponse(BaseModel):
     missing: bool = False
     range_windows: dict[str, list[int]] = Field(default_factory=dict)
     strategy_windows: dict[str, Any] = Field(default_factory=dict)
-    donchian: dict[str, Any] = Field(default_factory=dict)
-    turtle: dict[str, Any] = Field(default_factory=dict)
     strategy_chart: dict[str, Any] = Field(default_factory=dict)

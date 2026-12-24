@@ -48,13 +48,3 @@ def test_tune_page_contract():
     assert "leaveTunePage" in app
     assert "justify-content: space-between" in css
     assert "tuneKeeping" in tune
-
-
-def test_tune_ui_family_switch():
-    tune = (ROOT / "web/js/tune.js").read_text(encoding="utf-8")
-    assert 'name="tune-family"' in tune
-    assert 'type="radio"' in tune
-    assert "data-family" in tune
-    assert "data-variant" in tune
-    assert "showSwitchDialog" in tune
-    assert 't("tune.switchLose")' in tune

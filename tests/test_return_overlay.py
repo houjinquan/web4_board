@@ -44,18 +44,13 @@ assertEqual(
 );
 assertEqual(
   overlayMenuIds(MARKET_STRATEGY_IDS, "p_v_link_ol"),
-  ["p_v_link_ls", "p_v_link_os", "donchian_mid", "donchian_long", "turtle_mid", "turtle_long", "buy_hold"],
+  ["p_v_link_ls", "p_v_link_os", "buy_hold"],
   "menu",
 );
 assertEqual(
-  normalizeReturnOverlays(["donchian_mid", "nope"]),
-  ["donchian_mid"],
-  "donchian kept",
-);
-assertEqual(
-  handoffReturnOverlay([], "p_v_link_ls", "turtle_mid"),
-  ["p_v_link_ls"],
-  "turtle handoff",
+  normalizeReturnOverlays(["donchian_mid", "turtle_mid", "nope"]),
+  [],
+  "retired channel strategies filtered out",
 );
 assertEqual(
   activeOverlayIds(

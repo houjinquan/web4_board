@@ -62,6 +62,10 @@ _Avoid_: strategy1, 策略1
 The index-board sleeve that stays long the index while the **P_V_LINK** long book is on, and otherwise holds Berkshire B as the alternate sleeve.
 _Avoid_: BRK rotate, index-BRK pair (as the strategy name)
 
+**Inverse-leg pair**:
+A **P_V_LINK** market paired with a hidden inverse ETF (`YINN`/`YANG`, `UPRO`/`SPXU`, `TQQQ`/`SQQQ`) whose short signals in the long-short and short-only **Strategy books** go long the inverse ETF instead of shorting the main ETF. The inverse ETF is not displayed as a standalone market or price series.
+_Avoid_: short-leg proxy, reverse ETF market, fourth overlay
+
 **Strategy book**:
 One ledger of positions for a **Strategy overlay** — for **P_V_LINK**, short-only, long-only, or long-short.
 _Avoid_: account, ATR ledger (retired), overlay token (the UI id)

@@ -18,7 +18,7 @@ import {
 } from "./charts.js";
 import {
   klineModeLabel, strategyReturnSectionHtml, windowSliceDates, paintStrategyReturn,
-  marketReturnColumns, channelReturnColumns, formatMarketTrade,
+  marketReturnColumns, formatMarketTrade,
 } from "./strategyReturn.js";
 import {
   BUY_HOLD_ID,
@@ -610,10 +610,6 @@ export function overlaySelectHtml() {
         ? `<option value="b_v_link">${t("detail.overlayBVLink")}</option>`
         : ""}
       <option value="p_v_link_os">${t("detail.overlayPVLinkOs")}</option>
-      <option value="donchian_mid">${t("detail.overlayDonchianMid")}</option>
-      <option value="donchian_long">${t("detail.overlayDonchianLong")}</option>
-      <option value="turtle_mid">${t("detail.overlayTurtleMid")}</option>
-      <option value="turtle_long">${t("detail.overlayTurtleLong")}</option>
     </select></label>`;
 }
 
@@ -717,7 +713,7 @@ export function cellAction(cell) {
   return "none";
 }
 
-export function markerActionLines(m, overlay) {
+export function markerActionLines(m, overlay, pair = null) {
   if (!m) return [];
   const longS = t("p_v_link.signal.long");
   const shortS = t("p_v_link.signal.short");
@@ -731,6 +727,24 @@ export function markerActionLines(m, overlay) {
   if (overlay === "b_v_link") {
     const line = m.side === "buy" ? t("detail.bvBuyIndex") : t("detail.bvBuyBrk");
     return withNarrative([line]);
+  }
+  const mainSym = pair?.mainSymbol;
+  const invSym = pair?.inverseSymbol;
+  if (invSym && mainSym && (overlay === "p_v_link_ls" || overlay === "p_v_link_os")) {
+    if (m.kind === "reverse") {
+      const line = m.side === "buy"
+        ? t("detail.invSwitchLeg", { sell: invSym, buy: mainSym })
+        : t("detail.invSwitchLeg", { sell: mainSym, buy: invSym });
+      return withNarrative([line]);
+    }
+    if (m.kind === "open") {
+      const sym = m.side === "buy" ? mainSym : invSym;
+      return withNarrative([t("detail.invBuyLeg", { symbol: sym })]);
+    }
+    if (m.kind === "close") {
+      const sym = m.side === "buy" ? invSym : mainSym;
+      return withNarrative([t("detail.invSellLeg", { symbol: sym })]);
+    }
   }
   const isLong = overlay === "p_v_link_ol";
   if (m.kind === "reverse") {
@@ -772,7 +786,7 @@ export function strategyPclHtml(date, extra, { includeSignal = false } = {}) {
   if (includeSignal) {
     const m = (extra.markers || []).find((x) => x.date === date);
     if (m) {
-      lines.push(...markerActionLines(m, extra.overlay));
+      lines.push(...markerActionLines(m, extra.overlay, extra));
     }
   }
   const narrative = daily.narrative[i] || "none";
@@ -1128,10 +1142,6 @@ function marketOverlayLabels() {
     p_v_link_ol: t("detail.overlayPVLinkOl"),
     p_v_link_os: t("detail.overlayPVLinkOs"),
     b_v_link: t("detail.overlayBVLink"),
-    donchian_mid: t("detail.overlayDonchianMid"),
-    donchian_long: t("detail.overlayDonchianLong"),
-    turtle_mid: t("detail.overlayTurtleMid"),
-    turtle_long: t("detail.overlayTurtleLong"),
     [BUY_HOLD_ID]: t("returns.buyHoldCurve"),
   };
 }
@@ -1166,9 +1176,7 @@ function paintMarketStrategyReturn(series) {
     title: t("returns.title"),
     pack: packsById[appState.overlay],
     dates: windowSliceDates(s.dates, s.range_windows, appState.selectedRange),
-    columns: String(appState.overlay || "").startsWith("donchian_") || String(appState.overlay || "").startsWith("turtle_")
-      ? channelReturnColumns()
-      : marketReturnColumns(),
+    columns: marketReturnColumns(),
     formatCell: formatMarketTrade,
     markers: s.p_v_link_markers || [],
     primaryId: appState.overlay,
@@ -1243,21 +1251,15 @@ export async function loadSeries() {
   const rChart = ensureChart("chart-r");
   const isTerm = isTermMarket(marketId);
 
-  const chartKind = String(appState.overlay || "").startsWith("turtle_")
-    ? "turtle"
-    : String(appState.overlay || "").startsWith("donchian_")
-      ? "donchian"
-      : "";
   const rawMarkers = s.p_v_link_markers || [];
   const extra = isStrategyOverlay(appState.overlay)
     ? {
       overlay: appState.overlay,
       markers: rawMarkers,
-      holds: chartKind ? [] : (s.p_v_link_holds || []),
-      daily: chartKind ? {} : (s.p_v_link_daily || {}),
-      chartKind,
-      strategy_chart: s.strategy_chart || {},
-      strategyChart: s.strategy_chart || {},
+      holds: s.p_v_link_holds || [],
+      daily: s.p_v_link_daily || {},
+      mainSymbol: s.p_v_link_status?.main_symbol || "",
+      inverseSymbol: s.p_v_link_status?.inverse_symbol || "",
       dates: s.dates,
     }
     : null;

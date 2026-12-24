@@ -873,7 +873,9 @@ def build_stored_equity_windows(
             for row in window_trades
         ]
         position = [
-            1.0 if sleeve_list[i] == "index" else 0.0
+            1.0
+            if sleeve_list[i] in {"index", "main"}
+            else (-1.0 if sleeve_list[i] == "inverse" else 0.0)
             for i in range(start, end + 1)
         ]
         window_sleeve = sleeve_list[start : end + 1]

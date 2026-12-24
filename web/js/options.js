@@ -29,7 +29,7 @@ import {
 } from "./detailBoard.js";
 import {
   klineModeLabel, strategyReturnSectionHtml, windowSliceDates, paintStrategyReturn,
-  optionReturnColumns, channelReturnColumns, marketReturnColumns,
+  optionReturnColumns, marketReturnColumns,
   formatOptionTrade, formatMarketTrade,
 } from "./strategyReturn.js";
 import {
@@ -435,10 +435,6 @@ function optionStrategySelectHtml() {
       <option value="p_option_link_v2">${t("options.pOptionLinkV2")}</option>
       <option value="p_option_oas_ol">${t("options.pOptionOasOl")}</option>
       <option value="p_option_oas_ls">${t("options.pOptionOasLs")}</option>
-      <option value="donchian_mid">${t("detail.overlayDonchianMid")}</option>
-      <option value="donchian_long">${t("detail.overlayDonchianLong")}</option>
-      <option value="turtle_mid">${t("detail.overlayTurtleMid")}</option>
-      <option value="turtle_long">${t("detail.overlayTurtleLong")}</option>
     </select></label>`;
 }
 
@@ -521,10 +517,6 @@ function optionOverlayLabels() {
     p_option_link_v2: t("options.pOptionLinkV2"),
     p_option_oas_ol: t("options.pOptionOasOl"),
     p_option_oas_ls: t("options.pOptionOasLs"),
-    donchian_mid: t("detail.overlayDonchianMid"),
-    donchian_long: t("detail.overlayDonchianLong"),
-    turtle_mid: t("detail.overlayTurtleMid"),
-    turtle_long: t("detail.overlayTurtleLong"),
     [BUY_HOLD_ID]: t("returns.buyHoldCurve"),
   };
 }
@@ -547,23 +539,17 @@ function paintOptionStrategyReturn(series) {
     packsById[id] = s?.strategy_windows?.[id]?.[appState.selectedRange] || null;
   }
   const oas = oasProfile(profile);
-  const channel = profile.startsWith("donchian_") || profile.startsWith("turtle_");
-  const channelBook = channel
-    ? ((profile.endsWith("_long") ? s?.[profile.startsWith("turtle_") ? "turtle" : "donchian"]?.long : s?.[profile.startsWith("turtle_") ? "turtle" : "donchian"]?.mid) || s?.strategy_chart || {})
-    : null;
   const rawMarkers = s?.markers;
-  const markers = channelBook
-    ? (channelBook.markers || channelBook.fills || [])
-    : Array.isArray(rawMarkers)
-      ? rawMarkers
-      : (rawMarkers?.[profile] || []);
+  const markers = Array.isArray(rawMarkers)
+    ? rawMarkers
+    : (rawMarkers?.[profile] || []);
   const labels = optionOverlayLabels();
   paintStrategyReturn({
     title: t("returns.title"),
     pack: packsById[profile],
     dates: s ? windowSliceDates(s.dates, s.range_windows, appState.selectedRange) : [],
-    columns: channel ? channelReturnColumns() : oas ? marketReturnColumns() : optionReturnColumns(),
-    formatCell: channel ? formatMarketTrade : oas ? formatOasTrade : formatOptionTrade,
+    columns: oas ? marketReturnColumns() : optionReturnColumns(),
+    formatCell: oas ? formatOasTrade : formatOptionTrade,
     markers,
     primaryId: profile,
     primaryLabel: labels[profile] || profile,
@@ -633,30 +619,16 @@ export async function loadOptionsSeries() {
   const available = !!s.ohlc_available;
   const volume = s.volume || [];
   const daily = s.daily || {};
-  const channelFamily = profile.startsWith("turtle_")
-    ? "turtle"
-    : profile.startsWith("donchian_")
-      ? "donchian"
-      : "";
-  const channelBook = channelFamily
-    ? ((profile === "turtle_mid" || profile === "donchian_mid"
-      ? s[channelFamily]?.mid
-      : s[channelFamily]?.long) || s.strategy_chart || {})
-    : null;
   const rawMarkers = s.markers;
-  const markers = channelBook
-    ? (channelBook.markers || channelBook.fills || [])
-    : Array.isArray(rawMarkers)
-      ? rawMarkers
-      : (rawMarkers?.[profile] || []);
-  const extra = channelFamily
-    ? { chartKind: channelFamily, strategy_chart: channelBook, strategyChart: channelBook }
-    : {
-      daily: {
-        donchian_upper: s.donchian_upper,
-        donchian_lower: s.donchian_lower,
-      },
-    };
+  const markers = Array.isArray(rawMarkers)
+    ? rawMarkers
+    : (rawMarkers?.[profile] || []);
+  const extra = {
+    daily: {
+      donchian_upper: s.donchian_upper,
+      donchian_lower: s.donchian_lower,
+    },
+  };
 
   const price = ensureChart("opt-chart-price");
 

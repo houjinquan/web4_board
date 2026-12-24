@@ -13,7 +13,7 @@ LANGS = ("zh-CN", "zh-TW", "en", "ja", "ko")
 
 def test_yinn_mstr_markets_and_pair_ui_removed():
     ids = [m.id for m in load_markets() if m.board == "us_equity"]
-    assert ids[-2:] == ["us_yinn_vhscei", "us_mstr_bitvx"]
+    assert ids[-4:] == ["us_yinn_vhscei", "us_upro_vix", "us_tqqq_vix", "us_mstr_bitvx"]
     yinn = get_market("us_yinn_vhscei")
     mstr = get_market("us_mstr_bitvx")
     assert yinn.underlying.symbol == "YINN"

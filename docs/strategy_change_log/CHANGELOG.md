@@ -172,3 +172,10 @@
 - `#/tune` 增加 **OOS** 区间：样本末日往回 2 个日历年；软约束标注「仅供报告、勿据此保留」。不硬挡 keep。见 ADR `0002`。
 - CLI `python -m backtest --stress` 写出 `stress_summary.json`：基准 5bp、fee 2×/3×、以及 `fill_delay_bars=1`（次日开盘上再晚一根）。`--fill-delay-bars` 可单跑。B_V_LINK 同步进压力。看板默认曲线仍为基准 5bp。
 
+## 2026-12-24（Inverse-leg pair + 下线独立唐奇安/海龟策略）
+
+- 美国个股情绪（`board=us_equity`）新增 `us_upro_vix`（`UPRO / VIX`）与 `us_tqqq_vix`（`TQQQ / VIX`），波动率与 **P_V_LINK** 信号均跟随 `us_spx_vix`。
+- 为 `YINN/YANG`、`UPRO/SPXU`、`TQQQ/SQQQ` 新增隐藏反向 ETF 侧车价格序列（`yang.parquet`、`spxu.parquet`、`sqqq.parquet`，不单独展示），并原地修改这三只市场的 `p_v_link_ls` 与 `p_v_link_os` 空头腿为做多反向 ETF（同根次日美东开盘成交、单边 5 bp，空仓/热身/缺价持现金；Buy & Hold 仍为主标的）。看板、`backtest` CLI（含 `--stress`）和 `#/tune` 统一真源。见 ADR `0009`。
+- 彻底删除平台独立的唐奇安（`donchian_mid/long`）与海龟（`turtle_mid/long`）策略代码、配置、调参、API、前端 UI 及缓存（保留 `P_V_LINK` 与 `P_OPTION_LINK` 内部 `donchian_upper`/`donchian_lower` 价格状态特征）。
+
+

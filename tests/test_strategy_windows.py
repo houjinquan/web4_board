@@ -8,7 +8,6 @@ from pathlib import Path
 from metrics.oas_strategy import OAS_PROFILES
 from metrics.strategy_windows import (
     B_V_LINK,
-    CHANNEL_OVERLAYS,
     MARKET_STRATEGY_OVERLAYS,
     OPTION_STRATEGY_OVERLAYS,
     pack_market_one,
@@ -31,14 +30,11 @@ def _js_string_array(name: str) -> list[str]:
 
 
 def test_frontend_strategy_overlay_catalogs_match_backend():
-    channel = _js_string_array("CHANNEL_STRATEGY_IDS")
     market = _js_string_array("MARKET_STRATEGY_IDS")
     option = _js_string_array("OPTION_STRATEGY_IDS")
-    assert tuple(channel) == CHANNEL_OVERLAYS
-    # JS spreads CHANNEL_STRATEGY_IDS into market/option arrays.
-    assert set(market) | set(channel) | {B_V_LINK} == set(MARKET_STRATEGY_OVERLAYS)
-    assert set(option) | set(channel) == set(OPTION_STRATEGY_OVERLAYS)
-    assert set(OAS_PROFILES).issubset(set(option) | set(channel))
+    assert set(market) | {B_V_LINK} == set(MARKET_STRATEGY_OVERLAYS)
+    assert set(option) == set(OPTION_STRATEGY_OVERLAYS)
+    assert set(OAS_PROFILES).issubset(set(option))
 
 
 def test_pack_market_one_matches_pack_all_entry():

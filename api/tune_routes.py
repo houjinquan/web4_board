@@ -11,15 +11,13 @@ from pydantic import BaseModel
 from api.auth import data_dir_of, ingest_enabled, verify_admin
 from backtest.config import STRATEGIES
 from backtest.tune import (
-    _channel_settings,
-    compare_channel,
     compare_tune,
     markets_for_group,
     read_tune_status,
     reconcile_tune_status,
     run_tune_keep,
 )
-from config import PV_LINK_GROUPS, load_donchian, load_p_v_link, load_settings, load_turtle
+from config import PV_LINK_GROUPS, load_p_v_link, load_settings
 from storage.file_lock import RefreshLock
 from storage.parquet_store import read_bars
 from strategy.tune_params import (
@@ -98,65 +96,35 @@ def _defaults(group: str, market_ids: list[str]) -> dict:
 
 
 def _family_or_400(family: str) -> str:
-    if family not in {"p_v_link", "donchian", "turtle"}:
+    if family != "p_v_link":
         raise HTTPException(status_code=400, detail="unknown_family")
     return family
-
-
-def _variant_or_400(variant: str) -> str:
-    if variant not in {"mid", "long"}:
-        raise HTTPException(status_code=400, detail="unknown_strategy")
-    return variant
 
 
 @router.get("/catalog")
 def get_catalog(
     group: str = Query(default="index"),
     family: str = Query(default="p_v_link"),
-    variant: str = Query(default="mid"),
+    variant: str = Query(default=""),
     _user: dict = Depends(require_local_admin),
 ) -> dict:
+    del variant
     group = _group_or_400(group)
     family = _family_or_400(family)
     markets = markets_for_group(group)
     market_ids = [market.id for market in markets]
-    if family == "p_v_link":
-        settings = replace(load_settings(), p_v_link=load_p_v_link(group))
-        return {
-            "group": group,
-            "family": family,
-            "variant": "",
-            "groups": list(PV_LINK_GROUPS),
-            "parameters": tune_catalog(settings),
-            "markets": [{"id": market.id, "board": market.board} for market in markets],
-            "strategies": list(STRATEGIES),
-            "ranges": list(TUNE_RANGES),
-            "report_only_ranges": list(REPORT_ONLY_RANGES),
-            "defaults": _defaults(group, market_ids),
-        }
-    chosen = _variant_or_400(variant)
-    if family == "donchian":
-        book = getattr(load_donchian(group), chosen)
-        parameters = [{"key": "n", "value": book.n, "min": 2, "max": 250}]
-    else:
-        book = getattr(load_turtle(group), chosen)
-        parameters = [
-            {"key": "entry_n", "value": book.entry_n, "min": 2, "max": 250},
-            {"key": "exit_n", "value": book.exit_n, "min": 2, "max": 250},
-        ]
-    defaults = _defaults(group, market_ids)
-    defaults["strategies"] = [chosen]
+    settings = replace(load_settings(), p_v_link=load_p_v_link(group))
     return {
         "group": group,
         "family": family,
-        "variant": chosen,
+        "variant": "",
         "groups": list(PV_LINK_GROUPS),
-        "parameters": parameters,
+        "parameters": tune_catalog(settings),
         "markets": [{"id": market.id, "board": market.board} for market in markets],
-        "strategies": ["mid", "long"],
+        "strategies": list(STRATEGIES),
         "ranges": list(TUNE_RANGES),
         "report_only_ranges": list(REPORT_ONLY_RANGES),
-        "defaults": defaults,
+        "defaults": _defaults(group, market_ids),
     }
 
 
@@ -166,25 +134,7 @@ def post_preview(
     request: Request,
     _user: dict = Depends(require_local_admin),
 ) -> dict:
-    family = _family_or_400(body.family)
-    if family != "p_v_link":
-        variant = _variant_or_400(body.variant or (body.strategies[0] if body.strategies else ""))
-        try:
-            _channel_settings(body.group, family, variant, body.overrides, None)
-        except (KeyError, ValueError) as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-        market_ids, _strategies = _ordered_request(body.group, body.markets, ["ls"])
-        del _strategies
-        data_dir = data_dir_of(request)
-        bars = {market_id: read_bars(market_id, data_dir) for market_id in market_ids}
-        return compare_channel(
-            bars,
-            group=body.group,
-            family=family,
-            variant=variant,
-            overrides=body.overrides,
-            market_ids=market_ids,
-        )
+    _family_or_400(body.family)
     settings = replace(load_settings(), p_v_link=load_p_v_link(_group_or_400(body.group)))
     try:
         from backtest.tune import settings_with_overrides
@@ -201,6 +151,7 @@ def post_preview(
         overrides=body.overrides,
         market_ids=market_ids,
         strategies=strategies,
+        data_dir=data_dir,
     )
 
 
@@ -209,13 +160,9 @@ def _run_keep_job(
     data_dir,
     group: str,
     overrides: dict[str, int],
-    family: str = "p_v_link",
-    variant: str = "",
 ) -> None:
     try:
-        run_tune_keep(
-            data_dir, group, overrides, lock_held_by_caller=True, family=family, variant=variant
-        )
+        run_tune_keep(data_dir, group, overrides, lock_held_by_caller=True)
     finally:
         lock.release()
 
@@ -227,21 +174,13 @@ def post_keep(
     background_tasks: BackgroundTasks,
     _user: dict = Depends(require_local_admin),
 ) -> dict:
-    family = _family_or_400(body.family)
-    variant = ""
-    if family == "p_v_link":
-        _draft_for(body.group, body.overrides)
-    else:
-        variant = _variant_or_400(body.variant)
-        try:
-            _channel_settings(body.group, family, variant, body.overrides, None)
-        except (KeyError, ValueError) as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    _family_or_400(body.family)
+    _draft_for(body.group, body.overrides)
     data_dir = data_dir_of(request)
     lock = RefreshLock(data_dir / ".refresh.lock")
     if not lock.acquire(timeout=0):
         raise HTTPException(status_code=409, detail="refresh_locked")
-    background_tasks.add_task(_run_keep_job, lock, data_dir, body.group, body.overrides, family, variant)
+    background_tasks.add_task(_run_keep_job, lock, data_dir, body.group, body.overrides)
     status = read_tune_status(data_dir)
     status.update(
         {

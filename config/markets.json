@@ -590,6 +590,38 @@
     }
   },
   {
+    "id": "us_upro_vix",
+    "board": "us_equity",
+    "display_name": "UPRO / VIX",
+    "timezone": "America/New_York",
+    "job_group": "us",
+    "underlying": {
+      "provider": "yahoo",
+      "symbol": "UPRO"
+    },
+    "vol": {
+      "provider": "market_ref",
+      "symbol": "us_spx_vix",
+      "fallbacks": []
+    }
+  },
+  {
+    "id": "us_tqqq_vix",
+    "board": "us_equity",
+    "display_name": "TQQQ / VIX",
+    "timezone": "America/New_York",
+    "job_group": "us",
+    "underlying": {
+      "provider": "yahoo",
+      "symbol": "TQQQ"
+    },
+    "vol": {
+      "provider": "market_ref",
+      "symbol": "us_spx_vix",
+      "fallbacks": []
+    }
+  },
+  {
     "id": "us_mstr_bitvx",
     "board": "us_equity",
     "display_name": "MSTR / BITVX",

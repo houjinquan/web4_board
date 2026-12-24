@@ -238,31 +238,6 @@ def markets() -> list[dict]:
     ]
 
 
-def _variant_name(overlay: str) -> str:
-    return overlay.split("_", 1)[1]
-
-
-def _strategy_chart(series: dict, overlay: str) -> dict:
-    if overlay.startswith("donchian_"):
-        book = (series.get("donchian") or {}).get(_variant_name(overlay)) or {}
-        return {"upper": book.get("upper") or [], "lower": book.get("lower") or []}
-    if overlay.startswith("turtle_"):
-        book = (series.get("turtle") or {}).get(_variant_name(overlay)) or {}
-        return {
-            "entry_upper": book.get("entry_upper") or [],
-            "entry_lower": book.get("entry_lower") or [],
-            "exit_upper": book.get("exit_upper") or [],
-            "exit_lower": book.get("exit_lower") or [],
-            "stop": book.get("stop") or [],
-        }
-    return {}
-
-
-def _channel_book(series: dict, overlay: str) -> dict:
-    family = "donchian" if overlay.startswith("donchian_") else "turtle"
-    return (series.get(family) or {}).get(_variant_name(overlay)) or {}
-
-
 @router.get("/boards/{board}/strategy-returns", response_model=StrategyReturnTableResponse)
 def board_strategy_returns(
     board: str,
@@ -376,6 +351,10 @@ def market_series(
             "cell": book.get("cell") or "none",
             "warmup": bool(book.get("warmup")),
         }
+        if blob.get("main_symbol"):
+            pv_status["main_symbol"] = blob["main_symbol"]
+        if blob.get("inverse_symbol"):
+            pv_status["inverse_symbol"] = blob["inverse_symbol"]
         pv_daily = blob.get("daily") or {}
     elif primary == B_V_LINK:
         blob = series.get("p_v_link") or {}
@@ -389,12 +368,6 @@ def market_series(
             "warmup": bool(book.get("warmup")),
         }
         pv_daily = blob.get("daily") or {}
-    elif primary:
-        book = _channel_book(series, primary)
-        pv_markers = book.get("fills") if primary.startswith("turtle_") else book.get("markers") or []
-        pv_markers = pv_markers or []
-        pv_status = {"overlay": primary, "position": "flat", "cell": "none", "warmup": False}
-        strategy_chart = _strategy_chart(series, primary)
     strategy_windows: dict = {}
     if primary:
         # Pack from ALL so P_V_LINK **Return window** slices carry pre-window positions.

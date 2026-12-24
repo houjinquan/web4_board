@@ -24,3 +24,6 @@ def _no_brk_refresh(monkeypatch: pytest.MonkeyPatch) -> None:
     import api.refresh_service as refresh_service
 
     monkeypatch.setattr(refresh_service, "refresh_brk_price", lambda *args, **kwargs: None)
+    monkeypatch.setattr(
+        refresh_service, "refresh_inverse_etfs_for_markets", lambda *args, **kwargs: []
+    )

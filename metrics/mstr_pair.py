@@ -66,35 +66,6 @@ def defer_markers_to_closes(
     return [deferred[day] for day in day_list if day in deferred]
 
 
-def markers_from_turtle_fills(fills: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Collapse turtle fills to position-change markers; ignore absolute fill prices."""
-    markers: list[dict[str, Any]] = []
-    prev_units = 0
-    for fill in fills:
-        day = fill.get("date")
-        if day is None:
-            continue
-        units = int(fill.get("units_after") or 0)
-        if units == prev_units:
-            continue
-        if prev_units == 0 and units != 0:
-            kind = "open"
-            side = "buy" if units > 0 else "sell"
-        elif units == 0:
-            kind = "close"
-            side = "sell" if prev_units > 0 else "buy"
-        elif (prev_units > 0) != (units > 0):
-            kind = "reverse"
-            side = "buy" if units > 0 else "sell"
-        else:
-            # Same-sign unit change (add/trim): no discrete marker for close-to-close book.
-            prev_units = units
-            continue
-        markers.append({"date": str(day)[:10], "side": side, "kind": kind, "narrative": ""})
-        prev_units = units
-    return markers
-
-
 def joint_rebase_curves(
     ibit_curve: Sequence[float | None],
     mstr_curve: Sequence[float | None],
@@ -171,7 +142,6 @@ def display_markers_for_mstr(
     *,
     overlay: str,
 ) -> list[dict[str, Any]]:
-    """Markers for MSTR line/pair chart: turtle drops add/trim; others pass through."""
-    if str(overlay).startswith("turtle_"):
-        return markers_from_turtle_fills(markers)
+    """Markers for MSTR line/pair chart."""
+    del overlay
     return [dict(m) for m in markers]

@@ -21,6 +21,7 @@ from api.refresh_stamps import (
 )
 from config import MarketConfig, Settings, load_markets, load_settings
 from ingest.brk import refresh_brk_price
+from ingest.inverse_etf import inverse_etf_symbol, refresh_inverse_etfs_for_markets
 from ingest.ifund import CN_MARKET_IDS
 from ingest.macro_orchestrator import (
     MACRO_DAILY_FREQUENCIES,
@@ -604,6 +605,12 @@ def _run_vol_scope(
                 refresh_brk_price(data_dir, settings)
             except Exception as exc:
                 logger.warning("BRK-B refresh failed: %s", exc)
+        inv_ids = [m.id for m in markets if inverse_etf_symbol(m.id)]
+        if inv_ids:
+            try:
+                refresh_inverse_etfs_for_markets(inv_ids, data_dir, settings)
+            except Exception as exc:
+                logger.warning("inverse ETF refresh failed: %s", exc)
         finished = _now_bj()
         write_refresh_status(
             data_dir,
@@ -641,6 +648,13 @@ def _run_vol_scope(
         except Exception as exc:
             logger.warning("BRK-B refresh failed: %s", exc)
             failed.append({"id": "brk_b", "error": str(exc)})
+    inv_ids = [m.id for m in markets if inverse_etf_symbol(m.id)]
+    if inv_ids:
+        try:
+            refresh_inverse_etfs_for_markets(inv_ids, data_dir, settings)
+        except Exception as exc:
+            logger.warning("inverse ETF refresh failed: %s", exc)
+            failed.append({"id": "inverse_etf", "error": str(exc)})
     rates_ran = False
     rates_failed = False
     margin_ran = False
@@ -880,6 +894,11 @@ def run_refresh_market(market_id: str, data_dir: Path, settings: Settings | None
                 brk_ok = True
             except Exception as exc:
                 logger.warning("BRK-B refresh failed: %s", exc)
+        if inverse_etf_symbol(market_id):
+            try:
+                refresh_inverse_etfs_for_markets([market_id], data_dir, settings)
+            except Exception as exc:
+                logger.warning("inverse ETF refresh failed for %s: %s", market_id, exc)
         raise_if_refresh_cancelled(data_dir)
         if market_id in CN_MARKET_IDS:
             refresh_margin_overlay(data_dir, settings, mode="intraday")

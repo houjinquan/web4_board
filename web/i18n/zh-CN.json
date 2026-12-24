@@ -79,13 +79,12 @@
     "overlayPVLinkLs": "P_V_LINK_LS",
     "overlayPVLinkOl": "P_V_LINK_OL",
     "overlayPVLinkOs": "P_V_LINK_OS",
-    "overlayDonchianMid": "唐奇安mid",
-    "overlayDonchianLong": "唐奇安long",
-    "overlayTurtleMid": "海龟mid",
-    "overlayTurtleLong": "海龟long",
     "overlayBVLink": "B_V_LINK",
     "bvBuyIndex": "卖出伯克希尔，买入该指数",
     "bvBuyBrk": "卖出该指数，买入伯克希尔",
+    "invBuyLeg": "买入 {symbol}",
+    "invSellLeg": "卖出 {symbol}",
+    "invSwitchLeg": "卖出 {sell}，买入 {buy}",
     "subplotLabel": "副图",
     "chartMain": "{underlying}和{vol}变化率",
     "chartMainHint": "左轴{vol}点位；右轴{underlying}相对区间起点涨跌幅。",
@@ -179,6 +178,8 @@
     "us_gs_vxgs": "高盛 / VXGS",
     "us_ibm_vxibm": "IBM / VXIBM",
     "us_yinn_vhscei": "YINN / VHSCEI",
+    "us_upro_vix": "UPRO / VIX",
+    "us_tqqq_vix": "TQQQ / VIX",
     "us_mstr_bitvx": "MSTR / BITVX",
     "us_gld_gvz": "黄金 / GVZ",
     "us_uso_ovx": "原油 / OVX",
@@ -264,6 +265,14 @@
     "us_yinn_vhscei": {
       "underlying": "YINN",
       "vol": "VHSCEI"
+    },
+    "us_upro_vix": {
+      "underlying": "UPRO",
+      "vol": "VIX"
+    },
+    "us_tqqq_vix": {
+      "underlying": "TQQQ",
+      "vol": "VIX"
     },
     "us_mstr_bitvx": {
       "underlying": "MSTR",
@@ -575,8 +584,6 @@
     "books": "账本",
     "family": "策略",
     "familyPv": "P_V_LINK",
-    "familyDonchian": "唐奇安",
-    "familyTurtle": "海龟",
     "parameter": "参数",
     "value": "新值",
     "confirm": "确认",
