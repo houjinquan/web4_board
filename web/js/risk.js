@@ -5,7 +5,7 @@ import {
 import {
   t, tm, api, tooltipTitle, fmtNum, fmtPct, signedClass, parseHash,
   isCnMarginMarket, syncStickyOffsets, scrollActiveSubtabIntoView,
-  marketShortName, marketBoard, defaultMarketForBoard,
+  marketShortName, marketUnderlyingChartTitle, marketBoard, defaultMarketForBoard,
 } from "./core.js";
 import {
   disposeCharts, chartTheme, fmtChartValue, fmtCompactNumber, tooltipCommon, tooltipSeriesValue,
@@ -255,7 +255,137 @@ export function narrativeBoardHtml(markets, focusId) {
   </aside>`;
 }
 
+export function isTermMarket(id) {
+  return marketBoard(id) === "term";
+}
+
+function ratioWindowPct(d, key) {
+  const fromWin = d.stats_by_window?.[key]?.term_ratio_percentile;
+  if (fromWin != null) return Number(fromWin);
+  if (key === "10Y" && d.term_ratio_percentile != null) return Number(d.term_ratio_percentile);
+  return null;
+}
+
+export const TERM_CURVE_POINTS = [
+  { id: "us_spx_vix1d", label: "1D" },
+  { id: "us_spx_vix9d", label: "9D" },
+  { id: "us_spx_vix", label: "VIX" },
+  { id: "us_spx_vix3m", label: "3M" },
+  { id: "us_spx_vix6m", label: "6M" },
+  { id: "us_spx_vix1y", label: "1Y" },
+];
+
+export function classifyTermStructure(vix, vix3m) {
+  if (vix == null || vix3m == null) return "";
+  const a = Number(vix);
+  const b = Number(vix3m);
+  if (!Number.isFinite(a) || !Number.isFinite(b) || a <= 0 || b <= 0) return "";
+  if (a < b) return "contango";
+  if (a > b) return "back";
+  return "flat";
+}
+
+function termStructureStripHtml(d) {
+  const byId = new Map((appState.summaryCache?.markets || []).map((m) => [m.id, m]));
+  const volOf = (id) => {
+    if (d && d.id === id && d.vol_last != null) return Number(d.vol_last);
+    const hit = byId.get(id);
+    return hit?.vol_last == null ? null : Number(hit.vol_last);
+  };
+  const values = TERM_CURVE_POINTS.map((p) => ({ ...p, val: volOf(p.id) }));
+  const vixVal = values.find((p) => p.id === "us_spx_vix")?.val ?? null;
+  const vix3mVal = values.find((p) => p.id === "us_spx_vix3m")?.val ?? null;
+  const state = classifyTermStructure(vixVal, vix3mVal);
+  const badgeText = state === "contango"
+    ? "C"
+    : state === "back"
+      ? "B"
+      : state === "flat"
+        ? "F"
+        : "";
+  const badgeTitle = state === "contango"
+    ? t("detail.termStructureContango")
+    : state === "back"
+      ? t("detail.termStructureBack")
+      : state === "flat"
+        ? t("detail.termStructureFlat")
+        : "";
+  const badgeHtml = badgeText
+    ? `<span class="term-structure-code is-${state}" title="${badgeTitle}">（${badgeText}）</span>`
+    : "";
+  const valCells = values.map((p) => {
+    const active = d?.id === p.id ? " active" : "";
+    return `<a class="term-curve-cell${active}" href="#/m/${p.id}">
+      <span class="label">${p.label}</span>
+      <span class="value">${fmtNum(p.val, 2)}</span>
+    </a>`;
+  }).join("");
+  const ratioCells = values.map((p) => {
+    const active = d?.id === p.id ? " active" : "";
+    let ratio = null;
+    if (p.id !== "us_spx_vix" && vixVal != null && p.val != null && p.val > 0) {
+      ratio = vixVal / p.val;
+    }
+    const warn = ratio != null && ratio > 1 ? " is-back" : "";
+    return `<a class="term-curve-cell term-curve-ratio${active}" href="#/m/${p.id}">
+      <span class="value${warn}">${ratio == null ? "—" : fmtNum(ratio, 2)}</span>
+    </a>`;
+  }).join("");
+  return `
+    <aside class="term-structure-panel">
+      <div class="term-structure-grid">
+        <span class="term-row-tag">${t("detail.termStructureRowVal")}${badgeHtml}</span>
+        ${valCells}
+        <span class="term-row-tag">${t("detail.termStructureRowRatio")}</span>
+        ${ratioCells}
+      </div>
+    </aside>`;
+}
+
+function termHeroHtml(d) {
+  /** 期限板：左两行五列（当前期限值/比值 + 1Y/3Y/5Y/10Y 分位），右两行六点（1D–1Y 期限结构 + Contango/Back）。 */
+  const windows = ["1Y", "3Y", "5Y", "10Y"];
+  const pct = (v) => (v == null ? "—" : `${fmtNum(v, 1)}%`);
+  const valWithChg = (val, chg) => {
+    const base = fmtNum(val, 2);
+    if (chg == null || Number.isNaN(Number(chg))) return base;
+    const n = Number(chg);
+    const cls = signedClass(n);
+    const chgTxt = `${n >= 0 ? "+" : ""}${fmtNum(n, 2)}%`;
+    return `${base}<span class="value-sub${cls ? ` ${cls}` : ""}">（${chgTxt}）</span>`;
+  };
+  const volWinCell = (key) => heroMetricHtml(
+    t("detail.windowPct", { window: t(`statsWindow.${key}`) }),
+    pct(windowPct(d, key)),
+    "",
+    key,
+  );
+  const ratioWinCell = (key) => heroMetricHtml(
+    t("detail.windowPct", { window: t(`statsWindow.${key}`) }),
+    pct(ratioWindowPct(d, key)),
+  );
+  return `
+    <div class="detail-top detail-top-rich">
+      <div class="hero-title-row">
+        <h2>${t(`markets.${d.id}`)}</h2>
+        <span class="hero-asof">${t("detail.heroAsOf", { time: d.as_of || "—" })}</span>
+      </div>
+      <div class="detail-hero-body hero-metrics-only has-term-structure">
+        <div class="hero-metrics-panel">
+          <div class="hero-metrics-grid hero-metrics-term">
+            ${heroMetricHtml(t("detail.termValue"), valWithChg(d.vol_last, d.vol_change_1d_pct))}
+            ${windows.map(volWinCell).join("")}
+            ${heroMetricHtml(t("detail.termRatio"), valWithChg(d.term_ratio_last, d.term_ratio_change_1d_pct))}
+            ${windows.map(ratioWinCell).join("")}
+          </div>
+        </div>
+        ${termStructureStripHtml(d)}
+      </div>
+    </div>`;
+}
+
 export function detailHeroHtml(d) {
+  if (isTermMarket(d.id)) return termHeroHtml(d);
   const chg5 = d.vol_change_5d;
   const ret1m = d.underlying_return_1m;
   const pctCell = (key) => {
@@ -338,6 +468,17 @@ export function marketDetailChartsHtml(marketId) {
       <div id="chart-margin" class="chart"></div>
     </div>
     <p class="footnote" id="fn-margin"></p>` : "";
+  const isTerm = isTermMarket(d.id);
+  const termRatioBlock = isTerm ? `
+        <div class="chart-wrap">
+          ${chartToolbarHtml({
+            range: true,
+            showOverlay: false,
+            title: tm("detail.chartTermRatio"),
+          })}
+          <div id="chart-r" class="chart term-ratio"></div>
+        </div>
+        <p class="footnote" id="fn-r"></p>` : "";
   return `
     <div class="detail-inline">
       ${detailHeroHtml(d)}
@@ -347,17 +488,18 @@ export function marketDetailChartsHtml(marketId) {
             range: true,
             showOverlay: false,
             kline: true,
-            title: tm("detail.chartVolK"),
+            title: tm(isTerm ? "detail.chartTermOverlayK" : "detail.chartVolK"),
           })}
           <div id="chart-v" class="chart kline detail-primary"></div>
         </div>
         <p class="footnote" id="fn-v"></p>
+        ${termRatioBlock}
         <div class="chart-wrap">
           ${chartToolbarHtml({
             range: true,
             showOverlay: true,
             kline: true,
-            title: tm("detail.chartUnderlyingK"),
+            title: marketUnderlyingChartTitle(d.id),
           })}
           <div id="chart-u" class="chart kline detail-primary"></div>
         </div>
@@ -678,7 +820,7 @@ export function strategyPclHtml(date, extra, { includeSignal = false } = {}) {
   return lines.join("<br/>");
 }
 
-export function candleAxisTooltip(th, extra, closes, dates) {
+export function candleAxisTooltip(th, extra, closes, dates, overlay = null) {
   const cfg = tooltipCommon(th);
   cfg.formatter = (params) => {
     const list = Array.isArray(params) ? params : [params];
@@ -702,6 +844,15 @@ export function candleAxisTooltip(th, extra, closes, dates) {
         t("detail.candleClose"),
         fmtChartValue(closeValue),
         closeChangePct(closes, i),
+        th,
+      ));
+    }
+    const overlayClose = overlay && i >= 0 ? overlay.values?.[i] : null;
+    if (overlayClose != null && Number.isFinite(Number(overlayClose))) {
+      rows.push(formatCloseWithChange(
+        t("detail.termOverlayClose", { name: overlay.name }),
+        fmtChartValue(overlayClose),
+        closeChangePct(overlay.values, i),
         th,
       ));
     }
@@ -775,7 +926,7 @@ export function renderOverlayNote(_s) {
   note.style.display = "none";
 }
 
-export function renderCandles(chart, dates, ohlc, available, name, extra, volume, chartType) {
+export function renderCandles(chart, dates, ohlc, available, name, extra, volume, chartType, overlay = null) {
   paintDetailCandles(chart, {
     dates,
     ohlc,
@@ -784,13 +935,98 @@ export function renderCandles(chart, dates, ohlc, available, name, extra, volume
     extra,
     volume,
     chartType,
+    overlay,
     ySideMode: "market",
     defaultHeight: 450,
     getMarkExtras: ({ dates: d, yForIndex, extra: ex, th }) => (
       strategyMarkExtras(d, yForIndex, ex, th)
     ),
-    getTooltip: (th) => candleAxisTooltip(th, extra, ohlc?.close || [], dates),
+    getTooltip: (th) => candleAxisTooltip(th, extra, ohlc?.close || [], dates, overlay),
   });
+}
+
+export function renderTermRatioChart(chart, s) {
+  /** 期限板第二张图：VIX / 期限 VIX 比值（左轴，1.0 参考线）叠加比值 1 日变化率（右轴柱）。 */
+  if (!chart) return;
+  const th = chartTheme();
+  const dates = s.dates || [];
+  const ratio = s.term_ratio || [];
+  const ratioChg = s.term_ratio_change_pct || [];
+  const ratioName = t("detail.legendTermRatio");
+  const chgName = t("detail.legendTermRatioChange");
+  const seriesNames = [ratioName, chgName];
+  const width = chart.getWidth?.() || chart.getDom()?.clientWidth || 320;
+  const fitted = fitLegendRowWithHint(th, "", seriesNames, width);
+  const ax = axisCommon();
+  const cfg = tooltipCommon(th);
+  cfg.formatter = (params) => {
+    const list = Array.isArray(params) ? params : [params];
+    const date = list[0]?.axisValueLabel || list[0]?.axisValue || "";
+    const i = dates.indexOf(date);
+    const rows = [`<div>${date}</div>`];
+    const r = i >= 0 ? ratio[i] : null;
+    if (r != null && Number.isFinite(Number(r))) {
+      rows.push(boldTipLabel(`${ratioName}：${fmtNum(r, 2)}`));
+    }
+    const c = i >= 0 ? ratioChg[i] : null;
+    const chgHtml = formatChangePctHtml(c, th);
+    if (chgHtml) rows.push(boldTipLabel(`${chgName}：`) + chgHtml);
+    return rows.join("<br/>");
+  };
+  chart.setOption({
+    backgroundColor: th.chartBg,
+    tooltip: cfg,
+    legend: fitted.legend,
+    grid: { ...chartGrid(), top: fitted.gridTop },
+    dataZoom: detailInsideDataZoom(0, appState.detailRangeWindow),
+    xAxis: { type: "category", data: dates, ...ax, splitLine: { show: false } },
+    yAxis: [
+      { type: "value", scale: true, ...ax },
+      {
+        type: "value",
+        ...ax,
+        splitLine: { show: false },
+        axisLabel: { ...(ax.axisLabel || {}), formatter: (v) => `${fmtNum(v, 1)}%` },
+      },
+    ],
+    series: [
+      {
+        name: ratioName,
+        type: "line",
+        data: ratio,
+        yAxisIndex: 0,
+        showSymbol: false,
+        lineStyle: { color: th.linePrimary, width: th.lineWidthPrimary },
+        itemStyle: { color: th.linePrimary },
+        z: 4,
+        markLine: {
+          silent: true,
+          symbol: "none",
+          label: { show: false },
+          lineStyle: { color: th.lineSecondary, type: "dashed", width: th.lineWidthSecondary },
+          data: [{ yAxis: 1 }],
+        },
+      },
+      {
+        name: chgName,
+        type: "line",
+        data: ratioChg,
+        yAxisIndex: 1,
+        showSymbol: false,
+        lineStyle: { color: th.lineSecondary, width: th.lineWidthSecondary, opacity: 0.85 },
+        itemStyle: { color: th.lineSecondary },
+        z: 3,
+        markLine: {
+          silent: true,
+          symbol: "none",
+          label: { show: false },
+          lineStyle: { color: th.axis, type: "dashed", width: 1, opacity: 0.4 },
+          data: [{ yAxis: 0 }],
+        },
+      },
+    ],
+  }, { notMerge: true });
+  registerLegendFit(chart, th, "", seriesNames, (gridTop) => ({ ...chartGrid(), top: gridTop }));
 }
 
 export function renderMarginChart(s) {
@@ -973,6 +1209,8 @@ export async function loadSeries() {
   appState.seriesWindows = s.range_windows || {};
   const uChart = ensureChart("chart-u");
   const vChart = ensureChart("chart-v");
+  const rChart = ensureChart("chart-r");
+  const isTerm = isTermMarket(marketId);
 
   const chartKind = String(appState.overlay || "").startsWith("turtle_")
     ? "turtle"
@@ -994,8 +1232,16 @@ export async function loadSeries() {
     : null;
 
   const klineMode = appState.klineMode === "line" ? "line" : "candle";
-  renderCandles(vChart, s.dates, s.vol_ohlc, s.vol_ohlc_available, tm("detail.chartVolK"), null, undefined, klineMode);
-  renderCandles(uChart, s.dates, s.underlying_ohlc, s.underlying_ohlc_available, tm("detail.chartUnderlyingK"), extra, s.underlying_volume || [], klineMode);
+  const termOverlay = isTerm && s.base_vol_close?.length
+    ? { name: t("detail.legendBaseVix"), values: s.base_vol_close }
+    : null;
+  renderCandles(
+    vChart, s.dates, s.vol_ohlc, s.vol_ohlc_available,
+    tm(isTerm ? "detail.chartTermOverlayK" : "detail.chartVolK"),
+    null, undefined, klineMode, termOverlay,
+  );
+  renderCandles(uChart, s.dates, s.underlying_ohlc, s.underlying_ohlc_available, marketUnderlyingChartTitle(marketId), extra, s.underlying_volume || [], klineMode);
+  if (rChart) renderTermRatioChart(rChart, s);
   renderMarginChart(s);
 
   clearDetailCursorPin();
@@ -1003,12 +1249,13 @@ export async function loadSeries() {
   const marginChart = document.getElementById("chart-margin")
     ? ensureChart("chart-margin")
     : null;
-  appState.detailChartTrio = [vChart, uChart].filter(Boolean);
+  appState.detailChartTrio = [vChart, rChart, uChart].filter(Boolean);
   bindDetailZoomLink([...appState.detailChartTrio, marginChart].filter(Boolean));
   bindDetailCursorPin({ charts: appState.detailChartTrio, dates: s.dates });
 
   footnote("fn-u", s.source, s.as_of, !s.underlying_ohlc_available);
   footnote("fn-v", s.source, s.as_of, !s.vol_ohlc_available);
+  if (rChart) footnote("fn-r", s.source, s.as_of, false);
   if (document.getElementById("fn-margin")) {
     footnote("fn-margin", s.margin_source || s.source, s.as_of, false);
   }

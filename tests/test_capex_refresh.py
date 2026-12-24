@@ -140,7 +140,9 @@ def test_daily_rates_refresh_skips_company_cash(tmp_path, monkeypatch):
     assert cash == []
 
 
-def test_macro_refresh_accepts_capex_tab(tmp_path, monkeypatch):
+def test_macro_refresh_totals_full_scope_not_capex_tab(tmp_path, monkeypatch):
+    from ingest.macro_orchestrator import MACRO_NON_DAILY_FREQUENCIES, iter_raw_series
+
     monkeypatch.setenv("WEB4_BOARD_ADMIN_EMAIL", "boss@example.com")
     monkeypatch.setattr("api.macro_routes.run_macro_refresh", lambda *a, **k: None)
     monkeypatch.setattr("api.macro_routes.run_macro_rebuild", lambda *a, **k: None)
@@ -152,14 +154,13 @@ def test_macro_refresh_accepts_capex_tab(tmp_path, monkeypatch):
     ).json()["token"]
     r = client.post(
         "/api/macro/refresh",
-        json={"tab": "capex", "force": True},
+        json={"force": True},
         headers={"Authorization": f"Bearer {token}"},
     )
     assert r.status_code == 202
     assert r.json()["state"] == "running"
-    assert r.json()["market_id"] == "capex"
-    raw = len(iter_raw_series_for_tab("capex"))
-    assert r.json()["progress"]["total"] == raw + len(CAPEX_TAB_TICKERS)
+    raw = len(iter_raw_series(frequencies=MACRO_NON_DAILY_FREQUENCIES))
+    assert r.json()["progress"]["total"] == raw + len(COMPANY_FAMILY_TICKERS)
 
 
 def test_supply_tab_cache_relpaths_include_capex_json():

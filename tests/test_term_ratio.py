@@ -1,0 +1,157 @@
+"""标普期限 Term ratio：VIX / 期限 VIX，共同交易日对齐，缓存里带比值序列。"""
+
+import pandas as pd
+
+from config import load_settings
+from metrics.build_cache import rebuild_market_cache
+from metrics.term_ratio import add_term_ratio, join_term_base
+from storage.parquet_store import upsert_bars
+
+TERM_IDS = {
+    "us_spx_vix1d",
+    "us_spx_vix9d",
+    "us_spx_vix3m",
+    "us_spx_vix6m",
+    "us_spx_vix1y",
+    "us_spx_vixmo",
+}
+
+
+def _bars(dates, vol, und=None):
+    n = len(dates)
+    return pd.DataFrame(
+        {
+            "date": pd.to_datetime(dates),
+            "underlying_close": und if und is not None else [100.0 + i for i in range(n)],
+            "vol_close": vol,
+            "source": ["test"] * n,
+        }
+    )
+
+
+def test_join_keeps_only_common_dates_and_positive_term_close():
+    term = _bars(["2026-01-02", "2026-01-05", "2026-01-06"], [20.0, 0.0, 22.0])
+    base = _bars(["2026-01-02", "2026-01-06", "2026-01-07"], [18.0, 19.0, 21.0])
+    out = join_term_base(term, base)
+    assert list(out["date"].dt.strftime("%Y-%m-%d")) == ["2026-01-02", "2026-01-06"]
+    assert list(out["base_vol_close"]) == [18.0, 19.0]
+
+
+def test_add_term_ratio_is_vix_over_term_with_pct_change():
+    joined = pd.DataFrame(
+        {
+            "date": pd.to_datetime(["2026-01-02", "2026-01-05", "2026-01-06"]),
+            "vol_close": [20.0, 22.0, 11.0],
+            "base_vol_close": [18.0, 22.0, 22.0],
+        }
+    )
+    out = add_term_ratio(joined)
+    assert abs(out["term_ratio"].iloc[0] - 0.9) < 1e-12
+    assert abs(out["term_ratio"].iloc[1] - 1.0) < 1e-12
+    assert abs(out["term_ratio"].iloc[2] - 2.0) < 1e-12
+    assert pd.isna(out["term_ratio_change_pct"].iloc[0])
+    assert abs(out["term_ratio_change_pct"].iloc[1] - (1.0 / 0.9 - 1.0) * 100.0) < 1e-9
+    assert abs(out["term_ratio_change_pct"].iloc[2] - 100.0) < 1e-9
+
+
+def test_term_cache_carries_ratio_series_and_hero_fields(tmp_path):
+    dates = pd.bdate_range("2026-01-01", periods=60)
+    vix = [20.0 + (i % 5) for i in range(60)]
+    term = [18.0 + (i % 7) * 0.5 for i in range(60)]
+    upsert_bars("us_spx_vix", _bars(dates, vix), tmp_path)
+    upsert_bars("us_spx_vix3m", _bars(dates, term), tmp_path)
+
+    card = rebuild_market_cache("us_spx_vix3m", tmp_path, load_settings())
+
+    assert card["board"] == "term"
+    assert card["term_ratio_last"] is not None
+    expected_last = vix[-1] / term[-1]
+    assert abs(card["term_ratio_last"] - expected_last) < 1e-9
+    assert card["term_ratio_change_1d_pct"] is not None
+    assert card["term_ratio_percentile"] is not None
+    assert 0.0 <= card["term_ratio_percentile"] <= 100.0
+
+    series = card["series_by_range"]["3M"]
+    assert len(series["term_ratio"]) == len(series["dates"]) == len(series["base_vol_close"])
+    assert len(series["term_ratio_change_pct"]) == len(series["dates"])
+    assert series["base_vol_close"][-1] == vix[-1]
+
+
+def test_non_term_market_has_no_ratio_payload(tmp_path):
+    dates = pd.bdate_range("2026-01-01", periods=30)
+    upsert_bars("us_spx_vix", _bars(dates, [20.0 + i * 0.1 for i in range(30)]), tmp_path)
+
+    card = rebuild_market_cache("us_spx_vix", tmp_path, load_settings())
+
+    assert card["term_ratio_last"] is None
+    assert "term_ratio" not in card["series_by_range"]["3M"]
+
+
+def test_term_board_ids_match_markets_config():
+    from api.refresh_service import term_market_ids
+
+    assert set(term_market_ids()) == TERM_IDS
+
+
+def test_term_cache_stats_by_window_carries_ratio_percentiles(tmp_path):
+    dates = pd.bdate_range("2024-01-02", periods=30)
+    upsert_bars("us_spx_vix", _bars(dates, [15.0 + i * 0.2 for i in range(30)]), tmp_path)
+    upsert_bars("us_spx_vix3m", _bars(dates, [18.0 + i * 0.1 for i in range(30)]), tmp_path)
+
+    card = rebuild_market_cache("us_spx_vix3m", tmp_path, load_settings())
+    for win in ("1Y", "3Y", "5Y", "10Y"):
+        pct = card["stats_by_window"][win]["term_ratio_percentile"]
+        assert pct is not None and 0.0 <= pct <= 100.0
+
+
+def test_term_frontend_contract():
+    """期限详情：六格 hero、VIX 叠加线、第二张比值图；刷新本 tab 已移除。"""
+    from pathlib import Path
+
+    web = Path("web")
+    risk = (web / "js" / "risk.js").read_text(encoding="utf-8")
+    detail_board = (web / "js" / "detailBoard.js").read_text(encoding="utf-8")
+    charts = (web / "js" / "charts.js").read_text(encoding="utf-8")
+    html = (web / "index.html").read_text(encoding="utf-8")
+    styles = (web / "styles.css").read_text(encoding="utf-8")
+
+    assert "function termHeroHtml" in risk
+    assert "function ratioWindowPct" in risk
+    assert "export const TERM_CURVE_POINTS" in risk
+    assert "export function classifyTermStructure" in risk
+    assert "term-structure-panel" in risk
+    assert "term-structure-code" in risk
+    assert "marketUnderlyingChartTitle(" in risk
+    core = (web / "js" / "core.js").read_text(encoding="utf-8")
+    assert "export function marketUnderlyingChartTitle" in core
+    assert 'us_spx_vix: "SPY"' in core
+    assert 'us_spx_vix3m: "3M"' in core
+    assert "hero-metrics-term" in risk
+    assert "termHeroHtml(d)" in risk
+    assert 'id="chart-r"' in risk
+    assert "renderTermRatioChart(rChart, s)" in risk
+    ratio_fn = risk.split("export function renderTermRatioChart", 1)[1].split("export function ", 1)[0]
+    assert 'type: "bar"' not in ratio_fn
+    assert ratio_fn.count('type: "line"') >= 2
+    assert "s.base_vol_close" in risk
+    assert "overlay = null" in detail_board
+    assert "overlaySeries" in detail_board
+    assert '"chart-r"' in charts
+    assert "#chart-r" in styles
+    assert "hero-metrics-term" in styles
+    assert "repeat(5, minmax(5.6rem, max-content))" in styles
+    assert 'data-action="tab"' not in html
+
+    import json
+
+    for lang in ("zh-CN", "zh-TW", "en", "ja", "ko"):
+        pack = json.loads((Path("web") / "i18n" / f"{lang}.json").read_text(encoding="utf-8"))
+        assert "refresh" in pack and "tab" not in pack["refresh"]
+        for key in (
+            "termValue", "termRatio", "termValueChg1d", "termRatioChg1d",
+            "termValuePct", "termRatioPct", "chartTermOverlayK", "chartTermRatio",
+            "legendBaseVix", "legendTermRatio", "legendTermRatioChange", "termOverlayClose",
+            "termStructureTitle", "termStructureContango", "termStructureBack",
+            "termStructureFlat", "termStructureRowVal", "termStructureRowRatio",
+        ):
+            assert pack["detail"][key], (lang, key)

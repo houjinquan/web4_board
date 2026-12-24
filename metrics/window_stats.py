@@ -15,6 +15,9 @@ def build_stats_by_window(
     df["date"] = pd.to_datetime(df["date"])
     df = df.sort_values("date")
     last_date = df["date"].iloc[-1]
+    has_ratio = "term_ratio" in df.columns
+    ratio_all = df["term_ratio"].astype(float).dropna() if has_ratio else pd.Series(dtype=float)
+    ratio_last = float(ratio_all.iloc[-1]) if not ratio_all.empty else None
     out: dict[str, dict] = {}
     for key, spec in settings.stats_windows.items():
         if spec.get("ytd"):
@@ -32,7 +35,7 @@ def build_stats_by_window(
         u0 = float(window["underlying_close"].iloc[0])
         u1 = float(window["underlying_close"].iloc[-1])
         span = (window["date"].iloc[-1] - window["date"].iloc[0]).days / 365.25
-        out[key] = {
+        entry = {
             "vol_percentile": float((vol <= vol_last).sum() / len(vol) * 100.0),
             "vol_mean": float(vol.mean()),
             "vol_min": float(vol.min()),
@@ -41,4 +44,12 @@ def build_stats_by_window(
             "actual_span": float(span),
             "truncated": truncated,
         }
+        if has_ratio and ratio_last is not None:
+            ratio_w = window["term_ratio"].astype(float).dropna()
+            entry["term_ratio_percentile"] = (
+                float((ratio_w <= ratio_last).sum() / len(ratio_w) * 100.0)
+                if not ratio_w.empty
+                else None
+            )
+        out[key] = entry
     return out

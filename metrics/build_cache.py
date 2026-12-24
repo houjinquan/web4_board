@@ -23,6 +23,7 @@ from metrics.realized_vol import realized_vol_annualized
 from metrics.market_regime import classify_market_regime
 from metrics.regime import build_regime_payload
 from metrics.series import build_series_payload, chart_range_codes, slice_bars_by_range
+from metrics.term_ratio import TERM_BASE_ID, TERM_BOARD, add_term_ratio, join_term_base
 from metrics.window_stats import build_stats_by_window
 from storage.file_lock import write_json_atomic
 from storage.margin_store import read_margin_ratio
@@ -57,6 +58,22 @@ def _last_change_pct(
     return last, chg, pct
 
 
+def _term_ratio_fields(bars: pd.DataFrame, settings: Settings) -> dict:
+    """期限市场详情用的比值：最新值、1 日变化率、近 10 年分位（与 vol 分位同窗）。"""
+    ratio = bars["term_ratio"].astype(float).dropna()
+    if ratio.empty:
+        return {"term_ratio_last": None, "term_ratio_change_1d_pct": None, "term_ratio_percentile": None}
+    ratio_by_date = bars.set_index("date")["term_ratio"].astype(float).dropna()
+    last = float(ratio_by_date.iloc[-1])
+    pct, _ = expanding_percentile(ratio_by_date, last, years=settings.percentile_years)
+    chg_last = bars["term_ratio_change_pct"].iloc[-1]
+    return {
+        "term_ratio_last": last,
+        "term_ratio_change_1d_pct": None if pd.isna(chg_last) else float(chg_last),
+        "term_ratio_percentile": pct,
+    }
+
+
 def rebuild_market_cache(
     market_id: str,
     data_dir: Path,
@@ -70,7 +87,11 @@ def rebuild_market_cache(
     settings = settings or load_settings()
     if bind_group:
         settings = settings_for_market(settings, market_id)
+    market_cfg = next(m for m in load_markets() if m.id == market_id)
     bars = read_bars(market_id, data_dir)
+    if market_cfg.board == TERM_BOARD:
+        # 期限市场只在与基准 VIX 的共同交易日上计算，并带上比值序列。
+        bars = add_term_ratio(join_term_base(bars, read_bars(TERM_BASE_ID, data_dir)))
     if bars.empty:
         return {
             "id": market_id,
@@ -85,6 +106,9 @@ def rebuild_market_cache(
             "vol_percentile": None,
             "vol_percentile_5y": None,
             "percentile_window_years": 0.0,
+            "term_ratio_last": None,
+            "term_ratio_change_1d_pct": None,
+            "term_ratio_percentile": None,
             "underlying_last": None,
             "underlying_change_1d": None,
             "underlying_change_1d_pct": None,
@@ -112,12 +136,17 @@ def rebuild_market_cache(
         vol_series, vol_last, years=settings.percentile_years
     )
     vol_pct_5y, _ = expanding_percentile(vol_series, vol_last, years=5)
+    term_fields = _term_ratio_fields(bars, settings) if market_cfg.board == TERM_BOARD else {
+        "term_ratio_last": None,
+        "term_ratio_change_1d_pct": None,
+        "term_ratio_percentile": None,
+    }
     ret_5d = _ret_over_days(bars, 5)
     vol_chg_5d = _vol_change(bars, 5)
     div_code, div_msg = detect_divergence(ret_5d, vol_pct, vol_chg_5d, settings)
 
     default_range = settings.default_range
-    group = group_for_board(next(m for m in load_markets() if m.id == market_id).board)
+    group = group_for_board(market_cfg.board)
     series_by_range = {
         rc: build_series_payload(
             bars, rc, settings, group=group, market_id=market_id, data_dir=data_dir
@@ -154,6 +183,7 @@ def rebuild_market_cache(
         "vol_percentile": vol_pct,
         "vol_percentile_5y": vol_pct_5y,
         "percentile_window_years": actual_years,
+        **term_fields,
         "underlying_last": underlying_last,
         "underlying_change_1d": und_chg_1d,
         "underlying_change_1d_pct": und_chg_1d_pct,

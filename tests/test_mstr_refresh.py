@@ -25,13 +25,17 @@ def _stub_common(monkeypatch):
     monkeypatch.setattr("api.refresh_service.write_market_cache", lambda *a, **k: None)
 
 
-def test_refresh_asset_board_does_not_call_mstr_sidecar(monkeypatch, tmp_path):
+def test_refresh_asset_markets_do_not_call_mstr_sidecar(monkeypatch, tmp_path):
     from api import refresh_service
-    from api.refresh_service import run_refresh_board
+    from api.refresh_service import run_refresh_market
+    from config import load_markets
 
     _stub_common(monkeypatch)
     assert not hasattr(refresh_service, "refresh_mstr_price")
-    run_refresh_board("asset", tmp_path)
+    asset_ids = [m.id for m in load_markets() if m.board == "asset"]
+    assert asset_ids
+    for mid in asset_ids:
+        run_refresh_market(mid, tmp_path)
     assert read_refresh_status(tmp_path)["state"] == "done"
 
 

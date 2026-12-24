@@ -29,8 +29,8 @@ from ingest.macro_orchestrator import (
 )
 from ingest.orchestrator import refresh_market, refresh_margin_overlay
 from metrics.build_cache import rebuild_market_cache, rebuild_summary, write_market_cache, write_summary_cache
+from metrics.term_ratio import TERM_BASE_ID, TERM_BOARD
 from scripts.sync_to_aliyun import (
-    market_refresh_relpaths,
     maybe_auto_sync,
     vol_scope_refresh_relpaths,
 )
@@ -202,12 +202,6 @@ def refresh_all_total() -> int:
 def refresh_asia_total(markets: list[MarketConfig] | None = None) -> int:
     """页头「刷新亚盘」步数：不含利率。"""
     return len(markets_for_asia_refresh(markets))
-
-
-def _markets_for_board(board: str) -> list[MarketConfig]:
-    if board not in BOARDS:
-        raise ValueError(f"unknown board: {board}")
-    return [m for m in load_markets() if m.board == board]
 
 
 def _refresh_daily_rates(
@@ -398,7 +392,6 @@ def build_vol_refresh_plan(
     data_dir: Path,
     *,
     scope: str,
-    board: str | None = None,
     market_id: str | None = None,
     force: bool = False,
     ingest: bool | None = None,
@@ -417,13 +410,6 @@ def build_vol_refresh_plan(
         markets = markets_for_daily_refresh(all_markets)
         include_rates = True
         page = markets[0].board if markets else "vol"
-        item_id = markets[0].id if markets else None
-    elif scope == "board":
-        if not board or board not in BOARDS:
-            raise ValueError(f"unknown board: {board}")
-        markets = markets_for_daily_refresh([m for m in all_markets if m.board == board])
-        include_rates = board == "index"
-        page = board
         item_id = markets[0].id if markets else None
     elif scope == "asia":
         markets = markets_for_asia_refresh(all_markets)
@@ -451,8 +437,6 @@ def build_vol_refresh_plan(
 
     if scope == "market" and do_ingest:
         margin = "if_cn"
-    elif scope == "board" and do_ingest:
-        margin = "if_cn"
     else:
         margin = "never"
 
@@ -465,7 +449,7 @@ def build_vol_refresh_plan(
     )
     return VolRefreshPlan(
         scope=scope,
-        board=board,
+        board=None,
         market_id=market_id,
         markets=markets,
         include_rates=include_rates,
@@ -502,6 +486,20 @@ def _set_progress(data_dir: Path, done: int, total: int) -> None:
     current = read_refresh_status(data_dir)
     current["progress"] = {"done": done, "total": total}
     write_refresh_status(data_dir, current)
+
+
+def term_market_ids() -> list[str]:
+    """标普期限板的市场 id（与 VIX 基准做比值的那六只）。"""
+    return [market.id for market in load_markets() if market.board == TERM_BOARD]
+
+
+def rebuild_term_caches(data_dir: Path, settings: Settings) -> list[str]:
+    """基准 VIX 更新后，期限的比值与叠加线要按新 VIX 重算。只读本地 parquet，不打外网。"""
+    rebuilt: list[str] = []
+    for market_id in term_market_ids():
+        write_market_cache(data_dir, rebuild_market_cache(market_id, data_dir, settings))
+        rebuilt.append(market_id)
+    return rebuilt
 
 
 def _commit_vol_success(
@@ -705,6 +703,8 @@ def _run_vol_scope(
             done += step.weight
             _set_progress(data_dir, done, total)
     except RefreshCancelled:
+        if TERM_BASE_ID in executed:
+            rebuild_term_caches(data_dir, settings)
         if executed:
             write_summary_cache(data_dir, rebuild_summary(data_dir, settings))
             _commit_vol_success(data_dir, markets, executed, rates_ran=False)
@@ -725,6 +725,10 @@ def _run_vol_scope(
         )
         return
 
+    rebuilt_terms: list[str] = []
+    if TERM_BASE_ID in executed:
+        # 基准 VIX 本轮更新过：期限比值要用最新的 VIX 重算（放在循环之后，不受市场先后顺序影响）。
+        rebuilt_terms = rebuild_term_caches(data_dir, settings)
     if executed or rates_ran:
         write_summary_cache(data_dir, rebuild_summary(data_dir, settings))
         if audit:
@@ -769,7 +773,7 @@ def _run_vol_scope(
         maybe_auto_sync(
             data_dir,
             relpaths=vol_scope_refresh_relpaths(
-                executed,
+                set(executed) | set(rebuilt_terms),
                 include_brk=brk_ok,
                 include_margin=margin_ran,
                 include_rates=rates_ran,
@@ -777,14 +781,6 @@ def _run_vol_scope(
                 data_dir=data_dir,
             ),
         )
-
-
-def refresh_board_total(board: str) -> int:
-    """一块情绪板的日度刷新步数。指数板在市场之后再加日度利率。不含 50ETF / 300ETF。"""
-    total = len(markets_for_daily_refresh(_markets_for_board(board)))
-    if board == "index":
-        total += len(iter_raw_series(frequencies=MACRO_DAILY_FREQUENCIES))
-    return total
 
 
 def run_refresh_all(
@@ -847,23 +843,12 @@ def run_rebuild_asia(
     execute_vol_refresh_plan(plan, data_dir, settings)
 
 
-def run_refresh_board(
-    board: str,
-    data_dir: Path,
-    settings: Settings | None = None,
-    *,
-    force: bool = False,
-) -> None:
-    """本机：只刷该情绪板的日度市场。指数板随后刷日度利率。50ETF / 300ETF 不在此列，融资比也不刷。"""
-    settings = settings or load_settings()
-    plan = build_vol_refresh_plan(
-        data_dir, scope="board", board=board, force=force, ingest=True
-    )
-    execute_vol_refresh_plan(plan, data_dir, settings)
-
-
 def run_refresh_market(market_id: str, data_dir: Path, settings: Settings | None = None) -> None:
-    """本机刷新单个市场；A 股市场会顺带刷融资比。失败撕章。"""
+    """本机刷新单个市场；A 股市场会顺带刷融资比。失败撕章。
+
+    期限市场先刷基准 VIX（失败只记日志，仍用本地 VIX parquet 算比值）；
+    基准 VIX 本身刷新成功后，顺带重建六只期限的缓存。
+    """
     settings = settings or load_settings()
     market = next((m for m in load_markets() if m.id == market_id), None)
     if market is None:
@@ -899,6 +884,18 @@ def run_refresh_market(market_id: str, data_dir: Path, settings: Settings | None
         if market_id in CN_MARKET_IDS:
             refresh_margin_overlay(data_dir, settings, mode="intraday")
             margin_ran = True
+        if market.board == TERM_BOARD and market_id != TERM_BASE_ID:
+            base = next(m for m in load_markets() if m.id == TERM_BASE_ID)
+            raise_if_refresh_cancelled(data_dir)
+            try:
+                base_outcome = refresh_market(base, data_dir, settings, mode="intraday")
+            except RefreshCancelled:
+                raise
+            except Exception as exc:
+                base_outcome = None
+                logger.warning("base VIX refresh raised for %s: %s", TERM_BASE_ID, exc)
+            if not base_outcome:
+                logger.warning("base VIX refresh failed for %s; using local parquet", TERM_BASE_ID)
         raise_if_refresh_cancelled(data_dir)
         outcome = refresh_market(market, data_dir, settings, mode="intraday")
     except RefreshCancelled:
@@ -949,6 +946,11 @@ def run_refresh_market(market_id: str, data_dir: Path, settings: Settings | None
             "progress": {"done": 1, "total": 1},
         },
     )
+    sync_ids = [market_id]
+    if market_id == TERM_BASE_ID:
+        sync_ids.extend(rebuild_term_caches(data_dir, settings))
+    elif market.board == TERM_BOARD:
+        sync_ids.append(TERM_BASE_ID)
     write_summary_cache(data_dir, rebuild_summary(data_dir, settings))
     remember(data_dir, markets=[market_id])
     write_refresh_status(
@@ -974,8 +976,8 @@ def run_refresh_market(market_id: str, data_dir: Path, settings: Settings | None
     # 盖章与 refresh_last 写完后再窄 sync，避免远端拿到旧戳
     maybe_auto_sync(
         data_dir,
-        relpaths=market_refresh_relpaths(
-            market_id,
+        relpaths=vol_scope_refresh_relpaths(
+            sync_ids,
             include_margin=margin_ran,
             include_brk=brk_ok,
         ),
@@ -991,21 +993,6 @@ def run_rebuild_all(
     """阿里云路径：不打外网，按日度宇宙 parquet 重建 cache（含日度利率；不含 CN ETF）。"""
     settings = settings or load_settings()
     plan = build_vol_refresh_plan(data_dir, scope="all", force=force, ingest=False)
-    execute_vol_refresh_plan(plan, data_dir, settings)
-
-
-def run_rebuild_board(
-    board: str,
-    data_dir: Path,
-    settings: Settings | None = None,
-    *,
-    force: bool = False,
-) -> None:
-    """阿里云路径：不打外网，按该板日度宇宙重建 cache（index 含日度利率；不含 CN ETF）。"""
-    settings = settings or load_settings()
-    plan = build_vol_refresh_plan(
-        data_dir, scope="board", board=board, force=force, ingest=False
-    )
     execute_vol_refresh_plan(plan, data_dir, settings)
 
 
@@ -1035,6 +1022,8 @@ def run_rebuild_market(market_id: str, data_dir: Path, settings: Settings | None
         raise_if_refresh_cancelled(data_dir)
         cache = rebuild_market_cache(market.id, data_dir, settings)
         write_market_cache(data_dir, cache)
+        if market_id == TERM_BASE_ID:
+            rebuild_term_caches(data_dir, settings)
     except RefreshCancelled:
         mark_refresh_cancelled(data_dir)
         return

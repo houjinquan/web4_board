@@ -318,10 +318,14 @@ def market_detail(
         source=payload.get("source", ""),
         as_of=payload.get("as_of"),
         vol_last=payload.get("vol_last"),
+        vol_change_1d_pct=payload.get("vol_change_1d_pct"),
         vol_change_5d=payload.get("vol_change_5d"),
         vol_percentile=payload.get("vol_percentile"),
         vol_percentile_5y=payload.get("vol_percentile_5y"),
         percentile_window_years=payload.get("percentile_window_years"),
+        term_ratio_last=payload.get("term_ratio_last"),
+        term_ratio_change_1d_pct=payload.get("term_ratio_change_1d_pct"),
+        term_ratio_percentile=payload.get("term_ratio_percentile"),
         underlying_return_window=payload.get("underlying_return_window"),
         underlying_return_1m=payload.get("underlying_return_1m"),
         market_regime=payload.get("market_regime"),
@@ -407,6 +411,9 @@ def market_series(
         divergence_markers=markers,
         source=payload.get("source", ""),
         as_of=payload.get("as_of"),
+        base_vol_close=series.get("base_vol_close") or [],
+        term_ratio=series.get("term_ratio") or [],
+        term_ratio_change_pct=series.get("term_ratio_change_pct") or [],
         underlying_ohlc=series.get("underlying_ohlc") or {},
         vol_ohlc=series.get("vol_ohlc") or {},
         underlying_ohlc_available=bool(series.get("underlying_ohlc_available")),
@@ -435,7 +442,6 @@ def _run_refresh_job(
     data_dir: Path,
     scope: str,
     market_id: str | None,
-    board: str | None = None,
     force: bool = False,
 ) -> None:
     """后台任务：按 VolRefreshPlan 执行（Ingest 或 Rebuild）。结束时必须释放锁。"""
@@ -444,7 +450,6 @@ def _run_refresh_job(
         plan = build_vol_refresh_plan(
             data_dir,
             scope=scope,
-            board=board,
             market_id=market_id,
             force=force,
         )
@@ -509,12 +514,6 @@ def refresh_start(
         known = {m.id for m in load_markets()}
         if body.market_id not in known:
             raise HTTPException(status_code=400, detail="Unknown market_id")
-    if body.scope == "board":
-        if not body.board:
-            raise HTTPException(status_code=400, detail="board required")
-        if body.board not in BOARDS:
-            raise HTTPException(status_code=400, detail="Unknown board")
-
     data_dir = _data_dir(request)
     lock = _refresh_lock(request)
     if not lock.acquire(timeout=0):
@@ -527,7 +526,6 @@ def refresh_start(
         plan = build_vol_refresh_plan(
             data_dir,
             scope=body.scope,
-            board=body.board,
             market_id=body.market_id,
             force=job_force,
         )
@@ -543,7 +541,6 @@ def refresh_start(
         "state": "running",
         "scope": body.scope,
         "market_id": body.market_id,
-        "board": body.board,
         "page": plan.page,
         "item_id": plan.item_id,
         "skipped": plan.skipped,
@@ -557,7 +554,6 @@ def refresh_start(
         data_dir,
         body.scope,
         body.market_id,
-        body.board,
         job_force,
     )
     return RefreshStatusResponse(**started)

@@ -489,11 +489,11 @@ def test_frontend_sentiment_board_tabs_contract():
     assert 'from "./refresh.js"' in app
     assert 'scope: "all"' in app
     assert 'kind: "vol"' in app
-    assert 'scope: "board"' in app or 'scope === "board"' in app
+    assert 'scope: "board"' not in app
     assert "sentiment:" in app
-    assert 'data-action="tab"' in (WEB / "index.html").read_text(encoding="utf-8")
+    assert 'data-action="tab"' not in (WEB / "index.html").read_text(encoding="utf-8")
     assert 'data-action="symbol"' in (WEB / "index.html").read_text(encoding="utf-8")
-    assert "intentForCurrentTab" in app
+    assert "intentForCurrentTab" not in app
     assert "intentForCurrentSymbol" in app
     assert "attachRefresh" in app
     assert "resumeRunning" in app
@@ -517,7 +517,7 @@ def test_asia_refresh_menu_contract():
     core = (JS_DIR / "core.js").read_text(encoding="utf-8")
     assert 'data-action="asia"' in html
     assert html.index('data-action="symbol"') < html.index('data-action="asia"') < html.index(
-        'data-action="tab"'
+        'data-action="vol"'
     )
     assert html.index('data-action="macro"') < html.index('data-action="combined"')
     assert 'scope: "asia"' in app
@@ -551,8 +551,8 @@ def test_lagging_refresh_menu_contract():
     assert zh["refresh"]["noLagging"] == "没有迟滞数据"
 
 
-def test_index_board_refresh_reloads_macro_cache():
-    """Index-board refresh shares the macro reload path; us_equity does not."""
+def test_all_refresh_reloads_macro_cache():
+    """Only the all-scope refresh reloads the macro cache; term/asset refreshes do not."""
     app = (JS_DIR / "app.js").read_text(encoding="utf-8")
     fn = re.search(
         r"async function reloadAfterRefresh[\s\S]*?(?=\nasync function )",
@@ -560,10 +560,7 @@ def test_index_board_refresh_reloads_macro_cache():
     )
     assert fn
     body = fn.group(0)
-    assert (
-        'const reloadMacro = scope === "all" || (scope === "board" && board === "index")'
-        in body
-    )
+    assert 'const reloadMacro = scope === "all";' in body
     assert "if (reloadMacro)" in body
     assert "/api/macro/summary" in body
     assert "macroFamilyCache = {}" in body
@@ -572,7 +569,8 @@ def test_index_board_refresh_reloads_macro_cache():
     assert 'scope === "asia"' in body
     assert "us_equity" not in body
     assert "asset" not in body
-    assert "reloadAfterRefresh(scope, marketId, boardId)" in app
+    assert 'scope === "board"' not in body
+    assert "reloadAfterRefresh(scope, marketId)" in app
     assert "afterRefreshLane" in app
     assert "resumeRunning" in app
 
@@ -758,9 +756,9 @@ def test_volume_subplot_only_on_underlying_chart():
     assert "detail.legendVolume" in detail
     assert "renderCandles(uChart" in risk
     assert "underlying_volume" in risk
-    assert "renderCandles(vChart" in risk
+    assert "renderCandles(\n    vChart" in risk or "renderCandles(vChart" in risk
     # 波动率 K 调用不得把 volume 数组当作第 7 参
-    vcall = re.search(r"renderCandles\(vChart[\s\S]*?\);", risk)
+    vcall = re.search(r"renderCandles\(\s*vChart[\s\S]*?\);", risk)
     assert vcall
     assert "underlying_volume" not in vcall.group(0)
 

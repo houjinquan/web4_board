@@ -8,6 +8,14 @@ Board for volatility, macro, options, and strategy overlays. Terms below are the
 The detail view for one focused instrument — a market or an options ticker — including its K-line charts, strategy-return panel, and peer compare. Specialty chrome (hero/margin vs OAS) sits behind adapters; the shared lifecycle is one module.
 _Avoid_: detail page, instrument view, twin board
 
+**Term ratio**:
+The ratio of headline 30-day VIX to a tenor VIX series (`VIX / tenor VIX`) on the S&P term **Detail board**, aligned on common trading days.
+_Avoid_: tenor-over-VIX ratio, term spread, VIX slope
+
+**Term structure**:
+The ordering of S&P 500 implied volatility across maturities (`1D`, `9D`, `VIX`, `3M`, `6M`, `1Y`) on the S&P term **Detail board**. Classified as **Contango** when `VIX < VIX3M`, **Backwardation** (short: `Back`) when `VIX > VIX3M`, and **Flat** when equal.
+_Avoid_: VIX curve shape, vol slope (when naming the Contango/Backwardation state)
+
 **Strategy overlay**:
 The primary strategy identity selected on a **Detail board** — it drives chart markers/holds/bands and which packed return curve is primary. Distinct from return-curve compare overlays, which only add sibling curves.
 _Avoid_: overlay mode, strategy profile (as the umbrella name), chart strategy

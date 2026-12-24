@@ -25,6 +25,7 @@ class RegimeModel(BaseModel):
 
 class WindowStatsModel(BaseModel):
     vol_percentile: float | None = None
+    term_ratio_percentile: float | None = None
     vol_mean: float | None = None
     vol_min: float | None = None
     vol_max: float | None = None
@@ -79,10 +80,14 @@ class MarketDetailResponse(BaseModel):
     source: str
     as_of: str | None
     vol_last: float | None
+    vol_change_1d_pct: float | None = None
     vol_change_5d: float | None
     vol_percentile: float | None
     vol_percentile_5y: float | None = None
     percentile_window_years: float | None
+    term_ratio_last: float | None = None
+    term_ratio_change_1d_pct: float | None = None
+    term_ratio_percentile: float | None = None
     underlying_return_window: float | None
     underlying_return_1m: float | None = None
     market_regime: MarketRegimeModel | None = None
@@ -102,6 +107,9 @@ class SeriesResponse(BaseModel):
     divergence_markers: list[dict[str, Any]]
     source: str = ""
     as_of: str | None = None
+    base_vol_close: list[float | None] = Field(default_factory=list)
+    term_ratio: list[float | None] = Field(default_factory=list)
+    term_ratio_change_pct: list[float | None] = Field(default_factory=list)
     underlying_ohlc: OhlcBlock = Field(default_factory=OhlcBlock)
     vol_ohlc: OhlcBlock = Field(default_factory=OhlcBlock)
     underlying_ohlc_available: bool = False
@@ -141,16 +149,14 @@ class RefreshProgressModel(BaseModel):
 
 
 class RefreshRequest(BaseModel):
-    """POST /api/refresh：all、单个 market_id、一块情绪板、亚盘强制组，或迟滞子集。"""
-    scope: Literal["all", "market", "board", "asia", "lagging"]
+    """POST /api/refresh：all、单个 market_id、亚盘强制组，或迟滞子集。"""
+    scope: Literal["all", "market", "asia", "lagging"]
     market_id: str | None = None
-    board: Literal["index", "term", "us_equity", "asset", "bond"] | None = None
     force: bool = False
 
 
 class MacroRefreshRequest(BaseModel):
-    """POST /api/macro/refresh：全量非日度宏观，或指定 tab。"""
-    tab: Literal["rates", "inflation", "labor", "growth", "supply", "capex", "cn"] | None = None
+    """POST /api/macro/refresh：全量非日度宏观。"""
     force: bool = False
 
 

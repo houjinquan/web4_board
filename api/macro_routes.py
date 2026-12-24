@@ -28,15 +28,12 @@ from api.schemas import (
     MacroSummaryResponse,
     RefreshStatusResponse,
 )
-from config import PROJECT_ROOT, get_macro_family, load_macro
+from config import PROJECT_ROOT, get_macro_family
 from metrics.build_cn_macro_cache import build_cn_payload
-from ingest.company_cash import CAPEX_TAB_TICKERS, COMPANY_FAMILY_TICKERS
+from ingest.company_cash import COMPANY_FAMILY_TICKERS
 from ingest.macro_orchestrator import (
-    LABOR_GROWTH_PANEL_TABS,
     MACRO_NON_DAILY_FREQUENCIES,
     iter_raw_series,
-    iter_raw_series_for_labor_growth_panels,
-    iter_raw_series_for_tab,
 )
 from storage.file_lock import RefreshLock
 
@@ -62,14 +59,13 @@ def _macro_lock(request: Request) -> RefreshLock:
 def _run_macro_job(
     lock: RefreshLock,
     data_dir: Path,
-    tab: str | None = None,
     force: bool = False,
 ) -> None:
     try:
         if ingest_enabled():
-            run_macro_refresh(data_dir, tab=tab, force=force)
+            run_macro_refresh(data_dir, force=force)
         else:
-            run_macro_rebuild(data_dir, tab=tab, force=force)
+            run_macro_rebuild(data_dir, force=force)
     except Exception as exc:
         current = read_macro_refresh_status(data_dir)
         if current.get("state") == "running":
@@ -154,51 +150,23 @@ def macro_refresh_start(
         current = read_macro_refresh_status(data_dir)
         raise HTTPException(status_code=409, detail=current)
 
-    tab = body.tab if body else None
     force = bool(body.force) if body else False
-    known_tabs = {f.tab for f in load_macro().families} | {"cn", "supply", "capex"}
-    if tab and tab not in known_tabs:
-        lock.release()
-        raise HTTPException(status_code=400, detail=f"Unknown macro tab: {tab}")
-
-    labor_growth = tab in LABOR_GROWTH_PANEL_TABS
-    if labor_growth:
-        total = len(iter_raw_series_for_labor_growth_panels())
-    elif tab:
-        total = len(iter_raw_series_for_tab(tab))
-        if tab == "supply":
-            total += len(COMPANY_FAMILY_TICKERS)
-        elif tab == "capex":
-            total += len(CAPEX_TAB_TICKERS)
-    else:
-        total = len(iter_raw_series(frequencies=MACRO_NON_DAILY_FREQUENCIES)) + len(
-            COMPANY_FAMILY_TICKERS
-        )
+    total = len(iter_raw_series(frequencies=MACRO_NON_DAILY_FREQUENCIES)) + len(
+        COMPANY_FAMILY_TICKERS
+    )
     stamps = read_stamps(data_dir)
-    macro_tabs = MACRO_TABS
     if force:
         skipped: list[str] = []
-    elif labor_growth:
-        skipped = (
-            [f"macro:{name}" for name in LABOR_GROWTH_PANEL_TABS]
-            if all(macro_tab_is_fresh(stamps, name) for name in LABOR_GROWTH_PANEL_TABS)
-            else []
-        )
-    elif tab == "capex":
-        skipped = []
-    elif tab:
-        skipped = [f"macro:{tab}"] if macro_tab_is_fresh(stamps, tab) else []
     else:
-        skipped = [f"macro:{name}" for name in macro_tabs if macro_tab_is_fresh(stamps, name)]
+        skipped = [f"macro:{name}" for name in MACRO_TABS if macro_tab_is_fresh(stamps, name)]
     started = {
         **idle_macro_refresh_status(),
         "state": "running",
-        "scope": "macro_tab" if tab else "macro",
-        "market_id": tab,
+        "scope": "macro",
         "skipped": skipped,
         "progress": {"done": 0, "total": total},
         "started_at_bj": datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y-%m-%d %H:%M:%S"),
     }
     write_macro_refresh_status(data_dir, started)
-    background_tasks.add_task(_run_macro_job, lock, data_dir, tab, force)
+    background_tasks.add_task(_run_macro_job, lock, data_dir, force)
     return RefreshStatusResponse(**started)

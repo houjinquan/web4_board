@@ -53,6 +53,70 @@ export function marketPair(id) {
   };
 }
 
+export const MARKET_CHART_CODE = {
+  us_dji_vxd: "DIA",
+  us_spx_vix: "SPY",
+  us_spx_vixeq: "SPY",
+  us_ndx_vxn: "QQQ",
+  us_rut_rvx: "IWM",
+  us_efa_vxefa: "EFA",
+  jp_n225_jniv: "N225",
+  hk_hsi_vhsi: "HSI",
+  hk_hscei_vhscei: "HSCEI",
+  us_fxi_vxfxi: "FXI",
+  cn_50etf_qvix: "510050",
+  cn_300etf_qvix: "510300",
+  us_ewz_vxewz: "EWZ",
+  us_eem_vxeem: "EEM",
+  us_smh_vxsmh: "SMH",
+  us_gdx_vxgdx: "GDX",
+  us_spx_vix1d: "SPY",
+  us_spx_vix9d: "SPY",
+  us_spx_vix3m: "SPY",
+  us_spx_vix6m: "SPY",
+  us_spx_vix1y: "SPY",
+  us_spx_vixmo: "SPY",
+  us_aapl_vxapl: "AAPL",
+  us_amzn_vxazn: "AMZN",
+  us_googl_vxgog: "GOOGL",
+  us_gs_vxgs: "GS",
+  us_gld_gvz: "GLD",
+  us_slv_vxslv: "SLV",
+  us_uso_ovx: "USO",
+  us_ung_vxung: "UNG",
+  us_ibit_bitvx: "IBIT",
+  us_tlt_vxtlt: "TLT",
+  us_ief_vxief: "IEF",
+  us_hyg_vxhyg: "HYG",
+  us_lqd_vxlqd: "LQD",
+};
+
+const TERM_CHART_SUFFIX = {
+  us_spx_vix1d: "1D",
+  us_spx_vix9d: "9D",
+  us_spx_vix3m: "3M",
+  us_spx_vix6m: "6M",
+  us_spx_vix1y: "1Y",
+};
+
+export function marketUnderlyingChartTitle(id) {
+  /** 行情 K 线图标题：本地化名称 + 括号代码（标普期限带 标普500-3M（SPY） 前缀）。 */
+  const pair = id ? marketPair(id) : {};
+  let base = pair.underlying || "";
+  if (id in TERM_CHART_SUFFIX) {
+    const spx = marketPair("us_spx_vix").underlying || "S&P 500";
+    base = `${spx}-${TERM_CHART_SUFFIX[id]}`;
+  } else if (id === "us_spx_vixmo") {
+    const spx = marketPair("us_spx_vix").underlying || "S&P 500";
+    base = base ? `${spx}-${base}` : spx;
+  }
+  const code = MARKET_CHART_CODE[id] || "";
+  if (!code || base.toUpperCase() === code.toUpperCase()) return base;
+  const lang = appState.lang || "zh-CN";
+  const cjk = lang.startsWith("zh") || lang === "ja";
+  return cjk ? `${base}（${code}）` : `${base} (${code})`;
+}
+
 export function tm(key, extra = {}) {
   /** 带上当前详情页标的/波动率名的 t()。 */
   const id = appState.detailCache && appState.detailCache.id;
@@ -913,13 +977,6 @@ export function renderRefreshMenu() {
       || (route.view === "options" && route.ticker);
     symbolItem.hidden = !showSymbol;
     symbolItem.textContent = t("refresh.symbol");
-  }
-  const tabItem = menu.querySelector('[data-action="tab"]');
-  if (tabItem) {
-    const showTab = route.view === "home" || route.view === "market"
-      || route.view === "options" || route.view === "macro";
-    tabItem.hidden = !showTab;
-    tabItem.textContent = t("refresh.tab");
   }
 }
 

@@ -125,6 +125,7 @@ def test_run_refresh_market_updates_summary(tmp_path, monkeypatch):
 
 
 def test_run_refresh_market_narrow_sync_passes_relpaths(tmp_path, monkeypatch):
+    from api.refresh_service import term_market_ids
     from scripts.sync_to_aliyun import market_refresh_relpaths
 
     _seed(tmp_path)
@@ -139,10 +140,11 @@ def test_run_refresh_market_narrow_sync_passes_relpaths(tmp_path, monkeypatch):
     )
     run_refresh_market("us_spx_vix", tmp_path)
     assert len(sync_calls) == 1
-    assert sync_calls[0]["kwargs"].get("relpaths") == market_refresh_relpaths(
-        "us_spx_vix",
-        include_brk=True,
-    )
+    rels = sync_calls[0]["kwargs"].get("relpaths") or []
+    for rel in market_refresh_relpaths("us_spx_vix", include_brk=True):
+        assert rel in rels
+    for term_id in term_market_ids():
+        assert f"cache/markets/{term_id}.json" in rels
 
 
 def test_run_refresh_all_narrow_sync_passes_relpaths(tmp_path, monkeypatch):
@@ -294,51 +296,6 @@ def test_refresh_all_names_current_page_and_item(tmp_path, monkeypatch):
     assert seen[-1] == ("rates", "us_10y", 7)
 
 
-def _board_counts() -> tuple[int, int, int, int]:
-    from config import load_markets
-    from ingest.macro_orchestrator import MACRO_DAILY_FREQUENCIES, iter_raw_series
-
-    markets = load_markets()
-    n_index = sum(1 for m in markets if m.board == "index")
-    n_us = sum(1 for m in markets if m.board == "us_equity")
-    n_asset = sum(1 for m in markets if m.board == "asset")
-    n_rates = len(iter_raw_series(frequencies=MACRO_DAILY_FREQUENCIES))
-    return n_index, n_us, n_asset, n_rates
-
-
-def test_refresh_board_term_and_bond_exclude_rates():
-    from api.refresh_service import refresh_board_total
-    from config import load_markets
-    from ingest.ifund import CN_MARKET_IDS
-    from ingest.macro_orchestrator import MACRO_DAILY_FREQUENCIES, iter_raw_series
-
-    markets = load_markets()
-    n_term = sum(1 for m in markets if m.board == "term")
-    n_bond = sum(1 for m in markets if m.board == "bond")
-    n_index = sum(1 for m in markets if m.board == "index" and m.id not in CN_MARKET_IDS)
-    n_rates = len(iter_raw_series(frequencies=MACRO_DAILY_FREQUENCIES))
-    assert n_term == 6 and n_bond == 4
-    assert refresh_board_total("term") == n_term
-    assert refresh_board_total("bond") == n_bond
-    assert refresh_board_total("index") == n_index + n_rates
-
-
-def test_refresh_board_index_includes_rates_total():
-    from api.refresh_service import markets_for_daily_refresh, refresh_all_total, refresh_board_total
-    from config import load_markets
-    from ingest.ifund import CN_MARKET_IDS
-
-    n_index, n_us, n_asset, n_rates = _board_counts()
-    daily_index = len(markets_for_daily_refresh([m for m in load_markets() if m.board == "index"]))
-    assert n_index > daily_index
-    assert daily_index == n_index - len(CN_MARKET_IDS)
-    assert n_us > 0 and n_asset > 0 and n_rates > 0
-    assert refresh_board_total("index") == daily_index + n_rates
-    assert refresh_all_total() == len(markets_for_daily_refresh(load_markets())) + n_rates
-    assert refresh_board_total("us_equity") == n_us
-    assert refresh_board_total("asset") == n_asset
-
-
 def test_markets_for_asia_refresh_matches_intraday_group():
     from api.refresh_service import markets_for_asia_refresh, refresh_asia_total
     from config import load_markets
@@ -351,138 +308,6 @@ def test_markets_for_asia_refresh_matches_intraday_group():
     assert ids.isdisjoint(CN_MARKET_IDS)
     assert refresh_asia_total(markets) == 3
     assert all(m.job_group == "asia" for m in asia)
-
-
-def test_run_refresh_board_us_equity_skips_macro(monkeypatch, tmp_path):
-    from api.refresh_service import run_refresh_board
-    from config import load_markets
-
-    market_ids: list[str] = []
-    macro_calls: list[dict] = []
-    brk_calls: list[str] = []
-
-    def fake_refresh(market, data_dir, settings=None, mode="intraday"):
-        market_ids.append(market.id)
-        return True
-
-    def fake_macro(data_dir, **kwargs):
-        macro_calls.append(kwargs)
-
-    monkeypatch.setattr("api.refresh_service.refresh_market", fake_refresh)
-    monkeypatch.setattr(
-        "api.refresh_service.refresh_brk_price",
-        lambda *a, **k: brk_calls.append("brk"),
-    )
-    monkeypatch.setattr("api.refresh_service.refresh_margin_overlay", lambda *a, **k: None)
-    monkeypatch.setattr("api.refresh_service.refresh_all_macro", fake_macro)
-    monkeypatch.setattr("api.refresh_service.maybe_auto_sync", lambda *a, **k: None)
-    monkeypatch.setattr(
-        "api.refresh_service.rebuild_summary",
-        lambda *a, **k: {"as_of": "2026-01-01", "markets": []},
-    )
-    monkeypatch.setattr("api.refresh_service.write_summary_cache", lambda *a, **k: None)
-    monkeypatch.setattr("api.refresh_service.audit_all", lambda *a, **k: [])
-    monkeypatch.setattr("api.refresh_service.warn_if_unhealthy", lambda *a, **k: [])
-
-    run_refresh_board("us_equity", tmp_path)
-    expected = [m.id for m in load_markets() if m.board == "us_equity"]
-    assert market_ids == expected
-    assert macro_calls == []
-    assert brk_calls == []
-    status = read_refresh_status(tmp_path)
-    assert status["state"] == "done"
-    assert status["scope"] == "board"
-    assert status["progress"]["total"] == len(expected)
-
-
-def test_run_refresh_board_index_runs_daily_rates(monkeypatch, tmp_path):
-    from api.refresh_service import run_refresh_board
-    from config import load_markets
-    from ingest.ifund import CN_MARKET_IDS
-    from ingest.macro_orchestrator import MACRO_DAILY_FREQUENCIES
-
-    order: list[tuple[str, str]] = []
-    macro_kwargs: dict = {}
-    margin_calls: list[str] = []
-
-    def fake_refresh(market, data_dir, settings=None, mode="intraday"):
-        order.append(("market", market.id))
-        return True
-
-    def fake_macro(data_dir, **kwargs):
-        order.append(("macro", ""))
-        macro_kwargs.update(kwargs)
-
-    monkeypatch.setattr("api.refresh_service.refresh_market", fake_refresh)
-    monkeypatch.setattr(
-        "api.refresh_service.refresh_brk_price",
-        lambda *a, **k: order.append(("brk", "")),
-    )
-    monkeypatch.setattr(
-        "api.refresh_service.refresh_margin_overlay",
-        lambda *a, **k: margin_calls.append("margin"),
-    )
-    monkeypatch.setattr("api.refresh_service.refresh_all_macro", fake_macro)
-    monkeypatch.setattr("api.refresh_service.maybe_auto_sync", lambda *a, **k: None)
-    monkeypatch.setattr(
-        "api.refresh_service.rebuild_summary",
-        lambda *a, **k: {"as_of": "2026-01-01", "markets": []},
-    )
-    monkeypatch.setattr("api.refresh_service.write_summary_cache", lambda *a, **k: None)
-    monkeypatch.setattr("api.refresh_service.audit_all", lambda *a, **k: [])
-    monkeypatch.setattr("api.refresh_service.warn_if_unhealthy", lambda *a, **k: [])
-
-    run_refresh_board("index", tmp_path)
-    from strategy.spx_follow import order_markets_for_signal_follow
-
-    index_markets = [
-        m for m in load_markets() if m.board == "index" and m.id not in CN_MARKET_IDS
-    ]
-    expected = [m.id for m in order_markets_for_signal_follow(index_markets)]
-    assert order[0] == ("brk", "")
-    assert [mid for kind, mid in order if kind == "market"] == expected
-    assert margin_calls == []
-    assert "cn_50etf_qvix" not in expected and "cn_300etf_qvix" not in expected
-    assert order[-1][0] == "macro"
-    assert macro_kwargs.get("frequencies") == MACRO_DAILY_FREQUENCIES
-    assert macro_kwargs.get("auto_sync") is False
-    assert macro_kwargs.get("progress_offset") == len(expected)
-    status = read_refresh_status(tmp_path)
-    assert status["state"] == "done"
-    assert status["progress"]["done"] == status["progress"]["total"]
-    assert status["progress"]["total"] == len(expected) + _board_counts()[3]
-
-
-def test_run_rebuild_board_filters_to_asset(monkeypatch, tmp_path):
-    from api.refresh_service import run_rebuild_board
-    from config import load_markets
-
-    seen: list[str] = []
-
-    def fake_rebuild(market_id, data_dir, settings=None):
-        seen.append(market_id)
-        return {"id": market_id}
-
-    def fail_ingest(*_args, **_kwargs):
-        raise AssertionError("rebuild must not ingest")
-
-    monkeypatch.setattr("api.refresh_service.rebuild_market_cache", fake_rebuild)
-    monkeypatch.setattr("api.refresh_service.write_market_cache", lambda *a, **k: None)
-    monkeypatch.setattr(
-        "api.refresh_service.rebuild_summary",
-        lambda *a, **k: {"as_of": "2026-01-01", "markets": []},
-    )
-    monkeypatch.setattr("api.refresh_service.write_summary_cache", lambda *a, **k: None)
-    monkeypatch.setattr("api.refresh_service.refresh_market", fail_ingest)
-    monkeypatch.setattr("api.refresh_service.refresh_all_macro", fail_ingest)
-
-    run_rebuild_board("asset", tmp_path)
-    expected = [m.id for m in load_markets() if m.board == "asset"]
-    assert seen == expected
-    status = read_refresh_status(tmp_path)
-    assert status["state"] == "done"
-    assert status["scope"] == "board"
-    assert status["progress"]["total"] == len(expected)
 
 
 def _quiet_refresh(monkeypatch):
@@ -498,7 +323,7 @@ def _quiet_refresh(monkeypatch):
 
 
 def test_wide_refresh_skips_fresh_markets_not_board_stamp(monkeypatch, tmp_path):
-    from api.refresh_service import run_refresh_all, run_refresh_board
+    from api.refresh_service import run_refresh_all
     from api.refresh_stamps import read_stamps, today_bj, write_stamps
     from config import load_markets
 
@@ -509,8 +334,9 @@ def test_wide_refresh_skips_fresh_markets_not_board_stamp(monkeypatch, tmp_path)
         lambda market, *a, **k: called.append(market.id) or True,
     )
     monkeypatch.setattr("api.refresh_service.refresh_all_macro", lambda *a, **k: called.append("rates"))
+    monkeypatch.setattr("api.refresh_service.refresh_brk_price", lambda *a, **k: None)
 
-    run_refresh_board("term", tmp_path, force=True)
+    run_refresh_all(tmp_path, force=True)
     stamps = read_stamps(tmp_path)
     assert stamps["boards"]["term"]
     assert stamps["markets"]["us_spx_vix1d"]
@@ -521,7 +347,7 @@ def test_wide_refresh_skips_fresh_markets_not_board_stamp(monkeypatch, tmp_path)
     assert "market:us_spx_vix1d" in status["skipped"]
     assert "board:term" not in status["skipped"]
     assert status["progress"]["total"] == status["progress"]["done"]
-    assert status["skipped_only"] is False
+    assert status["skipped_only"] is True
 
     # Board stamp alone must not skip markets.
     equity_ids = [m.id for m in load_markets() if m.board == "us_equity"]
@@ -561,8 +387,8 @@ def test_market_refresh_ignores_stamp_and_records_only_that_market(monkeypatch, 
     assert stamps["boards"]["index"]
 
 
-def test_partial_board_failure_continues_stamps_success_and_writes_last(monkeypatch, tmp_path):
-    from api.refresh_service import read_refresh_last, run_refresh_board
+def test_partial_failure_continues_stamps_success_and_writes_last(monkeypatch, tmp_path):
+    from api.refresh_service import read_refresh_last, run_refresh_all
     from api.refresh_stamps import read_stamps
     from config import load_markets
     from ingest.base import RefreshOutcome
@@ -577,9 +403,11 @@ def test_partial_board_failure_continues_stamps_success_and_writes_last(monkeypa
         return RefreshOutcome(True)
 
     monkeypatch.setattr("api.refresh_service.refresh_market", fake_refresh)
-    run_refresh_board("term", tmp_path, force=True)
+    monkeypatch.setattr("api.refresh_service.refresh_all_macro", lambda *a, **k: None)
+    monkeypatch.setattr("api.refresh_service.refresh_brk_price", lambda *a, **k: None)
+    run_refresh_all(tmp_path, force=True)
     term_ids = [m.id for m in load_markets() if m.board == "term"]
-    assert called == term_ids
+    assert set(term_ids) <= set(called)
     status = read_refresh_status(tmp_path)
     assert status["state"] == "done_with_errors"
     stamps = read_stamps(tmp_path)
@@ -592,8 +420,7 @@ def test_partial_board_failure_continues_stamps_success_and_writes_last(monkeypa
     fail = next(f for f in last["failed"] if f["id"] == "us_spx_vix1d")
     assert fail["error"].startswith("无数据：")
     assert "cboe" in fail["error"]
-    assert last["scope"] == "board"
-    assert last["board"] == "term"
+    assert last["scope"] == "all"
 
 
 def test_force_market_failure_tears_stamp(monkeypatch, tmp_path):
@@ -616,19 +443,21 @@ def test_force_market_failure_tears_stamp(monkeypatch, tmp_path):
 
 
 def test_retry_wide_refresh_only_reruns_unstamped(monkeypatch, tmp_path):
-    from api.refresh_service import run_refresh_board
+    from api.refresh_service import run_refresh_all
     from api.refresh_stamps import remember
     from config import load_markets
 
     _quiet_refresh(monkeypatch)
-    term_ids = [m.id for m in load_markets() if m.board == "term"]
-    remember(tmp_path, markets=[mid for mid in term_ids if mid != "us_spx_vix1d"])
+    all_ids = [m.id for m in load_markets()]
+    remember(tmp_path, markets=[mid for mid in all_ids if mid != "us_spx_vix1d"])
     called: list[str] = []
     monkeypatch.setattr(
         "api.refresh_service.refresh_market",
         lambda market, *a, **k: called.append(market.id) or True,
     )
-    run_refresh_board("term", tmp_path, force=False)
+    monkeypatch.setattr("api.refresh_service.refresh_all_macro", lambda *a, **k: None)
+    monkeypatch.setattr("api.refresh_service.refresh_brk_price", lambda *a, **k: None)
+    run_refresh_all(tmp_path, force=False)
     assert called == ["us_spx_vix1d"]
     assert read_refresh_status(tmp_path)["state"] == "done"
 
@@ -677,8 +506,25 @@ def test_single_cn_refresh_still_pulls_margin(monkeypatch, tmp_path):
     assert margin == ["margin"]
 
 
-def test_rebuild_index_excludes_cn_markets_and_runs_rates(monkeypatch, tmp_path):
-    from api.refresh_service import run_rebuild_board
+def test_build_vol_refresh_plan_all_aligns_ingest_and_rebuild(tmp_path):
+    from api.refresh_service import build_vol_refresh_plan
+    from ingest.ifund import CN_MARKET_IDS
+
+    ingest_plan = build_vol_refresh_plan(tmp_path, scope="all", force=True, ingest=True)
+    rebuild_plan = build_vol_refresh_plan(tmp_path, scope="all", force=True, ingest=False)
+
+    assert [m.id for m in ingest_plan.markets] == [m.id for m in rebuild_plan.markets]
+    assert not any(m.id in CN_MARKET_IDS for m in ingest_plan.markets)
+    assert ingest_plan.include_rates is True
+    assert rebuild_plan.include_rates is True
+    assert ingest_plan.refresh is True
+    assert rebuild_plan.refresh is False
+    assert ingest_plan.progress_total == rebuild_plan.progress_total
+    assert ingest_plan.progress_total == sum(s.weight for s in ingest_plan.steps)
+
+
+def test_rebuild_all_excludes_cn_markets_and_runs_rates(monkeypatch, tmp_path):
+    from api.refresh_service import run_rebuild_all
 
     seen: list[str] = []
     rates: list[object] = []
@@ -696,26 +542,86 @@ def test_rebuild_index_excludes_cn_markets_and_runs_rates(monkeypatch, tmp_path)
         "api.refresh_service.refresh_all_macro",
         lambda *a, **k: rates.append(k.get("ingest")),
     )
+    monkeypatch.setattr("api.refresh_service.refresh_brk_price", lambda *a, **k: None)
 
-    run_rebuild_board("index", tmp_path)
+    run_rebuild_all(tmp_path)
     assert "cn_50etf_qvix" not in seen
     assert "cn_300etf_qvix" not in seen
     assert "hk_hsi_vhsi" in seen
     assert rates == [False]
 
 
-def test_build_vol_refresh_plan_all_aligns_ingest_and_rebuild(tmp_path):
-    from api.refresh_service import build_vol_refresh_plan
-    from ingest.ifund import CN_MARKET_IDS
+def test_term_refresh_pulls_base_vix_first(monkeypatch, tmp_path):
+    from api.refresh_service import run_refresh_market
 
-    ingest_plan = build_vol_refresh_plan(tmp_path, scope="all", force=True, ingest=True)
-    rebuild_plan = build_vol_refresh_plan(tmp_path, scope="all", force=True, ingest=False)
+    _seed(tmp_path)
+    _quiet_refresh(monkeypatch)
+    called: list[str] = []
+    monkeypatch.setattr(
+        "api.refresh_service.refresh_market",
+        lambda market, *a, **k: called.append(market.id) or True,
+    )
+    monkeypatch.setattr("api.refresh_service.refresh_brk_price", lambda *a, **k: None)
 
-    assert [m.id for m in ingest_plan.markets] == [m.id for m in rebuild_plan.markets]
-    assert not any(m.id in CN_MARKET_IDS for m in ingest_plan.markets)
-    assert ingest_plan.include_rates is True
-    assert rebuild_plan.include_rates is True
-    assert ingest_plan.refresh is True
-    assert rebuild_plan.refresh is False
-    assert ingest_plan.progress_total == rebuild_plan.progress_total
-    assert ingest_plan.progress_total == sum(s.weight for s in ingest_plan.steps)
+    run_refresh_market("us_spx_vix3m", tmp_path)
+    assert called == ["us_spx_vix", "us_spx_vix3m"]
+
+
+def test_term_refresh_continues_when_base_vix_fails(monkeypatch, tmp_path):
+    from api.refresh_service import run_refresh_market
+
+    _seed(tmp_path)
+    _quiet_refresh(monkeypatch)
+    called: list[str] = []
+
+    def fake_refresh(market, *a, **k):
+        called.append(market.id)
+        return market.id != "us_spx_vix"
+
+    monkeypatch.setattr("api.refresh_service.refresh_market", fake_refresh)
+    monkeypatch.setattr("api.refresh_service.refresh_brk_price", lambda *a, **k: None)
+
+    run_refresh_market("us_spx_vix6m", tmp_path)
+    assert called == ["us_spx_vix", "us_spx_vix6m"]
+    assert read_refresh_status(tmp_path)["state"] == "done"
+
+
+def test_base_vix_refresh_rebuilds_term_caches(monkeypatch, tmp_path):
+    from api.refresh_service import run_refresh_market
+
+    _seed(tmp_path)
+    _quiet_refresh(monkeypatch)
+    monkeypatch.setattr("api.refresh_service.refresh_market", lambda *a, **k: True)
+    monkeypatch.setattr("api.refresh_service.refresh_brk_price", lambda *a, **k: None)
+    rebuilt: list[str] = []
+    monkeypatch.setattr(
+        "api.refresh_service.rebuild_term_caches",
+        lambda data_dir, settings: rebuilt.append("term") or [],
+    )
+
+    run_refresh_market("us_spx_vix", tmp_path)
+    assert rebuilt == ["term"]
+
+
+def test_wide_refresh_rebuilds_term_only_when_base_vix_executed(monkeypatch, tmp_path):
+    from api.refresh_service import run_refresh_all
+
+    _quiet_refresh(monkeypatch)
+    monkeypatch.setattr("api.refresh_service.refresh_all_macro", lambda *a, **k: None)
+    monkeypatch.setattr("api.refresh_service.refresh_brk_price", lambda *a, **k: None)
+    rebuilt: list[str] = []
+    monkeypatch.setattr(
+        "api.refresh_service.rebuild_term_caches",
+        lambda data_dir, settings: rebuilt.append("term") or [],
+    )
+
+    monkeypatch.setattr(
+        "api.refresh_service.refresh_market",
+        lambda market, *a, **k: market.id != "us_spx_vix",
+    )
+    run_refresh_all(tmp_path, force=True)
+    assert rebuilt == []
+
+    monkeypatch.setattr("api.refresh_service.refresh_market", lambda *a, **k: True)
+    run_refresh_all(tmp_path, force=True)
+    assert rebuilt == ["term"]

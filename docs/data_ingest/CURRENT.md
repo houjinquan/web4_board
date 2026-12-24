@@ -117,7 +117,7 @@ Cboe 文件是 `https://cdn.cboe.com/api/global/us_indices/daily_prices/{SYMBOL}
 
 ## 2. 宏观
 
-序列清单在 `config/macro.json`。每条有频率和一条 fallback 链，拉到第一条非空结果就写入 `data/parquet/macro/raw/{id}.parquet`。页头「刷新宏观」刷非日度美国宏观（含股权供应：EFA + 十二只跟踪个股现金 `USAR MP RKLB SPCX TSLA GOOGL AAPL IBM AMZN META MSFT ORCL`），并拉资本开支与中国宏观。宏观综合页没有「刷新本 tab」。family 面板「刷新本 tab」只刷该 tab：美国 tab 不含日度收益率；股权供应刷 EFA 与十二只现金；资本开支刷六只现金（`AMZN GOOGL META MSFT ORCL SPCX`）并重载手工表 `config/capex_guidance.json` 与 `config/capex_forecast.json`（同日戳也会重载表）；中国面板只刷中国。日度利率刷新不拉公司现金。已有 parquet 时，页头「刷新宏观」与 family「刷新本 tab」都是按最后日期的增量重叠，**不会**把本地最早日期前推到 1939（重叠表与例外见 **§2.2**）。空库首次 HTTP/面板刷新或本机 `python -m jobs.macro_refresh --force-full` 从宏观全窗地板 `1939-01-01`（按各源可用起点）种子拉取；已种子化本机若要拉长本地历史（含日度利率、供 UI `ALL`）运行 `python -m jobs.macro_refresh --force-full --all`。**§2.2** 是全量地板、增量规则与拉长历史的权威说明。`WEB4_BOARD_REFRESH_INGEST=0` 时只按本地 parquet 重建 cache，不打 EFA / SEC / Yahoo。
+序列清单在 `config/macro.json`。每条有频率和一条 fallback 链，拉到第一条非空结果就写入 `data/parquet/macro/raw/{id}.parquet`。页头「刷新宏观」刷非日度美国宏观（含股权供应：EFA + 十二只跟踪个股现金 `USAR MP RKLB SPCX TSLA GOOGL AAPL IBM AMZN META MSFT ORCL`），并拉资本开支与中国宏观。宏观综合页与 family 面板都没有「刷新本 tab」，宏观刷新不按 tab 拆分。日度利率刷新不拉公司现金。已有 parquet 时，页头「刷新宏观」是按最后日期的增量重叠，**不会**把本地最早日期前推到 1939（重叠表与例外见 **§2.2**）。空库首次 HTTP 刷新或本机 `python -m jobs.macro_refresh --force-full` 从宏观全窗地板 `1939-01-01`（按各源可用起点）种子拉取；已种子化本机若要拉长本地历史（含日度利率、供 UI `ALL`）运行 `python -m jobs.macro_refresh --force-full --all`。**§2.2** 是全量地板、增量规则与拉长历史的权威说明。`WEB4_BOARD_REFRESH_INGEST=0` 时只按本地 parquet 重建 cache，不打 EFA / SEC / Yahoo。
 
 ### 2.1 数据源
 
@@ -137,9 +137,9 @@ Cboe 文件是 `https://cdn.cboe.com/api/global/us_indices/daily_prices/{SYMBOL}
 
 ### 2.2 全量与增量
 
-宏观全量地板为 `1939-01-01`（`storage/macro_store.py` 的 `MACRO_HISTORY_START`），按各数据源可用起点取实际下界，**不再**使用行情共用的今天 − `backfill_years`。本地没有该序列 parquet，或加了 `--force-full`，就从该地板拉；主源空了会继续试下一条兜底。空库首次页头「刷新宏观」或 family「刷新本 tab」与 `--force-full` 种子窗口一致。
+宏观全量地板为 `1939-01-01`（`storage/macro_store.py` 的 `MACRO_HISTORY_START`），按各数据源可用起点取实际下界，**不再**使用行情共用的今天 − `backfill_years`。本地没有该序列 parquet，或加了 `--force-full`，就从该地板拉；主源空了会继续试下一条兜底。空库首次页头「刷新宏观」与 `--force-full` 种子窗口一致。
 
-已有 parquet 时（页头「刷新宏观」、family「刷新本 tab」、不带 `--force-full` 的 CLI）按频率从最后观测日往前重叠，**不会**把本地最早日期前推到 1939：
+已有 parquet 时（页头「刷新宏观」、不带 `--force-full` 的 CLI）按频率从最后观测日往前重叠，**不会**把本地最早日期前推到 1939：
 
 | 频率 | 重叠 |
 | --- | --- |
@@ -153,11 +153,11 @@ Cboe 文件是 `https://cdn.cboe.com/api/global/us_indices/daily_prices/{SYMBOL}
 
 上述增量里，主源返回空表就停，不去碰兜底，避免用另一家的数盖住已有历史。主源抛错仍会试下一条。
 
-日度利率不在页头「刷新宏观」里，也不在利率 family 面板「刷新本 tab」里。它由页头「刷新波动率与利率」、指数情绪 tab 刷新，或 `python -m jobs.macro_refresh --daily` 拉取。个股板和大类资产板的刷新不拉利率。
+日度利率不在页头「刷新宏观」里。它由页头「刷新波动率与利率」，或 `python -m jobs.macro_refresh --daily` 拉取。个股板和大类资产板的刷新不拉利率。
 
 ### 2.3 中国宏观
 
-中国宏观综合页三张卡，面板是融资融券、IPO、股东增减持。三块都来自东方财富数据中心，落在 `data/parquet/cn_macro/`。页头「刷新宏观」和任一中国 family 面板「刷新本 tab」会拉整份中国 cache；日度利率刷新不拉。
+中国宏观综合页三张卡，面板是融资融券、IPO、股东增减持。三块都来自东方财富数据中心，落在 `data/parquet/cn_macro/`。页头「刷新宏观」会拉整份中国 cache；日度利率刷新不拉。
 
 | 块 | 报表 | 写入 |
 | --- | --- | --- |

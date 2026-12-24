@@ -478,6 +478,7 @@ export function paintDetailCandles(chart, opts) {
     extra = null,
     volume,
     chartType = "candle",
+    overlay = null,
     optionMissing = null,
     ySideMode = "market",
     defaultHeight = 450,
@@ -535,10 +536,23 @@ export function paintDetailCandles(chart, opts) {
   const volumeSeries = showVol
     ? volumeSubplotSeries(dates, volume, ohlc, available, th, { asLine: chartType === "line" })
     : [];
+  const overlaySeries = overlay?.values
+    ? [{
+      name: overlay.name,
+      type: "line",
+      data: overlay.values,
+      yAxisIndex: 0,
+      showSymbol: false,
+      lineStyle: { color: th.lineSecondary, width: th.lineWidthSecondary, type: "dashed" },
+      itemStyle: { color: th.lineSecondary },
+      z: 5,
+    }]
+    : [];
   const legendData = [];
   if (extra?.chartKind === "turtle") {
     legendData.push(t("detail.legendEntry"), t("detail.legendExit"), t("detail.legendStop"));
   }
+  if (overlaySeries.length) legendData.push(name, overlay.name);
   const volAxisLabel = {
     color: th.axis,
     fontSize: 11,
@@ -579,7 +593,7 @@ export function paintDetailCandles(chart, opts) {
       ? detailVolumeGrids({ chartHeight: chartH, plotTop })
       : { ...chartGrid(), top: plotTop },
     axisPointer: showVol ? { link: [{ xAxisIndex: [0, 1] }] } : undefined,
-    series: [...donchian, mainSeries, ...volumeSeries],
+    series: [...donchian, mainSeries, ...overlaySeries, ...volumeSeries],
   };
   chart.setOption(option, { notMerge: true });
 }

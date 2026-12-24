@@ -22,10 +22,10 @@ import {
   attachRefresh, start, abort, resumeRunning, resumeLastIntent, renderRefreshLast,
 } from "./refresh.js";
 
-async function reloadAfterRefresh(scope, marketId, board) {
+async function reloadAfterRefresh(scope, marketId) {
   /** 刷新成功后强制重拉 summary/详情并重绘当前路由，避免还要硬刷新。 */
   appState.summaryCache = await api("/api/summary");
-  const reloadMacro = scope === "all" || (scope === "board" && board === "index");
+  const reloadMacro = scope === "all";
   if (reloadMacro) {
     try {
       appState.macroSummaryCache = await api("/api/macro/summary");
@@ -37,7 +37,7 @@ async function reloadAfterRefresh(scope, marketId, board) {
   }
   const route = parseHash();
   const refreshCurrentMarket = route.view === "market" && route.id && (
-    scope === "all" || scope === "board" || scope === "asia" || scope === "lagging"
+    scope === "all" || scope === "asia" || scope === "lagging"
     || route.id === marketId
   );
   if (refreshCurrentMarket || route.view === "board-overview" || route.view === "home") {
@@ -53,9 +53,7 @@ async function afterRefreshLane({ lane, intent, reason }) {
   if (lane === "vol") {
     const scope = intent?.scope;
     const marketId = intent?.marketId ?? null;
-    const board = intent?.board ?? null;
-    const boardId = scope === "board" ? (board || marketId) : board;
-    await reloadAfterRefresh(scope, marketId, boardId);
+    await reloadAfterRefresh(scope, marketId);
     return;
   }
   if (lane === "options_prices") {
@@ -78,32 +76,6 @@ async function afterRefreshLane({ lane, intent, reason }) {
     if (reason === "success") appState.cnMacroCache = null;
     await routeTo();
   }
-}
-
-function intentForCurrentTab() {
-  const route = parseHash();
-  if (route.view === "options" || route.view === "options-overview") {
-    return { kind: "options_prices", force: false };
-  }
-  if (route.view === "macro") {
-    if (route.tab === "labor" && (route.family === "labor" || route.family === "growth")) {
-      return { kind: "macro", tab: "labor", force: false };
-    }
-    return { kind: "macro", tab: route.tab, force: false };
-  }
-  if (route.view === "macro-overview" || route.view === "macro-hub" || route.view === "macro-cn") {
-    return { kind: "macro", force: false };
-  }
-  if (route.view === "board-overview") {
-    return {
-      kind: "vol",
-      scope: "board",
-      board: route.board || "index",
-      force: false,
-    };
-  }
-  const board = marketBoard(route.id || DEFAULT_MARKET_ID);
-  return { kind: "vol", scope: "board", board, force: false };
 }
 
 function intentForCurrentSymbol() {
@@ -149,8 +121,6 @@ function bindRefreshMenu() {
         if (intent) start(intent);
       } else if (action === "asia") {
         start({ kind: "vol", scope: "asia", force: true });
-      } else if (action === "tab") {
-        start(intentForCurrentTab());
       } else if (action === "vol") {
         start({ kind: "vol", scope: "all", force: false });
       } else if (action === "lagging") {
@@ -271,8 +241,7 @@ async function init() {
 async function watchTuneKeep() {
   const status = await pollTuneKeep();
   if (status && status.state === "done") {
-    const group = status.group === "index" ? "index" : status.group;
-    await reloadAfterRefresh("board", null, group);
+    await reloadAfterRefresh("tune", null);
   }
 }
 

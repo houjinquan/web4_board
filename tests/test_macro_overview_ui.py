@@ -103,15 +103,14 @@ def test_china_overview_and_panel_hashes():
     assert "CN_FAMILIES" in core
 
 
-def test_overview_hides_tab_refresh_and_panel_posts_tab():
+def test_tab_refresh_menu_item_removed():
     core = (JS_DIR / "core.js").read_text(encoding="utf-8")
     app = (JS_DIR / "app.js").read_text(encoding="utf-8")
-    show = core.split("const showTab", 1)[1].split("tabItem.hidden", 1)[0]
-    assert "macro-overview" not in show
-    assert 'route.view === "macro"' in show
-    intent = app.split("function intentForCurrentTab", 1)[1].split("function ", 1)[0]
-    assert 'kind: "macro"' in intent
-    assert "tab:" in intent
+    html = (JS_DIR.parent / "index.html").read_text(encoding="utf-8")
+    assert 'data-action="tab"' not in html
+    assert "refresh.tab" not in core
+    assert "intentForCurrentTab" not in app
+    assert 'action === "tab"' not in app
 
 
 def test_macro_ranges_include_all():

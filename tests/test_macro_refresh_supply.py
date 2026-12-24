@@ -172,17 +172,10 @@ def test_rates_tab_refresh_skips_daily_yields(tmp_path, monkeypatch):
     assert "dgs10" not in fetched
 
 
-def test_labor_growth_refresh_202_uses_combined_series_count(tmp_path, monkeypatch):
-    from ingest.macro_orchestrator import (
-        iter_raw_series_for_labor_growth_panels,
-        iter_raw_series_for_tab,
-    )
+def test_macro_refresh_202_covers_all_non_daily_series(tmp_path, monkeypatch):
+    from ingest.macro_orchestrator import MACRO_NON_DAILY_FREQUENCIES, iter_raw_series
 
-    combined = len(iter_raw_series_for_labor_growth_panels())
-    labor_only = len(iter_raw_series_for_tab("labor"))
-    growth_only = len(iter_raw_series_for_tab("growth"))
-    assert combined > labor_only
-    assert combined > growth_only
+    total = len(iter_raw_series(frequencies=MACRO_NON_DAILY_FREQUENCIES)) + len(COMPANY_FAMILY_TICKERS)
 
     monkeypatch.setenv("WEB4_BOARD_ADMIN_EMAIL", "boss@example.com")
     monkeypatch.setattr("api.macro_routes.run_macro_refresh", lambda *a, **k: None)
@@ -193,24 +186,20 @@ def test_labor_growth_refresh_202_uses_combined_series_count(tmp_path, monkeypat
         "/api/auth/register",
         json={"email": "boss@example.com", "password": "password1"},
     ).json()["token"]
-    headers = {"Authorization": f"Bearer {token}"}
-    for tab in ("labor", "growth"):
-        r = client.post(
-            "/api/macro/refresh",
-            json={"tab": tab, "force": True},
-            headers=headers,
-        )
-        assert r.status_code == 202, tab
-        assert r.json()["progress"]["total"] == combined
-        assert r.json()["progress"]["total"] != labor_only
-        assert r.json()["skipped"] == []
+    r = client.post(
+        "/api/macro/refresh",
+        json={"force": True},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert r.status_code == 202
+    assert r.json()["scope"] == "macro"
+    assert r.json()["progress"]["total"] == total
+    assert r.json()["skipped"] == []
 
 
-def test_labor_refresh_202_skips_only_when_both_tabs_fresh(tmp_path, monkeypatch):
-    from api.refresh_stamps import remember, today_bj
-    from ingest.macro_orchestrator import LABOR_GROWTH_PANEL_TABS, iter_raw_series_for_labor_growth_panels
+def test_macro_refresh_skips_only_fresh_tabs_when_not_forced(tmp_path, monkeypatch):
+    from api.refresh_stamps import remember
 
-    combined = len(iter_raw_series_for_labor_growth_panels())
     remember(tmp_path, macro_tabs=["labor"])
     monkeypatch.setenv("WEB4_BOARD_ADMIN_EMAIL", "boss@example.com")
     monkeypatch.setattr("api.macro_routes.run_macro_refresh", lambda *a, **k: None)
@@ -222,29 +211,19 @@ def test_labor_refresh_202_skips_only_when_both_tabs_fresh(tmp_path, monkeypatch
         json={"email": "boss@example.com", "password": "password1"},
     ).json()["token"]
     headers = {"Authorization": f"Bearer {token}"}
-    labor_only_fresh = client.post(
-        "/api/macro/refresh",
-        json={"tab": "labor", "force": False},
-        headers=headers,
-    )
-    assert labor_only_fresh.status_code == 202
-    assert labor_only_fresh.json()["progress"]["total"] == combined
-    assert labor_only_fresh.json()["skipped"] == []
 
-    remember(tmp_path, macro_tabs=list(LABOR_GROWTH_PANEL_TABS))
-    assert today_bj()
-    both_fresh = client.post(
-        "/api/macro/refresh",
-        json={"tab": "growth", "force": False},
-        headers=headers,
-    )
-    assert both_fresh.status_code == 202
-    assert both_fresh.json()["progress"]["total"] == combined
-    assert set(both_fresh.json()["skipped"]) == {"macro:labor", "macro:growth"}
+    partly_fresh = client.post("/api/macro/refresh", json={"force": False}, headers=headers)
+    assert partly_fresh.status_code == 202
+    assert "macro:labor" in partly_fresh.json()["skipped"]
+    assert "macro:growth" not in partly_fresh.json()["skipped"]
+
+    remember(tmp_path, macro_tabs=list(MACRO_TABS))
+    all_fresh = client.post("/api/macro/refresh", json={"force": False}, headers=headers)
+    assert all_fresh.status_code == 202
+    assert set(all_fresh.json()["skipped"]) == {f"macro:{name}" for name in MACRO_TABS}
 
 
-def test_macro_refresh_accepts_supply_tab(tmp_path, monkeypatch):
-
+def test_macro_refresh_ignores_removed_tab_field(tmp_path, monkeypatch):
     monkeypatch.setenv("WEB4_BOARD_ADMIN_EMAIL", "boss@example.com")
     monkeypatch.setattr("api.macro_routes.run_macro_refresh", lambda *a, **k: None)
     monkeypatch.setattr("api.macro_routes.run_macro_rebuild", lambda *a, **k: None)
@@ -261,4 +240,4 @@ def test_macro_refresh_accepts_supply_tab(tmp_path, monkeypatch):
     )
     assert r.status_code == 202
     assert r.json()["state"] == "running"
-    assert r.json()["market_id"] == "supply"
+    assert r.json()["scope"] == "macro"

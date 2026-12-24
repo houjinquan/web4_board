@@ -124,19 +124,17 @@ async function postJson(path, body) {
   });
 }
 
-async function postVolRefresh(scope, marketId, board, force) {
+async function postVolRefresh(scope, marketId, force) {
   let body;
   if (scope === "all") body = { scope: "all", force: Boolean(force) };
-  else if (scope === "board") body = { scope: "board", board, force: Boolean(force) };
   else if (scope === "asia") body = { scope: "asia", force: true };
   else if (scope === "lagging") body = { scope: "lagging" };
   else body = { scope: "market", market_id: marketId, force: true };
   return postJson("/api/refresh", body);
 }
 
-async function postMacroRefresh(tab, force) {
+async function postMacroRefresh(force) {
   const body = {};
-  if (tab) body.tab = tab;
   if (force) body.force = true;
   return postJson("/api/macro/refresh", body);
 }
@@ -266,18 +264,15 @@ async function startVol(intent) {
   const {
     scope,
     marketId = null,
-    board = null,
     quiet = false,
     quietBanner = false,
     force = false,
     recordIntent = true,
   } = intent;
-  const boardId = scope === "board" ? (board || marketId) : null;
   const stored = {
     kind: "vol",
     scope,
     marketId,
-    board,
     quiet,
     quietBanner,
     force,
@@ -287,17 +282,15 @@ async function startVol(intent) {
   appState.refreshLane = "vol";
   rememberRefreshIntent(stored, { recordIntent });
   const showBanner = !quietBanner;
-  const bannerPage = scope === "board"
-    ? (board || "vol")
-    : (scope === "asia" ? "asia" : "vol");
+  const bannerPage = scope === "asia" ? "asia" : "vol";
   setRefreshUiBusy(
     true,
     showBanner ? refreshStatusText(withCarry({
       page: bannerPage,
-      item_id: scope === "board" || scope === "asia" || scope === "lagging" ? "" : (marketId || ""),
+      item_id: scope === "asia" || scope === "lagging" ? "" : (marketId || ""),
       progress: {
         done: 0,
-        total: scope === "all" || scope === "board" || scope === "asia" || scope === "lagging" ? 0 : 1,
+        total: scope === "all" || scope === "asia" || scope === "lagging" ? 0 : 1,
       },
     })) : "",
     { showBanner, mode: "running" },
@@ -305,7 +298,6 @@ async function startVol(intent) {
   const res = await postVolRefresh(
     scope,
     marketId,
-    boardId,
     scope === "market" || scope === "asia" ? true : force,
   );
   const early = await handleAuthBusyErrors(res, { quiet });
@@ -335,7 +327,7 @@ async function startVol(intent) {
   }
   if (showBanner) await applyRefreshBanner(res);
   const final = await pollUntilDone("vol", { showBanner });
-  return finishLane("vol", { ...stored, board: boardId }, final, { quiet });
+  return finishLane("vol", stored, final, { quiet });
 }
 
 async function startOptionsPrices(intent) {
@@ -382,7 +374,6 @@ async function startOptionsPrices(intent) {
 
 async function startMacro(intent) {
   const {
-    tab = null,
     quietBanner = false,
     force = false,
     priorAllSkipped = null,
@@ -391,7 +382,6 @@ async function startMacro(intent) {
   } = intent;
   const stored = {
     kind: "macro",
-    tab,
     quietBanner,
     force,
     priorAllSkipped,
@@ -405,7 +395,7 @@ async function startMacro(intent) {
     quietBanner ? "" : refreshStatusText({ page: "macro", progress: { done: 0, total: 1 } }),
     { showBanner: !quietBanner, mode: "running" },
   );
-  const res = await postMacroRefresh(tab, force);
+  const res = await postMacroRefresh(force);
   const early = await handleAuthBusyErrors(res, { quiet: quietBanner });
   if (early) return early;
   if (!res.ok && res.status !== 202) {
@@ -509,11 +499,10 @@ async function attachRunningLane(laneId, status) {
       kind: "vol",
       scope: status.scope,
       marketId: status.market_id,
-      board: status.board,
     }
     : laneId === "options_prices"
       ? { kind: "options_prices", ticker: status.item_id || status.ticker || null }
-      : { kind: "macro", tab: status.tab || null };
+      : { kind: "macro" };
   try {
     const final = await pollUntilDone(laneId, { showBanner: true });
     if (laneSuccess(laneId, final.state)) {

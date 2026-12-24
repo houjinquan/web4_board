@@ -327,4 +327,9 @@ def build_series_payload(
         ),
         "range_windows": range_window_bounds(dates, settings) if range_code == ALL_RANGE else {},
     }
+    if "term_ratio" in window.columns:
+        # 标普期限：基准 VIX 收盘、比值 VIX/期限、比值 1 日变化率（都与 dates 对齐）。
+        payload["base_vol_close"] = _tolist(window["base_vol_close"])
+        payload["term_ratio"] = _tolist(window["term_ratio"])
+        payload["term_ratio_change_pct"] = _tolist(window["term_ratio_change_pct"])
     return payload

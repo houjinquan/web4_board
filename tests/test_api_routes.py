@@ -301,100 +301,6 @@ def _stub_board_refresh(monkeypatch):
     monkeypatch.setattr("api.refresh_service.warn_if_unhealthy", lambda *a, **k: [])
 
 
-def test_refresh_board_requires_board(tmp_path, monkeypatch):
-    _seed(tmp_path)
-    client = TestClient(create_app(data_dir=tmp_path))
-    r = client.post(
-        "/api/refresh",
-        json={"scope": "board"},
-        headers=_admin_headers(client, monkeypatch),
-    )
-    assert r.status_code == 400
-    assert r.json()["detail"] == "board required"
-
-
-def test_refresh_board_rejects_unknown(tmp_path, monkeypatch):
-    _seed(tmp_path)
-    client = TestClient(create_app(data_dir=tmp_path))
-    r = client.post(
-        "/api/refresh",
-        json={"scope": "board", "board": "nope"},
-        headers=_admin_headers(client, monkeypatch),
-    )
-    assert r.status_code == 422
-    locs = [tuple(err["loc"]) for err in r.json()["detail"]]
-    assert ("body", "board") in locs
-    assert ("body", "scope") not in locs
-
-
-def test_refresh_board_us_equity_total_excludes_rates(tmp_path, monkeypatch):
-    from api.refresh_service import read_refresh_status
-    from config import load_markets
-
-    _seed(tmp_path)
-    macro_calls: list[dict] = []
-    _stub_board_refresh(monkeypatch)
-    monkeypatch.setattr(
-        "api.refresh_service.refresh_all_macro",
-        lambda *a, **k: macro_calls.append(k),
-    )
-    client = TestClient(create_app(data_dir=tmp_path))
-    r = client.post(
-        "/api/refresh",
-        json={"scope": "board", "board": "us_equity"},
-        headers=_admin_headers(client, monkeypatch),
-    )
-    assert r.status_code == 202
-    body = r.json()
-    n_us = sum(1 for m in load_markets() if m.board == "us_equity")
-    first = next(m.id for m in load_markets() if m.board == "us_equity")
-    assert body["state"] == "running"
-    assert body["scope"] == "board"
-    assert body["board"] == "us_equity"
-    assert body["market_id"] is None
-    assert body["progress"]["total"] == n_us
-    assert body["item_id"] == first
-    assert macro_calls == []
-    status = read_refresh_status(tmp_path)
-    assert status["state"] == "done"
-    assert status["scope"] == "board"
-    assert status["board"] == "us_equity"
-    assert status["progress"]["total"] == n_us
-
-
-def test_refresh_board_index_total_includes_rates(tmp_path, monkeypatch):
-    from api.refresh_service import read_refresh_status
-    from config import load_markets
-    from ingest.macro_orchestrator import MACRO_DAILY_FREQUENCIES, iter_raw_series
-
-    _seed(tmp_path)
-    macro_calls: list[dict] = []
-    _stub_board_refresh(monkeypatch)
-    monkeypatch.setattr(
-        "api.refresh_service.refresh_all_macro",
-        lambda *a, **k: macro_calls.append(k),
-    )
-    client = TestClient(create_app(data_dir=tmp_path))
-    r = client.post(
-        "/api/refresh",
-        json={"scope": "board", "board": "index"},
-        headers=_admin_headers(client, monkeypatch),
-    )
-    assert r.status_code == 202
-    body = r.json()
-    from ingest.ifund import CN_MARKET_IDS
-
-    n_index = sum(1 for m in load_markets() if m.board == "index" and m.id not in CN_MARKET_IDS)
-    n_rates = len(iter_raw_series(frequencies=MACRO_DAILY_FREQUENCIES))
-    assert body["scope"] == "board"
-    assert body["board"] == "index"
-    assert body["progress"]["total"] == n_index + n_rates
-    assert macro_calls and macro_calls[0].get("frequencies") == MACRO_DAILY_FREQUENCIES
-    status = read_refresh_status(tmp_path)
-    assert status["state"] == "done"
-    assert status["progress"]["total"] == n_index + n_rates
-
-
 def test_refresh_asia_force_excludes_cn_and_rates(tmp_path, monkeypatch):
     from api.refresh_service import markets_for_asia_refresh, read_refresh_last, read_refresh_status
     from api.refresh_stamps import remember
@@ -445,6 +351,19 @@ def test_refresh_asia_force_excludes_cn_and_rates(tmp_path, monkeypatch):
     assert set(last["succeeded"]) == set(asia_ids)
 
 
+def test_refresh_rejects_removed_board_scope(tmp_path, monkeypatch):
+    _seed(tmp_path)
+    client = TestClient(create_app(data_dir=tmp_path))
+    r = client.post(
+        "/api/refresh",
+        json={"scope": "board", "board": "term"},
+        headers=_admin_headers(client, monkeypatch),
+    )
+    assert r.status_code == 422
+    locs = [tuple(err["loc"]) for err in r.json()["detail"]]
+    assert ("body", "scope") in locs
+
+
 def test_refresh_status_idle(tmp_path):
     _seed(tmp_path)
     client = TestClient(create_app(data_dir=tmp_path))
@@ -454,7 +373,7 @@ def test_refresh_status_idle(tmp_path):
 
 
 def test_refresh_last_empty_then_populated(tmp_path, monkeypatch):
-    from api.refresh_service import read_refresh_last, run_refresh_board
+    from api.refresh_service import read_refresh_last, run_refresh_all
 
     _seed(tmp_path)
     client = TestClient(create_app(data_dir=tmp_path))
@@ -462,12 +381,13 @@ def test_refresh_last_empty_then_populated(tmp_path, monkeypatch):
     assert empty.status_code == 200
     assert empty.json()["state"] is None
     _stub_board_refresh(monkeypatch)
+    monkeypatch.setattr("api.refresh_service.refresh_brk_price", lambda *a, **k: None)
 
     def fake_refresh(market, *a, **k):
         return market.id != "us_spx_vix1d"
 
     monkeypatch.setattr("api.refresh_service.refresh_market", fake_refresh)
-    run_refresh_board("term", tmp_path, force=True)
+    run_refresh_all(tmp_path, force=True)
     last = read_refresh_last(tmp_path)
     assert last["state"] == "done_with_errors"
     r = client.get("/api/refresh/last")
