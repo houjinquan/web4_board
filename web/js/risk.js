@@ -6,6 +6,7 @@ import {
   t, tm, api, tooltipTitle, fmtNum, fmtPct, signedClass, parseHash,
   isCnMarginMarket, syncStickyOffsets, scrollActiveSubtabIntoView,
   marketShortName, marketUnderlyingChartTitle, marketBoard, defaultMarketForBoard,
+  termTenorLabel,
 } from "./core.js";
 import {
   disposeCharts, chartTheme, fmtChartValue, fmtCompactNumber, tooltipCommon, tooltipSeriesValue,
@@ -820,6 +821,11 @@ export function strategyPclHtml(date, extra, { includeSignal = false } = {}) {
   return lines.join("<br/>");
 }
 
+function fmtTermPctNum(v) {
+  if (v == null || Number.isNaN(Number(v))) return t("p_v_link.pcl.dash");
+  return Number(v).toFixed(0);
+}
+
 export function candleAxisTooltip(th, extra, closes, dates, overlay = null) {
   const cfg = tooltipCommon(th);
   cfg.formatter = (params) => {
@@ -840,12 +846,21 @@ export function candleAxisTooltip(th, extra, closes, dates, overlay = null) {
       if (fromSeries != null && Number.isFinite(Number(fromSeries))) closeValue = fromSeries;
     }
     if (closeValue != null) {
+      const closeLabel = overlay?.primaryName
+        ? t("detail.termOverlayClose", { name: overlay.primaryName })
+        : t("detail.candleClose");
       rows.push(formatCloseWithChange(
-        t("detail.candleClose"),
+        closeLabel,
         fmtChartValue(closeValue),
         closeChangePct(closes, i),
         th,
       ));
+      if (overlay?.primaryL1 || overlay?.primaryL3) {
+        rows.push(tipChild(t("detail.termPctPair", {
+          l1: fmtTermPctNum(i >= 0 ? overlay.primaryL1?.[i] : null),
+          l3: fmtTermPctNum(i >= 0 ? overlay.primaryL3?.[i] : null),
+        })));
+      }
     }
     const overlayClose = overlay && i >= 0 ? overlay.values?.[i] : null;
     if (overlayClose != null && Number.isFinite(Number(overlayClose))) {
@@ -855,6 +870,12 @@ export function candleAxisTooltip(th, extra, closes, dates, overlay = null) {
         closeChangePct(overlay.values, i),
         th,
       ));
+      if (overlay.overlayL1 || overlay.overlayL3) {
+        rows.push(tipChild(t("detail.termPctPair", {
+          l1: fmtTermPctNum(overlay.overlayL1?.[i]),
+          l3: fmtTermPctNum(overlay.overlayL3?.[i]),
+        })));
+      }
     }
     const pcl = extra ? strategyPclHtml(date, extra, { includeSignal: true }) : "";
     if (pcl) rows.push(pcl);
@@ -946,12 +967,16 @@ export function renderCandles(chart, dates, ohlc, available, name, extra, volume
 }
 
 export function renderTermRatioChart(chart, s) {
-  /** 期限板第二张图：VIX / 期限 VIX 比值（左轴，1.0 参考线）叠加比值 1 日变化率（右轴柱）。 */
+  /** 期限板第二张图：VIX / 期限 VIX 比值（左轴，1.0 参考线）叠加比值 1 日变化率（右轴线）。 */
   if (!chart) return;
   const th = chartTheme();
   const dates = s.dates || [];
   const ratio = s.term_ratio || [];
   const ratioChg = s.term_ratio_change_pct || [];
+  const ratioL1 = s.term_ratio_l1_pct || [];
+  const ratioL3 = s.term_ratio_l3_pct || [];
+  const chgL1 = s.term_ratio_change_l1_pct || [];
+  const chgL3 = s.term_ratio_change_l3_pct || [];
   const ratioName = t("detail.legendTermRatio");
   const chgName = t("detail.legendTermRatioChange");
   const seriesNames = [ratioName, chgName];
@@ -965,12 +990,18 @@ export function renderTermRatioChart(chart, s) {
     const i = dates.indexOf(date);
     const rows = [`<div>${date}</div>`];
     const r = i >= 0 ? ratio[i] : null;
-    if (r != null && Number.isFinite(Number(r))) {
-      rows.push(boldTipLabel(`${ratioName}：${fmtNum(r, 2)}`));
-    }
     const c = i >= 0 ? ratioChg[i] : null;
-    const chgHtml = formatChangePctHtml(c, th);
-    if (chgHtml) rows.push(boldTipLabel(`${chgName}：`) + chgHtml);
+    if (r != null && Number.isFinite(Number(r))) {
+      rows.push(formatCloseWithChange(`${ratioName}：`, fmtNum(r, 2), c, th));
+      rows.push(tipChild(boldTipLabel(t("detail.termRatioPctLine", {
+        l1: fmtTermPctNum(ratioL1[i]),
+        l3: fmtTermPctNum(ratioL3[i]),
+      }))));
+      rows.push(tipChild(boldTipLabel(t("detail.termRatioChangePctLine", {
+        l1: fmtTermPctNum(chgL1[i]),
+        l3: fmtTermPctNum(chgL3[i]),
+      }))));
+    }
     return rows.join("<br/>");
   };
   chart.setOption({
@@ -1233,7 +1264,15 @@ export async function loadSeries() {
 
   const klineMode = appState.klineMode === "line" ? "line" : "candle";
   const termOverlay = isTerm && s.base_vol_close?.length
-    ? { name: t("detail.legendBaseVix"), values: s.base_vol_close }
+    ? {
+      name: t("detail.legendBaseVix"),
+      values: s.base_vol_close,
+      primaryName: termTenorLabel(marketId),
+      primaryL1: s.vol_l1_pct || [],
+      primaryL3: s.vol_l3_pct || [],
+      overlayL1: s.base_vol_l1_pct || [],
+      overlayL3: s.base_vol_l3_pct || [],
+    }
     : null;
   renderCandles(
     vChart, s.dates, s.vol_ohlc, s.vol_ohlc_available,

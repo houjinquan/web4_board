@@ -99,6 +99,13 @@ const TERM_CHART_SUFFIX = {
   us_spx_vix1y: "1Y",
 };
 
+export function termTenorLabel(id) {
+  /** 标普期限短标：1D / 9D / 3M / 6M / 1Y / VIXMO。 */
+  if (id in TERM_CHART_SUFFIX) return TERM_CHART_SUFFIX[id];
+  if (id === "us_spx_vixmo") return "VIXMO";
+  return "";
+}
+
 export function marketUnderlyingChartTitle(id) {
   /** 行情 K 线图标题：本地化名称 + 括号代码（标普期限带 标普500-3M（SPY） 前缀）。 */
   const pair = id ? marketPair(id) : {};

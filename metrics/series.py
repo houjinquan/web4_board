@@ -10,6 +10,7 @@ import pandas as pd
 from config import DonchianSettings, Settings, TurtleSettings, load_donchian, load_turtle
 from metrics.divergence import detect_divergence
 from metrics.realized_vol import realized_vol_annualized
+from metrics.term_ratio import TERM_PERCENTILE_COLUMNS
 from metrics.window_return import shares_before
 from ingest.brk import read_brk
 from strategy.b_v_link import (
@@ -328,8 +329,11 @@ def build_series_payload(
         "range_windows": range_window_bounds(dates, settings) if range_code == ALL_RANGE else {},
     }
     if "term_ratio" in window.columns:
-        # 标普期限：基准 VIX 收盘、比值 VIX/期限、比值 1 日变化率（都与 dates 对齐）。
+        # 标普期限：基准 VIX 收盘、比值 VIX/期限、比值 1 日变化率及各 L1/L3 分位（都与 dates 对齐）。
         payload["base_vol_close"] = _tolist(window["base_vol_close"])
         payload["term_ratio"] = _tolist(window["term_ratio"])
         payload["term_ratio_change_pct"] = _tolist(window["term_ratio_change_pct"])
+        for col in TERM_PERCENTILE_COLUMNS:
+            if col in window.columns:
+                payload[col] = _tolist(window[col])
     return payload

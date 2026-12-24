@@ -4,7 +4,7 @@ import pandas as pd
 
 from config import load_settings
 from metrics.build_cache import rebuild_market_cache
-from metrics.term_ratio import add_term_ratio, join_term_base
+from metrics.term_ratio import TERM_PERCENTILE_COLUMNS, add_term_ratio, join_term_base
 from storage.parquet_store import upsert_bars
 
 TERM_IDS = {
@@ -75,6 +75,53 @@ def test_term_cache_carries_ratio_series_and_hero_fields(tmp_path):
     assert len(series["term_ratio"]) == len(series["dates"]) == len(series["base_vol_close"])
     assert len(series["term_ratio_change_pct"]) == len(series["dates"])
     assert series["base_vol_close"][-1] == vix[-1]
+    for col in TERM_PERCENTILE_COLUMNS:
+        assert col in series
+        assert len(series[col]) == len(series["dates"])
+
+
+def test_base_vix_percentiles_computed_before_joining_short_tenor():
+    """基准 VIX 的 L1/L3 在完整 VIX 历史上先算，再对齐到较短期限（如 VIX1D）。"""
+    all_dates = pd.bdate_range("2022-01-03", periods=400)
+    base = _bars(all_dates, [15.0 + (i % 10) for i in range(400)])
+    short_dates = all_dates[-50:]
+    term = _bars(short_dates, [14.0 + (i % 7) for i in range(50)])
+
+    out = add_term_ratio(join_term_base(term, base))
+    assert len(out) == 50
+    # 基准 VIX 已有 350+ 样本，L1（min 200）和 L3（min 252）在期限首日即有效
+    assert pd.notna(out["base_vol_l1_pct"].iloc[0])
+    assert pd.notna(out["base_vol_l3_pct"].iloc[0])
+    # 期限序列仅 50 根，未满 200 / 252，应为空
+    assert out["vol_l1_pct"].isna().all()
+    assert out["vol_l3_pct"].isna().all()
+    assert out["term_ratio_l1_pct"].isna().all()
+    assert out["term_ratio_change_l1_pct"].isna().all()
+
+
+def test_term_percentiles_populate_after_min_samples(tmp_path):
+    """样本满 200 / 252 后，4 组 L1 / L3 全部产出 0–100 范围内的因果分位。"""
+    dates = pd.bdate_range("2023-01-02", periods=300)
+    vix = [16.0 + (i % 11) * 0.6 for i in range(300)]
+    term = [15.0 + (i % 13) * 0.5 for i in range(300)]
+    upsert_bars("us_spx_vix", _bars(dates, vix), tmp_path)
+    upsert_bars("us_spx_vix3m", _bars(dates, term), tmp_path)
+
+    card = rebuild_market_cache("us_spx_vix3m", tmp_path, load_settings())
+    series = card["series_by_range"]["ALL"]
+    for col in TERM_PERCENTILE_COLUMNS:
+        vals = series[col]
+        assert vals[0] is None
+        assert vals[-1] is not None and 0.0 <= vals[-1] <= 100.0
+    # L1 最少 200 样本：第 199 根（索引 198）为空，第 200 根（索引 199）有值
+    assert series["vol_l1_pct"][198] is None
+    assert series["vol_l1_pct"][199] is not None
+    # L3 最少 252 样本：第 251 根（索引 250）为空，第 252 根（索引 251）有值
+    assert series["vol_l3_pct"][250] is None
+    assert series["vol_l3_pct"][251] is not None
+    # 比值变化率首日 NaN，故第 200 根有效样本在索引 200
+    assert series["term_ratio_change_l1_pct"][199] is None
+    assert series["term_ratio_change_l1_pct"][200] is not None
 
 
 def test_non_term_market_has_no_ratio_payload(tmp_path):
@@ -124,8 +171,14 @@ def test_term_frontend_contract():
     assert "marketUnderlyingChartTitle(" in risk
     core = (web / "js" / "core.js").read_text(encoding="utf-8")
     assert "export function marketUnderlyingChartTitle" in core
+    assert "export function termTenorLabel" in core
     assert 'us_spx_vix: "SPY"' in core
     assert 'us_spx_vix3m: "3M"' in core
+    assert "termTenorLabel(" in risk
+    assert "s.vol_l1_pct" in risk
+    assert "s.base_vol_l1_pct" in risk
+    assert "s.term_ratio_l1_pct" in risk
+    assert "s.term_ratio_change_l1_pct" in risk
     assert "hero-metrics-term" in risk
     assert "termHeroHtml(d)" in risk
     assert 'id="chart-r"' in risk
@@ -151,6 +204,7 @@ def test_term_frontend_contract():
             "termValue", "termRatio", "termValueChg1d", "termRatioChg1d",
             "termValuePct", "termRatioPct", "chartTermOverlayK", "chartTermRatio",
             "legendBaseVix", "legendTermRatio", "legendTermRatioChange", "termOverlayClose",
+            "termPctPair", "termRatioPctLine", "termRatioChangePctLine",
             "termStructureTitle", "termStructureContango", "termStructureBack",
             "termStructureFlat", "termStructureRowVal", "termStructureRowRatio",
         ):
