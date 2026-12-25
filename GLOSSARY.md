@@ -66,6 +66,10 @@ _Avoid_: BRK rotate, index-BRK pair (as the strategy name)
 A **P_V_LINK** market paired with a hidden inverse ETF (`YINN`/`YANG`, `UPRO`/`SPXU`, `TQQQ`/`SQQQ`) whose short signals in the long-short and short-only **Strategy books** go long the inverse ETF instead of shorting the main ETF. The inverse ETF is not displayed as a standalone market or price series.
 _Avoid_: short-leg proxy, reverse ETF market, fourth overlay
 
+**Signal follower**:
+A market whose **P_V_LINK** narratives and **Strategy books** follow a designated leader market (aligned to next local open), while keeping its own underlier price, volatility, percentiles, and Donchian levels. Updating a leader must cascade cache rebuilds to its followers.
+_Avoid_: proxy market, copied market, inherited ticker
+
 **Strategy book**:
 One ledger of positions for a **Strategy overlay** — for **P_V_LINK**, short-only, long-only, or long-short.
 _Avoid_: account, ATR ledger (retired), overlay token (the UI id)

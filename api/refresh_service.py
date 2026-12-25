@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -34,6 +35,7 @@ from scripts.sync_to_aliyun import (
     vol_scope_refresh_relpaths,
 )
 from storage.ohlc_audit import audit_all, warn_if_unhealthy
+from strategy.p_v_link import SIGNAL_FOLLOW_LEADER
 
 logger = logging.getLogger(__name__)
 
@@ -472,6 +474,36 @@ def rebuild_term_caches(data_dir: Path, settings: Settings) -> list[str]:
     return rebuilt
 
 
+def signal_follower_ids(leader_ids: Iterable[str]) -> list[str]:
+    """按 markets 配置顺序返回跟随 leader_ids 的 Signal follower id。"""
+    leaders = set(leader_ids)
+    if not leaders:
+        return []
+    return [
+        market.id
+        for market in load_markets()
+        if SIGNAL_FOLLOW_LEADER.get(market.id) in leaders
+    ]
+
+
+def rebuild_follower_caches(
+    data_dir: Path,
+    settings: Settings,
+    leader_ids: Iterable[str],
+    *,
+    already_rebuilt: set[str] | None = None,
+) -> list[str]:
+    """Signal leader 更新后，级联重算其 followers 缓存（跳过本轮已算过的）。只读本地 parquet，不打外网。"""
+    skip = already_rebuilt or set()
+    rebuilt: list[str] = []
+    for market_id in signal_follower_ids(leader_ids):
+        if market_id in skip:
+            continue
+        write_market_cache(data_dir, rebuild_market_cache(market_id, data_dir, settings))
+        rebuilt.append(market_id)
+    return rebuilt
+
+
 def _commit_vol_success(
     data_dir: Path,
     universe: list[MarketConfig],
@@ -691,6 +723,7 @@ def _run_vol_scope(
         if TERM_BASE_ID in executed:
             rebuild_term_caches(data_dir, settings)
         if executed:
+            rebuild_follower_caches(data_dir, settings, executed, already_rebuilt=executed)
             write_summary_cache(data_dir, rebuild_summary(data_dir, settings))
             _commit_vol_success(data_dir, markets, executed, rates_ran=False)
         mark_refresh_cancelled(data_dir)
@@ -714,6 +747,12 @@ def _run_vol_scope(
     if TERM_BASE_ID in executed:
         # 基准 VIX 本轮更新过：期限比值要用最新的 VIX 重算（放在循环之后，不受市场先后顺序影响）。
         rebuilt_terms = rebuild_term_caches(data_dir, settings)
+    rebuilt_followers: list[str] = []
+    if executed:
+        # Signal leader 本轮更新过：级联重算未在本轮执行的 followers 缓存。
+        rebuilt_followers = rebuild_follower_caches(
+            data_dir, settings, executed, already_rebuilt=executed
+        )
     if executed or rates_ran:
         write_summary_cache(data_dir, rebuild_summary(data_dir, settings))
         if audit:
@@ -758,7 +797,7 @@ def _run_vol_scope(
         maybe_auto_sync(
             data_dir,
             relpaths=vol_scope_refresh_relpaths(
-                set(executed) | set(rebuilt_terms),
+                set(executed) | set(rebuilt_terms) | set(rebuilt_followers),
                 include_brk=brk_ok,
                 include_margin=margin_ran,
                 include_rates=rates_ran,
@@ -948,6 +987,7 @@ def _run_single_market(
         sync_ids.extend(rebuild_term_caches(data_dir, settings))
     elif refresh and market.board == TERM_BOARD:
         sync_ids.append(TERM_BASE_ID)
+    sync_ids.extend(rebuild_follower_caches(data_dir, settings, [market_id]))
     write_summary_cache(data_dir, rebuild_summary(data_dir, settings))
     remember(data_dir, markets=[market_id])
     write_refresh_status(

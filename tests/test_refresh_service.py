@@ -625,3 +625,97 @@ def test_wide_refresh_rebuilds_term_only_when_base_vix_executed(monkeypatch, tmp
     monkeypatch.setattr("api.refresh_service.refresh_market", lambda *a, **k: True)
     run_refresh_all(tmp_path, force=True)
     assert rebuilt == ["term"]
+
+
+def test_single_leader_refresh_rebuilds_signal_followers_and_syncs(monkeypatch, tmp_path):
+    from api.refresh_service import run_refresh_market
+    from strategy.p_v_link import SPX_FOLLOWER_IDS
+
+    _quiet_refresh(monkeypatch)
+    monkeypatch.setattr("api.refresh_service.refresh_market", lambda *a, **k: True)
+    monkeypatch.setattr("api.refresh_service.refresh_brk_price", lambda *a, **k: None)
+    monkeypatch.setattr("api.refresh_service.rebuild_term_caches", lambda *a, **k: [])
+
+    rebuilt: list[str] = []
+    monkeypatch.setattr(
+        "api.refresh_service.rebuild_market_cache",
+        lambda mid, *a, **k: rebuilt.append(mid) or {"id": mid},
+    )
+    monkeypatch.setattr("api.refresh_service.write_market_cache", lambda *a, **k: None)
+
+    synced: list[list[str]] = []
+    monkeypatch.setattr(
+        "api.refresh_service.maybe_auto_sync",
+        lambda data_dir, relpaths=None: synced.append(list(relpaths or [])),
+    )
+
+    run_refresh_market("us_spx_vix", tmp_path)
+    assert set(rebuilt) == SPX_FOLLOWER_IDS
+    for fid in SPX_FOLLOWER_IDS:
+        assert f"cache/markets/{fid}.json" in synced[-1]
+
+    rebuilt.clear()
+    run_refresh_market("hk_hscei_vhscei", tmp_path)
+    assert rebuilt == ["us_yinn_vhscei"]
+    assert "cache/markets/us_yinn_vhscei.json" in synced[-1]
+
+    rebuilt.clear()
+    run_refresh_market("us_ibit_bitvx", tmp_path)
+    assert rebuilt == ["us_mstr_bitvx"]
+    assert "cache/markets/us_mstr_bitvx.json" in synced[-1]
+
+
+def test_single_follower_refresh_does_not_pull_leader(monkeypatch, tmp_path):
+    from api.refresh_service import run_refresh_market
+
+    _quiet_refresh(monkeypatch)
+    pulled: list[str] = []
+    monkeypatch.setattr(
+        "api.refresh_service.refresh_market",
+        lambda market, *a, **k: pulled.append(market.id) or True,
+    )
+    monkeypatch.setattr("api.refresh_service.refresh_brk_price", lambda *a, **k: None)
+    monkeypatch.setattr("api.refresh_service.rebuild_market_cache", lambda mid, *a, **k: {"id": mid})
+    monkeypatch.setattr("api.refresh_service.write_market_cache", lambda *a, **k: None)
+
+    run_refresh_market("us_ndx_vxn", tmp_path)
+    assert pulled == ["us_ndx_vxn"]
+
+
+def test_scope_refresh_rebuilds_only_unexecuted_followers(monkeypatch, tmp_path):
+    from api.refresh_service import run_refresh_all
+    from api.refresh_stamps import remember
+    from config import load_markets
+    from strategy.p_v_link import SPX_FOLLOWER_IDS
+
+    _quiet_refresh(monkeypatch)
+    monkeypatch.setattr("api.refresh_service.refresh_all_macro", lambda *a, **k: None)
+    monkeypatch.setattr("api.refresh_service.refresh_brk_price", lambda *a, **k: None)
+    monkeypatch.setattr("api.refresh_service.refresh_market", lambda *a, **k: True)
+    monkeypatch.setattr("api.refresh_service.rebuild_term_caches", lambda *a, **k: [])
+
+    rebuilt: list[str] = []
+    monkeypatch.setattr(
+        "api.refresh_service.rebuild_market_cache",
+        lambda mid, *a, **k: rebuilt.append(mid) or {"id": mid},
+    )
+    monkeypatch.setattr("api.refresh_service.write_market_cache", lambda *a, **k: None)
+
+    synced: list[list[str]] = []
+    monkeypatch.setattr(
+        "api.refresh_service.maybe_auto_sync",
+        lambda data_dir, relpaths=None: synced.append(list(relpaths or [])),
+    )
+
+    # 模拟其他市场今天已盖章，只有 us_spx_vix 补刷
+    all_ids = [m.id for m in load_markets() if m.id != "us_spx_vix"]
+    remember(tmp_path, markets=all_ids, rates=True)
+    run_refresh_all(tmp_path, force=False)
+    assert set(rebuilt) == SPX_FOLLOWER_IDS
+    for fid in SPX_FOLLOWER_IDS:
+        assert f"cache/markets/{fid}.json" in synced[-1]
+
+    # 全量刷新时，followers 本轮已在 leader 之后执行过，不重复级联重算
+    rebuilt.clear()
+    run_refresh_all(tmp_path, force=True)
+    assert rebuilt == []
