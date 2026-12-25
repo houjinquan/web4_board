@@ -15,8 +15,8 @@
 5. `docs/superpowers/specs/2026-09-17-web4-board-coil-top-move-design.md`（coil 禁价下；top 5 日 ATR 涨幅；`min_trend_days` 默认 5；**coil 价格门见 09-20**；**涨幅分母改为 ATR[t−2]，见 09-28**；**bottom 跌幅倍数见 settings，11-10**）
 6. `docs/superpowers/specs/2026-09-17-web4-board-hold-open-design.md`（`up_stable`/`dull_knife` 空仓可开；稳定/钝刀反手默认开）
 7. `docs/superpowers/specs/2026-09-16-web4-board-bottom-top-trend-days-design.md`（bottom/top 趋势天数；**bottom 现为 OR 跌幅，见 11-04**）
-8. `docs/superpowers/specs/2026-09-18-web4-board-short-slaughter-price-state-gate-design.md`（屠宰场 `price_state∈{up,down}` 门）
-9. `docs/superpowers/specs/2026-09-16-web4-board-short-slaughter-pulse-floor-design.md`（屠宰场脉冲地板）
+8. `docs/superpowers/specs/2026-09-18-web4-board-short-slaughter-price-state-gate-design.md`（逼空狂飙 `price_state∈{up,down}` 门）
+9. `docs/superpowers/specs/2026-09-16-web4-board-short-slaughter-pulse-floor-design.md`（逼空狂飙脉冲地板）
 10. `docs/superpowers/specs/2026-09-15-web4-board-strategy1-narratives-design.md`（六叙事基线；冲突时以上面为准）
 11. 本文件（冲突时以上面为准）
 
@@ -35,8 +35,8 @@
 | ----------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `bottom`          | 经典大底   | `price_state==down` ∧ (`price_state_days≥min_trend_days` ∨ `price_move_5d_atr < -bottom_move_atr_mult`) ∧ 价下一级 ∧ vol 上一级 ∧ `(L1≥90 ∨ L3≥80)`；比值与 top 共用窗/ATR[t−2]；倍数默认 4，进 settings / tune（1–20）；缺比值→仅天数支路 |
 | `top`             | 经典大顶   | `price_state==up` ∧ `price_state_days≥min_trend_days` ∧ `(close[t]−close[t−5])/ATR[t−2]>5` ∧ 三日窗 `[t−2,t]` 内 ≥2 日价上一级（嵌套）∧ `t` **必有 L1** ∧ 三日中 ≥1 日价上二级；不看 vol；缺窗/ATR→否 |
-| `short_slaughter` | 空头屠宰场  | `price_state∈{up,down}` ∧ `price_up_max≥1` ∧ `vol_up_max≥1` ∧ **非** `(1,1)` ∧ **非** `(L1≤10 ∨ L3≤20)`；`None`/`range` 不进；suppress **仅**本叙事                               |
-| `up_stable`       | 市场稳定向上 | 叙事：`up` ∧ `(L1≤l1_stable_max ∨ L3≤l3_stable_max)`（默认 70/60）∧ `vol_state∈{range,down}`；suppress 不挡；vol 缺→否。**动作**另要当日破上沿（见 §1.6）                                         |
+| `short_slaughter` | 逼空狂飙  | `price_state∈{up,down}` ∧ `price_up_max≥1` ∧ `vol_up_max≥1` ∧ **非** `(1,1)` ∧ **非** `(L1≤10 ∨ L3≤20)`；`None`/`range` 不进；suppress **仅**本叙事                               |
+| `up_stable`       | 稳定向上 | 叙事：`up` ∧ `(L1≤l1_stable_max ∨ L3≤l3_stable_max)`（默认 70/60）∧ `vol_state∈{range,down}`；suppress 不挡；vol 缺→否。**动作**另要当日破上沿（见 §1.6）                                         |
 | `coil_build`      | 暗度陈仓   | coil ∧ **非**价上一级 ∧ **非**价下一级 ∧ vol 上一级 ∧ `(L1≤80 ∨ L3≤70)`；coil=`range`∧(W缺∨W≤70)；价上/价下缺→不挡                                                                             |
 | `dull_knife`      | 钝刀割肉   | `down` ∧ `(L1≤70 ∨ L3≤60)` ∧ `vol_state∈{range,up}`；vol 缺→否。**动作**另要当日破下沿（见 §1.6）                                                                                       |
 | `none`            | 无名     | 其余                                                                                                                                                                      |
@@ -56,7 +56,7 @@
 | `l_stop_suppress` | `L1≤10 ∨ L3≤20`                       | **仅**禁止 `short_slaughter` |
 
 
-L 缺数：至少一侧有效才参与 OR；一侧缺失该侧为假。双侧都缺 → 依赖 L 的叙事失败；`l_stop_suppress` 为假 → **不抑制**屠宰场。
+L 缺数：至少一侧有效才参与 OR；一侧缺失该侧为假。双侧都缺 → 依赖 L 的叙事失败；`l_stop_suppress` 为假 → **不抑制**逼空狂飙。
 
 ### 1.2 脉冲谁进叙事
 
@@ -114,8 +114,8 @@ Tooltip：有脉冲时显示**最高**满足档；无脉冲仍「无」。
 | ----------------------- | -------- | -------- |
 | 经典大底 `bottom`           | 平 `flat` | 开 `open` |
 | 经典大顶 `top`              | 开 `open` | 平 `flat` |
-| 空头屠宰场 `short_slaughter` | 损 `stop` | 持 `hold` |
-| 市场稳定向上 `up_stable`      | 损 `stop` | 开 `open` |
+| 逼空狂飙 `short_slaughter` | 损 `stop` | 持 `hold` |
+| 稳定向上 `up_stable`      | 损 `stop` | 开 `open` |
 | 暗度陈仓 `coil_build`       | 开 `open` | 平 `flat` |
 | 钝刀割肉 `dull_knife`       | 开 `open` | 损 `stop` |
 | 无名 `none`               | `none`   | `none`   |
@@ -126,8 +126,8 @@ Tooltip：有脉冲时显示**最高**满足档；无脉冲仍「无」。
 ### 1.7 仓位（R1 + 可选 ls 反手）
 
 - 单边 `short`/`long`：`open` 开；`flat`/`stop` 平；`hold`/`none` 不动。  
-- `ls` 默认按叙事表一次解释：大底↔反手多；大顶/陈仓↔反手空；屠宰场只平空+持多（空仓不开）；**稳定向上空仓开多 / 有空默认反手多**；**钝刀空仓开空 / 有多默认反手空**——均须当日破沿武装，否则不动。  
-- 仅 `ls`：`ls_reverse_short_slaughter` 默认关；`ls_reverse_up_stable` / `ls_reverse_dull_knife` **默认开**（G3，稳定**不**绑屠宰场）。为 true 时该叙事下空 `stop`→反手多，或钝刀多 `stop`→反手空；为 false 时只平到 flat。  
+- `ls` 默认按叙事表一次解释：大底↔反手多；大顶/陈仓↔反手空；逼空狂飙只平空+持多（空仓不开）；**稳定向上空仓开多 / 有空默认反手多**；**钝刀空仓开空 / 有多默认反手空**——均须当日破沿武装，否则不动。  
+- 仅 `ls`：`ls_reverse_short_slaughter` 默认关；`ls_reverse_up_stable` / `ls_reverse_dull_knife` **默认开**（G3，稳定**不**绑逼空狂飙）。为 true 时该叙事下空 `stop`→反手多，或钝刀多 `stop`→反手空；为 false 时只平到 flat。  
 - 成交须带 `narrative`（建议同带 `short_op`/`long_op`）。
 
 ### 1.8 标普信号跟随

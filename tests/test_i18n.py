@@ -275,8 +275,8 @@ def test_strategy1_day_and_note_use_narrative_placeholder():
     assert packs["zh-CN"]["p_v_link"]["narrative"] == {
         "bottom": "经典大底",
         "top": "经典大顶",
-        "short_slaughter": "空头屠宰场",
-        "up_stable": "市场稳定向上",
+        "short_slaughter": "逼空狂飙",
+        "up_stable": "稳定向上",
         "coil_build": "暗度陈仓",
         "dull_knife": "钝刀割肉",
         "none": "无名",

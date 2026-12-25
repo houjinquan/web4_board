@@ -331,8 +331,8 @@ conda run -n web4_vi python -m scripts.sync_to_aliyun --host aliyun --remote-roo
 |------------------|------|----------|---------|
 | `bottom` | 经典大底 | `flat` | `open` |
 | `top` | 经典大顶 | `open` | `flat` |
-| `short_slaughter` | 空头屠宰场 | `stop` | `hold` |
-| `up_stable` | 市场稳定向上 | `stop` | `open` |
+| `short_slaughter` | 逼空狂飙 | `stop` | `hold` |
+| `up_stable` | 稳定向上 | `stop` | `open` |
 | `coil_build` | 暗度陈仓 | `open` | `flat` |
 | `dull_knife` | 钝刀割肉 | `open` | `stop` |
 | `none` | 无名 | `none` | `none` |
